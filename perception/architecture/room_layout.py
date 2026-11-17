@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from perception.architecture.layout_evidence import LAYOUT_BASIS_CONFIDENCE, layout_support
-from perception.architecture.non_rectangular import classify_room_shape, regularise_canted_angles
+from perception.architecture.non_rectangular import classify_room_shape, dominant_directions, regularise_canted_angles
 # Shared with reconstruction (which may not import perception); re-exported here for existing callers.
 from world_ir.polygon_ops import ear_clip, signed_area as _signed_area  # noqa: F401
 
@@ -445,3 +445,160 @@ def wall_view_grid(origin_xyz, dir_xyz, in_xyz, up_xyz, length, height, camera_p
         cosang = (rel @ quat_forward(pose.rotation)) / np.maximum(dist, 1e-9)
         grid |= (dist <= VIEW_MAX_RANGE_M) & (cosang >= cos_min)
     return grid
+
+
+# ---- B10: a footprint from raw wall segments, without forcing right angles -------------------------------------
+
+B10_SNAP_DEG = 5.0        # snap a segment to a dominant direction only within this angle
+B10_CLUSTER_DEG = 2.0     # directions closer than this are one direction
+B10_OFFSET_M = 0.05       # collinear: perpendicular offset below this
+B10_GAP_M = 0.20          # collinear: end-to-start gap below this is one wall
+B10_REACH_M = 0.30        # extend to a crossing / bridge a loose end only within this distance
+
+
+@dataclass(frozen=True)
+class FootprintResult:
+    """``status`` is ``"closed"`` (``polygon`` is a CCW vertex tuple) or ``"partial"`` (``polygon`` is None;
+    ``closure_gap_m`` is the nearest pair of loose wall ends, None if there are fewer than two). For a closed room
+    ``closure_gap_m`` is the largest gap that was bridged (0.0 when none)."""
+    polygon: Optional[Tuple[Tuple[float, float], ...]]
+    status: str
+    closure_gap_m: Optional[float]
+
+
+def _cluster_merge(seg: np.ndarray, peaks_deg: Sequence[float]) -> np.ndarray:
+    """Snap to peaks (within B10_SNAP_DEG), cluster directions, merge collinear runs. [M,2,2] -> [K,2,2]."""
+    vec = seg[:, 1] - seg[:, 0]
+    L = np.linalg.norm(vec, axis=1)
+    ang = np.degrees(np.arctan2(vec[:, 1], vec[:, 0])) % 180.0
+    if len(peaks_deg):
+        pk = np.asarray(peaks_deg, float)
+        diff = (ang[:, None] - pk[None, :] + 90.0) % 180.0 - 90.0
+        j = np.argmin(np.abs(diff), axis=1)
+        near = np.abs(diff[np.arange(len(ang)), j]) <= B10_SNAP_DEG
+        ang = np.where(near, pk[j], ang)
+    order = np.argsort(ang, kind="stable")
+    sa = ang[order]
+    cl = np.concatenate([[0], np.cumsum(np.diff(sa) > B10_CLUSTER_DEG)])
+    if cl[-1] > 0 and sa[0] + 180.0 - sa[-1] <= B10_CLUSTER_DEG:    # 0/180 wrap: last cluster joins the first
+        cl[cl == cl[-1]] = 0
+    label = np.empty(len(ang), int)
+    label[order] = cl
+    out = []
+    for c in np.unique(label):
+        idx = np.flatnonzero(label == c)
+        a = ang[idx]
+        a = np.where(a - a[0] > 90.0, a - 180.0, np.where(a - a[0] < -90.0, a + 180.0, a))
+        th = math.radians(float(np.average(a, weights=L[idx])))
+        d, nrm = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
+        t = seg[idx] @ d                                            # [n,2] positions along the direction
+        off = (seg[idx] @ nrm).mean(axis=1)
+        o = np.argsort(off, kind="stable")
+        grp = np.concatenate([[0], np.cumsum(np.diff(off[o]) >= B10_OFFSET_M)])
+        for g in np.unique(grp):
+            m = o[grp == g]
+            n_mean = float(np.average(off[m], weights=L[idx][m]))
+            lo, hi = t[m].min(axis=1), t[m].max(axis=1)
+            s = np.argsort(lo, kind="stable")
+            a0, a1 = lo[s[0]], hi[s[0]]
+            for k in s[1:]:                                         # single sweep along the direction
+                if lo[k] <= a1 + B10_GAP_M:
+                    a1 = max(a1, hi[k])
+                else:
+                    out.append((a0, a1, d, nrm, n_mean))
+                    a0, a1 = lo[k], hi[k]
+            out.append((a0, a1, d, nrm, n_mean))
+    return np.array([[a0 * d + n * nrm, a1 * d + n * nrm] for a0, a1, d, nrm, n in out])
+
+
+def _extend_to_crossings(seg: np.ndarray):
+    """Move each end to the nearest crossing with another wall's line within B10_REACH_M. Returns (seg, max_extension)."""
+    new, gap = seg.copy(), 0.0
+    d = seg[:, 1] - seg[:, 0]
+    L = np.linalg.norm(d, axis=1)
+    d = d / L[:, None]
+    for i in range(len(seg)):
+        for e in (0, 1):
+            x = seg[i, e]
+            u = d[i] if e == 1 else -d[i]
+            den = u[0] * d[:, 1] - u[1] * d[:, 0]
+            rel = seg[:, 0] - x
+            ok = np.abs(den) > 1e-3
+            ok[i] = False
+            safe = np.where(ok, den, 1.0)
+            s = (rel[:, 0] * d[:, 1] - rel[:, 1] * d[:, 0]) / safe
+            tj = (rel[:, 0] * u[1] - rel[:, 1] * u[0]) / safe
+            ok &= (np.abs(s) <= B10_REACH_M) & (tj >= -B10_REACH_M) & (tj <= L + B10_REACH_M)
+            if ok.any():
+                k = np.flatnonzero(ok)[np.argmin(np.abs(s[ok]))]
+                new[i, e] = x + s[k] * u
+                gap = max(gap, float(s[k]))
+    return new, gap
+
+
+def _point_seg_dist(p: np.ndarray, seg: np.ndarray) -> np.ndarray:
+    a, b = seg[:, 0], seg[:, 1]
+    ab = b - a
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-18), 0.0, 1.0)
+    return np.linalg.norm(p - (a + t[:, None] * ab), axis=1)
+
+
+def clean_footprint(segments, camera_centres) -> FootprintResult:
+    """Wall segments on the floor plane ([N,2,2], metres) -> the room polygon holding the most camera centres.
+
+    Dominant directions come from a length-weighted histogram; segments snap to one only within 5 degrees, so a
+    non-square corner stays non-square. Collinear segments merge, ends extend to crossings (<= 0.3 m), loose ends
+    within 0.3 m are bridged, and the faces of the noded linework are polygonised. If nothing closes the result is
+    ``partial`` -- the missing wall is reported, never invented.
+    """
+    from shapely import contains_xy, set_precision                                  # lazy: shapely is not a declared dependency
+    from shapely.geometry import LineString
+    from shapely.geometry.polygon import orient
+    from shapely.ops import polygonize, unary_union
+
+    seg = np.asarray(segments, float).reshape(-1, 2, 2)
+    seg = seg[np.linalg.norm(seg[:, 1] - seg[:, 0], axis=1) > 1e-6]
+    cams = np.asarray(camera_centres, float).reshape(-1, 2)
+    if len(seg) == 0:
+        return FootprintResult(None, "partial", None)
+    vec = seg[:, 1] - seg[:, 0]
+    L = np.linalg.norm(vec, axis=1)
+    peaks = dominant_directions(np.arctan2(vec[:, 1], vec[:, 0]), L)
+    seg = _cluster_merge(seg, peaks)
+    seg, gap = _extend_to_crossings(seg)
+    ends = seg.reshape(-1, 2)
+    sid = np.repeat(np.arange(len(seg)), 2)
+    dd = np.linalg.norm(ends[:, None] - ends[None], axis=2)
+    ii, jj = np.nonzero(np.triu((dd > 1e-6) & (dd < B10_REACH_M) & (sid[:, None] != sid[None, :])))
+    bridges = np.array([[ends[i], ends[j]] for i, j in zip(ii, jj)]).reshape(-1, 2, 2)
+    if len(bridges):
+        gap = max(gap, float(dd[ii, jj].max()))
+    # 1 micrometre grid: corners that coincide up to float error become one vertex, so polygonize sees them joined
+    lines = [set_precision(LineString(s), 1e-6) for s in np.concatenate([seg, bridges])]
+    noded = unary_union(lines)
+    faces = list(polygonize(list(getattr(noded, "geoms", [noded]))))
+    face = None
+    if faces and len(cams):
+        score = [(int(contains_xy(f, cams[:, 0], cams[:, 1]).sum()), f.area) for f in faces]
+        best = max(range(len(faces)), key=lambda k: score[k])
+        face = faces[best] if score[best][0] > 0 else None
+    elif faces:
+        face = max(faces, key=lambda f: f.area)
+    if face is not None:
+        ring = list(orient(face.simplify(0.001), 1.0).exterior.coords)[:-1]
+        return FootprintResult(tuple((float(x), float(y)) for x, y in ring), "closed", gap)
+    allseg = np.concatenate([seg, bridges])
+    sid2 = np.concatenate([np.arange(len(seg)), np.full(len(bridges), -1)])
+    loose = []
+    for i in range(len(seg)):
+        others = allseg[sid2 != i]
+        for e in (0, 1):
+            if len(others) == 0 or _point_seg_dist(seg[i, e], others).min() > 1e-3:
+                loose.append((i, seg[i, e]))
+    best_gap = None
+    for a in range(len(loose)):
+        for b in range(a + 1, len(loose)):
+            if loose[a][0] != loose[b][0]:
+                g = float(np.linalg.norm(loose[a][1] - loose[b][1]))
+                best_gap = g if best_gap is None else min(best_gap, g)
+    return FootprintResult(None, "partial", best_gap)

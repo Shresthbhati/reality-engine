@@ -120,6 +120,23 @@ async def _throw_if_cancelled(db: AsyncSession, job: Job) -> None:
         raise _JobCancelled(f"job {job.id} cancelled by operator")
 
 
+def validation_failure_detail(report) -> str:
+    """Concise, actionable reason a world commit was blocked by validation.
+
+    Only ERROR issues are reported: warnings describe conditions that were
+    tolerated, so including them would mislead an operator into believing a
+    warning caused the block. This is the diagnostic surfaced to the job
+    status when validation refuses a commit.
+    """
+    from world_ir.validation import ValidationSeverity
+
+    errors = [i for i in report.issues if i.severity is ValidationSeverity.ERROR]
+    if not errors:
+        return "world validation: blocked with no error detail"
+    head = f"world validation blocked by {len(errors)} error(s):"
+    return " ".join([head, *(f"{i.code}: {i.message}" for i in errors)])
+
+
 def _assert_reconstruction_traced(world) -> None:
     """Fail persistence when a RECONSTRUCTED entity lacks its build
     trace. Procedural/generated entities are out of scope (they trace

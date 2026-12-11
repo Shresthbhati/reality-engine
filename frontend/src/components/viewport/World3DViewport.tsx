@@ -46,6 +46,7 @@ import {
   Calculator,
   ShieldCheck,
   Flame,
+  RotateCcw,
 } from "lucide-react";
 import {
   WorldSceneController,
@@ -73,7 +74,9 @@ import {
   type ViewMode,
 } from "@/lib/viewport/view-model";
 import { resolveUnitContext } from "@/lib/viewport/measure-model";
-import { captureTitle, isUnplaced, type CaptureQuality, type StructurePoint } from "@/lib/viewport/structure-points-model";
+import { DEFAULT_POINT_SIZE, MAX_POINT_SIZE, MIN_POINT_SIZE, type PointColorMode } from "@/lib/viewport/point-cloud-model";
+import type { ClippingAxis, ClippingState } from "@/lib/viewport/clipping-model";
+import { captureTitle, isUnplaced, STRUCTURE_COLORS, type CaptureQuality, type StructurePoint } from "@/lib/viewport/structure-points-model";
 import MeasurementPanel from "./MeasurementPanel";
 import WalkthroughHUD from "./WalkthroughHUD";
 import MiniMapOverlay from "./MiniMapOverlay";
@@ -176,6 +179,8 @@ interface World3DViewportProps {
   captureQuality?: CaptureQuality | null;
   selectedEntityId: string | null;
   onSelectEntity: (id: string | null) => void;
+  selectedEntityIds?: string[];
+  onSelectEntities?: (ids: string[]) => void;
   highlightedEvidenceId?: string | null;
   onSelectEvidence?: (id: string | null) => void;
   queryMatchingIds?: Set<string> | null;
@@ -237,7 +242,10 @@ export default function World3DViewport({
   captureQuality = null,
   selectedEntityId,
   onSelectEntity,
+  selectedEntityIds,
+  onSelectEntities,
   highlightedEvidenceId,
+  onSelectEvidence,
   queryMatchingIds = null,
   isLoading = false,
   loadingMessage = "Initializing 3D spatial viewport...",
@@ -268,11 +276,13 @@ export default function World3DViewport({
   const getController = useCallback(() => controllerRef.current, []);
   // Latest callbacks, so the controller is created once and never torn down by an unstable parent callback.
   const onSelectRef = useRef(onSelectEntity);
+  const onSelectEntitiesRef = useRef(onSelectEntities);
   const onMeasureRef = useRef(onMeasurementChange);
   useEffect(() => {
     onSelectRef.current = onSelectEntity;
+    onSelectEntitiesRef.current = onSelectEntities;
     onMeasureRef.current = onMeasurementChange;
-  }, [onSelectEntity, onMeasurementChange]);
+  }, [onSelectEntity, onSelectEntities, onMeasurementChange]);
 
   const unplaced = isUnplaced(captureQuality);
   const [layers, setLayers] = useState<ViewportLayers>({
@@ -286,6 +296,7 @@ export default function World3DViewport({
     walls: true,
     topology: true,
     shell: true,
+    bounds: false,
     ...(initialLayers ?? {}),
   });
   const [modeState, setModeState] = useState<ViewMode>(() => (typeof window !== "undefined" ? loadStoredMode() : "realistic"));
@@ -704,6 +715,10 @@ export default function World3DViewport({
   const [isolatedSpaceId, setIsolatedSpaceId] = useState<string | null>(null);
   const [activeLevel, setActiveLevel] = useState<number | null>(null);
   const [camInfo, setCamInfo] = useState<CameraInfo | null>(null);
+  const [pointSize, setPointSize] = useState<number>(DEFAULT_POINT_SIZE);
+  const [pointColorMode, setPointColorMode] = useState<PointColorMode>("height");
+  const [clipState, setClipState] = useState<ClippingState>({ axis: null, ratio: 0.5, inverted: false });
+  const [clipPos, setClipPos] = useState<number | null>(null);
 
   const recon = world?.metadata?.reconstruction;
   const reconStatus = recon?.registration_status?.toLowerCase();
@@ -728,6 +743,7 @@ export default function World3DViewport({
 
     controller.setCallbacks({
       onSelect: (id) => onSelectRef.current(id),
+      onMultiSelect: (ids) => onSelectEntitiesRef.current?.(ids),
       onMeasure: (res) => {
         onMeasureRef.current?.(res);
       },
@@ -804,19 +820,23 @@ export default function World3DViewport({
     controller.applyEntityFilter(queryMatchingIds ?? null);
   }, [queryMatchingIds]);
 
-  // Sync external selection (e.g. from nav panel or inspector)
+  // Sync external selection (e.g. from nav panel or inspector) without re-firing callbacks
   useEffect(() => {
     const controller = controllerRef.current;
     if (!controller) return;
-    controller.selectEntity(selectedEntityId, true);
-  }, [selectedEntityId]);
+    if (selectedEntityIds && selectedEntityIds.length > 1) {
+      controller.setSelectedEntities(selectedEntityIds);
+    } else {
+      controller.selectEntity(selectedEntityId, true, false, true);
+    }
+  }, [selectedEntityId, selectedEntityIds]);
 
-  // Sync external camera/evidence focus
+  // Sync external camera/evidence focus (re-run once cameras load so deep-links frame properly)
   useEffect(() => {
     const controller = controllerRef.current;
     if (!controller || !highlightedEvidenceId) return;
     controller.flyToCamera(highlightedEvidenceId);
-  }, [highlightedEvidenceId]);
+  }, [highlightedEvidenceId, cameras]);
 
   // Multi-Epoch 4D Temporal overlay: colour entities and display volumetric change clusters
   useEffect(() => {
@@ -952,21 +972,22 @@ export default function World3DViewport({
     };
   }, []);
 
+  // Sync layer & grid visibility to the Three.js controller outside state updaters
+  useEffect(() => {
+    controllerRef.current?.setLayerVisibility(layers);
+  }, [layers]);
+
+  useEffect(() => {
+    controllerRef.current?.setGridVisible(gridVisible);
+  }, [gridVisible]);
+
   // Toggle Layer Helper
   const toggleLayer = useCallback((key: keyof ViewportLayers) => {
-    setLayers((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      controllerRef.current?.setLayerVisibility(next);
-      return next;
-    });
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
   const toggleGrid = useCallback(() => {
-    setGridVisible((prev) => {
-      const next = !prev;
-      controllerRef.current?.setGridVisible(next);
-      return next;
-    });
+    setGridVisible((prev) => !prev);
   }, []);
 
   const toggleMeasure = useCallback(() => {
@@ -985,6 +1006,11 @@ export default function World3DViewport({
   }, []);
 
   const handleFit = useCallback(() => controllerRef.current?.frameAll(), []);
+
+  const handleResetCamera = useCallback(() => {
+    controllerRef.current?.setViewPreset("isometric");
+    controllerRef.current?.frameAll(true);
+  }, []);
 
   const handleFocus = useCallback(() => {
     if (selectedEntityId) controllerRef.current?.flyToEntity(selectedEntityId);
@@ -1292,6 +1318,11 @@ export default function World3DViewport({
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         handleFrameAll();
+      } else if (e.key === "0") {
+        e.preventDefault();
+        handleResetCamera();
+      } else if (e.key === "b" || e.key === "B") {
+        toggleLayer("bounds");
       } else if (e.key === "1") {
         toggleLayer("points");
       } else if (e.key === "2") {
@@ -1326,11 +1357,19 @@ export default function World3DViewport({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleFrameAll, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity]);
+  }, [handleFrameAll, handleResetCamera, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity]);
 
   // Scale bar + axis gizmo (derived from the camera the controller reports)
   const scale = useMemo(() => (camInfo && metersKnown ? niceScale(camInfo.metersPerPx, 110) : null), [camInfo, metersKnown]);
   const axes = useMemo(() => (camInfo ? axisGizmo(camInfo.right, camInfo.up) : null), [camInfo]);
+  const inspectedCamera = useMemo(() => {
+    if (!highlightedEvidenceId || !cameras?.cameras) return null;
+    return (
+      cameras.cameras.find(
+        (c) => c.evidence_id === highlightedEvidenceId || c.id === highlightedEvidenceId,
+      ) ?? null
+    );
+  }, [highlightedEvidenceId, cameras]);
   const legend = hasModes ? legendFor(viewModeToRender(mode)).filter((item) => hasShell || !item.hatch) : [];
 
   return (
@@ -1434,6 +1473,110 @@ export default function World3DViewport({
             </button>
           )}
 
+          {layers.points && stats.canonicalPoints > 0 && (
+            <div
+              data-testid="point-cloud-controls"
+              className="pointer-events-auto flex items-center gap-2 rounded-md px-2.5 py-1 text-[10px] font-mono"
+              style={{ ...PANEL, color: "var(--text-secondary)" }}
+            >
+              <label className="flex items-center gap-1.5">
+                <span>Size</span>
+                <input
+                  type="range"
+                  aria-label="Point size"
+                  min={MIN_POINT_SIZE}
+                  max={MAX_POINT_SIZE}
+                  step={0.005}
+                  value={pointSize}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setPointSize(next);
+                    controllerRef.current?.setPointDisplayOptions({ pointSize: next });
+                  }}
+                  className="w-16 accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+              <select
+                aria-label="Point color mode"
+                value={pointColorMode}
+                onChange={(e) => {
+                  const next = e.target.value as PointColorMode;
+                  setPointColorMode(next);
+                  controllerRef.current?.setPointDisplayOptions({ colorMode: next });
+                }}
+                className="h-5 rounded border border-[var(--border)] bg-[var(--bg-base)] px-1 text-[10px] text-[var(--text-primary)]"
+              >
+                <option value="height">Color: Height</option>
+                <option value="distance">Color: Distance</option>
+                <option value="default">Color: Uniform</option>
+              </select>
+            </div>
+          )}
+
+          {/* Section / Clipping Plane Controls */}
+          <div
+            data-testid="section-clipping-controls"
+            className="pointer-events-auto flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10px] font-mono"
+            style={{ ...PANEL, color: "var(--text-secondary)" }}
+          >
+            <Scissors className="h-3 w-3 text-[var(--accent)]" aria-hidden />
+            <span>Clip</span>
+            <select
+              aria-label="Clipping axis"
+              value={clipState.axis ?? ""}
+              onChange={(e) => {
+                const axis = (e.target.value || null) as ClippingAxis | null;
+                const next = { ...clipState, axis };
+                setClipState(next);
+                const res = controllerRef.current?.setClippingPlane(next) ?? null;
+                setClipPos(res ? res.position : null);
+              }}
+              className="h-5 rounded border border-[var(--border)] bg-[var(--bg-base)] px-1 text-[10px] text-[var(--text-primary)]"
+            >
+              <option value="">Off</option>
+              <option value="y">Y (Horizontal)</option>
+              <option value="x">X (Section)</option>
+              <option value="z">Z (Section)</option>
+            </select>
+            {clipState.axis && (
+              <>
+                <input
+                  type="range"
+                  aria-label="Clipping plane position"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={clipState.ratio}
+                  onChange={(e) => {
+                    const next = { ...clipState, ratio: Number(e.target.value) };
+                    setClipState(next);
+                    const res = controllerRef.current?.setClippingPlane(next) ?? null;
+                    setClipPos(res ? res.position : null);
+                  }}
+                  className="w-16 accent-[var(--accent)] cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...clipState, inverted: !clipState.inverted };
+                    setClipState(next);
+                    const res = controllerRef.current?.setClippingPlane(next) ?? null;
+                    setClipPos(res ? res.position : null);
+                  }}
+                  title="Flip clipping direction"
+                  className="rounded border border-[var(--border)] px-1 py-0.5 text-[9px] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Flip
+                </button>
+                {clipPos !== null && (
+                  <span className="text-[var(--accent)]">
+                    {clipPos.toFixed(2)}{metersKnown ? "m" : "u"}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
           {outdoorInfo && (
             <div
               className="flex flex-col gap-0.5 px-3 py-1.5 rounded-md text-xs font-mono-num"
@@ -1457,6 +1600,23 @@ export default function World3DViewport({
           {queryMatchingIds !== null && (
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono bg-[var(--accent-subtle)] border border-[var(--accent-border)] text-[var(--accent)]">
               <span>Query: {queryMatchingIds.size} matching</span>
+            </div>
+          )}
+
+          {selectedEntityIds && selectedEntityIds.length > 1 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono bg-[var(--accent-subtle)] border border-[var(--accent-border)] text-[var(--accent)] pointer-events-auto">
+              <span>{selectedEntityIds.length} selected</span>
+              <span className="text-[10px] text-[var(--text-secondary)]">(Shift+click)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEntities?.([]);
+                  onSelectEntity(null);
+                }}
+                className="ml-1 text-[var(--text-primary)] underline cursor-pointer text-[10px]"
+              >
+                Clear
+              </button>
             </div>
           )}
 
@@ -1999,6 +2159,7 @@ export default function World3DViewport({
                   ["entities", "Entities [2]", layers.entities, () => toggleLayer("entities"), Box],
                   ["walls", "Walls [W]", layers.walls, () => toggleLayer("walls"), Layers],
                   ["topology", "Topology [T]", layers.topology, () => toggleLayer("topology"), Workflow],
+                  ["bounds", "Bounds [B]", Boolean(layers.bounds), () => toggleLayer("bounds"), Box],
                   ["grid", "Grid [G]", gridVisible, toggleGrid, Grid],
                   ["oversized", "Noise [O]", layers.oversized, () => toggleLayer("oversized"), AlertTriangle],
                   ["uncertainty", "Uncertainty [U]", layers.uncertainty, () => toggleLayer("uncertainty"), Sparkles],
@@ -2024,6 +2185,9 @@ export default function World3DViewport({
             </IconButton>
             <IconButton label="Fit to scene [F]" onClick={handleFit}>
               <Maximize2 className="w-4 h-4" />
+            </IconButton>
+            <IconButton label="Reset camera [0]" onClick={handleResetCamera}>
+              <RotateCcw className="w-4 h-4" />
             </IconButton>
             <IconButton label={selectedEntityId ? "Focus selected [F]" : "Focus selected (select something first)"} disabled={!selectedEntityId} onClick={handleFocus}>
               <Crosshair className="w-4 h-4" />
@@ -2098,24 +2262,60 @@ export default function World3DViewport({
           </div>
         )}
 
-        {/* Bottom right: metric scale bar (+ uncertainty legend when on) */}
+        {/* Bottom right: metric scale bar, camera orientation, and camera inspection (+ uncertainty legend when on) */}
         <div className="absolute bottom-3 right-3 z-10 flex flex-col items-end gap-2 pointer-events-none">
+          {inspectedCamera && (
+            <div
+              data-testid="camera-inspection-pill"
+              className="pointer-events-auto flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[10px] font-mono"
+              style={{ ...PANEL, color: "var(--text-primary)" }}
+            >
+              <Camera className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>
+                Cam{" "}
+                <strong className="text-[var(--accent)]">
+                  {inspectedCamera.evidence_id || inspectedCamera.id || highlightedEvidenceId}
+                </strong>
+                {" · "}
+                ({inspectedCamera.position_m.map((n) => n.toFixed(2)).join(", ")})
+                {metersKnown ? " m" : " u"}
+              </span>
+              {onSelectEvidence && (
+                <button
+                  type="button"
+                  onClick={() => onSelectEvidence(null)}
+                  aria-label="Clear camera inspection"
+                  className="rounded p-0.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
           {layers.uncertainty && (
             <div className="px-2.5 py-1.5 rounded-md text-[10px] font-mono flex items-center gap-2" style={{ ...PANEL, color: "var(--text-secondary)" }}>
-              <span>Confidence</span>
+              <span>Confidence:</span>
               <span className="h-2 w-2 rounded-full" style={{ background: "var(--conf-low)" }} />
-              <span>low</span>
+              <span>Low</span>
               <span className="h-2 w-2 rounded-full" style={{ background: "var(--conf-high)" }} />
-              <span>high</span>
+              <span>High</span>
+              <span className="h-2 w-2 rounded-full" style={{ background: "var(--conf-unknown)" }} />
+              <span>Unknown</span>
             </div>
           )}
           {scale ? (
             <div className="flex flex-col items-end gap-1 text-[10px] font-mono" style={{ color: "var(--text-secondary)" }} aria-label="Scale bar">
-              <span>{formatMeters(scale.meters)}</span>
+              <span>
+                {camInfo ? `Az ${Math.round(camInfo.azimuthDeg)}° · El ${Math.round(camInfo.elevationDeg)}° · ` : ""}
+                {formatMeters(scale.meters)}
+              </span>
               <div style={{ width: scale.px, height: 6, borderLeft: "1px solid var(--text-secondary)", borderRight: "1px solid var(--text-secondary)", borderBottom: "1px solid var(--text-secondary)" }} />
             </div>
           ) : !metersKnown ? (
-            <span className="text-[10px] font-mono text-[var(--text-tertiary)]">scale unknown (model units)</span>
+            <span className="text-[10px] font-mono text-[var(--text-tertiary)]">
+              {camInfo ? `Az ${Math.round(camInfo.azimuthDeg)}° · El ${Math.round(camInfo.elevationDeg)}° · ` : ""}
+              scale unknown (model units)
+            </span>
           ) : null}
         </div>
 

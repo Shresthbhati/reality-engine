@@ -141,6 +141,7 @@ def run_for_job(
     observations: Mapping[str, Mapping[str, Any]] | None = None,
     detection: str | None = None,
     pipeline_options: Mapping[str, Any] | None = None,
+    scene_intelligence: bool | None = None,
 ) -> dict[str, Any]:
     """Run the flow on the job's evidence files and return the compact facts for the job report.
 
@@ -168,8 +169,43 @@ def run_for_job(
         except (OSError, ValueError, KeyError):
             return {"status": "failed", "run_id": job_id, "duplicate_execution": True,
                     "error": "this job already has evidence on disk but its snapshot is unreadable; it was not re-run"}
-    real = [str(s) for s in sources if not str(s).startswith("virtual:") and os.path.isfile(str(s))]
-    skipped = len(sources) - len(real)
+    raw_real = [str(s) for s in sources if not str(s).startswith("virtual:") and os.path.isfile(str(s))]
+    skipped = len(sources) - len(raw_real)
+    real: list[str] = []
+    video_ingestion_facts: list[dict[str, Any]] = []
+    _VIDEO_EXTS = {".mp4", ".mov", ".webm", ".avi", ".mkv"}
+    for src_path in raw_real:
+        if Path(src_path).suffix.lower() in _VIDEO_EXTS:
+            try:
+                import cv2
+
+                from engine.pipeline.perception_services import process_video_file
+
+                v_res = process_video_file(src_path, max_keyframes=8)
+                kf_dir = root / "video_keyframes"
+                kf_dir.mkdir(parents=True, exist_ok=True)
+                kf_records = []
+                for kf in v_res["keyframes"]:
+                    kf_path = kf_dir / f"{Path(src_path).stem}_f{kf['frame_index']:05d}.jpg"
+                    cv2.imwrite(str(kf_path), cv2.cvtColor(kf["rgb"], cv2.COLOR_RGB2BGR))
+                    real.append(str(kf_path))
+                    kf_records.append({
+                        "keyframe_path": str(kf_path),
+                        "frame_index": kf["frame_index"],
+                        "timestamp_s": kf["timestamp_s"],
+                        "camera_moving": kf["camera_moving"],
+                    })
+                video_ingestion_facts.append({
+                    "video_path": src_path,
+                    "fps": v_res["fps"],
+                    "decoded_frames": v_res["decoded_frames"],
+                    "dropped_duplicate_count": v_res["dropped_duplicate_count"],
+                    "keyframes": kf_records,
+                })
+            except Exception as exc:  # noqa: BLE001
+                video_ingestion_facts.append({"video_path": src_path, "status": "failed", "error": f"{type(exc).__name__}: {exc}"})
+        else:
+            real.append(src_path)
     if not real:
         return {"status": "skipped", "reason": "no readable evidence image files", "skipped_sources": skipped, "run_id": job_id}
     try:
@@ -218,7 +254,10 @@ def run_for_job(
         relations_fn = None
         surfaces_fn = None
         if use_spatial:  # the spatial_intelligence package decides identity across views and supplies relationships
-            from engine.multiengine.spatial_stage import make_scene_pair_scorer, make_scene_relations_fn
+            from engine.multiengine.spatial_stage import (
+                make_scene_pair_scorer,
+                make_scene_relations_fn,
+            )
 
             scorer = make_scene_pair_scorer(scene_state, scorer)
             relations_fn = make_scene_relations_fn(scene_state)
@@ -269,6 +308,38 @@ def run_for_job(
     facts["detection_pipeline"] = _detection_facts(mode, det_stage, det_note, adapters, res.snapshot)
     if facts["detection_pipeline"].get("problems") and facts["status"] == "complete":
         facts["status"] = "partial"  # a missing pipeline / missing masks is never reported as a finished detection stage
+    # Multi-engine evidence pass: run every available registered perception engine on this job's evidence, import its
+    # observations into the SAME append-only Evidence Matrix the flow used, and carry the resulting lineage into the
+    # world that is persisted below. An engine that failed, timed out, was cancelled or is unavailable is recorded as a
+    # run with that status and its reason -- it is never replaced by an invented result.
+    multi_engine_lineage: dict[str, Any] | None = None
+    try:
+        if should_cancel is not None and should_cancel():
+            # A cancelled run starts no new engine work: the multi-engine pass is not
+            # started, and that is recorded rather than reported as an empty success.
+            raise _CancelledBeforeMultiEngine()
+        from engine.pipeline.perception_services import run_multi_engine_for_job
+
+        pairs = [(real[i], real[i + 1]) for i in range(len(real) - 1)] if len(real) >= 2 else None
+        me_facts = run_multi_engine_for_job(sources=real, run_id=job_id, cameras=cameras, pairs=pairs,
+                                            matrix_root=root)
+        facts["multi_engine"] = me_facts
+        matrix_import = me_facts.get("matrix_import") if isinstance(me_facts, dict) else None
+        if isinstance(matrix_import, dict) and matrix_import.get("status") == "imported":
+            from engine.pipeline.perception_services import world_lineage_block
+
+            multi_engine_lineage = world_lineage_block(matrix_import)
+        elif isinstance(matrix_import, dict):
+            # A refused or incomplete import is reported as such; it never becomes a success.
+            multi_engine_lineage = {"status": matrix_import.get("status"), "reason": matrix_import.get("reason"),
+                                    "n_observations_imported": matrix_import.get("n_observations_imported", 0)}
+        if multi_engine_lineage is not None:
+            facts["multi_engine_evidence"] = multi_engine_lineage
+            write_multi_engine_evidence(root, multi_engine_lineage)
+    except _CancelledBeforeMultiEngine:
+        facts["multi_engine"] = {"status": "cancelled", "reason": "the run was cancelled before the multi-engine pass started"}
+    except Exception as exc:  # noqa: BLE001 -- multi-engine is additive; never sinks the job
+        facts["multi_engine"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     facts["world_ir"] = persist_world(root, job_id, res.bridge)
     if facts["status"] == "complete" and facts["world_ir"]["status"] != "persisted":
         facts["status"] = "partial"  # a flow that finished but whose canonical world was not persisted and verified is not a success
@@ -279,6 +350,48 @@ def run_for_job(
         facts["lifting"] = {k: v for k, v in after.items() if k != "depth"}
     if res.snapshot.get("surfaces") is not None:
         facts["surfaces"] = res.snapshot["surfaces"]
+    if video_ingestion_facts:
+        facts["video_ingestion"] = video_ingestion_facts
+    # NOTE: the multi-engine pass runs ONCE, above, with ``matrix_root`` set (it is the pass that imports its
+    # observations into this run's Evidence Matrix). Re-running the registry here without ``matrix_root`` used to
+    # overwrite ``facts["multi_engine"]`` with a second, unimported pass -- losing ``matrix_import``/``mask_store_uri``
+    # (the lineage the world inherits) and paying for every engine twice. Do not add a second pass.
+    use_si = scene_intelligence if scene_intelligence is not None else (
+        os.environ.get("RE_EVIDENCE_WORLD_SCENE_INTEL", "").strip().lower() in ("1", "true", "yes", "on")
+    )
+    try:
+        from engine.pipeline.perception_services import (
+            SPATIAL_INPUTS_FILE,
+            extract_structural_regions,
+            get_inputs_provider,
+            run_inference_plan,
+            select_inference_plan_for_inputs,
+        )
+
+        if use_si:
+            plan = select_inference_plan_for_inputs(real, has_video=bool(video_ingestion_facts))
+            orch_res = run_inference_plan(real, run_id=job_id, plan=plan, cameras=usable)
+            si_v1 = orch_res.spatial_inputs
+            facts["scene_intelligence"] = {
+                "plan_name": plan.plan_name,
+                "structural_regions": extract_structural_regions(orch_res.scene_graph)["counts"],
+                "room_hypotheses": [h.to_dict() for h in orch_res.scene_graph.room_hypotheses],
+                "telemetry": orch_res.telemetry,
+            }
+        else:
+            provider = get_inputs_provider("evidence_matrix_snapshot")
+            si_v1 = provider(job_id, res.snapshot, cameras=usable, sources=real)
+        si_payload = si_v1.write_json(root / SPATIAL_INPUTS_FILE)
+        facts["spatial_inputs_v1"] = {
+            "schema_version": si_v1.schema_version,
+            "file": SPATIAL_INPUTS_FILE,
+            "observation_count": len(si_v1.observations),
+            "camera_count": len(si_v1.cameras),
+            "scale_basis": si_v1.scale_state.basis,
+            "content_sha256": si_payload["content_sha256"],
+        }
+    except Exception as exc:  # noqa: BLE001 -- explicit error reporting, never silent
+        facts["spatial_inputs_v1"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     try:  # reproducibility record: a failure to write it is reported, never fatal and never silent
         from engine.multiengine import run_manifest
 
@@ -291,6 +404,19 @@ def run_for_job(
 
 
 WORLDSTORE_REL = "worldstore"
+
+
+def run_artifact_store(run_dir: Path) -> Any:
+    """The stores that hold one run's geometry payloads, in resolution order.
+
+    The evidence-to-world flow writes meshes and point clouds into the run's Evidence Matrix store (`<run>/artifacts`); the run's
+    WorldStore keeps the version records and any payload written through it (`<run>/worldstore/artifacts`). A reader handed only one
+    of them silently loses the other's geometry, so export and the viewer resolve through both.
+    """
+    from world_ir.artifact_store import ChainedArtifactStore, FileArtifactStore
+
+    d = Path(run_dir)
+    return ChainedArtifactStore([FileArtifactStore(d / "artifacts"), FileArtifactStore(d / WORLDSTORE_REL / "artifacts")])
 
 
 _CYCLE_RE = re.compile(r"cross_entity_cyclic_support: cyclic vertical support relationship detected between (\S+) and (\S+)")
@@ -360,6 +486,13 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
                     "entities": 0, "geometries": 0}
         world = WorldIR(id=f"evw-{job_id}", name=f"evidence world {job_id}")
         bridge.apply_to(world)
+        lineage = read_multi_engine_evidence(root)
+        if lineage:
+            # Lineage of the evidence behind this world (which engines contributed which
+            # observations, and what did not run). Not geometry: it never invents an entity.
+            # Read from the run directory, so persisting the same run again (a retry) sees
+            # the same lineage and reproduces the same content-addressed version.
+            world.metadata["multi_engine_evidence"] = lineage
         withheld = _withhold_unresolved_duplicates(world)
         counts = {"entities": len(world.entities), "geometries": len(world.geometries), "withheld_entities": len(withheld)}
         errors = [str(i) for i in validate_world_ir(world).errors]
@@ -388,6 +521,40 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
                 "reload_verified": True, "validation": "valid", **counts}
     except Exception as exc:  # noqa: BLE001 -- recorded, never a silent success and never a failed job
         return {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+
+
+class _CancelledBeforeMultiEngine(Exception):
+    """Internal signal: the operator cancelled before the multi-engine pass began."""
+
+
+MULTI_ENGINE_EVIDENCE_FILE = "multi_engine_evidence.json"
+
+
+def write_multi_engine_evidence(root: Path, block: Mapping[str, Any]) -> bool:
+    """Record the multi-engine evidence lineage of this run beside its evidence.
+
+    It lives in the run directory (not only in the job report) so the world that is
+    persisted carries traceable engine lineage, and so persisting the same run again
+    reproduces the same world version instead of a new one per run.
+    """
+    try:
+        root = Path(root)
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / (MULTI_ENGINE_EVIDENCE_FILE + ".tmp")
+        tmp.write_text(json.dumps(dict(block), sort_keys=True), encoding="utf-8")
+        os.replace(tmp, root / MULTI_ENGINE_EVIDENCE_FILE)
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def read_multi_engine_evidence(root: Path) -> dict[str, Any] | None:
+    """The recorded lineage, or None when the run has none (never an empty invention)."""
+    try:
+        data = json.loads((Path(root) / MULTI_ENGINE_EVIDENCE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data else None
 
 
 COMMITTED_VERSION_FILE = "committed_version.json"

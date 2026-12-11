@@ -166,6 +166,29 @@ def _lift_mask(enc: Any, photo_wh: tuple[int, int], depth_wh: tuple[int, int]) -
     return np.asarray(Image.fromarray(m.astype(np.uint8) * 255).resize(depth_wh, Image.NEAREST)) > 0
 
 
+def _point_observers(pts_list: Sequence[Sequence[float]],
+                     observations: Mapping[str, Mapping[str, Any]] | None) -> list[list[str]] | None:
+    """Per sparse point, the sources whose own keypoints include it (or None when that cannot be built).
+
+    Used to keep an OCCLUDED view out of a cross-view depth pair: if the sparse model did not observe
+    the point in that view, a depth sample near its projection is probably another surface in front.
+    """
+    if not observations:
+        return None
+    index: dict[tuple[float, float, float], set[str]] = {}
+    for p in pts_list:
+        key = (round(float(p[0]), 5), round(float(p[1]), 5), round(float(p[2]), 5))
+        index.setdefault(key, set())
+    for src, own in observations.items():
+        for p in own.get("xyz", []) or []:
+            key = (round(float(p[0]), 5), round(float(p[1]), 5), round(float(p[2]), 5))
+            if key in index:
+                index[key].add(src)
+    if not any(v for v in index.values()):
+        return None
+    return [sorted(index[(round(float(p[0]), 5), round(float(p[1]), 5), round(float(p[2]), 5))]) for p in pts_list]
+
+
 def run_spatial_stage(
     matrix: EvidenceMatrix,
     *,
@@ -271,10 +294,40 @@ def run_spatial_stage(
             det_obs[b.observation_id] = b
     report["fusion"] = _fuse_depth(matrix, [(s, cameras[s], depth_maps[s], images[s]) for s in depth_maps if s in cameras])
     state["fusion"] = report["fusion"]  # the surface compiler prefers this fused surface over its own point-cloud mesh
+    # cross-view depth consistency: do the aligned depth maps of different views agree on the same surface?
+    # Measured in the job's SfM gauge (scale-invariant disagreement); a failed measurement is recorded, never hidden.
+    try:
+        from reconstruction.stage_depth_consistency import measure_cross_view_depth_consistency
+
+        report["depth_consistency"] = measure_cross_view_depth_consistency(
+            {s: depth_maps[s] for s in depth_maps}, {s: cameras[s] for s in depth_maps if s in cameras}, pts_list,
+            observers=_point_observers(pts_list, observations),
+        )
+    except Exception as exc:  # noqa: BLE001 -- an honest "unavailable" beats a crashed stage or a silent skip
+        report["depth_consistency"] = {
+            "status": "unavailable",
+            "reason": f"cross-view depth consistency could not be measured: {type(exc).__name__}: {exc}",
+        }
+    state["depth_consistency"] = report["depth_consistency"]
+    # Publish the aligned depth and its cameras BEFORE the detection branch: the surfaces stage builds room
+    # geometry from depth alone, and an empty detection set must not starve it (measured: a real 10-photo run
+    # fused 2 depth maps into a verified 78,869-triangle mesh while the surfaces stage reported "no aligned
+    # depth maps", because this state was only written on the detections path).
+    state.update({
+        "aligned": {src: (depth_maps[src], cameras[src]) for src in depth_maps},  # per image: aligned depth + its JOB-frame camera
+        "aligned_depth_observations": {src: image_of[src][3]["depth_observation"] for src in depth_maps},
+        "surface_depth_available": len(depth_maps),
+    })
     if not det_inputs:
         refused = sum(i["rejected"] for i in report["images"])
         if refused:  # the depth maps WERE examined and refused: that is a result (rejections on record), not a skipped stage
             return {**report, "lifted": 0, "rejected": refused, "reason": "no image's depth map could be aligned to the SfM geometry"}
+        if depth_maps:
+            # depth WAS aligned and fused; only lifting needed detections. The old message claimed no image had
+            # alignable depth, which was false on a real run that had already produced a TSDF mesh.
+            return {**report, "status": "skipped",
+                    "reason": f"depth was aligned for {len(depth_maps)} image(s) and fused into a surface, but no detection was "
+                              "available to lift into a physical entity"}
         return {**report, "status": "skipped", "reason": "no image has both a registered camera and an alignable depth map"}
 
     z_med = float(np.median([np.median(m[np.isfinite(m) & (m > 0)]) for m in depth_maps.values()]))
@@ -361,8 +414,6 @@ def run_spatial_stage(
     state.update({
         "lifted_ids": lifted_ids, "entity_of": entity_of, "merged": {e.canonical_entity_id: e for e in scene.merged_entities},
         "relationships": list(scene.spatial_relationships), "refusals": dict(scene.refusal_reasons), "ray_threshold": ray,
-        "aligned": {src: (depth_maps[src], cameras[src]) for src in depth_maps},  # per image: aligned depth + its JOB-frame camera (for surfaces)
-        "aligned_depth_observations": {src: image_of[src][3]["depth_observation"] for src in depth_maps},  # the depth record each map came from
     })
     report.update({
         "lifted": len(lifted_ids), "detections_in": len(det_inputs), "merged_entities": len(scene.merged_entities),

@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -70,10 +72,15 @@ app = FastAPI(title="Reality Engine API", version="0.1.0")
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    log.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
+    # The request-id middleware is outermost, so the ID exists even when auth
+    # or routing failed before the handler ran. Log it: a 500 response must be
+    # traceable to one request without echoing internals to the caller.
+    rid = getattr(request.state, "request_id", "-")
+    log.exception("Unhandled server exception request_id=%s on %s %s: %s", rid, request.method, request.url.path, exc)
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred. Request ID logged."},
+        headers={"X-Request-ID": rid},
     )
 
 
@@ -93,6 +100,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Outermost middleware: every response, including failures short-circuited by
+# auth/CORS, carries a traceable request ID. An incoming ID is trusted only if
+# it is a bounded, printable token -- an attacker-supplied header must never be
+# reflected verbatim into a response or a log line.
+_SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    incoming = request.headers.get("X-Request-ID", "").strip()
+    rid = incoming if _SAFE_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
+    request.state.request_id = rid
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = rid
+    return response
 
 # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
 for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):

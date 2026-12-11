@@ -78,6 +78,8 @@ export interface Geometry extends BoundingBox {
   triangle_count?: number | null;
   data_uri?: string;
   data_hash?: string;
+  length_units?: string;
+  is_physically_metric?: boolean;
   provenance?: ProvenanceType;
   confidence?: number;
   observations?: Observation[];

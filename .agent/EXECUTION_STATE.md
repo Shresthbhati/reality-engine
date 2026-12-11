@@ -17,7 +17,7 @@ Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and
 
 Known shared blockers, not caused by these PRs: `origin/main`'s `apps/api/models.py` lacks `JobLog` / `ExportRecord` / `WorldShareLink`, so test modules fail at import and every PR is red there; the CI static-analysis gate also fails on pre-existing repository-wide counts.
 
-Next action: record which device runs `patch_match_stereo` (COLMAP 4.2 picks it itself; `use_gpu` is not an option any more) and repeat the cap experiment with the device known. Independent of that: repair the shared `apps/api/models.py` with its owner so CI can go green.
+Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_compute_app_count` / `peak_gpu_memory_mb`, sampled via nvidia-smi during patch_match_stereo). Capped run now measured on GPU (cuda, 3 apps, 1342 MiB peak, 146.641 s vs 368.019 s baseline); cap stays opt-in/off (81 % fewer points). Remaining: (a) capture baseline device on the instrumented code, (b) fix the NaN-handling in `scripts/dense_cap_experiment.py` coverage step, (c) repair shared `apps/api/models.py` with its owner so CI can go green.
 
 ## Branch / Commit
 - Branch: `feat/day4-real-geometry-measurements` (from `main`, PR #395 MERGED)

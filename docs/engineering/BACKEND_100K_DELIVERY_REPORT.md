@@ -1,7 +1,7 @@
 # Backend 100K Engineering Programme — Delivery Report
 
-**Date:** 2026-12-11. **Branch:** `opencode/request-tracing`. **HEAD:** `bba2b32f`.
-**Base:** `origin/main` @ `a70c1490`. **Net diff vs main:** 1,399 insertions / 142 deletions = **+1,257 LOC** (18 files, including docs and state files).
+**Date:** 2026-12-11. **Branch:** `opencode/request-tracing`. **HEAD:** `1a0a9bb3`.
+**Base:** `origin/main` @ `a70c1490`. **Net diff vs main:** 1,779 insertions / 143 deletions = **+1,636 LOC** (22 files, including docs).
 **Not pushed:** this branch was not pushed (no authorisation). PRs #478/#479/#480 were not merged or closed.
 
 ## Scope honesty

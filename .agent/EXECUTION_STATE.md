@@ -201,6 +201,17 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - WS6 Confidence audit: SOLVED — docs/audits/CONFIDENCE_AUDIT.md (perception/multi_engine_stage.py reports failed/timeout/skipped/cancelled engines with status+reason, never substitutes; perception/detection_adapter.py leaves calibrated_probability=None and is_calibrated=False — honest, no invented confidence; detection_adapter.py grounded via ontology_grounding.ground_label with honest resolved=False fallback).
 - WS7 Product acceptance: acceptance suite in tests/integration/ (test_export_acceptance.py 11 passed, test_acceptance_failure_injection.py 11 passed, test_golden_e2e_workflow.py 5 passed, test_real_photo_acceptance.py 1 skipped honestly).
 
+## 2026-12-11: PR recovery + P0 regression repair (OpenCode)
+
+- Baseline: origin/main a70c1490. 34 open PRs (#439-#472), all preservation snapshots.
+- Baseline focused suite: 72 passed, 1 deselected.
+- Closed 15 D-category PRs (#439/#441/#446/#447/#449/#450/#455/#456/#457/#458/#459/#460/#461/#463/#464) with documented reasons (pure duplicates / generated artifacts / catastrophic 268K-line deletion).
+- P0 #467 (pipeline cache): repaired on branch; 10 new cache-integrity tests pass, 41 combined pass. Comment added.
+- P0 #471 (tenant isolation): repaired in PR branch (0 -> 4 guards); 137 room-geometry + 4 adversarial tests pass. Comment added.
+- P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
+- Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
+- Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+
 ## Antigravity session — Reality Studio & Spatial UX (2026-12-11)
 - Branch/worktree: `agent/antigravity-studio-ux` in `.antigravity/worktrees/studio-ux` (from `origin/main` @ `a70c1490`).
 - Completed:

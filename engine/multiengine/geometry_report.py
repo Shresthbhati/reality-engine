@@ -218,6 +218,8 @@ class MeasurementInput:
     pair_rotations: list[dict[str, Any]] | None = None  # rows with a,b,R (relative_pose.R) + engine
     runtime_by_stage: dict[str, float] | None = None
     vram_tracker: VramTracker | None = None
+    #: The stage's measured cross-view depth consistency record, when it produced one.
+    depth_consistency_report: dict[str, Any] | None = None
 
 
 @dataclass
@@ -394,14 +396,17 @@ def _measure_aligned_depth(inp: MeasurementInput) -> dict[str, Any]:
         out["units"] = inp.sparse_scale_units
         out["held_out_relative_rmse"] = None
         out["reason"] = "no depth record aligned successfully"
-    # cross-view depth consistency, when a pair of aligned depth maps + their cameras + relative pose are present
-    if inp.fusion_report and inp.registered_cameras and n_aligned:
-        try:
-            out["depth_consistency"] = {"status": "unavailable", "reason": "depth consistency requires paired aligned depth maps + relative pose in the same frame; not propagated to the stage yet"}
-        except Exception:
-            out["depth_consistency"] = {"status": "unavailable", "reason": "depth consistency not computed"}
+    # cross-view depth consistency: the stage's own measured record, when the run produced one
+    measured = inp.depth_consistency_report
+    if measured is None and inp.fusion_report:
+        measured = inp.fusion_report.get("depth_consistency")
+    if measured:
+        out["depth_consistency"] = measured
     else:
-        out["depth_consistency"] = {"status": "unavailable", "reason": "no fusion report or no aligned depth pairs"}
+        out["depth_consistency"] = {
+            "status": "unavailable",
+            "reason": "the run produced no cross-view depth consistency record (no aligned depth for at least two views)",
+        }
     return out
 
 

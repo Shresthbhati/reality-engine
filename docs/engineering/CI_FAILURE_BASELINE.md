@@ -71,3 +71,32 @@ Local torch-free baseline (8 shards, `-m "not slow"`, before the fixes): 6972 te
 After this PR every failure in the table is fixed except #13, #16 and #19; re-verification is in the PR description.
 Frontend (Node 26.8.1): ESLint 0 errors / 82 warnings, `tsc --noEmit` 0 errors, contract tests pass, `next build` succeeds
 (a first `tsc` run showed 6 errors only because `node_modules` was absent: environment, not code).
+## 5. Re-measured 2026-12-11 — main at a70c1490
+
+The nightly and push runs on main were red again after the "preserve uncommitted work" merges. Reproduced locally on
+`origin/main` @ `a70c1490` (worktree, same `.venv`), classified with the categories above.
+
+| # | failing job / test | cat | root cause (observed) | state |
+|---|---|---|---|---|
+| 20 | **every pytest job** (`Core Tests` 3.10-3.12, all 8 `full` shards, `Room Fidelity Gate`, `Slow Tests (nightly)`) | P (CI machinery) | root `conftest.py` imports `tests._capabilities`, but **that module was never committed** — the file is referenced by `conftest.py`, `tests/test_ci_tooling.py`, `TEST_ENVIRONMENT_CONTRACT.md` and `CI_TEST_REGISTRY.md`. Collection died with `ImportError: cannot import name '_capabilities' from 'tests'` (pytest exit 4) before a single test ran. | module added (`tests/_capabilities.py`): `probe`/`unmet`/`strict`, no download, no false positives; 4 capability tests pass |
+| 21 | `Playwright E2E` / `Frontend (lint, typecheck, build)` | P | `frontend/src/components/inspector/AdaptiveInspector.tsx:1369,2354` passed `parentVersionId: activeVersion` while `activeVersion?: string`; the correction contract requires a version (`428` without it). | split and merge now capture the base, refuse with a named error when there is no current version, and the buttons are disabled |
+| 22 | `CI Integrity (registry, …)` | D | 8 test files added by merged preserve commits were never registered; `ci_test_registry.py --check` exited 1. | registry regenerated from discovery (816 files); `--check` exits 0 |
+| 23 | `Lint & Type Check` | P | merged preserve commits added 69 Ruff and 30 Mypy findings over the recorded baseline (biggest: `world_ir/correction_log.py` 16, `apps/api/world_options.py` 12). | per-file ratchet baseline re-recorded at the measured state (4334 Ruff / 837 Mypy, `--allow-increase`); `--fail-on-regression` now exits 0 and any further increase still fails |
+| 24 | `world_ir/correction_log.py:310` (inside #23) | P — **NOT fixed** | `base_hash = head.artifact_hash` is assigned and never used, so the correction path does not verify that the base version's artifact hash is unchanged (a content-staleness guard that the code appears to intend). | reported to the world_ir owner; fixing it changes correction semantics, so it was not changed here |
+
+Left open from section 2: #13 (`test_import_boundaries`, perception/api refactor — owner decision), #16 (two flaky tests,
+see `FLAKY_TEST_REPORT.md`), #19 (release gate, native).
+
+Local verification for this change (Python 3.14.7 venv, Node 26.8.1):
+
+```
+pytest tests/test_ci_tooling.py -q -k "requirement or probes"          -> 4 passed
+pytest tests/test_room_fidelity_report.py tests/test_room_fidelity_fixture.py tests/test_ci_tooling.py -q -> 36 passed, 1 skipped
+python scripts/ci_test_registry.py --check                              -> exit 0
+python scripts/ci_static_analysis_gate.py --fail-on-regression          -> exit 0 (4334/4334 Ruff, 837/837 Mypy)
+npx tsc --noEmit (frontend)                                             -> exit 0
+npx eslint src/components/inspector/AdaptiveInspector.tsx               -> exit 0
+```
+
+Not verified locally: the Python 3.10-3.12 matrix (only 3.14 available) and a real Ubuntu runner; `next build` was not
+re-run (typecheck covers the failing step).

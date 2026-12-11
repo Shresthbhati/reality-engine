@@ -2594,7 +2594,8 @@ function MultiSelectionPanel({
 
   const handleMerge = async () => {
     if (!primary || secondaries.length === 0 || isHistoricalVersion) return;
-    if (!activeVersion) {
+    const base = activeVersion;
+    if (!base) {
       setMergeError("Cannot merge: this world has no committed version yet.");
       return;
     }
@@ -2607,7 +2608,7 @@ function MultiSelectionPanel({
         primaryEntityId: primary.id,
         secondaryEntityIds: secondaries.map((s) => s.id),
         note: reason || "Merge multi-selected entities",
-        parentVersionId: activeVersion,
+        parentVersionId: base,
       });
       setMergeSuccess(`Merged into ${primary.name || primary.id} (version ${res.version_id.slice(0, 8)}).`);
       setConfirmMerge(false);

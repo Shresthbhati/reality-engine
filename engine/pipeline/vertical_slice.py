@@ -143,6 +143,17 @@ class VerticalSliceOptions:
     mesh_enabled: bool = True
     mesh_voxel_size_m: float = 0.02
     mesh_poisson_depth: int = 10
+    #: Gauge-aware meshing. With a RELATIVE (unanchored SfM) world the default is to skip:
+    #: extents in metres are unknown, and a mesh labelled in metres would be a lie. Set True to
+    #: reconstruct the surface anyway IN THE SFM GAUGE: the geometry then records
+    #: ``length_units="sfm_gauge"`` and ``is_physically_metric=False``, and no consumer may
+    #: present its extents as metres. This is what lets a capture with no survey produce a
+    #: surface at all; it does not make the capture metric.
+    mesh_allow_relative_scale: bool = False
+    #: Voxel size for GAUGE meshing, as a fraction of the fused cloud's bounding-box diagonal.
+    #: A metre constant is meaningless in gauge units (0.02 in a 50-unit scene is 2500x too
+    #: fine), so gauge mode scales with the scene; metric mode uses ``mesh_voxel_size_m``.
+    mesh_voxel_relative_fraction: float = 0.005
 
     #: Dense-MVS stage (P6-01): run COLMAP patch_match_stereo +
     #: stereo_fusion over the sparse model and ingest fused.ply as a
@@ -2196,11 +2207,13 @@ def _mesh_stage(result, world, options, scale_state: str):
             "note": "no artifact_store configured -- a mesh without a "
             "persistent artifact would be untraceable",
         }
-    if scale_state != "metric":  # ScaleState.METRIC.value
+    gauge_mesh = scale_state != "metric"  # ScaleState.METRIC.value
+    if gauge_mesh and not options.mesh_allow_relative_scale:
         return {
             "status": "skipped",
             "note": "world is not METRIC-scale -- meshing unit-less points "
-            "would silently claim meters",
+            "would silently claim meters (set mesh_allow_relative_scale=True to "
+            "reconstruct the surface in the declared SfM gauge)",
         }
 
     # Input quantity/quality gate BEFORE preprocess viability and backend
@@ -2253,8 +2266,17 @@ def _mesh_stage(result, world, options, scale_state: str):
         tuple(float(c) for c in pose.position) for pose in result.camera_poses
     ]
 
+    if gauge_mesh:
+        _p = _np.asarray(points, dtype=float)
+        _diag = float(_np.linalg.norm(_p.max(axis=0) - _p.min(axis=0))) if len(_p) else 0.0
+        voxel_size = max(_diag * options.mesh_voxel_relative_fraction, 1e-9)
+        voxel_size_basis = f"{options.mesh_voxel_relative_fraction:g} x cloud diagonal ({_diag:.6g} gauge units)"
+    else:
+        voxel_size = options.mesh_voxel_size_m
+        voxel_size_basis = "mesh_voxel_size_m"
+
     try:
-        downsampled, _ = voxel_downsample(points, options.mesh_voxel_size_m)
+        downsampled, _ = voxel_downsample(points, voxel_size)
         kept, outlier_facts = statistical_outlier_filter(downsampled)
         # The triangulated sparse points define the plausible scene
         # envelope; depth-derived points beyond it are unprojection
@@ -2281,6 +2303,11 @@ def _mesh_stage(result, world, options, scale_state: str):
             colmap_binary=colmap_binary,
             depth=options.mesh_poisson_depth,
         )
+        if gauge_mesh and getattr(mesh, "units", "meter").lower() in {"meter", "meters", "metre", "metres"}:
+            # MeshData defaults to ``units="meter"``; the surface itself is fine, the unit label would be
+            # a false claim. Re-label the artifact so every reader (export, viewer, report) sees the gauge.
+            mesh = type(mesh)(vertices=mesh.vertices, faces=mesh.faces, normals=mesh.normals,
+                              uvs=mesh.uvs, units="sfm_gauge", frame=mesh.frame)
     except (MeshingUnavailableError, MeshingError, ValueError) as exc:
         return {"status": "failed", "note": f"{type(exc).__name__}: {exc}"}
 
@@ -2323,12 +2350,19 @@ def _mesh_stage(result, world, options, scale_state: str):
                 "manifold": _mesh_manifold_status(mesh),
                 "input_points_fused": len(points),
                 "input_points_meshed": len(kept),
-                "voxel_size_m": options.mesh_voxel_size_m,
+                "voxel_size": voxel_size,
+                "voxel_size_basis": voxel_size_basis,
                 "poisson_depth": options.mesh_poisson_depth,
                 "colmap_binary": colmap_binary,
+                # the unit contract travels WITH the geometry: a gauge mesh is a valid surface,
+                # never a metric one.
+                "scale_state": scale_state,
+                "length_units": "sfm_gauge" if gauge_mesh else "metres",
+                "is_physically_metric": not gauge_mesh,
                 "note": "screened Poisson over camera-oriented depth-fused "
-                "cloud (metric-by-alignment); trimmed surface, typically "
-                "not watertight",
+                "cloud (" + ("unanchored SfM gauge -- extents are NOT metres" if gauge_mesh
+                             else "metric-by-alignment") + "); trimmed surface, "
+                "typically not watertight",
             },
         )],
     )
@@ -2368,6 +2402,11 @@ def _mesh_stage(result, world, options, scale_state: str):
         "artifact_uri": data_uri,
         "artifact_sha256": data_hash,
         "outlier_filter": outlier_facts,
+        "scale_state": scale_state,
+        "length_units": "sfm_gauge" if gauge_mesh else "metres",
+        "is_physically_metric": not gauge_mesh,
+        "voxel_size": voxel_size,
+        "voxel_size_basis": voxel_size_basis,
     }
 
 def _capture_dataset_dirs(evidence_items):

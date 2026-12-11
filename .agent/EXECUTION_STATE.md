@@ -1,5 +1,24 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
+
+Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 inventory | done | `docs/engineering/RECONSTRUCTION_ENGINE_INVENTORY.md` |
+| 1 gauge-aware meshing | PR #480 | earlier session |
+| 2 camera-registration diagnostics | PR #481 (`4e2180fc`) | `docs/engineering/CAMERA_REGISTRATION_AUDIT.md` |
+| 3 cross-view depth consistency | PR #483 (`2ea3ba2b`) | `docs/engineering/CROSS_VIEW_DEPTH_CONSISTENCY.md` |
+| 4 dense MVS + surface | PR #482 (`0bbbe508`) | `docs/engineering/DENSE_AND_SURFACE_MEASUREMENT.md` |
+| 5 accuracy vs ground truth | BLOCKED: no surveyed reference exists for South Building | — |
+| 6 performance | PR #486: a 512 px / 3-source cap costs 81 % of the fused points and 8.1 pp of sparse coverage, and did NOT save time (patch match 368.0 s -> 752.2 s); cap stays off, device recording is the next step | `docs/engineering/DENSE_CAP_MEASUREMENT.md` |
+| 7 deliverable verification | PR #484 (`e87f83db`, stacked on #483) | `docs/engineering/DELIVERABLE_VERIFICATION.md` |
+
+Known shared blockers, not caused by these PRs: `origin/main`'s `apps/api/models.py` lacks `JobLog` / `ExportRecord` / `WorldShareLink`, so test modules fail at import and every PR is red there; the CI static-analysis gate also fails on pre-existing repository-wide counts.
+
+Next action: record which device runs `patch_match_stereo` (COLMAP 4.2 picks it itself; `use_gpu` is not an option any more) and repeat the cap experiment with the device known. Independent of that: repair the shared `apps/api/models.py` with its owner so CI can go green.
+
 ## Branch / Commit
 - Branch: `feat/day4-real-geometry-measurements` (from `main`, PR #395 MERGED)
 - Commit: `4c1c38d2` — "docs(recovery): add BA consolidation analysis (§4.3) and ops stash comparison (§4.1)" (tip); session commits `8aa06d06` (report + ledger final update), `55f78109` (occlusion tests), `59ca5a39` (report + ledger update), `36050335` (occlusion module), `5a51204a` (evidence_fusion.py refactor), `79c33276` (initial recovery report); prior `290ab106`, `4dc8d258`, `c10f9a2c`, `156f3e36`

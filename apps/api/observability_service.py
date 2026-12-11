@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.models import Job, JobLog, new_id, utcnow
+from apps.api.models import Job, JobLog, JobStageRun, new_id, utcnow
 
 FAILURE_REMEDIATIONS = {
     "InsufficientEvidence": (
@@ -127,6 +127,29 @@ async def get_job_diagnostics(db: AsyncSession, job: Job) -> dict[str, Any]:
     logs = await get_job_logs(db, job.id, limit=500)
     error_logs = [log for log in logs if log["level"] in ("ERROR", "WARNING")]
 
+    # Resource admission is measured and recorded on stage rows. Summarise it
+    # here so a refusal about RAM/VRAM is actionable from /diagnostics alone
+    # (the raw numbers stay in /stages -> metrics).
+    stage_rows = (await db.execute(
+        select(JobStageRun).where(JobStageRun.job_id == job.id)
+        .order_by(JobStageRun.started_at, JobStageRun.id)
+    )).scalars().all()
+    admission: list[dict[str, Any]] = []
+    for row in stage_rows:
+        metrics = row.metrics or {}
+        keys = [k for k in metrics if k.startswith("admission_")]
+        if not keys and not (row.error or "").startswith("admission refused"):
+            continue
+        admission.append({
+            "stage": row.name,
+            "status": row.status,
+            "refused": bool(metrics.get("admission_refused")) or (row.error or "").startswith("admission refused"),
+            "need_ram_mb": metrics.get("admission_need_ram_mb"),
+            "need_vram_mb": metrics.get("admission_need_vram_mb"),
+            "waited_s": metrics.get("admission_waited_s"),
+            "error": row.error if (row.error or "").startswith("admission refused") else None,
+        })
+
     classification, remediation = classify_failure(job.error, job.payload)
 
     # Check if a failed job is diagnosable from logs alone
@@ -153,6 +176,7 @@ async def get_job_diagnostics(db: AsyncSession, job: Job) -> dict[str, Any]:
         "total_log_entries": len(logs),
         "error_entries_count": len(error_logs),
         "recent_error_logs": error_logs[-10:],
+        "admission": admission,
     }
 
 

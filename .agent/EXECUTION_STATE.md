@@ -212,3 +212,9 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+
+## Backend reliability branch (opencode/request-tracing) reconciliation
+Merged main with #478/#479/#480. Unique work retained: X-Request-ID tracing,
+GET /api/system/workers, admission diagnostics, restored concurrent test and
+validation_failure_detail, kill-9 drill, API latency profiler. Final integrated
+regression: 156 passed, 1 skipped. PR #488.

@@ -170,7 +170,7 @@ class Session(Base):
 
 class Location(Base):
     """A real location observation. Only rows with actual device-reported
-    values are written — never fabricated."""
+    values are written â€” never fabricated."""
 
     __tablename__ = "locations"
     __table_args__ = (Index("ix_locations_entity", "entity_type", "entity_id"),)
@@ -620,3 +620,28 @@ class JobStageRun(Base):
 
 
 from apps.api import ownership  # noqa: E402,F401  -- registers the ActivityEvent owner hook
+
+
+class WorldEditState(Base):
+    """Per-world redo list (T-6.7). Undo/redo move the world's HEAD along its immutable version chain; the versions that were
+    undone are remembered here, newest last, so redo survives a reload. A new edit makes the list stale (checked on use)."""
+
+    __tablename__ = "world_edit_state"
+
+    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), primary_key=True)
+    redo: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorldOption(Base):
+    """A named design option (T-4b.3): a plain-language name for one immutable saved version of a world. Saving an option copies
+    nothing; it remembers which version the designer was looking at. Names are unique per world (compared case-insensitively)."""
+
+    __tablename__ = "world_options"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    version_id: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

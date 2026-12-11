@@ -487,3 +487,57 @@ class TestPoissonRealBackend:
         # and the output must roundtrip through our own PLY writer
         rt = MeshData.from_ply_bytes(mesh.to_ply_bytes())
         assert rt.vertices == mesh.vertices and rt.faces == mesh.faces
+
+
+class TestGaugeAwareMeshing:
+    """A capture with no survey must still get a surface -- labelled in gauge units, never metres."""
+
+    def _run(self, monkeypatch, scale_state, **overrides):
+        import engine.pipeline.vertical_slice as vs
+        from engine.pipeline.vertical_slice import VerticalSliceOptions
+        from reconstruction.meshing import MeshData as MD
+        from world_ir.artifact_store import MemoryArtifactStore
+
+        options = VerticalSliceOptions(
+            artifact_store=MemoryArtifactStore(), mesh_enabled=True, mesh_poisson_depth=6,
+            colmap_binary="unused-by-fake-mesher", **overrides,
+        )
+        monkeypatch.setattr(
+            "reconstruction.meshing.surface.reconstruct_surface",
+            lambda *a, **k: MD(vertices=tuple(PYRAMID_V), faces=tuple(PYRAMID_F)),
+        )
+        monkeypatch.setattr("reconstruction.meshing.surface.poisson_mesher_available", lambda binary: True)
+        world = _metric_world()
+        result = _fake_result(_plane_cloud(200), [(0, 0, 2)])
+        return vs._mesh_stage(result, world, options, scale_state), world
+
+    def test_relative_world_still_skips_without_the_flag(self, monkeypatch):
+        facts, _ = self._run(monkeypatch, "relative")
+        assert facts["status"] == "skipped"
+        assert "mesh_allow_relative_scale=True" in facts["note"]
+
+    def test_relative_world_meshes_in_the_declared_gauge_when_allowed(self, monkeypatch):
+        facts, world = self._run(monkeypatch, "relative", mesh_allow_relative_scale=True)
+        assert facts["status"] == "ran"
+        assert facts["scale_state"] == "relative"
+        assert facts["length_units"] == "sfm_gauge"
+        assert facts["is_physically_metric"] is False
+        # gauge meshing must not use a metre constant as its voxel size
+        assert "cloud diagonal" in facts["voxel_size_basis"]
+        meta = world.geometries["geom-mesh-room"].observations[0].metadata
+        assert meta["length_units"] == "sfm_gauge"
+        # the artifact itself must not claim metre extents
+        assert facts["units"] == "sfm_gauge"
+        assert "extent" in facts and "extent_m" not in facts
+        assert meta["is_physically_metric"] is False
+        assert "NOT metres" in meta["note"]
+
+    def test_metric_world_claims_metres_and_keeps_the_metric_voxel(self, monkeypatch):
+        facts, world = self._run(monkeypatch, "metric", mesh_voxel_size_m=0.02)
+        assert facts["status"] == "ran"
+        assert facts["length_units"] == "metres"
+        assert facts["is_physically_metric"] is True
+        assert facts["voxel_size_basis"] == "mesh_voxel_size_m"
+        assert "extent_m" in facts          # a metric mesh may name metre extents
+        meta = world.geometries["geom-mesh-room"].observations[0].metadata
+        assert meta["length_units"] == "metres" and meta["is_physically_metric"] is True

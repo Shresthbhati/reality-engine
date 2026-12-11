@@ -1356,8 +1356,15 @@ function EntityDetails({
                   type="button"
                   data-testid={`split-axis-${axis}`}
                   aria-label={`Split along ${axis.toUpperCase()} axis`}
-                  disabled={submitting || isHistoricalVersion}
+                  disabled={submitting || isHistoricalVersion || !activeVersion}
                   onClick={async () => {
+                    const base = activeVersion;
+                    if (!base) {
+                      setCommitError(
+                        "Select a world version before splitting: a split must name the version it was made against.",
+                      );
+                      return;
+                    }
                     setSubmitting(true);
                     setCommitError(null);
                     try {
@@ -1366,7 +1373,7 @@ function EntityDetails({
                         entityId: entity.id,
                         splitAxis: axis,
                         note: commitMessage || `Split ${entity.id} along ${axis.toUpperCase()}`,
-                        parentVersionId: activeVersion,
+                        parentVersionId: base,
                       });
                       setCommittedVersionResult({
                         version_id: res.version_id,
@@ -2342,6 +2349,13 @@ function MultiSelectionPanel({
 
   const handleMerge = async () => {
     if (!primary || secondaries.length === 0 || isHistoricalVersion) return;
+    const base = activeVersion;
+    if (!base) {
+      setMergeError(
+        "Select a world version before merging: a merge must name the version it was made against.",
+      );
+      return;
+    }
     setMerging(true);
     setMergeError(null);
     setMergeSuccess(null);
@@ -2351,7 +2365,7 @@ function MultiSelectionPanel({
         primaryEntityId: primary.id,
         secondaryEntityIds: secondaries.map((s) => s.id),
         note: reason || "Merge multi-selected entities",
-        parentVersionId: activeVersion,
+        parentVersionId: base,
       });
       setMergeSuccess(`Merged into ${primary.name || primary.id} (version ${res.version_id.slice(0, 8)}).`);
       onSelectEntities?.([primary.id]);
@@ -2453,7 +2467,7 @@ function MultiSelectionPanel({
           />
           <button
             type="button"
-            disabled={merging || isHistoricalVersion || secondaries.length === 0}
+            disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
             onClick={handleMerge}
             className="w-full py-1.5 rounded bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-on-primary font-medium text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >

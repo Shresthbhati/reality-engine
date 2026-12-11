@@ -29,9 +29,13 @@ from typing import Any
 
 import numpy as np
 
-from benchmarks.metrics.geometry import camera_registration, mesh_accuracy_completeness
+from benchmarks.metrics.geometry import (
+    camera_registration,
+    chamfer,
+    fscore,
+    mesh_accuracy_completeness,
+)
 from reconstruction.quality_metrics import mesh_integrity
-from world_ir.geometry_data import MeshData
 
 
 # -------------------------------------------------------------------------- VRAM tracking
@@ -83,15 +87,15 @@ class VramTracker:
             self.record()
             return {"cuda_available": True, "vram_peak_allocated_bytes": self._peak_allocated,
                     "vram_peak_reserved_bytes": self._peak_reserved,
-                    "vram_peak_allocated_mb": round((self._peak_allocated or 0) / 1e6, 2),
-                    "vram_peak_reserved_mb": round((self._peak_reserved or 0) / 1e6, 2)}
+                    "vram_peak_allocated_mb": round(self._peak_allocated / 1e6, 2),
+                    "vram_peak_reserved_mb": round(self._peak_reserved / 1e6, 2)}
         except Exception as exc:
             return {"cuda_available": True, "vram_peak_bytes": None,
                     "reason": f"could not finalize vram record: {type(exc).__name__}: {exc}"}
 
 
 # -------------------------------------------------------------------------- reference poses
-def reference_poses_from_colmap_text(sparse_dir: Path) -> tuple[dict[str, Any], str | None]:
+def reference_poses_from_colmap_text(sparse_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Per-image reference camera-to-world 4x4 poses from a COLMAP text model, or ({}, reason).
 
     Mirrors the real-capture script's own helper; the reference is whatever the dataset ships
@@ -265,14 +269,48 @@ def _measure_registered_cameras(inp: MeasurementInput) -> dict[str, Any]:
                            "source_ids_present": sorted(cam), "placed_cameras": [k for k in cam if cam[k] is not None]}
     ref = reference_poses_from_colmap_text(Path("datasets/south_building/sparse"))[0]
     if ref:
-        est = {k: np.asarray(cam[k].extrinsics.matrix, float)
-               for k in cam if cam[k] is not None and k in ref}
-        # normalize image_name matching
-        ref_poses = {k: camera_to_world_pose(v["R"], v["t"]) for k, v in ref.items()}
+        def _ctow_cam(cam: Any) -> np.ndarray:
+            e = cam.extrinsics
+            q = e.rotation
+            t = e.position
+            w, x, y, z = float(q.w), float(q.x), float(q.y), float(q.z)
+            R = np.array(
+                [
+                    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+                ],
+                float,
+            )
+            P = np.eye(4)
+            P[:3, :3] = R
+            P[:3, 3] = np.array([t.x, t.y, t.z], float)
+            return P
+
+        est = {k: _ctow_cam(cam[k]) for k in cam if cam[k] is not None and k in ref}
+
+        def _ctow_ref(v: dict) -> np.ndarray:
+            q, t = v["R"], v["t"]
+            w, x, y, z = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+            R = np.array(
+                [
+                    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+                ],
+                float,
+            )
+            P = np.eye(4)
+            P[:3, :3] = R
+            P[:3, 3] = np.array([t[0], t[1], t[2]], float)
+            return P
+
+        ref_poses = {k: _ctow_ref(v) for k, v in ref.items()}
         est_poses = {}
         for k, p in est.items():
             est_poses[k] = p
         res = camera_registration(est_poses, ref_poses)
+
         out["reference_model"] = {"kind": "colmap_text_model",
                                   "frame": "colmap_sparse_reference",
                                   "provenance": "the dataset's COLMAP text model (sparse/), used as the only available reference for camera placement — not a survey"}
@@ -300,16 +338,17 @@ def _measure_registered_cameras(inp: MeasurementInput) -> dict[str, Any]:
         if nodes and edges:
             try:
                 pe = pose_graph_cycle_error(nodes, edges)
-                out["pose_graph_cycle_residual_deg"] = {"status": pe["status"], "value": pe.get("value"),
-                                                        "mean_deg": pe.get("mean_deg"), "p95_deg": pe.get("p95_deg"),
-                                                        "max_deg": pe.get("max_deg"), "n_triples": pe.get("n_triples"),
-                                                        "note": "rotation-only: no translation cycle (scale not determined here)"}
+                out["pose_graph_cycle_residual_residual_deg"] = {"status": "measured" if pe.get("metric") else "unavailable",
+                                                                "value": pe.get("value"), "mean_deg": pe.get("mean_deg"),
+                                                                "p95_deg": pe.get("p95_deg"), "max_deg": pe.get("max_deg"),
+                                                                "n_triples": pe.get("n_triples"),
+                                                                "note": "rotation-only: no translation cycle (scale not determined here)"}
             except Exception as exc:
-                out["pose_graph_cycle_residual_deg"] = {"status": "unavailable", "reason": f"cycle residual could not be computed: {type(exc).__name__}: {exc}"}
+                out["pose_graph_cycle_residual_residual_deg"] = {"status": "unavailable", "reason": f"cycle residual could not be computed: {type(exc).__name__}: {exc}"}
         else:
-            out["pose_graph_cycle_residual_deg"] = {"status": "unavailable", "reason": "no measured pair rotations among the inputs"}
+            out["pose_graph_cycle_residual_residual_deg"] = {"status": "unavailable", "reason": "no measured pair rotations among the inputs"}
     else:
-        out["pose_graph_cycle_residual_deg"] = {"status": "unavailable", "reason": "no pair-rotation data supplied"}
+        out["pose_graph_cycle_residual_residual_deg"] = {"status": "unavailable", "reason": "no pair-rotation data supplied"}
     return out
 
 
@@ -320,7 +359,6 @@ def _measure_aligned_depth(inp: MeasurementInput) -> dict[str, Any]:
     n_aligned = sum(1 for r in recs if r.status == "aligned")
     out: dict[str, Any] = {"n_offered": n_offered, "n_aligned": n_aligned,
                            "aligned_fraction": (n_aligned / n_offered if n_offered else 0.0),
-                           "units": (inp.sparse_scale_units or "sfm_units"),
                            "records": [r.alignment for r in recs if r.status == "aligned"]}
     per_rec = []
     for r in recs:
@@ -347,12 +385,15 @@ def _measure_aligned_depth(inp: MeasurementInput) -> dict[str, Any]:
         out["metric_anchor_validated_for_metres"] = (
             bool(g.metric_anchor) and "validated" in str(g.metric_anchor).lower()
         ) or (bool(inp.sparse_metric_anchor) and "validated" in str(inp.sparse_metric_anchor).lower())
+        # The depth record's scale_units is the canonical units field too.
+        out["units"] = g.scale_units or inp.sparse_scale_units
         out["note"] = ("relative depth is aligned to the job's sparse SfM points; lengths here are in SfM gauge "
                        "units, NOT metres, unless an independently surveyed MetricAnchor is recorded and scale_validity permits a metres claim")
     else:
         out["gauge_units"] = inp.sparse_scale_units
         out["gauge_state"] = inp.sparse_scale_state
         out["is_physically_metric"] = inp.sparse_is_physically_metric
+        out["units"] = inp.sparse_scale_units
         out["held_out_relative_rmse"] = None
         out["reason"] = "no depth record aligned successfully"
     # cross-view depth consistency: the stage's own measured record, when the run produced one
@@ -362,8 +403,10 @@ def _measure_aligned_depth(inp: MeasurementInput) -> dict[str, Any]:
     if measured:
         out["depth_consistency"] = measured
     else:
-        out["depth_consistency"] = {"status": "unavailable",
-                                    "reason": "the run produced no cross-view depth consistency record (no aligned depth for at least two views)"}
+        out["depth_consistency"] = {
+            "status": "unavailable",
+            "reason": "the run produced no cross-view depth consistency record (no aligned depth for at least two views)",
+        }
     return out
 
 
@@ -383,13 +426,14 @@ def _measure_sparse_points(inp: MeasurementInput) -> dict[str, Any]:
 
 # ----------------------------------------------------------------- surface
 def _measure_surface(inp: MeasurementInput) -> dict[str, Any]:
+    from world_ir.geometry_data import MeshData
+
     f = inp.fusion_report or {}
     verts = inp.mesh_vertices
     faces = inp.mesh_faces
     out: dict[str, Any] = {"mesh": {"status": "unavailable", "reason": "no fused mesh available in the run"} if (verts is None or faces is None or len(faces) == 0) else {"status": "measured"}}
     if verts is not None and faces is not None and len(faces) > 0:
-        # mesh_integrity expects a MeshData object with .vertices / .faces
-        mesh = MeshData(vertices=tuple(map(tuple, verts.tolist())), faces=tuple(map(tuple, faces.tolist())))
+        mesh = MeshData.from_arrays(verts, faces)
         mi = mesh_integrity(mesh)
         out["mesh"] = {"status": "measured", "vertices": len(verts), "triangles": len(faces),
                        "frame": inp.mesh_frame, "scale_state": inp.mesh_scale_state or f.get("scale_state"),
@@ -433,11 +477,19 @@ def _measure_accuracy_vs_reference(inp: MeasurementInput, ref: AccuracyReference
             out["mesh"] = {"status": "blocked", "reason": f"mesh accuracy could not be computed: {type(exc).__name__}: {exc}"}
     else:
         out["mesh"] = {"status": "unavailable", "reason": "either the reference has no mesh, or the run has no mesh"}
-    # chamfer/F-score requires a reference point cloud sampled to a surface; not yet wired to a surface sampler.
+    # chamfer / fscore require a reference POINT CLOUD (in the same frame/units as the run mesh)
     if ref.points is not None and inp.mesh_vertices is not None:
-        out["chamfer_and_fscore"] = {"status": "unavailable", "reason": "chamfer/fscore between run mesh and reference requires surface sampling; see mesh accuracy/completeness above"}
+        pred_pts = np.asarray(inp.mesh_vertices, float)
+        ref_pts = np.asarray(ref.points, float)
+        try:
+            ch = chamfer(pred_pts, ref_pts)
+            fs = fscore(pred_pts, ref_pts)
+            out["chamfer_and_fscore"] = {"status": "measured", "chamfer_m": ch["chamfer_m"], "accuracy_m": ch["accuracy_m"],
+                                          "completeness_m": ch["completeness_m"], "fscore": fs, "note": "measured against the reference point cloud; that cloud is in the reference frame, NOT necessarily a surveyed frame"}
+        except Exception as exc:
+            out["chamfer_and_fscore"] = {"status": "blocked", "reason": f"chamfer/fscore could not be computed: {type(exc).__name__}: {exc}"}
     else:
-        out["chamfer_and_fscore"] = {"status": "unavailable", "reason": "no reference points/cloud available"}
+        out["chamfer_and_fscore"] = {"status": "unavailable", "reason": "no reference point cloud or no run mesh for chamfer/fscore"}
     # camera placement accuracy: already in registered_cameras.reference
     return out
 
@@ -471,11 +523,12 @@ def build_geometry_record(inp: MeasurementInput, ref: AccuracyReference | None =
 
 
 def write_geometry_record(root: Path, record: GeometryRecord) -> dict[str, Any]:
-    payload_str = json.dumps(record.__dict__, default=_json_default, sort_keys=True)
-    uri, sha = put_geometry_artifact(root, payload_str.encode("utf-8"))
+    payload_dict = json.loads(json.dumps(record.__dict__, default=_json_default))
+    payload_bytes = json.dumps(payload_dict, indent=2, sort_keys=True).encode("utf-8")
+    uri, sha = put_geometry_artifact(root, payload_bytes)
     path = root / "geometry_report.json"
-    path.write_text(payload_str, encoding="utf-8")
-    return {"file": "geometry_report.json", "uri": uri, "sha256": sha, "bytes": len(payload_str.encode("utf-8"))}
+    path.write_bytes(payload_bytes)
+    return {"file": "geometry_report.json", "uri": uri, "sha256": sha, "bytes": len(payload_bytes)}
 
 
 def put_geometry_artifact(root: Path, data: bytes) -> tuple[str, str]:

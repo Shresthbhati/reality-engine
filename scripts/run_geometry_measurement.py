@@ -9,15 +9,22 @@ we cannot, exactly as the measurement layer is designed to do.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
+import time
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
 from engine.multiengine.geometry_report import (
     MeasurementInput,
     _measure_registered_cameras,
+    _measure_aligned_depth,
+    _measure_surface,
+    _measure_sparse_points,
+    _measure_accuracy_vs_reference,
     build_geometry_record,
     write_geometry_record,
 )

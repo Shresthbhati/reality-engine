@@ -1991,3 +1991,8 @@ tasks:
 #   DONE: baseline doc, 15 D-category PRs closed, P0 #467/#471 repaired, PR #479 (main P0 regressions)
 #   ACTIVE: remaining open PRs (#443/#444/#445/#448/#451/#452/#453/#462)
 #   BLOCKED: full 11-phase mandate (P2-P6) not completed; see final report
+
+# 2026-12-11 Backend program:
+#   DONE: Phase 1 PR disposition + duplicate _capabilities resolution; Phase 2 lifecycle defects fixed; Phases 3-7 verified/reported
+#   ACTIVE: owner review/merge of #478 -> #479 (rebase) -> #480; independent adversarial review by KiloCode
+#   NOT DONE: full-suite run; kill-9 drill; query/memory profiling; P2-P6 of earlier 11-phase mandate

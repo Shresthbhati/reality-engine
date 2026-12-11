@@ -213,22 +213,8 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
 
-
-## 2026-12-11: Backend Reliability & End-to-End Execution Program (OpenCode)
-
-- Phase 1: audited main a70c1490 + PRs #478/#479/#480 (all based on a70c1490).
-  - Duplicate tests/_capabilities.py overlap RESOLVED: #478/#480 canonical 127-line module; #479 aligned to it and pushed. All three PRs now byte-identical on that file. CI tooling: 21 passed, 1 skipped.
-  - Disposition matrix: docs/engineering/pr_disposition_matrix.md (#478 MERGE CANDIDATE first; #479 NEEDS CHANGES→MERGE CANDIDATE after rebase; #480 MERGE CANDIDATE after benchmark review). No PR closed/merged by me.
-  - Independently re-verified: main has 0 tenant guards, 0 spatial provider, 5 missing model classes, missing _capabilities.py. routes_worlds/migration/runner regressions already resolved on main.
-- Phase 2: found two additional real defects from merged preservation PRs:
-  - test_concurrent_distinct_worlds_succeed deleted by PR #470 → restored; 1 passed (34.18s).
-  - validation_failure_detail never existed in any ref; test committed broken by PR #468 → implemented in apps/api/jobs.py (ERROR-only detail); 1 passed.
-  - Lifecycle suites: 55 passed (durable queue/lease/dead worker/failure injection/dedupe/auth), 23 passed (reliability), 37 passed (stage/progress).
-- Phase 3: architecture/dependency map written from current code → docs/engineering/BACKEND_ARCHITECTURE_MAP.md.
-- Phase 4: persistence/artifact suites 106 passed in 215.43s; fresh-process reload test passed.
-- Phase 5: tenant/security 41 passed, 1 skipped; auth closure re-verified on routes_worlds.py (18 isolation calls; no _version_row call missing auth).
-- Phase 6: measured --durations profile (slowest: timeout test 4.72s); docs/engineering/BACKEND_RELIABILITY_PROGRAM.md. Query counts/memory not profiled.
-- Phase 7: real-building command executed: python scripts/reconstruct_interior_real.py --max-points 2000 → south_building measured structure, 2000 points, 32 poses, 4 wall entities, 1 honest overlapping-plane validation issue, rooms: 0. No artifacts/ dir created.
-- Consolidated deliverables: docs/engineering/BACKEND_RELIABILITY_PROGRAM.md (9 sections).
-- Branches pushed (my own only, no force, no merges): opencode/restore-p0-regressions, opencode/backend-lifecycle (HEAD b3ae364f).
-- NOT EXECUTED: full repo suite; kill-9 durability drill; high-volume race/fuzz; query-count/memory profiling; no PR merged.
+## Backend reliability branch (opencode/request-tracing) reconciliation
+Merged main with #478/#479/#480. Unique work retained: X-Request-ID tracing,
+GET /api/system/workers, admission diagnostics, restored concurrent test and
+validation_failure_detail, kill-9 drill, API latency profiler. Final integrated
+regression: 156 passed, 1 skipped. PR #488.

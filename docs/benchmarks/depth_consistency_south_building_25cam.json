@@ -1,0 +1,1130 @@
+{
+  "workspace": "C:\\tmp\\re_reg\\ws_default\\staging",
+  "sparse_model": "C:\\tmp\\re_reg\\ws_default\\staging\\sparse\\0",
+  "registered_images": 25,
+  "sparse_points": 5343,
+  "depth_backend": "depth-anything/Depth-Anything-V2-Small-hf",
+  "depth_skips": [],
+  "timings": {
+    "depth_s": 0.16,
+    "align_s": 1.74,
+    "consistency_model_coobserved_s": 9.75,
+    "consistency_pixel_space_s": 151.27
+  },
+  "views": [
+    {
+      "source": "P1180141.JPG",
+      "status": "unaligned",
+      "keypoints": 452,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": 0.1412,
+      "inlier_count": 260,
+      "point_count": 437,
+      "reason": "LOCAL_FIT_FAILURE: leave-region-out error exceeds 0.25 in ['top_right']"
+    },
+    {
+      "source": "P1180145.JPG",
+      "status": "unaligned",
+      "keypoints": 68,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 40,
+      "point_count": 68,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.294 < 0.30"
+    },
+    {
+      "source": "P1180149.JPG",
+      "status": "aligned",
+      "keypoints": 163,
+      "is_aligned": true,
+      "scale": 0.147318,
+      "held_out_relative_rmse": 0.0172,
+      "inlier_count": 97,
+      "point_count": 163
+    },
+    {
+      "source": "P1180153.JPG",
+      "status": "aligned",
+      "keypoints": 34,
+      "is_aligned": true,
+      "scale": 0.208567,
+      "held_out_relative_rmse": 0.0348,
+      "inlier_count": 19,
+      "point_count": 33
+    },
+    {
+      "source": "P1180173.JPG",
+      "status": "aligned",
+      "keypoints": 77,
+      "is_aligned": true,
+      "scale": 3.959205,
+      "held_out_relative_rmse": 0.1371,
+      "inlier_count": 46,
+      "point_count": 77
+    },
+    {
+      "source": "P1180177.JPG",
+      "status": "unaligned",
+      "keypoints": 73,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 43,
+      "point_count": 73,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.089 < 0.30"
+    },
+    {
+      "source": "P1180181.JPG",
+      "status": "unaligned",
+      "keypoints": 60,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": 0.062,
+      "inlier_count": 35,
+      "point_count": 60,
+      "reason": "LOCAL_FIT_FAILURE: leave-region-out error exceeds 0.25 in ['bottom_left']"
+    },
+    {
+      "source": "P1180185.JPG",
+      "status": "aligned",
+      "keypoints": 396,
+      "is_aligned": true,
+      "scale": 0.173733,
+      "held_out_relative_rmse": 0.0245,
+      "inlier_count": 235,
+      "point_count": 396
+    },
+    {
+      "source": "P1180189.JPG",
+      "status": "aligned",
+      "keypoints": 743,
+      "is_aligned": true,
+      "scale": 0.119652,
+      "held_out_relative_rmse": 0.0039,
+      "inlier_count": 442,
+      "point_count": 743
+    },
+    {
+      "source": "P1180193.JPG",
+      "status": "aligned",
+      "keypoints": 870,
+      "is_aligned": true,
+      "scale": 0.104892,
+      "held_out_relative_rmse": 0.007,
+      "inlier_count": 517,
+      "point_count": 870
+    },
+    {
+      "source": "P1180197.JPG",
+      "status": "aligned",
+      "keypoints": 783,
+      "is_aligned": true,
+      "scale": 0.140931,
+      "held_out_relative_rmse": 0.0125,
+      "inlier_count": 465,
+      "point_count": 783
+    },
+    {
+      "source": "P1180201.JPG",
+      "status": "aligned",
+      "keypoints": 519,
+      "is_aligned": true,
+      "scale": 0.206494,
+      "held_out_relative_rmse": 0.0246,
+      "inlier_count": 308,
+      "point_count": 519
+    },
+    {
+      "source": "P1180205.JPG",
+      "status": "unaligned",
+      "keypoints": 1586,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 943,
+      "point_count": 1585,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.088 < 0.30"
+    },
+    {
+      "source": "P1180209.JPG",
+      "status": "unaligned",
+      "keypoints": 1814,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 1079,
+      "point_count": 1814,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.184 < 0.30"
+    },
+    {
+      "source": "P1180213.JPG",
+      "status": "unaligned",
+      "keypoints": 1967,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 1168,
+      "point_count": 1964,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.232 < 0.30"
+    },
+    {
+      "source": "P1180217.JPG",
+      "status": "unaligned",
+      "keypoints": 1700,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": null,
+      "inlier_count": 1009,
+      "point_count": 1698,
+      "reason": "POOR_SCALE_ALIGNMENT_FIT: R^2=0.257 < 0.30"
+    },
+    {
+      "source": "P1180221.JPG",
+      "status": "aligned",
+      "keypoints": 958,
+      "is_aligned": true,
+      "scale": 0.126496,
+      "held_out_relative_rmse": 0.0348,
+      "inlier_count": 568,
+      "point_count": 956
+    },
+    {
+      "source": "P1180225.JPG",
+      "status": "unaligned",
+      "keypoints": 441,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": 0.1166,
+      "inlier_count": 250,
+      "point_count": 421,
+      "reason": "LOCAL_FIT_FAILURE: leave-region-out error exceeds 0.25 in ['top_right']"
+    },
+    {
+      "source": "P1180308.JPG",
+      "status": "aligned",
+      "keypoints": 877,
+      "is_aligned": true,
+      "scale": 0.124719,
+      "held_out_relative_rmse": 0.0117,
+      "inlier_count": 522,
+      "point_count": 877
+    },
+    {
+      "source": "P1180312.JPG",
+      "status": "aligned",
+      "keypoints": 664,
+      "is_aligned": true,
+      "scale": 0.122793,
+      "held_out_relative_rmse": 0.0317,
+      "inlier_count": 394,
+      "point_count": 663
+    },
+    {
+      "source": "P1180316.JPG",
+      "status": "aligned",
+      "keypoints": 1482,
+      "is_aligned": true,
+      "scale": 0.091366,
+      "held_out_relative_rmse": 0.0542,
+      "inlier_count": 880,
+      "point_count": 1480
+    },
+    {
+      "source": "P1180320.JPG",
+      "status": "aligned",
+      "keypoints": 1962,
+      "is_aligned": true,
+      "scale": 0.08958,
+      "held_out_relative_rmse": 0.0141,
+      "inlier_count": 1167,
+      "point_count": 1961
+    },
+    {
+      "source": "P1180324.JPG",
+      "status": "aligned",
+      "keypoints": 1287,
+      "is_aligned": true,
+      "scale": 0.122655,
+      "held_out_relative_rmse": 0.0519,
+      "inlier_count": 762,
+      "point_count": 1282
+    },
+    {
+      "source": "P1180328.JPG",
+      "status": "unaligned",
+      "keypoints": 481,
+      "is_aligned": false,
+      "scale": null,
+      "held_out_relative_rmse": 0.295,
+      "inlier_count": 278,
+      "point_count": 469,
+      "reason": "POOR_HELD_OUT_FIT: held-out relative RMSE 0.295 > 0.25 (training R^2=0.859 does not validate the fit)"
+    },
+    {
+      "source": "P1180332.JPG",
+      "status": "aligned",
+      "keypoints": 163,
+      "is_aligned": true,
+      "scale": 0.147456,
+      "held_out_relative_rmse": 0.0206,
+      "inlier_count": 96,
+      "point_count": 162
+    }
+  ],
+  "aligned_views": 15,
+  "consistency": {
+    "status": "contradictions",
+    "pairs_checked": 3672,
+    "max_relative_difference": 0.44292,
+    "units": "sfm_units",
+    "views_gate": "model_co_observation",
+    "reason": "18 of 3672 measured cross-view pairs disagree by more than 10% relative depth",
+    "contradiction_count": 18,
+    "views_examined": 15,
+    "views_skipped": [],
+    "scene_points_checked": 2672,
+    "contradictions": [
+      {
+        "evidence_a": "P1180173",
+        "evidence_b": "P1180316",
+        "point": [
+          -1.2430968599294363,
+          -1.5216495883240628,
+          1.3162079440089747
+        ],
+        "depth_a": 2.6040146350860596,
+        "depth_b": 2.8459970951080322,
+        "relative_difference": 0.193919
+      },
+      {
+        "evidence_a": "P1180173",
+        "evidence_b": "P1180316",
+        "point": [
+          -0.10106383162755703,
+          -0.7722343347731094,
+          0.5615722551177935
+        ],
+        "depth_a": 5.908626556396484,
+        "depth_b": 2.57169508934021,
+        "relative_difference": 0.44292
+      },
+      {
+        "evidence_a": "P1180201",
+        "evidence_b": "P1180221",
+        "point": [
+          -1.2655315841404242,
+          -0.1633254735073182,
+          0.5454249878113976
+        ],
+        "depth_a": 1.663900375366211,
+        "depth_b": 4.047119140625,
+        "relative_difference": 0.159248
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180312",
+        "point": [
+          -1.2655315841404242,
+          -0.1633254735073182,
+          0.5454249878113976
+        ],
+        "depth_a": 4.047119140625,
+        "depth_b": 2.728860855102539,
+        "relative_difference": 0.133174
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180312",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.917734146118164,
+        "depth_b": 3.6294915676116943,
+        "relative_difference": 0.345166
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180316",
+        "point": [
+          -2.272422550616297,
+          -1.049332371221999,
+          0.6862902657004498
+        ],
+        "depth_a": 5.697909832000732,
+        "depth_b": 2.3067877292633057,
+        "relative_difference": 0.113047
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180316",
+        "point": [
+          -2.272422550616297,
+          -1.049332371221999,
+          0.6862902657004498
+        ],
+        "depth_a": 5.697909832000732,
+        "depth_b": 2.3067877292633057,
+        "relative_difference": 0.113047
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180316",
+        "point": [
+          -1.2655315841404242,
+          -0.1633254735073182,
+          0.5454249878113976
+        ],
+        "depth_a": 4.047119140625,
+        "depth_b": 2.3454396724700928,
+        "relative_difference": 0.136817
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180316",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.917734146118164,
+        "depth_b": 3.047877311706543,
+        "relative_difference": 0.264662
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180320",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.917734146118164,
+        "depth_b": 3.401517868041992,
+        "relative_difference": 0.124832
+      },
+      {
+        "evidence_a": "P1180221",
+        "evidence_b": "P1180324",
+        "point": [
+          -0.8665512005792544,
+          -1.0085172514772012,
+          0.6014467156178755
+        ],
+        "depth_a": 14.773465156555176,
+        "depth_b": 9.778130531311035,
+        "relative_difference": 0.341851
+      },
+      {
+        "evidence_a": "P1180312",
+        "evidence_b": "P1180316",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.6294915676116943,
+        "depth_b": 3.047877311706543,
+        "relative_difference": 0.114241
+      },
+      {
+        "evidence_a": "P1180312",
+        "evidence_b": "P1180320",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.6294915676116943,
+        "depth_b": 3.401517868041992,
+        "relative_difference": 0.239379
+      },
+      {
+        "evidence_a": "P1180312",
+        "evidence_b": "P1180320",
+        "point": [
+          2.0518928984759612,
+          -0.909205876054181,
+          1.0185331193738199
+        ],
+        "depth_a": 4.621069431304932,
+        "depth_b": 2.7485249042510986,
+        "relative_difference": 0.10172
+      },
+      {
+        "evidence_a": "P1180312",
+        "evidence_b": "P1180320",
+        "point": [
+          2.057877851558394,
+          -0.9116053723373189,
+          1.0199193906570385
+        ],
+        "depth_a": 4.632402420043945,
+        "depth_b": 2.757906913757324,
+        "relative_difference": 0.100765
+      },
+      {
+        "evidence_a": "P1180312",
+        "evidence_b": "P1180324",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.6294915676116943,
+        "depth_b": 3.809844493865967,
+        "relative_difference": 0.311684
+      },
+      {
+        "evidence_a": "P1180316",
+        "evidence_b": "P1180320",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.047877311706543,
+        "depth_b": 3.401517868041992,
+        "relative_difference": 0.152956
+      },
+      {
+        "evidence_a": "P1180316",
+        "evidence_b": "P1180324",
+        "point": [
+          -0.1593323309080161,
+          -1.9924458425096787,
+          2.1738139205199825
+        ],
+        "depth_a": 3.047877311706543,
+        "depth_b": 3.809844493865967,
+        "relative_difference": 0.23284
+      }
+    ],
+    "note": "relative disagreement is scale-invariant, so this measures cross-view agreement in the job's SfM gauge; it is NOT a metric-accuracy claim"
+  },
+  "consistency_pixel_space": {
+    "status": "contradictions",
+    "pairs_checked": 194959,
+    "max_relative_difference": 6.871988,
+    "units": "sfm_units",
+    "views_gate": "pixel_space",
+    "reason": "162565 of 194959 measured cross-view pairs disagree by more than 10% relative depth",
+    "contradiction_count": 162565,
+    "views_examined": 15,
+    "views_skipped": [],
+    "scene_points_checked": 2672,
+    "contradictions": [
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.517744721531864,
+          -0.6837135499388981,
+          0.22950374460812095
+        ],
+        "depth_a": 2.3770511150360107,
+        "depth_b": 2.3536179065704346,
+        "relative_difference": 0.325033
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.324649770508923,
+          -0.8460896037026311,
+          0.31039076207878075
+        ],
+        "depth_a": 2.335862159729004,
+        "depth_b": 2.3519623279571533,
+        "relative_difference": 0.327599
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.202592018427209,
+          -0.2946787401465258,
+          0.02155534484350375
+        ],
+        "depth_a": 2.4258389472961426,
+        "depth_b": 2.319754123687744,
+        "relative_difference": 0.320058
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.153632895404711,
+          -0.871834365157015,
+          0.6289692478549173
+        ],
+        "depth_a": 2.459559917449951,
+        "depth_b": 1.3702152967453003,
+        "relative_difference": 0.688443
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.103343808473395,
+          -0.7195044021038144,
+          0.14672320648795262
+        ],
+        "depth_a": 2.4596099853515625,
+        "depth_b": 2.3607802391052246,
+        "relative_difference": 0.3166
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.072226330238795,
+          -0.959906625019863,
+          0.6059755818196209
+        ],
+        "depth_a": 2.4587159156799316,
+        "depth_b": 1.369638204574585,
+        "relative_difference": 0.6926
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.0660679656388465,
+          -0.7710183280151026,
+          0.5062528575877027
+        ],
+        "depth_a": 2.463536262512207,
+        "depth_b": 2.331251621246338,
+        "relative_difference": 0.317747
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.046789718606551,
+          -0.6938430908735184,
+          0.38344408353303777
+        ],
+        "depth_a": 2.346437692642212,
+        "depth_b": 2.342724561691284,
+        "relative_difference": 0.324757
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.045345564068332,
+          -0.9136658476562021,
+          0.5095414072234155
+        ],
+        "depth_a": 2.4363832473754883,
+        "depth_b": 2.1147851943969727,
+        "relative_difference": 0.362027
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -5.015006507777031,
+          -1.0001778183360595,
+          0.4416658441479913
+        ],
+        "depth_a": 2.3309881687164307,
+        "depth_b": 2.3336493968963623,
+        "relative_difference": 0.329092
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -4.979119998841873,
+          -0.9916957838259114,
+          0.3285776791067542
+        ],
+        "depth_a": 2.4699769020080566,
+        "depth_b": 2.361517906188965,
+        "relative_difference": 0.316861
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -4.958625916690208,
+          -0.966665060489872,
+          0.5457906498838024
+        ],
+        "depth_a": 2.4632461071014404,
+        "depth_b": 1.3954360485076904,
+        "relative_difference": 0.682285
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -4.877878394210378,
+          -1.012149455966928,
+          0.4921875902196745
+        ],
+        "depth_a": 2.326775312423706,
+        "depth_b": 2.134659767150879,
+        "relative_difference": 0.354851
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -4.792005957538809,
+          -0.40068883759690654,
+          0.18650890338413242
+        ],
+        "depth_a": 2.293153762817383,
+        "depth_b": 2.3395192623138428,
+        "relative_difference": 0.324844
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.675421268675768,
+          0.5812591512311274,
+          3.1232000094737216
+        ],
+        "depth_a": 2.455683469772339,
+        "depth_b": 5.275785446166992,
+        "relative_difference": 0.879752
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.362179422091039,
+          -0.4365027443479816,
+          2.4498886201774597
+        ],
+        "depth_a": 1.3179993629455566,
+        "depth_b": 1.1961897611618042,
+        "relative_difference": 0.638715
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.3546629118186733,
+          -0.8316271149756118,
+          2.155811842616603
+        ],
+        "depth_a": 2.0257577896118164,
+        "depth_b": 1.07414710521698,
+        "relative_difference": 0.692807
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.3475706188428225,
+          -0.4066579886723838,
+          2.4664636027357045
+        ],
+        "depth_a": 1.1014009714126587,
+        "depth_b": 1.2290568351745605,
+        "relative_difference": 0.763851
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.333513523637648,
+          -1.1207106822568658,
+          1.9262005031907132
+        ],
+        "depth_a": 1.9477695226669312,
+        "depth_b": 1.087641954421997,
+        "relative_difference": 0.700455
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.3251308059786697,
+          -1.2404041360538398,
+          1.8358187358714082
+        ],
+        "depth_a": 2.083388566970825,
+        "depth_b": 1.1466999053955078,
+        "relative_difference": 0.69573
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.3238140421104805,
+          -1.2882044530435481,
+          1.7899443738661558
+        ],
+        "depth_a": 2.0331382751464844,
+        "depth_b": 1.1898285150527954,
+        "relative_difference": 0.661821
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.3238140421104805,
+          -1.2882044530435481,
+          1.7899443738661558
+        ],
+        "depth_a": 2.0331382751464844,
+        "depth_b": 1.1898285150527954,
+        "relative_difference": 0.661821
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.301418605859564,
+          -0.16369434099030836,
+          2.2999207805681543
+        ],
+        "depth_a": 2.107855796813965,
+        "depth_b": 1.389037847518921,
+        "relative_difference": 0.479054
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.300620155376539,
+          -0.32328296207344226,
+          2.3603764108597236
+        ],
+        "depth_a": 2.0926506519317627,
+        "depth_b": 1.3763943910598755,
+        "relative_difference": 0.484538
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2956709033907243,
+          -1.2436017763142877,
+          1.7785296115612004
+        ],
+        "depth_a": 2.018798828125,
+        "depth_b": 1.185285210609436,
+        "relative_difference": 0.661965
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.293416096533388,
+          -0.15846801411234632,
+          2.2575930174409566
+        ],
+        "depth_a": 2.103675603866577,
+        "depth_b": 1.3902409076690674,
+        "relative_difference": 0.481113
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.293416096533388,
+          -0.15846801411234632,
+          2.2575930174409566
+        ],
+        "depth_a": 2.103675603866577,
+        "depth_b": 1.3902409076690674,
+        "relative_difference": 0.481113
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.293181653732157,
+          -0.4575146962923737,
+          2.124574121415398
+        ],
+        "depth_a": 1.9349195957183838,
+        "depth_b": 1.2040623426437378,
+        "relative_difference": 0.581007
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.292929046634039,
+          0.028485198574761946,
+          2.231646159374159
+        ],
+        "depth_a": 2.1454195976257324,
+        "depth_b": 1.5397533178329468,
+        "relative_difference": 0.414645
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.292636201182052,
+          -0.006326807933405916,
+          2.2427638453922554
+        ],
+        "depth_a": 2.1748673915863037,
+        "depth_b": 1.630691409111023,
+        "relative_difference": 0.384512
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.291799768869825,
+          0.02619138831254355,
+          2.1952091547854633
+        ],
+        "depth_a": 2.126500129699707,
+        "depth_b": 1.5360182523727417,
+        "relative_difference": 0.41748
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2916782104409505,
+          0.16245551980735606,
+          2.1667989027032903
+        ],
+        "depth_a": 2.067704200744629,
+        "depth_b": 1.5718708038330078,
+        "relative_difference": 0.398806
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2909083448016285,
+          -0.10323001799317379,
+          2.255233396194226
+        ],
+        "depth_a": 2.1622695922851562,
+        "depth_b": 1.4634233713150024,
+        "relative_difference": 0.452326
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2897233559218377,
+          -0.10700393437607023,
+          2.1773411612621
+        ],
+        "depth_a": 2.191596508026123,
+        "depth_b": 1.4266217947006226,
+        "relative_difference": 0.47863
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2895875652230577,
+          -0.2066951583406691,
+          2.2732592703635914
+        ],
+        "depth_a": 2.0875425338745117,
+        "depth_b": 1.3711951971054077,
+        "relative_difference": 0.488698
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2895651017261707,
+          -0.15425630976362245,
+          2.2174782047183146
+        ],
+        "depth_a": 2.0931661128997803,
+        "depth_b": 1.4042751789093018,
+        "relative_difference": 0.475167
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2882181667935284,
+          -0.12348096518371296,
+          2.2234696998670547
+        ],
+        "depth_a": 2.13830828666687,
+        "depth_b": 1.4278762340545654,
+        "relative_difference": 0.467647
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2876290013174674,
+          0.23923617848170997,
+          2.143023798691219
+        ],
+        "depth_a": 2.094036102294922,
+        "depth_b": 2.012389898300171,
+        "relative_difference": 0.33423
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2875100815027203,
+          -0.17853773435602607,
+          2.176489485973229
+        ],
+        "depth_a": 1.9387511014938354,
+        "depth_b": 1.4047538042068481,
+        "relative_difference": 0.466729
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2874013619722433,
+          0.4722011998403468,
+          2.0930994399963594
+        ],
+        "depth_a": 1.9747751951217651,
+        "depth_b": 1.6540840864181519,
+        "relative_difference": 0.375766
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2873325994343756,
+          0.17753093881345344,
+          2.137066630021347
+        ],
+        "depth_a": 2.0378026962280273,
+        "depth_b": 1.5631519556045532,
+        "relative_difference": 0.402512
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2873071621963783,
+          -0.4038119343235678,
+          2.2096964625980213
+        ],
+        "depth_a": 1.9369821548461914,
+        "depth_b": 1.2913075685501099,
+        "relative_difference": 0.52503
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2872408552699586,
+          -0.17737677042813924,
+          2.222791052001851
+        ],
+        "depth_a": 2.0709056854248047,
+        "depth_b": 1.391714096069336,
+        "relative_difference": 0.479632
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2870867342456154,
+          0.2997568586688341,
+          2.099153482239452
+        ],
+        "depth_a": 2.0802085399627686,
+        "depth_b": 1.969165563583374,
+        "relative_difference": 0.3357
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2864444545290543,
+          -0.6472090895204965,
+          2.2266217877582877
+        ],
+        "depth_a": 2.0418238639831543,
+        "depth_b": 1.132463812828064,
+        "relative_difference": 0.640874
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.285889192542685,
+          0.09338950369309539,
+          2.092164266152564
+        ],
+        "depth_a": 1.967602252960205,
+        "depth_b": 1.5844820737838745,
+        "relative_difference": 0.402586
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2849310416133584,
+          -0.3553012568105461,
+          2.219027506564404
+        ],
+        "depth_a": 1.974458932876587,
+        "depth_b": 1.325393557548523,
+        "relative_difference": 0.508085
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.284407829153444,
+          -0.23057008619483463,
+          2.112161439352934
+        ],
+        "depth_a": 1.9027951955795288,
+        "depth_b": 1.3867406845092773,
+        "relative_difference": 0.478783
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2842070437739417,
+          0.520569985400897,
+          2.044194604772855
+        ],
+        "depth_a": 1.9809842109680176,
+        "depth_b": 2.4402356147766113,
+        "relative_difference": 0.439208
+      },
+      {
+        "evidence_a": "P1180149",
+        "evidence_b": "P1180153",
+        "point": [
+          -2.2836092792751304,
+          -0.22684267302918545,
+          2.1524591755714457
+        ],
+        "depth_a": 1.908540964126587,
+        "depth_b": 1.397162675857544,
+        "relative_difference": 0.472646
+      }
+    ],
+    "note": "relative disagreement is scale-invariant, so this measures cross-view agreement in the job's SfM gauge; it is NOT a metric-accuracy claim",
+    "contradictions_truncated": 162515
+  },
+  "limits": [
+    "`consistency` only pairs views whose sparse model observed the point (occlusion-aware); `consistency_pixel_space` is the stage's occlusion-blind default, where a contradiction can be an occluder",
+    "depth maps are Depth Anything V2 relative inverse depth aligned per view to that view's own COLMAP keypoints; the alignment is an estimate with the held-out RMSE recorded per view",
+    "the verdict is measured in the job's SfM gauge and is a cross-view AGREEMENT measure, not metric accuracy",
+    "the reference for comparison is the run's own sparse model, so a systematic error shared by all views is invisible here"
+  ]
+}

@@ -12,10 +12,10 @@ Contract (see ``docs/engineering/TEST_ENVIRONMENT_CONTRACT.md``):
 Supported capabilities:
 
 * an importable module name (``torch``, ``pycolmap``, ``json``, ...)
-* ``colmap``    â€” the native binary on ``PATH`` or at ``RE_COLMAP_BIN``
-* ``cuda``      â€” torch reports a usable CUDA device, or ``nvidia-smi -L`` lists one
-* ``dataset:<name>`` â€” ``datasets/<name>`` exists in this checkout
-* ``hf_cache:<org/repo>`` â€” the model is already in the local Hugging Face cache
+* ``colmap``    — the native binary on ``PATH`` or at ``RE_COLMAP_BIN``
+* ``cuda``      — torch reports a usable CUDA device, or ``nvidia-smi -L`` lists one
+* ``dataset:<name>`` — ``datasets/<name>`` exists in this checkout
+* ``hf_cache:<org/repo>`` — the model is already in the local Hugging Face cache
 
 A probe never downloads, never installs, and never reports a capability it did
 not observe.

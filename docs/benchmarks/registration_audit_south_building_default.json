@@ -1,0 +1,697 @@
+{
+ "images": "datasets\\south_building\\images",
+ "n_images": 32,
+ "backend": {
+  "mode": "reused",
+  "poses": 25,
+  "unregistered_from_backend": [
+   "P1180157",
+   "P1180161",
+   "P1180165",
+   "P1180169",
+   "P1180336",
+   "P1180340",
+   "P1180344"
+  ]
+ },
+ "workspace": "C:\\tmp\\re_reg\\ws_default\\staging",
+ "diagnostics": {
+  "summary": {
+   "input": 32,
+   "registered": 25,
+   "unregistered": 7,
+   "registration_fraction": 0.781,
+   "points": 5343,
+   "median_observations_per_camera": 8323.0,
+   "median_reprojection_px": 0.1932,
+   "cameras_registered": 22,
+   "cameras_weak": 3,
+   "cameras_thin_evidence": 0,
+   "weakly_bridged_groups": 1
+  },
+  "photos": [
+   {
+    "image_id": 16,
+    "image": "P1180141.JPG",
+    "status": "registered",
+    "observations": 8428,
+    "triangulated_points": 452,
+    "median_reprojection_px": 0.1932,
+    "p90_reprojection_px": 0.8319,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180225.JPG",
+    "strongest_partner_shared_points": 384,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1985
+   },
+   {
+    "image_id": 25,
+    "image": "P1180145.JPG",
+    "status": "registered",
+    "observations": 10862,
+    "triangulated_points": 68,
+    "median_reprojection_px": 0.2617,
+    "p90_reprojection_px": 1.4439,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180141.JPG",
+    "strongest_partner_shared_points": 35,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 203
+   },
+   {
+    "image_id": 24,
+    "image": "P1180149.JPG",
+    "status": "registered",
+    "observations": 10993,
+    "triangulated_points": 163,
+    "median_reprojection_px": 0.1579,
+    "p90_reprojection_px": 0.6171,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180332.JPG",
+    "strongest_partner_shared_points": 142,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1259
+   },
+   {
+    "image_id": 26,
+    "image": "P1180153.JPG",
+    "status": "registered",
+    "observations": 11547,
+    "triangulated_points": 34,
+    "median_reprojection_px": 0.2683,
+    "p90_reprojection_px": 1.3304,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180149.JPG",
+    "strongest_partner_shared_points": 31,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 157
+   },
+   {
+    "image_id": 15,
+    "image": "P1180173.JPG",
+    "status": "registered_weak",
+    "observations": 7629,
+    "triangulated_points": 77,
+    "median_reprojection_px": 0.9468,
+    "p90_reprojection_px": 1.9935,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180177.JPG",
+    "strongest_partner_shared_points": 64,
+    "reasons": [
+     "it is tied to the rest of the model by fewer shared points than the bridging threshold; its place in the model is unverified"
+    ],
+    "verified_pairs": 31,
+    "verified_inliers_total": 874
+   },
+   {
+    "image_id": 2,
+    "image": "P1180177.JPG",
+    "status": "registered_weak",
+    "observations": 8097,
+    "triangulated_points": 73,
+    "median_reprojection_px": 1.3076,
+    "p90_reprojection_px": 2.3052,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180173.JPG",
+    "strongest_partner_shared_points": 64,
+    "reasons": [
+     "it is tied to the rest of the model by fewer shared points than the bridging threshold; its place in the model is unverified"
+    ],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1565
+   },
+   {
+    "image_id": 5,
+    "image": "P1180181.JPG",
+    "status": "registered_weak",
+    "observations": 9690,
+    "triangulated_points": 60,
+    "median_reprojection_px": 1.0783,
+    "p90_reprojection_px": 2.8313,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180177.JPG",
+    "strongest_partner_shared_points": 55,
+    "reasons": [
+     "it is tied to the rest of the model by fewer shared points than the bridging threshold; its place in the model is unverified"
+    ],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1368
+   },
+   {
+    "image_id": 22,
+    "image": "P1180185.JPG",
+    "status": "registered",
+    "observations": 9663,
+    "triangulated_points": 396,
+    "median_reprojection_px": 0.2613,
+    "p90_reprojection_px": 0.7425,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180189.JPG",
+    "strongest_partner_shared_points": 349,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1391
+   },
+   {
+    "image_id": 14,
+    "image": "P1180189.JPG",
+    "status": "registered",
+    "observations": 6788,
+    "triangulated_points": 743,
+    "median_reprojection_px": 0.2111,
+    "p90_reprojection_px": 0.649,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180193.JPG",
+    "strongest_partner_shared_points": 646,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 2573
+   },
+   {
+    "image_id": 12,
+    "image": "P1180193.JPG",
+    "status": "registered",
+    "observations": 6157,
+    "triangulated_points": 870,
+    "median_reprojection_px": 0.2117,
+    "p90_reprojection_px": 0.7462,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180308.JPG",
+    "strongest_partner_shared_points": 692,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 2636
+   },
+   {
+    "image_id": 11,
+    "image": "P1180197.JPG",
+    "status": "registered",
+    "observations": 6013,
+    "triangulated_points": 783,
+    "median_reprojection_px": 0.2048,
+    "p90_reprojection_px": 0.6723,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180308.JPG",
+    "strongest_partner_shared_points": 656,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 2517
+   },
+   {
+    "image_id": 19,
+    "image": "P1180201.JPG",
+    "status": "registered",
+    "observations": 8889,
+    "triangulated_points": 519,
+    "median_reprojection_px": 0.159,
+    "p90_reprojection_px": 0.5345,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180205.JPG",
+    "strongest_partner_shared_points": 400,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1853
+   },
+   {
+    "image_id": 8,
+    "image": "P1180205.JPG",
+    "status": "registered",
+    "observations": 8608,
+    "triangulated_points": 1586,
+    "median_reprojection_px": 0.1677,
+    "p90_reprojection_px": 0.5333,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180316.JPG",
+    "strongest_partner_shared_points": 1312,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 6539
+   },
+   {
+    "image_id": 7,
+    "image": "P1180209.JPG",
+    "status": "registered",
+    "observations": 7834,
+    "triangulated_points": 1814,
+    "median_reprojection_px": 0.1866,
+    "p90_reprojection_px": 0.6304,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180320.JPG",
+    "strongest_partner_shared_points": 1040,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 5465
+   },
+   {
+    "image_id": 9,
+    "image": "P1180213.JPG",
+    "status": "registered",
+    "observations": 8322,
+    "triangulated_points": 1967,
+    "median_reprojection_px": 0.1604,
+    "p90_reprojection_px": 0.6155,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180320.JPG",
+    "strongest_partner_shared_points": 1646,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 6773
+   },
+   {
+    "image_id": 13,
+    "image": "P1180217.JPG",
+    "status": "registered",
+    "observations": 8616,
+    "triangulated_points": 1700,
+    "median_reprojection_px": 0.1817,
+    "p90_reprojection_px": 0.7848,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180213.JPG",
+    "strongest_partner_shared_points": 1200,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 5432
+   },
+   {
+    "image_id": 10,
+    "image": "P1180221.JPG",
+    "status": "registered",
+    "observations": 7385,
+    "triangulated_points": 958,
+    "median_reprojection_px": 0.2213,
+    "p90_reprojection_px": 0.9419,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180324.JPG",
+    "strongest_partner_shared_points": 819,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 3122
+   },
+   {
+    "image_id": 18,
+    "image": "P1180225.JPG",
+    "status": "registered",
+    "observations": 10939,
+    "triangulated_points": 441,
+    "median_reprojection_px": 0.1869,
+    "p90_reprojection_px": 0.6766,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180141.JPG",
+    "strongest_partner_shared_points": 384,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1754
+   },
+   {
+    "image_id": 17,
+    "image": "P1180308.JPG",
+    "status": "registered",
+    "observations": 6232,
+    "triangulated_points": 877,
+    "median_reprojection_px": 0.1799,
+    "p90_reprojection_px": 0.6372,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180193.JPG",
+    "strongest_partner_shared_points": 692,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 2882
+   },
+   {
+    "image_id": 20,
+    "image": "P1180312.JPG",
+    "status": "registered",
+    "observations": 7523,
+    "triangulated_points": 664,
+    "median_reprojection_px": 0.2217,
+    "p90_reprojection_px": 0.8135,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180205.JPG",
+    "strongest_partner_shared_points": 443,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 2276
+   },
+   {
+    "image_id": 23,
+    "image": "P1180316.JPG",
+    "status": "registered",
+    "observations": 8329,
+    "triangulated_points": 1482,
+    "median_reprojection_px": 0.1647,
+    "p90_reprojection_px": 0.5077,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180205.JPG",
+    "strongest_partner_shared_points": 1312,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 6065
+   },
+   {
+    "image_id": 21,
+    "image": "P1180320.JPG",
+    "status": "registered",
+    "observations": 7558,
+    "triangulated_points": 1962,
+    "median_reprojection_px": 0.1625,
+    "p90_reprojection_px": 0.5974,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180213.JPG",
+    "strongest_partner_shared_points": 1646,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 6694
+   },
+   {
+    "image_id": 28,
+    "image": "P1180324.JPG",
+    "status": "registered",
+    "observations": 8323,
+    "triangulated_points": 1287,
+    "median_reprojection_px": 0.1973,
+    "p90_reprojection_px": 0.8005,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180217.JPG",
+    "strongest_partner_shared_points": 1054,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 4507
+   },
+   {
+    "image_id": 29,
+    "image": "P1180328.JPG",
+    "status": "registered",
+    "observations": 9515,
+    "triangulated_points": 481,
+    "median_reprojection_px": 0.1855,
+    "p90_reprojection_px": 0.7795,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180141.JPG",
+    "strongest_partner_shared_points": 382,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1477
+   },
+   {
+    "image_id": 27,
+    "image": "P1180332.JPG",
+    "status": "registered",
+    "observations": 8304,
+    "triangulated_points": 163,
+    "median_reprojection_px": 0.1554,
+    "p90_reprojection_px": 0.3931,
+    "inlier_fraction_at_4px": 1.0,
+    "strongest_partner": "P1180149.JPG",
+    "strongest_partner_shared_points": 142,
+    "reasons": [],
+    "verified_pairs": 31,
+    "verified_inliers_total": 1225
+   }
+  ],
+  "unregistered": [
+   {
+    "image": "P1180157.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 4 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 4,
+    "top_verified_partners": [
+     {
+      "image": "P1180336.JPG",
+      "inliers": 280
+     },
+     {
+      "image": "P1180340.JPG",
+      "inliers": 234
+     },
+     {
+      "image": "P1180161.JPG",
+      "inliers": 69
+     },
+     {
+      "image": "P1180153.JPG",
+      "inliers": 31
+     }
+    ]
+   },
+   {
+    "image": "P1180161.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 5 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 5,
+    "top_verified_partners": [
+     {
+      "image": "P1180340.JPG",
+      "inliers": 638
+     },
+     {
+      "image": "P1180344.JPG",
+      "inliers": 525
+     },
+     {
+      "image": "P1180165.JPG",
+      "inliers": 306
+     },
+     {
+      "image": "P1180157.JPG",
+      "inliers": 69
+     },
+     {
+      "image": "P1180173.JPG",
+      "inliers": 28
+     }
+    ]
+   },
+   {
+    "image": "P1180165.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 6 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 6,
+    "top_verified_partners": [
+     {
+      "image": "P1180344.JPG",
+      "inliers": 2279
+     },
+     {
+      "image": "P1180169.JPG",
+      "inliers": 512
+     },
+     {
+      "image": "P1180161.JPG",
+      "inliers": 306
+     },
+     {
+      "image": "P1180173.JPG",
+      "inliers": 125
+     },
+     {
+      "image": "P1180340.JPG",
+      "inliers": 108
+     }
+    ]
+   },
+   {
+    "image": "P1180169.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 6 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 6,
+    "top_verified_partners": [
+     {
+      "image": "P1180165.JPG",
+      "inliers": 512
+     },
+     {
+      "image": "P1180344.JPG",
+      "inliers": 374
+     },
+     {
+      "image": "P1180173.JPG",
+      "inliers": 230
+     },
+     {
+      "image": "P1180177.JPG",
+      "inliers": 42
+     },
+     {
+      "image": "P1180181.JPG",
+      "inliers": 21
+     }
+    ]
+   },
+   {
+    "image": "P1180336.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 4 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 4,
+    "top_verified_partners": [
+     {
+      "image": "P1180157.JPG",
+      "inliers": 280
+     },
+     {
+      "image": "P1180340.JPG",
+      "inliers": 54
+     },
+     {
+      "image": "P1180153.JPG",
+      "inliers": 39
+     },
+     {
+      "image": "P1180149.JPG",
+      "inliers": 20
+     }
+    ]
+   },
+   {
+    "image": "P1180340.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 5 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 5,
+    "top_verified_partners": [
+     {
+      "image": "P1180161.JPG",
+      "inliers": 638
+     },
+     {
+      "image": "P1180157.JPG",
+      "inliers": 234
+     },
+     {
+      "image": "P1180344.JPG",
+      "inliers": 160
+     },
+     {
+      "image": "P1180165.JPG",
+      "inliers": 108
+     },
+     {
+      "image": "P1180336.JPG",
+      "inliers": 54
+     }
+    ]
+   },
+   {
+    "image": "P1180344.JPG",
+    "status": "unregistered",
+    "reason": "the mapper did not place this photograph in the model; 31 verified match pair(s) found, 5 to a placed photograph",
+    "verified_pairs": 31,
+    "registered_partners_with_ge_15_inliers": 5,
+    "top_verified_partners": [
+     {
+      "image": "P1180165.JPG",
+      "inliers": 2279
+     },
+     {
+      "image": "P1180161.JPG",
+      "inliers": 525
+     },
+     {
+      "image": "P1180169.JPG",
+      "inliers": 374
+     },
+     {
+      "image": "P1180340.JPG",
+      "inliers": 160
+     },
+     {
+      "image": "P1180173.JPG",
+      "inliers": 91
+     }
+    ]
+   }
+  ],
+  "weakly_bridged_groups": [
+   {
+    "images": [
+     "P1180177.JPG",
+     "P1180181.JPG",
+     "P1180173.JPG"
+    ],
+    "internal_max_shared": 64,
+    "to_rest_max_shared": 6
+   }
+  ],
+  "thresholds": {
+   "weak_observations": 30,
+   "very_weak_observations": 15,
+   "ransac_px": 4.0,
+   "bridge_min_shared_points": 30
+  },
+  "notes": [
+   "Reprojection residuals are measured with each photograph's own pose, the same pose bundle adjustment optimised: they show internal consistency, not accuracy. A camera can be near-zero and still misplaced; the covisibility groups are what catch that case.",
+   "No ground truth is used or needed. Nothing here is an accuracy claim."
+  ]
+ },
+ "reference_model": "datasets\\south_building\\sparse",
+ "pose_agreement": {
+  "alignment": "sim3_scale_fitted_to_reference",
+  "center_error_units": "reference_units_after_sim3_scale_fit",
+  "residual_is_independent_metric_accuracy": false,
+  "estimated_scale_state": "unknown",
+  "refused": false,
+  "common_cameras": 25,
+  "rotation_deg_median": 0.12625035141741442,
+  "rotation_deg_max": 100.90177162896543,
+  "rotation_deg_mean": 9.703008508982103,
+  "center_error_median": 0.004854376401072252,
+  "center_error_max": 4.938014244485669,
+  "center_error_mean": 0.4347887146107317,
+  "scale_ratio": 1.0391145851351977,
+  "outliers": [
+   {
+    "camera": "P1180173",
+    "rotation_deg": 100.9018,
+    "center_error": 4.938014
+   },
+   {
+    "camera": "P1180177",
+    "rotation_deg": 78.4983,
+    "center_error": 3.060735
+   },
+   {
+    "camera": "P1180181",
+    "rotation_deg": 59.9634,
+    "center_error": 2.725062
+   }
+  ],
+  "notes": [
+   "gauge refit on 22/25 cameras; 3 implausible camera(s) (> 15 deg after first pass) reported in outliers, still fully measured",
+   "estimate is not declared metric: centre errors are scale-fitted residuals and say nothing about metric accuracy"
+  ],
+  "gauge_transform": [
+   [
+    [
+     0.9938308260252489,
+     0.029519864476673714,
+     0.10690587843168588
+    ],
+    [
+     -0.028599694821676534,
+     0.9995396087156354,
+     -0.010130551056163551
+    ],
+    [
+     -0.10715571239126055,
+     0.007010578426448512,
+     0.994217534090024
+    ]
+   ],
+   [
+    -0.7562814338108613,
+    -0.46797487253780257,
+    -0.8221806824705764
+   ],
+   0.9623577748837886
+  ],
+  "note": "agreement with a second reconstruction of the same photographs after least-squares gauge alignment; NOT accuracy in metres, and not independent ground truth"
+ }
+}

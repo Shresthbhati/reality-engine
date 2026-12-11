@@ -13,10 +13,13 @@ World-to-camera uses the orientation's conjugate.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional, Tuple
 
-from engine.core.rigid_transform import CalibrationTransformError, RigidTransform  # noqa: F401  (canonical home: core layer)
+from engine.core.rigid_transform import (  # noqa: F401  (canonical home: core layer)
+    CalibrationTransformError,
+    RigidTransform,
+)
 from engine.math import Quat, Vec3
 
 #: Fixed-point undistortion iterations.

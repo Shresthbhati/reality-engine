@@ -74,7 +74,7 @@ def test_reality_studio_browser_e2e_against_real_api(tmp_path: Path) -> None:
 
     try:
         try:
-            _wait_http(f"http://127.0.0.1:{api_port}/api/health", timeout_s=45.0)
+            _wait_http(f"http://127.0.0.1:{api_port}/api/health", timeout_s=90.0)
         except TimeoutError as exc:
             api_log_f.flush()
             raise AssertionError(

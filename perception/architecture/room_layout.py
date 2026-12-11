@@ -21,14 +21,20 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
 
 from perception.architecture.layout_evidence import LAYOUT_BASIS_CONFIDENCE, layout_support
-from perception.architecture.non_rectangular import classify_room_shape, dominant_directions, regularise_canted_angles
+from perception.architecture.non_rectangular import (
+    classify_room_shape,
+    dominant_directions,
+    regularise_canted_angles,
+)
+
 # Shared with reconstruction (which may not import perception); re-exported here for existing callers.
-from world_ir.polygon_ops import ear_clip, signed_area as _signed_area  # noqa: F401
+from world_ir.polygon_ops import ear_clip  # noqa: F401
+from world_ir.polygon_ops import signed_area as _signed_area
 
 #: edges within this angle of a dominant direction are snapped to it
 SNAP_TOL_DEG = 8.0
@@ -53,13 +59,13 @@ class LayoutWall:
     index: int
     a: Tuple[float, float]
     b: Tuple[float, float]
-    height_m: Optional[float]
+    height_m: float | None
     height_basis: str                      # "measured" | "none"
     thickness_m: float
     thickness_basis: str                   # "default_unmeasured"
     provenance: str                        # "OBSERVED" | "INFERRED"
     confidence: float
-    observed_fraction: Optional[float]     # None = no wall points were supplied, nothing is claimed
+    observed_fraction: float | None     # None = no wall points were supplied, nothing is claimed
     unobserved_spans_m: Tuple[Tuple[float, float], ...]
     snapped: bool
     canted: bool = False
@@ -67,7 +73,7 @@ class LayoutWall:
     #: floor boundary, plan F4) or "points+layout_image"; "none" when it is an inferred closing segment.
     support_basis: str = "none"
     #: Share of the wall covered by projected layout boundaries (None = no layout evidence was supplied).
-    layout_support_fraction: Optional[float] = None
+    layout_support_fraction: float | None = None
 
     @property
     def length_m(self) -> float:
@@ -79,11 +85,11 @@ class RoomLayout:
     walls: List[LayoutWall]
     polygon: List[Tuple[float, float]]
     closed: bool
-    dominant_angle_deg: Optional[float]
+    dominant_angle_deg: float | None
     manhattan_fraction: float              # share of the outline length snapped to the dominant directions
     clockwise: bool = False
-    shape_type: Optional[str] = None
-    shape_details: Optional[Dict[str, Any]] = None
+    shape_type: str | None = None
+    shape_details: Dict[str, Any] | None = None
     warnings: List[str] = field(default_factory=list)
 
     def inward(self, wall: LayoutWall) -> Tuple[float, float]:
@@ -94,7 +100,7 @@ class RoomLayout:
         return (left[0], left[1]) if not self.clockwise else (-left[0], -left[1])
 
 
-def dominant_angle(poly: Sequence[Sequence[float]]) -> Tuple[Optional[float], float]:
+def dominant_angle(poly: Sequence[Sequence[float]]) -> Tuple[float | None, float]:
     """(angle in radians in [-pi/4, pi/4), strength 0..1) of the length-weighted dominant orthogonal direction."""
     z, tot = 0j, 0.0
     for i in range(len(poly)):
@@ -110,7 +116,7 @@ def dominant_angle(poly: Sequence[Sequence[float]]) -> Tuple[Optional[float], fl
     return ang, abs(z) / tot
 
 
-def _intersect(p1, d1, p2, d2) -> Optional[Tuple[float, float]]:
+def _intersect(p1, d1, p2, d2) -> Tuple[float, float] | None:
     det = d1[0] * d2[1] - d1[1] * d2[0]
     if abs(det) < 1e-3:
         return None
@@ -118,7 +124,7 @@ def _intersect(p1, d1, p2, d2) -> Optional[Tuple[float, float]]:
     return (p1[0] + t * d1[0], p1[1] + t * d1[1])
 
 
-def _support(a, b, pts_ab: Optional[np.ndarray]):
+def _support(a, b, pts_ab: np.ndarray | None):
     """(observed_fraction, unobserved spans in metres along a->b) from wall points; (None, ()) when none supplied."""
     if pts_ab is None:
         return None, ()
@@ -150,13 +156,13 @@ def _support(a, b, pts_ab: Optional[np.ndarray]):
 
 def solve_room_layout(
     polygon_ab: Sequence[Sequence[float]],
-    edge_heights_m: Optional[Sequence[Optional[float]]] = None,
-    wall_points_ab: Optional[np.ndarray] = None,
+    edge_heights_m: Sequence[float | None] | None = None,
+    wall_points_ab: np.ndarray | None = None,
     *,
     snap_tol_deg: float = SNAP_TOL_DEG,
     merge_offset_m: float = MERGE_OFFSET_M,
     thickness_m: float = DEFAULT_THICKNESS_M,
-    layout_edges_ab: Optional[Sequence[Sequence[Sequence[float]]]] = None,
+    layout_edges_ab: Sequence[Sequence[Sequence[float]]] | None = None,
 ) -> RoomLayout:
     """Regularise ``polygon_ab`` into a closed ordered wall list. See the module docstring for the rules."""
     poly = [(float(p[0]), float(p[1])) for p in polygon_ab]
@@ -461,9 +467,9 @@ class FootprintResult:
     """``status`` is ``"closed"`` (``polygon`` is a CCW vertex tuple) or ``"partial"`` (``polygon`` is None;
     ``closure_gap_m`` is the nearest pair of loose wall ends, None if there are fewer than two). For a closed room
     ``closure_gap_m`` is the largest gap that was bridged (0.0 when none)."""
-    polygon: Optional[Tuple[Tuple[float, float], ...]]
+    polygon: Tuple[Tuple[float, float], ...] | None
     status: str
-    closure_gap_m: Optional[float]
+    closure_gap_m: float | None
 
 
 def _cluster_merge(seg: np.ndarray, peaks_deg: Sequence[float]) -> np.ndarray:
@@ -551,7 +557,7 @@ def clean_footprint(segments, camera_centres) -> FootprintResult:
     within 0.3 m are bridged, and the faces of the noded linework are polygonised. If nothing closes the result is
     ``partial`` -- the missing wall is reported, never invented.
     """
-    from shapely import contains_xy, set_precision                                  # lazy: shapely is not a declared dependency
+    from shapely import contains_xy, set_precision  # lazy: shapely is not a declared dependency
     from shapely.geometry import LineString
     from shapely.geometry.polygon import orient
     from shapely.ops import polygonize, unary_union

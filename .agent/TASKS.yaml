@@ -26,6 +26,20 @@ rules:
   do_not_reimplement_without_reason: true
   disaster_is_not_core: true
 
+# --- Antigravity session 2026-12-11 (Reality Studio & Spatial UX) ---
+# Branch: agent/antigravity-studio-ux (from origin/main @ a70c1490)
+# Completed:
+#   - Fixed AdaptiveInspector.tsx TS errors (activeVersion guard on splitEntity/mergeEntities) + stale-version (409/428) recovery + split/merge confirmation
+#   - Wired SpatialWorkstation.tsx historical read-only guard, activeVersion, onVersionMutated, header save/read-only status, and VersionDiffModal versions list
+#   - Extended scene-tree-model.ts + SceneTree.tsx for multi-building hierarchy & uncertain/no-geom indicators (+2 contract tests)
+#   - Added camera inspection pill & Az/El readout in World3DViewport.tsx
+#   - Fixed tests/contract/user-corrections.test.mts for mandatory parentVersionId
+#   - Fixed Next.js route typecheck in frontend/src/app/api/worlds/route.ts + tests/contract/worlds-route.test.mts
+#   - Added ReconstructionQualityModal, FloorPlanView, geometry-integrity.ts, sfm_gauge unit honesty, and VersionDiffModal geometry_diffs
+# Verification: tsc --noEmit (0 errors), npm run test:contract (515/515 pass), npm run lint (0 errors), next build --webpack (30/30 pages, 0 errors)
+# Blocker: uvicorn apps.api.main:app fails on origin/main (a70c1490) with ImportError: cannot import name 'JobLog' from 'apps.api.models' (OpenCode handoff)
+# -----------------------------------------------------------------------------
+
 # --- KiloCode session 2026-11-26 (independent production engineering + verification) ---
 # Branch: feat/day4-real-geometry-measurements @ 2e15cd44 (PR #395 MERGED per gh; branch ref confirms)
 # Completed (committed):

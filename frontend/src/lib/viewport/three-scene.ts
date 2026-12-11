@@ -10,6 +10,9 @@ import type {
   WorldIR,
 } from "@/types/worldir";
 import { pointsBounds, robustPointsBounds } from "./loaders";
+import { buildLodPointSubset } from "./spatial-index";
+import { clampPointSize, computePointCloudColors, type PointColorMode } from "./point-cloud-model";
+import { computeClippingPlaneParams, type ClippingState } from "./clipping-model";
 import {
   parseSplatBuffer,
   parsePlySplatBuffer,
@@ -243,6 +246,8 @@ export class WorldSceneController {
   private palette: ScenePalette = readPalette();
   private shellMeta: Array<{ center: RGB; roomCenter: RGB }> = [];
   private cutaway = false;
+  private pointSizeOverride: number | null = null;
+  private pointColorMode: PointColorMode = "height";
   private hiddenEntityIds = new Set<string>();
   /** entities whose every shell part is currently hidden (cutaway / explicit hide): their picking proxy is skipped */
   private shellHiddenEntities = new Set<string>();
@@ -745,6 +750,53 @@ export class WorldSceneController {
     }
   }
 
+  public setClippingPlane(state: ClippingState): { position: number } | null {
+    if (!state.axis) {
+      this.renderer.clippingPlanes = [];
+      this.renderer.localClippingEnabled = false;
+      return null;
+    }
+    const box = new THREE.Box3().setFromObject(this.root);
+    if (box.isEmpty()) {
+      this.renderer.clippingPlanes = [];
+      return null;
+    }
+    const params = computeClippingPlaneParams(
+      [box.min.x, box.min.y, box.min.z],
+      [box.max.x, box.max.y, box.max.z],
+      state,
+    );
+    if (!params) {
+      this.renderer.clippingPlanes = [];
+      return null;
+    }
+    this.renderer.localClippingEnabled = true;
+    this.renderer.clippingPlanes = [
+      new THREE.Plane(new THREE.Vector3(...params.normal), params.constant),
+    ];
+    return { position: params.position };
+  }
+
+  public setPointDisplayOptions(opts: { pointSize?: number; colorMode?: PointColorMode }) {
+    let rebuild = false;
+    if (opts.pointSize !== undefined) {
+      const next = clampPointSize(opts.pointSize);
+      if (this.pointSizeOverride !== next) {
+        this.pointSizeOverride = next;
+        if (this.layers.points && this.pointMode !== "structure") {
+          (this.layers.points.material as THREE.PointsMaterial).size = next;
+        }
+      }
+    }
+    if (opts.colorMode !== undefined && opts.colorMode !== this.pointColorMode) {
+      this.pointColorMode = opts.colorMode;
+      rebuild = true;
+    }
+    if (rebuild && this.pointsData) {
+      this.buildPointLayer(false);
+    }
+  }
+
   /**
    * The point layer, by `choosePointDisplay`: the structure points (room corners, opening corners, dimension-defining
    * points) by default; the whole cloud only when `fullCloud` is on; otherwise, with no structure points, a cloud
@@ -778,27 +830,25 @@ export class WorldSceneController {
       if (this.pointMode === "decimated") {
         positions = decimatePoints(src);
       } else if (total > MAX_RENDER_POINTS) {
-        const stride = Math.ceil(total / MAX_RENDER_POINTS);
-        positions = new Float32Array(Math.floor(total / stride) * 3);
-        let dst = 0;
-        for (let i = 0; i < total; i += stride) {
-          positions[dst++] = src[i * 3];
-          positions[dst++] = src[i * 3 + 1];
-          positions[dst++] = src[i * 3 + 2];
-        }
+        positions = buildLodPointSubset(
+          src,
+          [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+          MAX_RENDER_POINTS,
+        ).positions;
       } else {
         positions = src;
       }
-      const b = pointsBounds(positions);
-      const span = Math.max(1e-6, b.max[1] - b.min[1]);
-      colors = new Float32Array(positions.length);
-      for (let i = 0; i < positions.length; i += 3) {
-        const t = (positions[i + 1] - b.min[1]) / span; // y in [0, 1]
-        colors[i] = 0.25 + 0.65 * t; // r
-        colors[i + 1] = 0.85; // g
-        colors[i + 2] = 1.0 - 0.45 * t; // b
-      }
-      material = new THREE.PointsMaterial({ size: this.pointMode === "decimated" ? 0.07 : 0.045, vertexColors: true, sizeAttenuation: true });
+      colors = computePointCloudColors(
+        positions,
+        this.pointColorMode,
+        [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      );
+      const defaultSize = this.pointMode === "decimated" ? 0.07 : 0.045;
+      material = new THREE.PointsMaterial({
+        size: this.pointSizeOverride ?? defaultSize,
+        vertexColors: true,
+        sizeAttenuation: true,
+      });
     }
     this.renderedPointsCount = positions.length / 3;
 

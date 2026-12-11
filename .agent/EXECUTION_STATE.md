@@ -200,3 +200,26 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - WS5 Second-capture workflow: SOLVED (scripts/real_photo_second_capture.py — V1->V2 from room_capture split, WorldDiff adds struct-plane-000, both versions independently loadable, lineage preserved).
 - WS6 Confidence audit: SOLVED — docs/audits/CONFIDENCE_AUDIT.md (perception/multi_engine_stage.py reports failed/timeout/skipped/cancelled engines with status+reason, never substitutes; perception/detection_adapter.py leaves calibrated_probability=None and is_calibrated=False — honest, no invented confidence; detection_adapter.py grounded via ontology_grounding.ground_label with honest resolved=False fallback).
 - WS7 Product acceptance: acceptance suite in tests/integration/ (test_export_acceptance.py 11 passed, test_acceptance_failure_injection.py 11 passed, test_golden_e2e_workflow.py 5 passed, test_real_photo_acceptance.py 1 skipped honestly).
+
+## Antigravity session — Reality Studio & Spatial UX (2026-12-11)
+- Branch/worktree: `agent/antigravity-studio-ux` in `.antigravity/worktrees/studio-ux` (from `origin/main` @ `a70c1490`).
+- Completed:
+  1. Fixed TypeScript & contract blockers in `AdaptiveInspector.tsx` (guarded `!activeVersion` on `splitEntity` and `mergeEntities`) and `tests/contract/user-corrections.test.mts` (updated split/merge payload tests to pass mandatory `parentVersionId` and assert missing base throws).
+  2. Added stale-version (409/428) detection with "Reload latest version" recovery action + inline confirmation for destructive split/merge operations in `AdaptiveInspector.tsx`.
+  3. Wired `isHistoricalVersion`, `activeVersion`, `onVersionMutated`, and `VersionDiffModal` `versions` list in `SpatialWorkstation.tsx`, plus header historical read-only badge ("Return to current") and transient `Saved <id>` status pill.
+  4. Extended `scene-tree-model.ts` + `SceneTree.tsx` to support multiple `building` entities and honest low-confidence (`?`) / missing-geometry (`no geom`) indicators (+2 regression tests in `tests/contract/scene-tree-model.test.mts`).
+  5. Added camera inspection pill (`evidence_id`, `position_m`) and azimuth/elevation HUD readout in `World3DViewport.tsx`.
+  6. Fixed Next.js 16 route typecheck in `frontend/src/app/api/worlds/route.ts` (`GET(request: NextRequest)`) + `tests/contract/worlds-route.test.mts`.
+  7. Implemented Reality Studio 2.0:
+     - `frontend/src/lib/studio/quality-dashboard-model.ts` + `frontend/src/components/studio/ReconstructionQualityModal.tsx` (Camera, Geometry, Spatial, Processing quality + confidence breakdown; no fabricated composite score).
+     - `frontend/src/lib/studio/floor-plan-model.ts` + `frontend/src/components/viewport/FloorPlanView.tsx` (2D Plan mode in `SpatialWorkstation`, derived strictly from `WorldIR` bounding geometry, storey filter, hover coordinates, unit disclosure).
+     - `frontend/src/lib/viewport/geometry-integrity.ts` (NaN/Infinity, out-of-range index, empty buffer, missing normal validation wired into `SpatialWorkstation.tsx`).
+     - Gauge-unit honesty (`length_units: "sfm_gauge"`, `is_physically_metric: false`) in `worldir.ts`, `entity-facts.ts`, `AdaptiveInspector.tsx` (never prints `m³` on non-metric/gauge geometry; falls back to `"Not recorded"` instead of `"metric_enu"`).
+     - `VersionDiffModal.tsx` Geometry Changes (`diff.geometry_diffs`) rendering + object diff formatting.
+- Verification (actual runs):
+  - `npx tsc --noEmit`: 0 errors.
+  - `npm run test:contract`: 515/515 tests passed (2 suites + `sessions-proxy.contract.mjs`).
+  - `npm run lint`: 0 errors (82 pre-existing warnings in untouched files).
+  - `npx next build --webpack`: compiled in 21.4s, TypeScript in 13.9s, 30/30 static pages generated.
+- Blocker (live backend E2E):
+  - Booting `uvicorn apps.api.main:app` on `origin/main` (`a70c1490`) fails with `ImportError: cannot import name 'JobLog' from 'apps.api.models'` (`apps/api/jobs.py:30`). Handoff to OpenCode.

@@ -52,6 +52,8 @@ The 100,000-line ambition was **not** reached. Delivering filler or duplicating 
 | Integration tree: meshing + cache + validation + concurrency | 43 passed in 147.28 s |
 | Integration tree: tenant + CI | 41 passed, 1 skipped in 113.46 s |
 
+| Final integrated regression: request tracing + worker diagnostics + admission diagnostics + observability + app/jobs/CI + tenant + validation + cache | 156 passed, 1 skipped in 282.85 s |
+
 ## Security findings
 1. Mainline broken at `a70c1490` (JobLog import + missing capability module) — fixed only in branches/PRs, not merged.
 2. Tenant guards absent on main — fixed in #479; verified in integration tree.

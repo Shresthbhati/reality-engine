@@ -79,6 +79,12 @@ class MeshQualityReport:
     n_connected_components: int
     candidate_self_intersection_pairs: Tuple[Tuple[int, int], ...]
     extent_m: Tuple[float, float, float]
+    #: True when the pair list hit the enumeration cap: the list is a SAMPLE of the candidates, not all of them.
+    #: The scan stops at the cap instead of running for hours on a production-sized mesh (measured: 1,463,773
+    #: triangles = ~1.07e12 pairs, which never finished in the previous O(n^2) scan).
+    self_intersection_pairs_truncated: bool = False
+    #: The cap that was actually used (None = no cap requested, the old unbounded behaviour).
+    self_intersection_pairs_cap: int | None = None
     # -- bad-scale check (only populated when the caller declares an
     #    expected extent; None = no expectation given, never guessed):
     expected_extent_m: Optional[Tuple[float, float, float]] = None
@@ -125,6 +131,8 @@ class MeshQualityReport:
             "candidate_self_intersection_pairs": [
                 list(p) for p in self.candidate_self_intersection_pairs
             ],
+            "self_intersection_pairs_truncated": self.self_intersection_pairs_truncated,
+            "self_intersection_pairs_cap": self.self_intersection_pairs_cap,
             "extent_m": list(self.extent_m),
             "expected_extent_m": (
                 list(self.expected_extent_m) if self.expected_extent_m else None
@@ -153,11 +161,95 @@ class _UnionFind:
             self.parent[ra] = rb
 
 
+def _candidate_pairs(
+    verts, faces, max_pairs: int | None = 20000
+) -> tuple[list[tuple[int, int]], bool]:
+    """Bounding-box-overlap candidates between non-adjacent triangles, without the O(n^2) scan.
+
+    A uniform grid over the triangle bounding boxes replaces the all-pairs loop: two boxes can only overlap when
+    they share a grid cell, so testing pairs inside each cell is EXACT for the AABB test this module defines (no
+    candidate is missed). A triangle too large for the grid (it would sit in more than ``_MAX_CELLS_PER_TRIANGLE``
+    cells) is tested against every triangle instead -- correct, and rare on real surface meshes.
+
+    ``max_pairs`` bounds the enumeration. On a production mesh the candidate list itself can be enormous (adjacent
+    surface patches overlap in their boxes), and storing or printing it is worthless; the caller gets a flagged
+    sample instead. Returns ``(pairs, truncated)``.
+    """
+    n_tri = len(faces)
+    if n_tri < 2:
+        return [], False
+    boxes: List[Tuple[Vert, Vert]] = []
+    for a, b, c in faces:
+        xs = (verts[a][0], verts[b][0], verts[c][0])
+        ys = (verts[a][1], verts[b][1], verts[c][1])
+        zs = (verts[a][2], verts[b][2], verts[c][2])
+        boxes.append(((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))))
+
+    spans = [max(hi[k] - lo[k] for k in range(3)) for lo, hi in boxes]
+    nonzero = sorted(s for s in spans if s > 0.0)
+    cell = nonzero[len(nonzero) // 2] if nonzero else 1.0   # median box size: surface meshes are locally uniform
+
+    def _cells(lo, hi):
+        i0 = [int(lo[k] // cell) for k in range(3)]
+        i1 = [int(hi[k] // cell) for k in range(3)]
+        return i0, i1
+
+    grid: Dict[Tuple[int, int, int], List[int]] = defaultdict(list)
+    oversized: List[int] = []
+    for i, (lo, hi) in enumerate(boxes):
+        i0, i1 = _cells(lo, hi)
+        nx, ny, nz = i1[0] - i0[0] + 1, i1[1] - i0[1] + 1, i1[2] - i0[2] + 1
+        if nx * ny * nz > _MAX_CELLS_PER_TRIANGLE:
+            oversized.append(i)
+            continue
+        for x in range(i0[0], i1[0] + 1):
+            for y in range(i0[1], i1[1] + 1):
+                for z in range(i0[2], i1[2] + 1):
+                    grid[(x, y, z)].append(i)
+
+    seen: set = set()
+    pairs: List[Tuple[int, int]] = []
+    truncated = False
+
+    def _test(i: int, j: int) -> bool:
+        """Record the pair; True when the cap was reached."""
+        nonlocal truncated
+        if i > j:
+            i, j = j, i
+        if (i, j) in seen or set(faces[i]) & set(faces[j]):
+            return False
+        (lo1, hi1), (lo2, hi2) = boxes[i], boxes[j]
+        if not all(lo1[k] <= hi2[k] and lo2[k] <= hi1[k] for k in range(3)):
+            return False
+        seen.add((i, j))
+        pairs.append((i, j))
+        if max_pairs is not None and len(pairs) >= max_pairs:
+            truncated = True
+            return True
+        return False
+
+    for bucket in grid.values():
+        for a in range(len(bucket)):
+            for b in range(a + 1, len(bucket)):
+                if _test(bucket[a], bucket[b]):
+                    return sorted(pairs), True
+    for i in oversized:
+        for j in range(n_tri):
+            if _test(i, j):
+                return sorted(pairs), True
+    return sorted(pairs), truncated
+
+
+#: A triangle whose box spans more grid cells than this is tested against every triangle instead (rare).
+_MAX_CELLS_PER_TRIANGLE = 4096
+
+
 def validate_mesh(
     mesh: MeshData,
     degenerate_area_eps: float = 1e-12,
     expected_extent_m: Optional[Tuple[float, float, float]] = None,
     scale_tolerance: float = 1.10,
+    max_self_intersection_pairs: int | None = 20000,
 ) -> MeshQualityReport:
     """Compute a `MeshQualityReport` for `mesh`.
 
@@ -216,27 +308,8 @@ def validate_mesh(
     n_components = len({uf.find(v) for v in touched_verts}) if touched_verts else 0
 
     # -- candidate self-intersections: AABB overlap of non-adjacent tris -----
-    # ponytail: O(n^2) triangle-pair scan, fine for validation-sized meshes;
-    # switch to a BVH/grid broadphase if this becomes a bottleneck on large
-    # production meshes.
-    bboxes: List[Tuple[Vert, Vert]] = []
-    for a, b, c in faces:
-        xs = (verts[a][0], verts[b][0], verts[c][0])
-        ys = (verts[a][1], verts[b][1], verts[c][1])
-        zs = (verts[a][2], verts[b][2], verts[c][2])
-        bboxes.append(((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))))
-
-    def _overlap(lo1, hi1, lo2, hi2) -> bool:
-        return all(lo1[k] <= hi2[k] and lo2[k] <= hi1[k] for k in range(3))
-
-    candidates: List[Tuple[int, int]] = []
-    for i in range(n_tri):
-        vi = set(faces[i])
-        for j in range(i + 1, n_tri):
-            if vi & set(faces[j]):
-                continue  # adjacent triangles sharing a vertex/edge -- not an intersection
-            if _overlap(bboxes[i][0], bboxes[i][1], bboxes[j][0], bboxes[j][1]):
-                candidates.append((i, j))
+    # Grid broadphase (see _candidate_pairs): the previous all-pairs scan could not finish on a production mesh.
+    candidates, truncated = _candidate_pairs(verts, faces, max_self_intersection_pairs)
 
     (mnx, mny, mnz), (mxx, mxy, mxz) = mesh.bounds() if verts else ((0.0,) * 3, (0.0,) * 3)
     extent = (mxx - mnx, mxy - mny, mxz - mnz)
@@ -274,6 +347,8 @@ def validate_mesh(
         n_connected_components=n_components,
         candidate_self_intersection_pairs=tuple(candidates),
         extent_m=extent,
+        self_intersection_pairs_truncated=truncated,
+        self_intersection_pairs_cap=max_self_intersection_pairs,
         expected_extent_m=expected_extent,
         scale_ratio_per_axis=ratios,
         scale_tolerance=tol_used,

@@ -1,0 +1,85 @@
+{
+ "images": "C:/tmp/re_reg/ws_default/staging/images",
+ "model": "C:\\tmp\\re_reg\\ws_default\\staging\\sparse\\0",
+ "workspace": "C:\\tmp\\re_reg\\dense_cap512",
+ "cap": {
+  "max_image_size": 512,
+  "num_src_images": 3
+ },
+ "wall_s": 756.4,
+ "dense_run": {
+  "fused_ply_path": "C:\\tmp\\re_reg\\dense_cap512\\dense\\fused.ply",
+  "n_fused_points": 48315,
+  "stage_durations_s": {
+   "image_undistorter": 1.127,
+   "patch_match_stereo": 752.202,
+   "stereo_fusion": 2.513
+  },
+  "geom_consistency": true,
+  "use_gpu": null,
+  "gpu_flag_applied": false
+ },
+ "coverage": {
+  "sparse_points": 5343,
+  "dense_points": 48315,
+  "scene_diagonal": 5.257542,
+  "sparse_covered_1pct": 0.889,
+  "sparse_covered_2pct": 0.9259,
+  "dense_to_sparse_median_gauge": 0.0266,
+  "dense_to_sparse_p90_gauge": 0.093798,
+  "ratio_dense_over_sparse": 9.04,
+  "ply": {
+   "n_points": 48315,
+   "n_properties": 9,
+   "had_colors": true,
+   "had_normals": true
+  }
+ },
+ "baseline": {
+  "dense_run": {
+   "fused_ply_path": "C:\\tmp\\re_reg\\ws_default\\staging\\dense_run\\dense\\fused.ply",
+   "n_fused_points": 259259,
+   "stage_durations_s": {
+    "image_undistorter": 0.689,
+    "patch_match_stereo": 368.019,
+    "stereo_fusion": 7.18
+   },
+   "geom_consistency": true,
+   "use_gpu": null,
+   "gpu_flag_applied": false,
+   "wall_s": 376.33
+  },
+  "comparison": {
+   "model": "C:\\tmp\\re_reg\\ws_default\\staging\\sparse\\0",
+   "dense_ply": "C:\\tmp\\re_reg\\ws_default\\staging\\dense_run\\dense\\fused.ply",
+   "frame": "shared (both clouds come from the same COLMAP model; no alignment applied)",
+   "sparse": {
+    "points": 5343,
+    "extent_diagonal": 5.2575
+   },
+   "dense": {
+    "points": 259259,
+    "extent_diagonal": 5.5836,
+    "density_ratio_vs_sparse": 48.52,
+    "had_colors": true,
+    "had_normals": true
+   },
+   "coverage_of_sparse_by_dense": {
+    "within_1pct_diagonal": 0.9695,
+    "within_2pct_diagonal": 0.976,
+    "sparse_points_median_distance": 0.00353
+   },
+   "dense_distance_to_nearest_sparse_point": {
+    "median": 0.02969,
+    "p90": 0.1093,
+    "p99": 0.55826,
+    "note": "a PROXY, not a surface error: the dense cloud fills surfaces the sparse cloud never triangulated, so a large value here is expected"
+   },
+   "notes": [
+    "sparse = triangulated feature points; dense = fused surface samples. Different objects; the numbers are reported side by side, never combined into one accuracy score.",
+    "no metric scale is claimed: the capture has no survey anchor, so distances are in the model's own units."
+   ]
+  }
+ },
+ "note": "measured against the same sparse model and the same coverage definitions as the baseline; a lower point count or coverage is the MEASURED cost of the cap, not an error"
+}

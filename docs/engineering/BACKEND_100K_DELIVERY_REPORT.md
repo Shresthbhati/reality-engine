@@ -36,9 +36,10 @@ The 100,000-line ambition was **not** reached. Delivering filler or duplicating 
 - NOT PROFILED: DB query volume across all endpoints, memory growth under load, artifact transfer throughput. No component rewritten without evidence.
 
 ## Workstream I — South Building
-- Command actually executed: `python scripts/reconstruct_interior_real.py --max-points 2000`.
+- Direct pipeline command actually executed: `python scripts/reconstruct_interior_real.py --max-points 2000`.
 - Dataset `datasets/south_building`; 2,000 sparse points, 32 poses, 4 wall entities, 1 validation issue (56% IoU overlap, no distinction decision), `rooms: 0`; verdict `measured structure`.
-- Run identifiers: dataset path and command only. **No backend job ID** was produced — the full API-traced create → upload → job → version → correction → export → restart workflow was NOT executed in this session. Historical report `docs/SOUTH_BUILDING_REAL_EXECUTION_REPORT.md` is not evidence for this session.
+- **Full API-traced journey also executed:** `python scripts/demo_journey.py --steps 2,1,2 --out ...` with real COLMAP and real photographs. World `wld_804106b42d96`; STEP 1 settled `PARTIALLY_COMPLETE`, version `v-360e33cf3d08`, 2 photos uploaded, 0 registered, 409.5 s; STEP 2 failed honestly with `admission refused: insufficient memory ... need 2500 MB + 768 MB reserve, 1903 MB available` (job `job_376209c26369`, 449.0 s). Total 876.3 s, 2 of 3 checks passed, overall FAILED.
+- This is an honest resource-limit refusal, **not** a fabricated success and not a reconstruction-algorithm defect. The full create → upload → job → version → correction → export → restart sequence was therefore **not completed**; no correction, version-diff or export IDs were produced. Historical report `docs/SOUTH_BUILDING_REAL_EXECUTION_REPORT.md` is not evidence for this session.
 
 ## Tests executed (this programme)
 | Command | Result |
@@ -60,8 +61,8 @@ The 100,000-line ambition was **not** reached. Delivering filler or duplicating 
 
 ## Restart / failure results
 - Crash-restart and stale-head retry passed in the reliability suite (23 passed, earlier branch).
-- Adoption hard-kill and backup-restore lifecycle: 13 passed.
-- Actual `kill -9` of a live API process during reconstruction: **NOT EXECUTED**.
+- Adoption hard-kill and backup-restore lifecycle: 13 passed in 157.97 s.
+- **Real kill -9 drill executed** (`scripts/kill9_recovery_drill.py`): a real worker subprocess was killed mid-job with `taskkill /F` while the job was `running` (worker pid 30728), a fresh worker was started, and the job settled with `attempts=2`, status `partial` (one registered photo — an honest terminal grade), `version_count=1`, `error=null`, in 177.28 s. Job `job_b659aa97bd66`, world `wld_0b4999d3e269`, version `v-07269a2fd1a6`. Resource admission was set to `RE_MEMORY_ADMISSION=record` to isolate crash recovery from host memory pressure; the decision is still measured, never silently skipped.
 
 ## Unresolved defects
 - Mainline does not start; three PRs still open; #479 needs rebase after #478.

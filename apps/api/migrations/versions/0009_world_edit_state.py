@@ -6,8 +6,8 @@ Revises: 0008
 Restores the table the original 0005 revision created (lost in the 0005/0006 numbering collision). Checks before it
 creates, like the earlier revisions, because init_db's create_all makes the same table on dev databases.
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = '0009'
 down_revision = '0008'

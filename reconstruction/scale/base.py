@@ -35,11 +35,11 @@ Design invariants:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import math
 import re
+from dataclasses import dataclass
 from statistics import median
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 from reconstruction.backend.interface import (
     ReconstructedCameraPose,
@@ -71,7 +71,10 @@ __all__ = [
 
 #: Scale methods whose length is given in MODEL space (a length measured in the
 #: reconstruction's own units) instead of between two camera positions.
-from engine.multiengine.scale_anchors import calibrate_baseline, scale_xyz  # noqa: E402  (one estimator / one scaling for both paths)
+from engine.multiengine.scale_anchors import (  # noqa: E402  (one estimator / one scaling for both paths)
+    calibrate_baseline,
+    scale_xyz,
+)
 
 KNOWN_LENGTH = "known_length"                 # user states the real length of an edge / two picked points
 PRIOR_ACCEPTED = "prior_accepted_by_user"     # engine-suggested typical size, explicitly accepted (ESTIMATED)

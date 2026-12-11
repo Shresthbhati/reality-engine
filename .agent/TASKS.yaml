@@ -1985,3 +1985,9 @@ tasks:
       - "Phases 2-6: output validation, contract baseline, test_release_gate.py (x2), integration, Studio walkthrough"
 
 # 1M wave-1 recorded; see docs/engineering/OPENCODE_DELIVERY_LEDGER.yaml wave_1m_backend_infra
+
+
+# 2026-12-11 PR recovery:
+#   DONE: baseline doc, 15 D-category PRs closed, P0 #467/#471 repaired, PR #479 (main P0 regressions)
+#   ACTIVE: remaining open PRs (#443/#444/#445/#448/#451/#452/#453/#462)
+#   BLOCKED: full 11-phase mandate (P2-P6) not completed; see final report

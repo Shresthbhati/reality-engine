@@ -6607,6 +6607,22 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_mesh_validation_broadphase.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "native",
    "collected_in_default_run": true,
@@ -9709,6 +9725,24 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "south_building"
+   ],
+   "file": "tests/test_registration_diagnostics.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -11427,6 +11461,22 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_stage_depth_consistency.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "engine",
    "category": "unit",
    "collected_in_default_run": true,
@@ -12794,6 +12844,22 @@
     "fastapi",
     "sqlalchemy"
    ],
+   "slow": false
+  },
+  {
+   "area": "-",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_verify_deliverable.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
    "slow": false
   },
   {

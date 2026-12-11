@@ -2103,6 +2103,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         geometry.observations[0].metadata["use_gpu"] = run.use_gpu
         geometry.observations[0].metadata["stage_durations_s"] = stage_durations
         geometry.observations[0].metadata["scale_state"] = scale_state
+        geometry.observations[0].metadata["stereo_device"] = run.stereo_device
+        geometry.observations[0].metadata["stereo_compute_app_count"] = run.stereo_compute_app_count
+        geometry.observations[0].metadata["peak_gpu_memory_mb"] = run.peak_gpu_memory_mb
     world.geometries[geometry.id] = geometry
 
     return {
@@ -2110,6 +2113,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         "n_fused_points": run.n_fused_points,
         "geom_consistency": run.geom_consistency,
         "use_gpu": run.use_gpu,
+        "stereo_device": run.stereo_device,
+        "stereo_compute_app_count": run.stereo_compute_app_count,
+        "peak_gpu_memory_mb": run.peak_gpu_memory_mb,
         "stage_durations_s": stage_durations,
         "scale_factor": scale_factor,
         "scale_note": scale_note,

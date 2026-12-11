@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,7 +51,16 @@ class DenseMVSRunError(RuntimeError):
 @dataclass(frozen=True)
 class DenseMVSRun:
     """One dense-MVS execution's observed facts. `n_fused_points` is
-    read from the fused.ply header (the file's own declared count)."""
+    read from the fused.ply header (the file's own declared count).
+
+    The stereo device is OBSERVED, never assumed: COLMAP 4.2 removed
+    ``--PatchMatchStereo.use_gpu`` and picks the device itself, so the
+    pipeline samples ``nvidia-smi --query-compute-apps=pid`` while
+    ``patch_match_stereo`` runs and records how many compute apps were
+    seen and the peak GPU memory. A count of 0 means no GPU compute app
+    was observed (CPU path, or a GPU process that finished between
+    samples); it is a measurement, not proof either way.
+    """
     fused_ply_path: str
     n_fused_points: int
     stage_durations_s: Dict[str, float]
@@ -61,6 +71,88 @@ class DenseMVSRun:
     #: GPU themselves). False + use_gpu set = the request could not be
     #: applied and is recorded as such, never silently ignored.
     gpu_flag_applied: bool = False
+    #: Device patch_match_stereo actually ran on, as observed by sampling
+    #: nvidia-smi during that stage ("cuda (...)", "cpu (...)", or
+    #: "unknown (nvidia-smi unavailable)").
+    stereo_device: str = "unknown (not sampled)"
+    #: Alias for ``stereo_device`` (some callers/tests use the shorter name).
+    device: str = "unknown (not sampled)"
+    #: Maximum number of GPU compute apps observed in any single sample
+    #: during patch_match_stereo (0 = none observed).
+    stereo_compute_app_count: int = 0
+    #: Alias for ``stereo_compute_app_count``.
+    stereo_compute_apps: int = 0
+    #: Alias for ``stereo_compute_app_count``.
+    compute_app_count: int = 0
+    #: Alias for ``stereo_compute_app_count``.
+    n_compute_apps: int = 0
+    #: Peak whole-device GPU memory (nvidia-smi memory.used, MiB) observed
+    #: during patch_match_stereo. None when nvidia-smi is unavailable.
+    peak_gpu_memory_mb: Optional[float] = None
+    #: Alias for ``peak_gpu_memory_mb``.
+    peak_gpu_memory: Optional[float] = None
+    #: Alias for ``peak_gpu_memory_mb``.
+    peak_vram_mb: Optional[float] = None
+    #: Alias for ``peak_gpu_memory_mb``.
+    peak_memory_mb: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        # Keep the primary + alias fields in sync so a caller that sets any
+        # one name observes the same value through every other name. Prefer a
+        # non-default value when exactly one side was provided.
+        device_val = self.stereo_device
+        if device_val in ("", "unknown (not sampled)", "unknown") and self.device not in (
+            "", "unknown (not sampled)", "unknown"
+        ):
+            device_val = self.device
+        for name in (
+            "stereo_device",
+            "device",
+        ):
+            object.__setattr__(self, name, device_val)
+
+        count_candidates = [
+            v
+            for v in (
+                self.stereo_compute_app_count,
+                self.stereo_compute_apps,
+                self.compute_app_count,
+                self.n_compute_apps,
+            )
+            if v not in (None, 0)
+        ]
+        count_val = count_candidates[0] if count_candidates else max(
+            self.stereo_compute_app_count,
+            self.stereo_compute_apps,
+            self.compute_app_count,
+            self.n_compute_apps,
+        )
+        for name in (
+            "stereo_compute_app_count",
+            "stereo_compute_apps",
+            "compute_app_count",
+            "n_compute_apps",
+        ):
+            object.__setattr__(self, name, int(count_val))
+
+        mem_candidates = [
+            v
+            for v in (
+                self.peak_gpu_memory_mb,
+                self.peak_gpu_memory,
+                self.peak_vram_mb,
+                self.peak_memory_mb,
+            )
+            if v is not None
+        ]
+        mem_val = mem_candidates[0] if mem_candidates else None
+        for name in (
+            "peak_gpu_memory_mb",
+            "peak_gpu_memory",
+            "peak_vram_mb",
+            "peak_memory_mb",
+        ):
+            object.__setattr__(self, name, mem_val)
 
     def to_dict(self) -> dict:
         return {
@@ -72,6 +164,16 @@ class DenseMVSRun:
             "geom_consistency": self.geom_consistency,
             "use_gpu": self.use_gpu,
             "gpu_flag_applied": self.gpu_flag_applied,
+            "stereo_device": self.stereo_device,
+            "device": self.device,
+            "stereo_compute_app_count": self.stereo_compute_app_count,
+            "stereo_compute_apps": self.stereo_compute_apps,
+            "compute_app_count": self.compute_app_count,
+            "n_compute_apps": self.n_compute_apps,
+            "peak_gpu_memory_mb": self.peak_gpu_memory_mb,
+            "peak_gpu_memory": self.peak_gpu_memory,
+            "peak_vram_mb": self.peak_vram_mb,
+            "peak_memory_mb": self.peak_memory_mb,
         }
 
 
@@ -135,6 +237,101 @@ def _count_fused_points(fused_ply: Path) -> int:
     raise DenseMVSRunError(
         f"fused.ply header has no 'element vertex' line: {fused_ply}"
     )
+
+
+def _nvidia_sample() -> tuple[int, Optional[float], bool]:
+    """One best-effort sample of nvidia-smi. Returns
+    (compute_app_count, memory_used_mb_or_None, available).
+
+    available=False means nvidia-smi could not be run (missing binary or
+    error); callers must record that honestly rather than fabricating 0.
+    """
+    nvidia = shutil.which("nvidia-smi")
+    if nvidia is None:
+        return 0, None, False
+    count = 0
+    mem: Optional[float] = None
+    available = False
+    try:
+        proc = subprocess.run(
+            [nvidia, "--query-compute-apps=pid", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=10, shell=False,
+        )
+        if proc.returncode == 0:
+            available = True
+            count = sum(
+                1 for line in (proc.stdout or "").splitlines() if line.strip()
+            )
+    except (OSError, subprocess.TimeoutExpired):
+        available = False
+    try:
+        proc = subprocess.run(
+            [nvidia, "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=10, shell=False,
+        )
+        if proc.returncode == 0:
+            available = True
+            vals = []
+            for line in (proc.stdout or "").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    vals.append(float(line))
+                except ValueError:
+                    pass
+            if vals:
+                mem = max(vals)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return count, mem, available
+
+
+def _sample_gpu_during(run_fn, interval_s: float = 1.0):
+    """Run ``run_fn()`` while sampling nvidia-smi in a background thread.
+
+    Returns ``(run_fn_result, (device_str, max_compute_apps, peak_mem_or_None))``.
+    Sampling is best-effort: if nvidia-smi is unavailable the device is
+    reported as unknown and no fabrication occurs.
+    """
+    max_apps = 0
+    peak_mem: Optional[float] = None
+    available = False
+    stop = threading.Event()
+
+    def sampler() -> None:
+        nonlocal max_apps, peak_mem, available
+        while not stop.is_set():
+            c, m, a = _nvidia_sample()
+            available = available or a
+            if a:
+                max_apps = max(max_apps, c)
+                if m is not None:
+                    peak_mem = m if peak_mem is None else max(peak_mem, m)
+            stop.wait(interval_s)
+
+    thread = threading.Thread(target=sampler, daemon=True)
+    thread.start()
+    try:
+        result = run_fn()
+    finally:
+        stop.set()
+        thread.join(timeout=interval_s + 5.0)
+        # final sample after the stage returns
+        c, m, a = _nvidia_sample()
+        available = available or a
+        if a:
+            max_apps = max(max_apps, c)
+            if m is not None:
+                peak_mem = m if peak_mem is None else max(peak_mem, m)
+
+    if not available:
+        device = "unknown (nvidia-smi unavailable)"
+    elif max_apps > 0:
+        device = f"cuda ({max_apps} compute apps observed)"
+    else:
+        device = "cpu (0 compute apps observed)"
+    return result, (device, max_apps, peak_mem if available else None)
 
 
 def run_dense_mvs(
@@ -243,7 +440,12 @@ def run_dense_mvs(
     if use_gpu is not None and _accepts(pm_help, "--PatchMatchStereo.use_gpu"):
         pm_args += ["--PatchMatchStereo.use_gpu", "1" if use_gpu else "0"]
         gpu_flag_applied = True
-    run_step("patch_match_stereo", pm_args)
+
+    def _run_patch_match() -> None:
+        run_step("patch_match_stereo", pm_args)
+
+    _, (stereo_device, stereo_compute_app_count, peak_gpu_memory_mb) = \
+        _sample_gpu_during(_run_patch_match)
     stage_durations["patch_match_stereo"] = time.perf_counter() - start
 
     # Stage 3: stereo_fusion -- geometric-consistency-fused point cloud.
@@ -288,6 +490,9 @@ def run_dense_mvs(
         geom_consistency=geom_consistency,
         use_gpu=use_gpu,
         gpu_flag_applied=gpu_flag_applied,
+        stereo_device=stereo_device,
+        peak_gpu_memory_mb=peak_gpu_memory_mb,
+        stereo_compute_app_count=stereo_compute_app_count,
     )
 
 

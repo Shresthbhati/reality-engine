@@ -1,0 +1,64 @@
+{
+ "workspace": "C:\\tmp\\re_reg\\ws_default\\staging",
+ "status": "verified",
+ "checks": {
+  "mesh": {
+   "status": "verified",
+   "path": "C:\\tmp\\re_reg\\ws_default\\staging\\dense_run\\dense\\meshed-poisson.ply",
+   "sha256": "0290e946db8f6bc919b7b053eeee40987b5da8f2cf46e36dccf72f2ab6804049",
+   "reload_seconds": 5.65,
+   "vertices": 744370,
+   "faces": 1463773,
+   "extent": [
+    5.0559,
+    2.4545,
+    2.9839
+   ],
+   "units": "sfm_gauge",
+   "frame": "world",
+   "problems": [],
+   "note": "the mesh is reloaded through the pipeline's own PLY loader; a clean reload is persistence, not accuracy"
+  },
+  "cloud": {
+   "status": "verified",
+   "path": "C:\\tmp\\re_reg\\ws_default\\staging\\dense_run\\dense\\fused.ply",
+   "sha256": "006b4d0a5b696c8e893a1b944090bc316081c8224a2259820fe80947016cfa8d",
+   "points": 259259,
+   "problems": []
+  },
+  "sparse_model": {
+   "status": "verified",
+   "path": "C:\\tmp\\re_reg\\ws_default\\staging\\sparse\\0",
+   "images": 25,
+   "points3d": 5343,
+   "problems": []
+  },
+  "depth_consistency_record": {
+   "status": "verified",
+   "problems": [],
+   "aligned_views": 15,
+   "views_listed": 25
+  }
+ },
+ "statuses": {
+  "mesh": "verified",
+  "cloud": "verified",
+  "sparse_model": "verified",
+  "depth_consistency_record": "verified"
+ },
+ "input_manifest": {
+  "database.db": {
+   "sha256": "9ed7c9cf98ccc8e5040f599f56ce8a3a518e53f428b01f7073133feb4f110257",
+   "bytes": 43327488
+  }
+ },
+ "reports_used": [
+  "docs/benchmarks/mesh_quality_south_building_dense.json",
+  "docs/benchmarks/dense_mvs_south_building_25cam.json",
+  "docs/benchmarks/depth_consistency_south_building_25cam.json"
+ ],
+ "limits": [
+  "this verifies PERSISTENCE and internal consistency, not geometric accuracy",
+  "the reports are compared as recorded; this script does not re-measure the geometry"
+ ]
+}

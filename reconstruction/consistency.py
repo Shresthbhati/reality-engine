@@ -35,6 +35,14 @@ Method, measured-only:
     Contradiction records carry BOTH measured depths -- never averaged
     away, never silently dropped.
 
+Gauge depth: the disagreement is a world-space distance divided by
+the pair's scene scale, so it is invariant to a common scale factor.
+Depths aligned to ONE shared gauge (e.g. relative depth aligned to
+the run's own SfM points, unit="sfm_units") therefore can be checked
+the same way; the caller says so explicitly through `accepted_units`
+and the verdict records the unit. A per-view arbitrary scale is still
+refused, because then the maps are not comparable at all.
+
 Honesty rules: relative (non-metric) depth maps are refused (a
 relative map has no meters to disagree in); depth maps without a
 camera pose are skipped and named; no co-visibility at all is
@@ -64,8 +72,13 @@ from reconstruction.calibration.camera import _undistort as _undistort_scalar
 
 #: Default relative-depth disagreement considered a contradiction (10%).
 DEFAULT_CONTRADICTION_THRESHOLD = 0.10
-#: Deterministic cap on depth samples per view (stride-subsampled).
-MAX_SAMPLES_PER_VIEW = 4096
+#: Units accepted by default: metric depth only. A caller whose depths are
+#: aligned to one shared SfM gauge passes its own unit in `accepted_units`.
+DEFAULT_ACCEPTED_UNITS: Tuple[str, ...] = ("meters",)
+#: Safety cap on depth samples per view. The default keeps EVERY measured
+#: pixel: a subsampled pixel tree cannot support a 2-pixel co-visibility
+#: tolerance (see ``_ViewSamples``).
+MAX_SAMPLES_PER_VIEW = 8_000_000
 
 
 @dataclass(frozen=True)
@@ -107,6 +120,13 @@ class ConsistencyReport:
     contradictions: Tuple[DepthContradiction, ...] = ()
     max_relative_difference: float = 0.0
     views_skipped: Tuple[str, ...] = ()  # depth maps with no camera pose
+    #: The unit(s) the checked depth maps declared (e.g. ("meters",) or ("sfm_units",)).
+    units: Tuple[str, ...] = ()
+    #: How a pair was allowed to compare: "pixel_space" (any view with a
+    #: measured sample near the projected point) or
+    #: "model_co_observation" (only views whose sparse model observed it,
+    #: which removes occluded views from the pair).
+    views_gate: str = "pixel_space"
     reason: str = ""
 
     def has_contradictions(self) -> bool:
@@ -118,6 +138,8 @@ class ConsistencyReport:
             "pairs_checked": self.pairs_checked,
             "max_relative_difference": round(self.max_relative_difference, 6),
             "views_skipped": list(self.views_skipped),
+            "units": list(self.units),
+            "views_gate": self.views_gate,
             "reason": self.reason,
             "contradictions": [c.to_dict() for c in self.contradictions],
         }
@@ -139,38 +161,51 @@ def _undistort_vectorized(x_d: np.ndarray, y_d: np.ndarray, cam: PinholeCamera):
 
 
 class _ViewSamples:
-    """One view's measured depth samples, keyed by pixel for
-    co-visibility and unprojected to world space for comparison."""
+    """One view's measured depth samples, keyed by pixel for co-visibility.
+
+    The pixel tree holds EVERY measured pixel. Co-visibility is a
+    pixel-space lookup with a small tolerance (a couple of pixels), so a
+    stride-subsampled tree breaks the association: the nearest
+    subsampled sample can be ~100 px away and then reports another part
+    of the scene -- measured on the real 1024x768 South Building run,
+    where that manufactured 82% of the reported contradictions. World
+    points are unprojected only for the samples an actual hit returns.
+    """
 
     def __init__(self, depth_map: DepthMap, camera: PinholeCamera, max_samples: int):
         values = np.asarray(depth_map.values, dtype=float)
         mask = np.isfinite(values) & (values > 0.0)
         rows, cols = np.nonzero(mask)
-        if len(cols) > max_samples:
+        if len(cols) > max_samples:  # a caller's explicit cap: honest but coarser, and counted
             stride = int(np.ceil(len(cols) / max_samples))
             rows, cols = rows[::stride], cols[::stride]
+        self.values = values
+        self.rows = rows
+        self.cols = cols
         self.z = values[rows, cols]
         # Pixel centers of the measured samples.
         self.pix = np.stack([cols.astype(float) + 0.5,
                              rows.astype(float) + 0.5], axis=1)
-        intr = camera.intrinsics
-        x_d = (self.pix[:, 0] - intr.cx) / intr.fx
-        y_d = (self.pix[:, 1] - intr.cy) / intr.fy
-        x, y = _undistort_vectorized(x_d, y_d, camera)
-        # Camera-frame points at measured depth (z along optical axis).
-        pts_cam = np.stack([x * self.z, y * self.z, self.z], axis=1)
-        # Camera-to-world via the extrinsics quaternion.
-        r = np.asarray(quat_to_matrix(camera.extrinsics.rotation), dtype=float)
-        origin = np.array([
-            camera.extrinsics.position.x,
-            camera.extrinsics.position.y,
-            camera.extrinsics.position.z,
-        ], dtype=float)
-        self.pts = pts_cam @ r.T + origin
-        self.origin = origin
-        self.range = np.linalg.norm(self.pts - origin, axis=1)
-        self.rays = pts_cam / np.linalg.norm(pts_cam, axis=1, keepdims=True)
+        self.camera = camera
         self.pix_tree = cKDTree(self.pix)
+
+    def sample(self, idx: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """``(world point, camera origin, unit ray)`` of one measured sample."""
+        intr = self.camera.intrinsics
+        u = float(self.cols[idx]) + 0.5
+        v = float(self.rows[idx]) + 0.5
+        z = float(self.z[idx])
+        x_d = (u - intr.cx) / intr.fx
+        y_d = (v - intr.cy) / intr.fy
+        x, y = _undistort_vectorized(np.array([x_d]), np.array([y_d]), self.camera)
+        p_cam = np.array([x[0] * z, y[0] * z, z])
+        r = np.asarray(quat_to_matrix(self.camera.extrinsics.rotation), dtype=float)
+        origin = np.array([
+            self.camera.extrinsics.position.x,
+            self.camera.extrinsics.position.y,
+            self.camera.extrinsics.position.z,
+        ], dtype=float)
+        return r @ p_cam + origin, origin, p_cam / np.linalg.norm(p_cam)
 
 
 def check_depth_consistency(
@@ -183,23 +218,41 @@ def check_depth_consistency(
     contradiction_threshold: float = DEFAULT_CONTRADICTION_THRESHOLD,
     max_pixel_distance: float = 2.0,
     max_samples_per_view: int = MAX_SAMPLES_PER_VIEW,
+    accepted_units: Sequence[str] = DEFAULT_ACCEPTED_UNITS,
+    observers: Sequence[Sequence[str]] | None = None,
 ) -> ConsistencyReport:
     """Check whether metric depth maps from different views agree on the
     same scene points. See module docstring for method and honesty rules.
 
-    Raises ValueError if any depth map is not unit="meters" (a relative
-    map has no meters to disagree in; metricize it first).
+    Raises ValueError if any depth map's unit is not in `accepted_units`
+    (default: metric only). A caller whose depths are aligned to one
+    shared gauge passes that unit (e.g. ``("sfm_units",)``); the check
+    then measures agreement in that gauge, never metric accuracy.
+
+    ``observers`` is optional: one collection of view ids per scene point
+    naming the views whose sparse model actually OBSERVED that point.
+    With it, a view that only happens to have a sample near the projected
+    pixel (usually an occluder in front of the point) cannot join the
+    pair; without it the check is occlusion-blind and a contradiction may
+    be an occlusion. The verdict records which gate was used.
     """
     for m in depth_maps:
-        if m.unit != "meters":
+        if m.unit not in accepted_units:
             raise ValueError(
-                f"depth map {m.evidence_id!r} is unit={m.unit!r} (relative) -- "
-                "cross-view consistency requires metric depth; call "
-                "metricize_relative_depth() first"
+                f"depth map {m.evidence_id!r} is unit={m.unit!r} -- "
+                "cross-view consistency requires metric depth, or depths "
+                "aligned to one shared gauge passed in accepted_units; call "
+                "metricize_relative_depth() first for a relative map"
             )
+    units = tuple(sorted({m.unit for m in depth_maps}))
+    if observers is not None and len(observers) != len(scene_points):
+        raise ValueError(
+            f"observers has {len(observers)} entries for {len(scene_points)} scene points"
+        )
     if not scene_points:
         return ConsistencyReport(
             status="insufficient_evidence", pairs_checked=0,
+            units=units,
             reason="no scene points to check",
         )
 
@@ -212,7 +265,7 @@ def check_depth_consistency(
     if len(views) < 2:
         return ConsistencyReport(
             status="insufficient_evidence", pairs_checked=0,
-            views_skipped=skipped,
+            views_skipped=skipped, units=units,
             reason=f"fewer than two views with cameras and depth samples ({len(views)})",
         )
 
@@ -222,10 +275,13 @@ def check_depth_consistency(
     co_observed = 0
     max_rel = 0.0
 
-    for point in scene_points:
+    for point_index, point in enumerate(scene_points):
         p = Vec3(float(point[0]), float(point[1]), float(point[2]))
+        allowed = set(observers[point_index]) if observers is not None else None
         hits: Dict[str, int] = {}
         for eid in view_ids:
+            if allowed is not None and eid not in allowed:
+                continue
             view = views[eid]
             cam = cameras[eid]
             uv = cam.project(p)
@@ -241,7 +297,9 @@ def check_depth_consistency(
             for j in range(i + 1, len(ids)):
                 va, vb = views[ids[i]], views[ids[j]]
                 ia, ib = hits[ids[i]], hits[ids[j]]
-                cos_angle = float(np.clip(np.dot(va.rays[ia], vb.rays[ib]), -1.0, 1.0))
+                pa, oa, ray_a = va.sample(ia)
+                pb, ob, ray_b = vb.sample(ib)
+                cos_angle = float(np.clip(np.dot(ray_a, ray_b), -1.0, 1.0))
                 angle = math.degrees(math.acos(cos_angle))
                 co_observed += 1
                 if angle < min_angle_deg or angle > max_angle_deg:
@@ -250,8 +308,8 @@ def check_depth_consistency(
                 # World-space disagreement between the two unprojected
                 # measurements of the same physical surface, normalized
                 # by the pair's scene scale (mean camera range).
-                disagreement = float(np.linalg.norm(va.pts[ia] - vb.pts[ib]))
-                scale = 0.5 * (float(va.range[ia]) + float(vb.range[ib]))
+                disagreement = float(np.linalg.norm(pa - pb))
+                scale = 0.5 * (float(np.linalg.norm(pa - oa)) + float(np.linalg.norm(pb - ob)))
                 rel = disagreement / scale
                 max_rel = max(max_rel, rel)
                 if rel > contradiction_threshold:
@@ -271,14 +329,14 @@ def check_depth_consistency(
             return ConsistencyReport(
                 status="insufficient_evidence", pairs_checked=0,
                 contradictions=tuple(contradictions),
-                views_skipped=skipped,
+                views_skipped=skipped, units=units,
                 reason="no scene point is co-observed by two or more views "
                        "within max_pixel_distance",
             )
         return ConsistencyReport(
             status="inconclusive", pairs_checked=0,
             contradictions=tuple(contradictions),
-            views_skipped=skipped,
+            views_skipped=skipped, units=units,
             reason=f"all {co_observed} co-observed ray pairs were excluded by the "
                    f"angle gates (min {min_angle_deg} deg, max {max_angle_deg} deg) -- "
                    "baseline geometry cannot support a consistency verdict",
@@ -301,5 +359,6 @@ def check_depth_consistency(
         status=status, pairs_checked=pairs_checked,
         contradictions=tuple(contradictions),
         max_relative_difference=max_rel,
-        views_skipped=skipped, reason=reason,
+        views_skipped=skipped, units=units, reason=reason,
+        views_gate="model_co_observation" if observers is not None else "pixel_space",
     )

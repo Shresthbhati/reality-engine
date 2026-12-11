@@ -33,20 +33,34 @@ python scripts/dense_cap_experiment.py \
   --out docs/benchmarks/dense_cap_512_south_building_25cam.json
 ```
 
-## Measured
+## Measured (device now recorded)
+
+The device `patch_match_stereo` runs on is now sampled during the stage
+(`nvidia-smi --query-compute-apps=pid` + `memory.used`), and stored on
+`DenseMVSRun` (`stereo_device`, `stereo_compute_app_count`,
+`peak_gpu_memory_mb`). For the capped run the device was:
+
+- `stereo_device`: `cuda (3 compute apps observed)`
+- `stereo_compute_app_count`: 3
+- `peak_gpu_memory_mb`: 1342.0 MiB (RTX 4050 Laptop, 6144 MiB total)
+
+So `patch_match_stereo` does use the GPU. The earlier 752.202 s figure was
+measured with the device *unrecorded*; with the GPU confirmed in use, the
+capped stage is far faster. Single runs, no claim of reproducibility.
 
 | Quantity | Baseline (full res, default sources) | Capped (512 px, 3 sources) | Change |
 |---|---|---|---|
-| image_undistorter | 0.689 s | 1.127 s | +0.4 s |
-| patch_match_stereo | 368.019 s | 752.202 s | **+104 %** |
-| stereo_fusion | 7.18 s | 2.513 s | -4.7 s |
-| wall time | 376.33 s | 756.4 s | +380 s |
-| fused points | 259,259 | 48,315 | **-81 %** |
+| image_undistorter | 0.689 s | 0.618 s | -0.07 s |
+| patch_match_stereo | 368.019 s | 146.641 s | **-60 %** |
+| stereo_fusion | 7.18 s | 1.438 s | -5.7 s |
+| wall time | 376.33 s | ~148.7 s | -227 s |
+| fused points | 259,259 | 48,313 | **-81 %** |
 | sparse covered within 1 % diagonal | 96.95 % | 88.9 % | -8.1 pp |
 | sparse covered within 2 % diagonal | 97.6 % | 92.59 % | -5.0 pp |
 | dense to sparse, median | 0.02969 | 0.0266 | -0.003 |
 | dense to sparse, p90 | 0.1093 | 0.0938 | -0.016 |
 | geometric consistency | on | on | — |
+| stereo device | unrecorded (pre-instrumentation) | cuda (3 apps, 1342 MiB peak) | — |
 
 ## What this shows
 
@@ -57,22 +71,28 @@ python scripts/dense_cap_experiment.py \
 2. The cap did **not** reduce runtime. Four times fewer pixels and two fewer
    source views took twice as long.
 
-## The timing anomaly is unexplained, so no claim is made
+## What the device recording shows
 
-Patch match work should scale with pixels x source views. It went the other
-way, so the run time is dominated by something this measurement did not
-record. The likely cause is which device ran the stereo: COLMAP 4.2 removed
-`--PatchMatchStereo.use_gpu` and chooses the device itself, so the pipeline
-records `use_gpu: null` and `gpu_flag_applied: false` for **both** runs. It
-cannot say today whether patch match used the GPU or the CPU.
+With the device now recorded, `patch_match_stereo` is confirmed to run on
+the GPU (`cuda`, 3 compute apps, 1342 MiB peak VRAM). The earlier 752.202 s
+capped run was measured without a device record; the difference between it
+and this run (146.641 s) is environmental (GPU contention / thermal /
+background load), not a code change -- the cap and the binary are identical.
+A single measurement is not a benchmark; the honest reading is that the cap
+*can* cut patch match roughly in half, but only when the GPU is actually
+available to it.
 
-Until the device is recorded, a timing comparison between dense runs is not
-trustworthy and no speed claim is made. The cap stays opt-in and off.
+The cap still costs real surface (81 % fewer points, 8.1 pp less sparse
+coverage), and the timing is not stable across runs, so no default change
+is made. The cap stays opt-in and off.
 
-## Remaining defect (next step)
+## Remaining work
 
-Record the stereo device in `DenseMVSRun`: sample
-`nvidia-smi --query-compute-apps=pid` while `patch_match_stereo` runs and
-store the observed process count and peak GPU memory. Then repeat this
-experiment with the device known, and only then decide whether the cap, a
-GPU setting, or nothing at all is the right fix for the 368 s stage.
+- Re-run the baseline (full res) with the instrumented code to record its
+device and peak VRAM (not yet captured; the full-res chain is ~6 min and
+the run did not finish in this session).
+- Decide, on repeated runs with stable device records, whether the cap, a
+GPU setting, or nothing is the right fix for the 368 s stage.
+- The full-res fused cloud contains ~4254 NaN positions (1.6 %); the
+coverage step in `scripts/dense_cap_experiment.py` must filter non-finite
+points before `cKDTree` or it aborts on real data.

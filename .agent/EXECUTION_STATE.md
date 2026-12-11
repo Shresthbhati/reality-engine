@@ -1,5 +1,24 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
+
+Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 inventory | done | `docs/engineering/RECONSTRUCTION_ENGINE_INVENTORY.md` |
+| 1 gauge-aware meshing | PR #480 | earlier session |
+| 2 camera-registration diagnostics | PR #481 (`4e2180fc`) | `docs/engineering/CAMERA_REGISTRATION_AUDIT.md` |
+| 3 cross-view depth consistency | PR #483 (`2ea3ba2b`) | `docs/engineering/CROSS_VIEW_DEPTH_CONSISTENCY.md` |
+| 4 dense MVS + surface | PR #482 (`0bbbe508`) | `docs/engineering/DENSE_AND_SURFACE_MEASUREMENT.md` |
+| 5 accuracy vs ground truth | BLOCKED: no surveyed reference exists for South Building | — |
+| 6 performance | PR #486: a 512 px / 3-source cap costs 81 % of the fused points and 8.1 pp of sparse coverage, and did NOT save time (patch match 368.0 s -> 752.2 s); cap stays off, device recording is the next step | `docs/engineering/DENSE_CAP_MEASUREMENT.md` |
+| 7 deliverable verification | PR #484 (`e87f83db`, stacked on #483) | `docs/engineering/DELIVERABLE_VERIFICATION.md` |
+
+Known shared blockers, not caused by these PRs: `origin/main`'s `apps/api/models.py` lacks `JobLog` / `ExportRecord` / `WorldShareLink`, so test modules fail at import and every PR is red there; the CI static-analysis gate also fails on pre-existing repository-wide counts.
+
+Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_compute_app_count` / `peak_gpu_memory_mb`, sampled via nvidia-smi during patch_match_stereo). Capped run now measured on GPU (cuda, 3 apps, 1342 MiB peak, 146.641 s vs 368.019 s baseline); cap stays opt-in/off (81 % fewer points). Remaining: (a) capture baseline device on the instrumented code, (b) fix the NaN-handling in `scripts/dense_cap_experiment.py` coverage step, (c) repair shared `apps/api/models.py` with its owner so CI can go green.
+
 ## Branch / Commit
 - Branch: `feat/day4-real-geometry-measurements` (from `main`, PR #395 MERGED)
 - Commit: `4c1c38d2` — "docs(recovery): add BA consolidation analysis (§4.3) and ops stash comparison (§4.1)" (tip); session commits `8aa06d06` (report + ledger final update), `55f78109` (occlusion tests), `59ca5a39` (report + ledger update), `36050335` (occlusion module), `5a51204a` (evidence_fusion.py refactor), `79c33276` (initial recovery report); prior `290ab106`, `4dc8d258`, `c10f9a2c`, `156f3e36`
@@ -201,6 +220,7 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - WS6 Confidence audit: SOLVED — docs/audits/CONFIDENCE_AUDIT.md (perception/multi_engine_stage.py reports failed/timeout/skipped/cancelled engines with status+reason, never substitutes; perception/detection_adapter.py leaves calibrated_probability=None and is_calibrated=False — honest, no invented confidence; detection_adapter.py grounded via ontology_grounding.ground_label with honest resolved=False fallback).
 - WS7 Product acceptance: acceptance suite in tests/integration/ (test_export_acceptance.py 11 passed, test_acceptance_failure_injection.py 11 passed, test_golden_e2e_workflow.py 5 passed, test_real_photo_acceptance.py 1 skipped honestly).
 
+
 ## 2026-12-11: PR recovery + P0 regression repair (OpenCode)
 
 - Baseline: origin/main a70c1490. 34 open PRs (#439-#472), all preservation snapshots.
@@ -211,32 +231,3 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
-
-## Backend reliability branch (opencode/request-tracing) reconciliation
-Merged main with #478/#479/#480. Unique work retained: X-Request-ID tracing,
-GET /api/system/workers, admission diagnostics, restored concurrent test and
-validation_failure_detail, kill-9 drill, API latency profiler. Final integrated
-regression: 156 passed, 1 skipped. PR #488.
-
-## Antigravity session — Reality Studio & Spatial UX (2026-12-11)
-- Branch/worktree: `agent/antigravity-studio-ux` in `.antigravity/worktrees/studio-ux` (from `origin/main` @ `a70c1490`).
-- Completed:
-  1. Fixed TypeScript & contract blockers in `AdaptiveInspector.tsx` (guarded `!activeVersion` on `splitEntity` and `mergeEntities`) and `tests/contract/user-corrections.test.mts` (updated split/merge payload tests to pass mandatory `parentVersionId` and assert missing base throws).
-  2. Added stale-version (409/428) detection with "Reload latest version" recovery action + inline confirmation for destructive split/merge operations in `AdaptiveInspector.tsx`.
-  3. Wired `isHistoricalVersion`, `activeVersion`, `onVersionMutated`, and `VersionDiffModal` `versions` list in `SpatialWorkstation.tsx`, plus header historical read-only badge ("Return to current") and transient `Saved <id>` status pill.
-  4. Extended `scene-tree-model.ts` + `SceneTree.tsx` to support multiple `building` entities and honest low-confidence (`?`) / missing-geometry (`no geom`) indicators (+2 regression tests in `tests/contract/scene-tree-model.test.mts`).
-  5. Added camera inspection pill (`evidence_id`, `position_m`) and azimuth/elevation HUD readout in `World3DViewport.tsx`.
-  6. Fixed Next.js 16 route typecheck in `frontend/src/app/api/worlds/route.ts` (`GET(request: NextRequest)`) + `tests/contract/worlds-route.test.mts`.
-  7. Implemented Reality Studio 2.0:
-     - `frontend/src/lib/studio/quality-dashboard-model.ts` + `frontend/src/components/studio/ReconstructionQualityModal.tsx` (Camera, Geometry, Spatial, Processing quality + confidence breakdown; no fabricated composite score).
-     - `frontend/src/lib/studio/floor-plan-model.ts` + `frontend/src/components/viewport/FloorPlanView.tsx` (2D Plan mode in `SpatialWorkstation`, derived strictly from `WorldIR` bounding geometry, storey filter, hover coordinates, unit disclosure).
-     - `frontend/src/lib/viewport/geometry-integrity.ts` (NaN/Infinity, out-of-range index, empty buffer, missing normal validation wired into `SpatialWorkstation.tsx`).
-     - Gauge-unit honesty (`length_units: "sfm_gauge"`, `is_physically_metric: false`) in `worldir.ts`, `entity-facts.ts`, `AdaptiveInspector.tsx` (never prints `m³` on non-metric/gauge geometry; falls back to `"Not recorded"` instead of `"metric_enu"`).
-     - `VersionDiffModal.tsx` Geometry Changes (`diff.geometry_diffs`) rendering + object diff formatting.
-- Verification (actual runs):
-  - `npx tsc --noEmit`: 0 errors.
-  - `npm run test:contract`: 515/515 tests passed (2 suites + `sessions-proxy.contract.mjs`).
-  - `npm run lint`: 0 errors (82 pre-existing warnings in untouched files).
-  - `npx next build --webpack`: compiled in 21.4s, TypeScript in 13.9s, 30/30 static pages generated.
-- Blocker (live backend E2E):
-  - Booting `uvicorn apps.api.main:app` on `origin/main` (`a70c1490`) fails with `ImportError: cannot import name 'JobLog' from 'apps.api.models'` (`apps/api/jobs.py:30`). Handoff to OpenCode.

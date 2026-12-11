@@ -6,6 +6,7 @@ import { buildTransformPayload, positionOf } from "@/lib/inspector/pose";
 import { fetchEntityProvenance, type EntityProvenance } from "@/lib/api/provenance";
 import { extractAsset, type ExtractedAssetDto } from "@/lib/api/worlds";
 import { mergeEntities, splitEntity } from "@/lib/api/corrections";
+import { isApiError } from "@/lib/api/client";
 import {
   Armchair,
   BrickWall,
@@ -37,7 +38,8 @@ import {
   Shield,
   Sparkles,
 } from "lucide-react";
-import type { Entity, Geometry, WorldIR } from "@/types/worldir";
+import type { CamerasPayload, Entity, Geometry, WorldIR } from "@/types/worldir";
+import { buildEntityEvidenceGallery } from "@/lib/studio/evidence-gallery-model";
 import {
   buildEntityEvidence, fmtConfidence, NOT_RECORDED, type DomainHypothesesEvidence,
 } from "@/lib/viewport/inspector-evidence-model";
@@ -45,8 +47,8 @@ import { buildIdentityEvidence } from "@/lib/viewport/identity-model";
 import { buildConfidenceFacets, readConfidence, roomMembers, TONE_TOKEN } from "@/lib/inspector/confidence-model";
 import {
   allDimensionRows, anyUncalibrated, countWorld, describeWorldCounts, displayName, entityKind, fmtValue,
-  hostedOpeningIds, isEvidencePlane, kindLabel, materialSwatches, openingHostId, primaryDimensionRows,
-  roomFacts, scaleSentence, stateWord, type EntityKind, type Fact,
+  geometryUnitContext, hostedOpeningIds, isEvidencePlane, kindLabel, materialSwatches, openingHostId,
+  primaryDimensionRows, roomFacts, scaleSentence, stateWord, type EntityKind, type Fact,
 } from "@/lib/inspector/entity-facts";
 import { describeScale } from "@/lib/api/scale-model";
 import {
@@ -55,9 +57,17 @@ import {
 import { InspectorAttributes } from "./InspectorAttributes";
 import { InspectorContainerInterior, isContainerEntity } from "./InspectorContainerInterior";
 import { WorldFindSearchBar } from "./WorldFindSearchBar";
+import RoomBoundaryEditor from "@/components/studio/RoomBoundaryEditor";
+import { listEntityRepresentations } from "@/lib/studio/representation-model";
+import {
+  buildOpeningHostCorrectionPayload,
+  listHostWallOptions,
+  validateOpeningHost,
+} from "@/lib/studio/wall-opening-editor-model";
 
 interface AdaptiveInspectorProps {
   world: WorldIR | null;
+  cameras?: CamerasPayload | null;
   worldId?: string;
   activeVersion?: string;
   selectedEntityId: string | null;
@@ -87,6 +97,12 @@ interface AdaptiveInspectorProps {
 /** Entities with recorded confidence below this are flagged in the inspector. */
 const LOW_CONFIDENCE_THRESHOLD = 0.5;
 
+function isStaleVersionError(err: unknown): boolean {
+  if (isApiError(err) && (err.status === 409 || err.status === 428)) return true;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return msg.includes("stale") || msg.includes("409") || msg.includes("precondition") || msg.includes("parent_version");
+}
+
 type InspectorTab = "overview" | "dimensions" | "materials" | "evidence";
 const TABS: ReadonlyArray<{ id: InspectorTab; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -105,6 +121,7 @@ const KIND_ICON: Record<EntityKind, typeof Box> = {
 
 export default function AdaptiveInspector({
   world,
+  cameras = null,
   worldId = "current-world",
   activeVersion,
   selectedEntityId,
@@ -164,6 +181,7 @@ export default function AdaptiveInspector({
         <EntityDetails
           key={entity.id}
           world={world}
+          cameras={cameras}
           worldId={worldId}
           activeVersion={activeVersion}
           entity={entity}
@@ -200,6 +218,7 @@ export default function AdaptiveInspector({
 
 function EntityDetails({
   world,
+  cameras,
   worldId,
   activeVersion,
   entity,
@@ -220,6 +239,7 @@ function EntityDetails({
   setPreviewImageId,
 }: {
   world: WorldIR | null;
+  cameras?: CamerasPayload | null;
   worldId: string;
   activeVersion?: string;
   entity: Entity;
@@ -376,6 +396,11 @@ function EntityDetails({
     duplicate?: boolean;
   } | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [commitIsStale, setCommitIsStale] = useState(false);
+  const [pendingSplitAxis, setPendingSplitAxis] = useState<"x" | "y" | "z" | null>(null);
+  const [selectedHostWallId, setSelectedHostWallId] = useState<string>(
+    typeof entity.custom_properties?.host_wall_id === "string" ? entity.custom_properties.host_wall_id : "",
+  );
   const [isPreviewing, setIsPreviewing] = useState(false);
 
   const childrenList = useMemo<Entity[]>(() => {
@@ -434,6 +459,7 @@ function EntityDetails({
     if (!onCommitCorrection) return;
     setSubmitting(true);
     setCommitError(null);
+    setCommitIsStale(false);
     window.dispatchEvent(new CustomEvent("clear-correction-preview"));
     setIsPreviewing(false);
     try {
@@ -520,12 +546,21 @@ function EntityDetails({
       setIsEditing(false);
     } catch (e) {
       console.error("Commit failed", e);
-      setCommitError(e instanceof Error ? e.message : "Correction commit failed.");
+      const stale = isStaleVersionError(e);
+      setCommitIsStale(stale);
+      setCommitError(
+        stale
+          ? "Your view is out of date: a newer version of this world was committed. Reload the latest version before saving corrections."
+          : e instanceof Error
+          ? e.message
+          : "Correction commit failed.",
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const geomUnits = geometryUnitContext(geometry, world);
   const extentDimensions = geometry?.bounds_min && geometry?.bounds_max ? {
     x: Math.abs(geometry.bounds_max.x - geometry.bounds_min.x),
     y: Math.abs(geometry.bounds_max.y - geometry.bounds_min.y),
@@ -727,21 +762,45 @@ function EntityDetails({
       <div id="insp-panel" role="tabpanel" aria-labelledby={`insp-tab-${tab}`} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-xs">
       {/* Commit Failure Error Banner */}
       {commitError && (
-        <div className="p-3 rounded-lg border border-[var(--error)]/40 bg-[var(--error-subtle)] space-y-2 text-xs">
+        <div
+          role="alert"
+          data-testid={commitIsStale ? "stale-version-warning" : "commit-error-banner"}
+          className={`p-3 rounded-lg border space-y-2 text-xs ${
+            commitIsStale
+              ? "border-[var(--warning)]/50 bg-[var(--warning-subtle)]"
+              : "border-[var(--error)]/40 bg-[var(--error-subtle)]"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-[var(--error)] font-semibold">
+            <span className={`flex items-center gap-1.5 font-semibold ${commitIsStale ? "text-[var(--warning)]" : "text-[var(--error)]"}`}>
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Correction failed</span>
+              <span>{commitIsStale ? "Stale version conflict" : "Correction failed"}</span>
             </span>
             <button
               type="button"
-              onClick={() => setCommitError(null)}
+              onClick={() => {
+                setCommitError(null);
+                setCommitIsStale(false);
+              }}
               className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <X className="w-3 h-3" />
             </button>
           </div>
           <p className="text-[11px] text-[var(--text-primary)] font-mono">{commitError}</p>
+          {commitIsStale && onVersionMutated && (
+            <button
+              type="button"
+              onClick={() => {
+                setCommitError(null);
+                setCommitIsStale(false);
+                onVersionMutated();
+              }}
+              className="w-full py-1.5 rounded bg-[var(--warning)]/20 hover:bg-[var(--warning)]/30 text-[var(--warning)] border border-[var(--warning)]/40 text-xs font-medium cursor-pointer"
+            >
+              Reload latest version
+            </button>
+          )}
         </div>
       )}
 
@@ -1343,57 +1402,174 @@ function EntityDetails({
             </div>
           )}
 
+          {entity.type.toLowerCase() === "room" && onCommitCorrection && (
+            <RoomBoundaryEditor
+              entity={entity}
+              world={world}
+              disabled={isHistoricalVersion}
+              onCommitCorrection={onCommitCorrection}
+              onCommitted={onVersionMutated}
+            />
+          )}
+
+          {(entity.type.toLowerCase() === "door" || entity.type.toLowerCase() === "window" || entity.type.toLowerCase() === "opening") &&
+            onCommitCorrection &&
+            (() => {
+              const hostOptions = listHostWallOptions(world);
+              const hostCheck = validateOpeningHost(entity, selectedHostWallId, world);
+              return (
+                <div className="space-y-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2" data-testid="opening-host-editor">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] block">
+                    Host Wall Assignment
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Host wall"
+                      value={selectedHostWallId}
+                      disabled={submitting || isHistoricalVersion}
+                      onChange={(e) => setSelectedHostWallId(e.target.value)}
+                      className="h-7 min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-xs text-[var(--text-primary)]"
+                    >
+                      <option value="">Select host wall…</option>
+                      {hostOptions.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={submitting || isHistoricalVersion || !hostCheck.valid}
+                      onClick={async () => {
+                        setSubmitting(true);
+                        setCommitError(null);
+                        setCommitIsStale(false);
+                        try {
+                          const payload = buildOpeningHostCorrectionPayload(entity, selectedHostWallId, world);
+                          const res = await onCommitCorrection(
+                            entity.id,
+                            payload,
+                            commitMessage || `Reassign ${entity.id} host wall to ${selectedHostWallId}`,
+                          );
+                          if (res && typeof res === "object" && "version_id" in res) {
+                            setCommittedVersionResult({
+                              version_id: res.version_id,
+                              parent_version_id: (res as { parent_version_id?: string }).parent_version_id,
+                            });
+                          }
+                          setCommittedSuccess(true);
+                          onVersionMutated?.();
+                        } catch (err) {
+                          const stale = isStaleVersionError(err);
+                          setCommitIsStale(stale);
+                          setCommitError(err instanceof Error ? err.message : "Host reassignment failed.");
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                      className="h-7 rounded bg-[var(--primary)] px-2.5 text-[11px] font-semibold text-on-primary hover:bg-[var(--primary-hover)] disabled:opacity-40 cursor-pointer"
+                    >
+                      Assign
+                    </button>
+                  </div>
+                  {!hostCheck.valid && selectedHostWallId && (
+                    <p className="text-[10px] text-[var(--error)]">{hostCheck.error}</p>
+                  )}
+                </div>
+              );
+            })()}
+
           {/* Split entity action (real backend WorldStore operation) */}
-          <div className="flex items-center justify-between gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[var(--text-secondary)]">
-              <Scissors className="h-3 w-3 text-[var(--accent)]" />
-              Split entity along axis
-            </span>
-            <div className="flex items-center gap-1">
-              {(["x", "y", "z"] as const).map((axis) => (
-                <button
-                  key={axis}
-                  type="button"
-                  data-testid={`split-axis-${axis}`}
-                  aria-label={`Split along ${axis.toUpperCase()} axis`}
-                  disabled={submitting || isHistoricalVersion || !activeVersion}
-                  onClick={async () => {
-                    const base = activeVersion;
-                    if (!base) {
-                      setCommitError(
-                        "Select a world version before splitting: a split must name the version it was made against.",
-                      );
-                      return;
-                    }
-                    setSubmitting(true);
-                    setCommitError(null);
-                    try {
-                      const res = await splitEntity({
-                        worldId,
-                        entityId: entity.id,
-                        splitAxis: axis,
-                        note: commitMessage || `Split ${entity.id} along ${axis.toUpperCase()}`,
-                        parentVersionId: base,
-                      });
-                      setCommittedVersionResult({
-                        version_id: res.version_id,
-                      });
-                      setCommittedSuccess(true);
-                      setIsEditing(false);
-                      onSelectEntity(null);
-                      onVersionMutated?.();
-                    } catch (err) {
-                      setCommitError(err instanceof Error ? err.message : "Split failed.");
-                    } finally {
-                      setSubmitting(false);
-                    }
-                  }}
-                  className="h-6 rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2 font-mono text-[10px] uppercase text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
-                >
-                  {axis}
-                </button>
-              ))}
+          <div className="space-y-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                <Scissors className="h-3 w-3 text-[var(--accent)]" />
+                Split entity along axis
+              </span>
+              <div className="flex items-center gap-1">
+                {(["x", "y", "z"] as const).map((axis) => (
+                  <button
+                    key={axis}
+                    type="button"
+                    data-testid={`split-axis-${axis}`}
+                    aria-label={`Split along ${axis.toUpperCase()} axis`}
+                    disabled={submitting || isHistoricalVersion || !activeVersion}
+                    title={!activeVersion ? "Requires a committed version" : `Split along ${axis.toUpperCase()} axis`}
+                    onClick={() => setPendingSplitAxis(pendingSplitAxis === axis ? null : axis)}
+                    className={`h-6 rounded border px-2 font-mono text-[10px] uppercase disabled:opacity-40 cursor-pointer ${
+                      pendingSplitAxis === axis
+                        ? "border-[var(--warning)] bg-[var(--warning-subtle)] text-[var(--warning)]"
+                        : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    {axis}
+                  </button>
+                ))}
+              </div>
             </div>
+            {pendingSplitAxis && (
+              <div className="flex items-center justify-between gap-2 rounded border border-[var(--warning)]/40 bg-[var(--warning-subtle)] px-2 py-1 text-[10px]">
+                <span className="text-[var(--warning)]">
+                  Confirm split along {pendingSplitAxis.toUpperCase()}?
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPendingSplitAxis(null)}
+                    className="rounded px-1.5 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="confirm-split"
+                    disabled={submitting || isHistoricalVersion || !activeVersion}
+                    onClick={async () => {
+                      if (!activeVersion) {
+                        setCommitError("Cannot split: this world has no committed version yet.");
+                        return;
+                      }
+                      const axis = pendingSplitAxis;
+                      setSubmitting(true);
+                      setCommitError(null);
+                      setCommitIsStale(false);
+                      try {
+                        const res = await splitEntity({
+                          worldId,
+                          entityId: entity.id,
+                          splitAxis: axis,
+                          note: commitMessage || `Split ${entity.id} along ${axis.toUpperCase()}`,
+                          parentVersionId: activeVersion,
+                        });
+                        setCommittedVersionResult({
+                          version_id: res.version_id,
+                        });
+                        setCommittedSuccess(true);
+                        setPendingSplitAxis(null);
+                        setIsEditing(false);
+                        onSelectEntity(null);
+                        onVersionMutated?.();
+                      } catch (err) {
+                        const stale = isStaleVersionError(err);
+                        setCommitIsStale(stale);
+                        setCommitError(
+                          stale
+                            ? "Your view is out of date: reload the latest version before splitting."
+                            : err instanceof Error
+                            ? err.message
+                            : "Split failed.",
+                        );
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                    className="rounded bg-[var(--warning)] px-2 py-0.5 font-semibold text-on-accent hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                  >
+                    {submitting ? "Splitting…" : "Confirm split"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2 pt-1">
@@ -1575,6 +1751,51 @@ function EntityDetails({
           <div className="space-y-5">
             <IdentityLine cp={entity.custom_properties} />
             <HypothesesSection hypotheses={evidence.hypotheses} />
+            {(() => {
+              const gallery = buildEntityEvidenceGallery(entity, cameras);
+              return (
+                <section aria-label="WorldIR observations and camera links" data-testid="entity-evidence-gallery">
+                  <SectionTitle>WorldIR Observations &amp; Camera Links</SectionTitle>
+                  {gallery.length === 0 ? (
+                    <Muted>No observation or camera associations recorded on this entity.</Muted>
+                  ) : (
+                    <ul className="space-y-1.5 text-[11px]">
+                      {gallery.map((g) => (
+                        <li
+                          key={g.evidenceId}
+                          className="flex items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-mono text-[var(--text-primary)]">{g.evidenceId}</span>
+                              <span className="rounded border border-[var(--border)] px-1 text-[9px] text-[var(--text-tertiary)]">
+                                {g.association.replace("_", " ")}
+                              </span>
+                            </div>
+                            <p className="font-mono text-[10px] text-[var(--text-tertiary)]">
+                              {g.hasCameraPose && g.cameraPositionM
+                                ? `Cam (${g.cameraPositionM.map((n) => n.toFixed(2)).join(", ")})`
+                                : "No registered camera pose"}
+                              {g.confidence !== null ? ` · ${Math.round(g.confidence * 100)}%` : ""}
+                            </p>
+                          </div>
+                          {g.hasCameraPose && onTraceEvidence && (
+                            <button
+                              type="button"
+                              onClick={() => onTraceEvidence(g.evidenceId)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--accent)]/40 px-2 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)]/10 cursor-pointer"
+                            >
+                              <Camera className="h-3 w-3" />
+                              Frame
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })()}
             <section aria-label="Supporting photographs">
               <SectionTitle>Supporting photographs</SectionTitle>
               {provenanceLoading ? (
@@ -1734,10 +1955,10 @@ function EntityDetails({
               }
             />
             <KV k="Children" v={childrenList.length > 0 ? childrenList.map((c) => c.name || c.id).slice(0, 4).join(", ") + (childrenList.length > 4 ? ` +${childrenList.length - 4}` : "") : "None"} />
-            <KV k="Coordinate frame" v={String(world?.coordinate_frame || world?.coordinate_system || "metric_enu")} />
+            <KV k="Coordinate frame" v={String(world?.coordinate_frame || world?.coordinate_system || "Not recorded")} />
             <KV k="World version" v={provenanceLoading ? "…" : provenance?.version_id || activeVersion || "Not compiled"} wrap />
             <KV k="Position (XYZ)" v={pos ? `${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}` : "Unavailable"} />
-            <KV k="Bounding volume" v={extentDimensions ? `${extentDimensions.volume.toFixed(2)} m³` : "Unavailable"} />
+            <KV k="Bounding volume" v={extentDimensions ? `${extentDimensions.volume.toFixed(2)} ${geomUnits.volumeLabel}` : "Unavailable"} />
             {entity.semantic_labels && entity.semantic_labels.length > 0 && <KV k="Labels" v={entity.semantic_labels.join(", ")} />}
             {Array.isArray(entity.custom_properties?.evidence_plane_ids) && (
               <KV k="Fitted from" v={`${(entity.custom_properties.evidence_plane_ids as unknown[]).length} surface patch(es)`} />
@@ -1784,8 +2005,14 @@ function EntityDetails({
               <span className="text-[var(--text-secondary)]">Dimensions (L × W × H)</span>
               <span className="font-mono text-[var(--text-primary)]">
                 {extentDimensions
-                  ? `${extentDimensions.x.toFixed(2)} × ${extentDimensions.y.toFixed(2)} × ${extentDimensions.z.toFixed(2)}`
+                  ? `${extentDimensions.x.toFixed(2)} × ${extentDimensions.y.toFixed(2)} × ${extentDimensions.z.toFixed(2)} ${geomUnits.unitLabel}`
                   : "Unavailable"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--text-secondary)]">Length units</span>
+              <span className="font-mono text-[var(--text-primary)]">
+                {geomUnits.lengthUnits}{geomUnits.isMetric ? "" : " (non-metric)"}
               </span>
             </div>
             <div className="flex justify-between">
@@ -1795,6 +2022,21 @@ function EntityDetails({
                   ? geometry.vertex_count.toLocaleString()
                   : "Unavailable"}
               </span>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-2 space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] block">
+                Representations
+              </span>
+              {listEntityRepresentations(entity, world).map((rep) => (
+                <div key={rep.kind} className="flex items-center justify-between gap-2 text-[10px]" title={rep.unavailableReason}>
+                  <span className={rep.available ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]"}>
+                    {rep.label}
+                  </span>
+                  <span className={`font-mono ${rep.available ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"}`}>
+                    {rep.summary}
+                  </span>
+                </div>
+              ))}
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--text-secondary)]">LOD Representation</span>
@@ -2177,6 +2419,7 @@ function WorldOverview({
   onRetryLoad,
 }: {
   world: WorldIR | null;
+  cameras?: CamerasPayload | null;
   worldId: string;
   activeVersion?: string;
   onOpenRoomConstruction?: () => void;
@@ -2347,13 +2590,13 @@ function MultiSelectionPanel({
   const primary = selected[0] ?? null;
   const secondaries = selected.slice(1);
 
+  const [confirmMerge, setConfirmMerge] = useState(false);
+
   const handleMerge = async () => {
     if (!primary || secondaries.length === 0 || isHistoricalVersion) return;
     const base = activeVersion;
     if (!base) {
-      setMergeError(
-        "Select a world version before merging: a merge must name the version it was made against.",
-      );
+      setMergeError("Cannot merge: this world has no committed version yet.");
       return;
     }
     setMerging(true);
@@ -2368,11 +2611,19 @@ function MultiSelectionPanel({
         parentVersionId: base,
       });
       setMergeSuccess(`Merged into ${primary.name || primary.id} (version ${res.version_id.slice(0, 8)}).`);
+      setConfirmMerge(false);
       onSelectEntities?.([primary.id]);
       onSelectEntity(primary.id);
       onVersionMutated?.();
     } catch (err) {
-      setMergeError(err instanceof Error ? err.message : "Merge failed.");
+      const stale = isStaleVersionError(err);
+      setMergeError(
+        stale
+          ? "Stale version conflict: reload the latest version before merging."
+          : err instanceof Error
+          ? err.message
+          : "Merge failed.",
+      );
     } finally {
       setMerging(false);
     }
@@ -2465,15 +2716,41 @@ function MultiSelectionPanel({
             placeholder="Reason for merge"
             className="w-full h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] font-mono"
           />
-          <button
-            type="button"
-            disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
-            onClick={handleMerge}
-            className="w-full py-1.5 rounded bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-on-primary font-medium text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-          >
-            <Merge className="h-3.5 w-3.5" />
-            <span>{merging ? "Merging…" : `Merge ${secondaries.length} into ${primary ? displayName(primary) : "primary"}`}</span>
-          </button>
+          {!confirmMerge ? (
+            <button
+              type="button"
+              disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
+              title={!activeVersion ? "Requires a committed version" : undefined}
+              onClick={() => setConfirmMerge(true)}
+              className="w-full py-1.5 rounded bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-on-primary font-medium text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              <Merge className="h-3.5 w-3.5" />
+              <span>{`Merge ${secondaries.length} into ${primary ? displayName(primary) : "primary"}`}</span>
+            </button>
+          ) : (
+            <div className="space-y-2 rounded border border-[var(--warning)]/40 bg-[var(--warning-subtle)] p-2 text-[11px]">
+              <p className="text-[var(--warning)]">
+                Merge {secondaries.length} {secondaries.length === 1 ? "entity" : "entities"} into {primary ? displayName(primary) : "primary"}? This commits a new version.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmMerge(false)}
+                  className="flex-1 py-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
+                  onClick={handleMerge}
+                  className="flex-1 py-1 rounded bg-[var(--warning)] font-semibold text-on-accent hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                >
+                  {merging ? "Merging…" : "Confirm merge"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

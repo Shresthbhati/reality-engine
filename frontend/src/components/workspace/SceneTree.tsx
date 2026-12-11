@@ -69,12 +69,43 @@ interface SceneTreeProps {
 export default function SceneTree({ tree, selectedEntityId, hiddenIds, onSelect, onToggleVisibility, onBrowse, onClose, loading }: SceneTreeProps) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [filterMode, setFilterMode] = useState<"all" | "uncertain" | "nogeom">("all");
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
 
   const defaults = useMemo(() => defaultExpandedKeys(tree), [tree]);
   const selectedAncestors = useMemo(() => new Set(ancestorKeys(tree, selectedEntityId)), [tree, selectedEntityId]);
-  const searching = query.trim().length > 0;
-  const visible = useMemo(() => filterTree(tree, query), [tree, query]);
+  const breadcrumbs = useMemo(() => {
+    if (!selectedEntityId) return [] as Array<{ label: string; entityId: string | null }>;
+    const path: Array<{ label: string; entityId: string | null }> = [];
+    const walk = (nodes: SceneNode[], trail: Array<{ label: string; entityId: string | null }>): boolean => {
+      for (const n of nodes) {
+        const next = [...trail, { label: n.label, entityId: n.entityId }];
+        if (n.entityId === selectedEntityId) {
+          path.push(...next);
+          return true;
+        }
+        if (walk(n.children, next)) return true;
+      }
+      return false;
+    };
+    walk(tree, []);
+    return path.filter((b) => b.entityId !== null);
+  }, [tree, selectedEntityId]);
+
+  const searching = query.trim().length > 0 || filterMode !== "all";
+  const visible = useMemo(() => {
+    const base = filterTree(tree, query);
+    if (filterMode === "all") return base;
+    const matchNode = (n: SceneNode): SceneNode | null => {
+      const selfHit =
+        (filterMode === "uncertain" && Boolean(n.uncertain)) ||
+        (filterMode === "nogeom" && Boolean(n.missingGeometry));
+      const kids = n.children.map(matchNode).filter((c): c is SceneNode => c !== null);
+      if (selfHit || kids.length > 0) return { ...n, children: kids };
+      return null;
+    };
+    return base.map(matchNode).filter((n): n is SceneNode => n !== null);
+  }, [tree, query, filterMode]);
 
   const isOpen = (key: string) => searching || (overrides[key] ?? (defaults.has(key) || selectedAncestors.has(key)));
   const toggleOpen = (key: string) => setOverrides((o) => ({ ...o, [key]: !isOpen(key) }));
@@ -131,6 +162,24 @@ export default function SceneTree({ tree, selectedEntityId, hiddenIds, onSelect,
                 {node.badge}
               </span>
             )}
+            {node.uncertain && (
+              <span
+                title="Low recorded confidence (< 50%)"
+                data-testid={`scene-uncertain-${node.entityId}`}
+                className="shrink-0 rounded border border-[var(--warning)]/40 bg-[var(--warning-subtle)] px-1 font-mono text-[9px] text-[var(--warning)]"
+              >
+                ?
+              </span>
+            )}
+            {node.missingGeometry && (
+              <span
+                title="No 3D geometry recorded"
+                data-testid={`scene-nogeom-${node.entityId}`}
+                className="shrink-0 rounded border border-dashed border-[var(--border)] px-1 font-mono text-[9px] text-[var(--text-tertiary)]"
+              >
+                no geom
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -181,7 +230,7 @@ export default function SceneTree({ tree, selectedEntityId, hiddenIds, onSelect,
         </div>
       </div>
 
-      <div className="shrink-0 px-2 py-2">
+      <div className="shrink-0 space-y-1.5 px-2 py-2">
         <label className="flex h-7 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg-base)] px-2 text-[var(--text-tertiary)] focus-within:border-[var(--accent-border)]">
           <Search className="h-3 w-3 shrink-0" />
           <input
@@ -198,6 +247,47 @@ export default function SceneTree({ tree, selectedEntityId, hiddenIds, onSelect,
             </button>
           )}
         </label>
+        <div className="flex items-center gap-1" role="group" aria-label="Filter scene entities">
+          {([
+            ["all", "All"],
+            ["uncertain", "Uncertain"],
+            ["nogeom", "No geom"],
+          ] as const).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setFilterMode(mode)}
+              aria-pressed={filterMode === mode}
+              className={cn(
+                "rounded border px-1.5 py-0.5 text-[10px] cursor-pointer",
+                filterMode === mode
+                  ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {breadcrumbs.length > 1 && (
+          <nav aria-label="Spatial breadcrumbs" className="flex flex-wrap items-center gap-1 text-[10px] text-[var(--text-tertiary)]">
+            {breadcrumbs.map((b, idx) => (
+              <React.Fragment key={`${b.entityId}-${idx}`}>
+                {idx > 0 && <span>/</span>}
+                <button
+                  type="button"
+                  onClick={() => b.entityId && onSelect(b.entityId)}
+                  className={cn(
+                    "max-w-[90px] truncate hover:text-[var(--text-primary)] cursor-pointer",
+                    idx === breadcrumbs.length - 1 && "font-medium text-[var(--text-secondary)]",
+                  )}
+                >
+                  {b.label}
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">

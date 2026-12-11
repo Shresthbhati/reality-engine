@@ -111,3 +111,18 @@ test("uncertaintyText shows the stated +/- inline, in the row's own unit, and sa
   assert.equal(uncertaintyText(row(null, "m")), "");
   assert.equal(uncertaintyText(row(0, "m")), "");
 });
+
+test("geometryUnitContext respects length_units=sfm_gauge and is_physically_metric=false (never prints metres)", async () => {
+  const { geometryUnitContext } = await import("../../src/lib/inspector/entity-facts.ts");
+  assert.equal(unitText("sfm_gauge"), "gauge units");
+  const gauge = geometryUnitContext({ length_units: "sfm_gauge", is_physically_metric: false }, { metadata: { scale: { state: "relative" } } });
+  assert.equal(gauge.isMetric, false);
+  assert.equal(gauge.unitLabel, "gauge units");
+  assert.equal(gauge.volumeLabel, "gauge units³");
+  assert.equal(gauge.lengthUnits, "sfm_gauge");
+
+  const metric = geometryUnitContext({ length_units: "meter", is_physically_metric: true }, { metadata: { scale: { state: "metric" } } });
+  assert.equal(metric.isMetric, true);
+  assert.equal(metric.unitLabel, "m");
+  assert.equal(metric.volumeLabel, "m³");
+});

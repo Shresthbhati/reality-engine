@@ -16,6 +16,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("sqlalchemy")
 pytest.importorskip("aiosqlite")
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
 from apps.api.auth import Role, issue_scoped_token, rate_limiter
 from apps.api.models import utcnow
@@ -95,3 +96,31 @@ def test_stale_running_jobs_are_counted(api):
 def test_endpoint_requires_authentication(api):
     r = api.get("/api/system/workers")
     assert r.status_code in (401, 403), r.text
+
+
+def test_diagnostics_uses_a_bounded_number_of_queries(api):
+    """N+1 guard: a queue summary must not query once per job."""
+    import apps.api.db as db_mod
+    from apps.api.queue_diagnostics import queue_diagnostics
+
+    for team in ("tenant-a", "tenant-b"):
+        for _ in range(5):
+            _new_job(team)
+
+    statements: list[str] = []
+
+    def before_cursor(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    async def run() -> dict:
+        engine = db_mod.get_engine()
+        event.listen(engine.sync_engine, "before_cursor_execute", before_cursor)
+        try:
+            async with db_mod.get_sessionmaker()() as db:
+                return await queue_diagnostics(db, team_id="tenant-a")
+        finally:
+            event.remove(engine.sync_engine, "before_cursor_execute", before_cursor)
+
+    result = asyncio.run(run())
+    assert result["queue_depth"] == 5
+    assert len(statements) <= 5, statements

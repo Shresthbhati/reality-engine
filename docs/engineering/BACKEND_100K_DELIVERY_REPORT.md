@@ -32,8 +32,9 @@ The 100,000-line ambition was **not** reached. Delivering filler or duplicating 
 
 ## Workstream J — performance
 - Per-test `--durations` profile captured earlier: slowest 4.72 s (process-tree timeout test).
-- Added N+1 guard: diagnostics uses ≤5 SQL statements for 10 queued jobs (`test_diagnostics_uses_a_bounded_number_of_queries`, passed).
-- NOT PROFILED: DB query volume across all endpoints, memory growth under load, artifact transfer throughput. No component rewritten without evidence.
+- Added N+1 guard: diagnostics uses ≤5 SQL statements for 10 queued jobs (test passed).
+- **Measured API profile executed** (`scripts/profile_api_latency.py --rounds 3`, real app, deterministic seam, no worker): `/health` 2.65 ms / 0 SQL; `POST /api/sessions` 16.18 ms / 4; `GET /api/worlds/{id}/status` 11.91 ms / 6; `GET /api/jobs` 5.47 ms / 1; `GET /api/jobs/{id}` 6.77 ms / 2; `/stages` 7.71 ms / 2; `/diagnostics` 7.78 ms / 3; `GET /api/system/workers` 9.62 ms / 4; `POST /api/uploads` 34.22 ms / 9–11. Counts stable across rounds — no N+1 growth. Report: `latency_profile.json` in the run output directory.
+- NOT PROFILED: memory growth under sustained load, artifact-transfer throughput, PostgreSQL (SQLite only). No component rewritten without evidence.
 
 ## Workstream I — South Building
 - Direct pipeline command actually executed: `python scripts/reconstruct_interior_real.py --max-points 2000`.

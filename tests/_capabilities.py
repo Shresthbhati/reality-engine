@@ -1,111 +1,127 @@
-"""Declared-requirement capability probes for pytest markers.
+"""Capability probes behind ``@pytest.mark.requires(...)``.
 
-``conftest.py`` imports this module; it was missing from the repository, which
-made the ENTIRE test suite fail to collect. This module implements the exact
-contract conftest and ``tests/test_ci_tooling.py`` expect:
+Contract (see ``docs/engineering/TEST_ENVIRONMENT_CONTRACT.md``):
 
-  probe(capability) -> (bool, reason)   # never guesses; missing -> (False, why)
-  strict() -> bool                     # RE_STRICT_REQUIREMENTS=1 => failure not skip
-  unmet(capabilities) -> list[str]     # human-readable reasons for missing caps
+* ``probe(name)`` -> ``(present, reason)``. ``reason`` says why a capability is
+  missing, so a skip reads "requires: colmap (binary not found ...)" instead of
+  a bare skip.
+* ``unmet(declared)`` -> list of messages, one per missing capability.
+* ``strict()`` -> ``RE_STRICT_REQUIREMENTS=1`` means a missing requirement is a
+  failure, not a skip (native / GPU / physical-data lanes).
 
-Capabilities:
-  * module names -- importlib.util.find_spec (e.g. "torch", "numpy")
-  * "colmap" -- a real executable on PATH or RE_COLMAP_BIN
-  * "cuda" -- torch.cuda.is_available()
-  * "dataset:<name>" -- a matching dataset directory with files
-  * "hf_cache:<org/repo>" -- a local HF cache entry (no network)
+Supported capabilities:
+
+* an importable module name (``torch``, ``pycolmap``, ``json``, ...)
+* ``colmap``    â€” the native binary on ``PATH`` or at ``RE_COLMAP_BIN``
+* ``cuda``      â€” torch reports a usable CUDA device, or ``nvidia-smi -L`` lists one
+* ``dataset:<name>`` â€” ``datasets/<name>`` exists in this checkout
+* ``hf_cache:<org/repo>`` â€” the model is already in the local Hugging Face cache
+
+A probe never downloads, never installs, and never reports a capability it did
+not observe.
 """
+
 from __future__ import annotations
 
 import importlib.util
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
-__all__ = ["probe", "strict", "unmet"]
+__all__ = ["probe", "unmet", "strict"]
 
-ROOT = Path(__file__).resolve().parents[1]
+_ROOT = Path(__file__).resolve().parents[1]
 
 
 def strict() -> bool:
-    return os.environ.get("RE_STRICT_REQUIREMENTS", "").strip() in ("1", "true", "yes", "on")
+    """True when a missing requirement must fail the run instead of skipping."""
+    return os.environ.get("RE_STRICT_REQUIREMENTS", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _module(name: str) -> tuple[bool, str]:
+def _probe_module(name: str) -> tuple[bool, str]:
     try:
-        found = importlib.util.find_spec(name) is not None
-    except (ImportError, ValueError, ModuleNotFoundError):
-        found = False
-    return (found, "" if found else f"module {name!r} not installed")
+        if importlib.util.find_spec(name) is None:
+            return False, f"module {name!r} is not importable"
+    except (ImportError, ValueError) as exc:  # a broken parent package is still "missing"
+        return False, f"module {name!r} is not importable ({exc})"
+    return True, ""
 
 
-def _colmap() -> tuple[bool, str]:
+def _probe_colmap() -> tuple[bool, str]:
     override = os.environ.get("RE_COLMAP_BIN", "").strip()
     if override:
-        found = shutil.which(override) is not None or Path(override).is_file()
-        return (found, "" if found else f"RE_COLMAP_BIN {override!r} not found")
-    found = shutil.which("colmap") is not None
-    return (found, "" if found else "colmap executable not on PATH")
+        path = Path(override)
+        if path.is_file():
+            return True, ""
+        return False, f"RE_COLMAP_BIN={override!r} does not exist"
+    found = shutil.which("colmap")
+    if found:
+        return True, ""
+    return False, "colmap binary not on PATH and RE_COLMAP_BIN is unset"
 
 
-def _cuda() -> tuple[bool, str]:
+def _probe_cuda() -> tuple[bool, str]:
     try:
-        import torch
-        found = bool(torch.cuda.is_available())
-    except Exception:
-        found = False
-    return (found, "" if found else "CUDA unavailable")
+        import torch  # noqa: PLC0415 - optional, must not be imported at module level
+
+        if torch.cuda.is_available():
+            return True, ""
+        return False, "torch is installed but reports no CUDA device"
+    except Exception:  # torch missing or broken: fall through to the driver check
+        pass
+    smi = shutil.which("nvidia-smi")
+    if smi:
+        try:
+            out = subprocess.run([smi, "-L"], capture_output=True, text=True, timeout=15, check=False)
+        except (OSError, subprocess.SubprocessError):
+            out = None
+        if out is not None and out.returncode == 0 and "GPU" in out.stdout:
+            return True, ""
+    return False, "no CUDA device (torch absent and nvidia-smi lists no GPU)"
 
 
-def _dataset(spec: str) -> tuple[bool, str]:
-    import glob
-    pattern = spec[len("dataset:"):]
-    matches = [m for m in glob.glob(str(ROOT / pattern)) if os.path.isfile(m)] if pattern else []
-    found = bool(matches)
-    return (found, "" if found else f"dataset {spec!r} has no matching files")
+def _probe_dataset(name: str) -> tuple[bool, str]:
+    path = _ROOT / "datasets" / name
+    if path.is_dir():
+        return True, ""
+    return False, f"dataset {name!r} is not present at datasets/{name}"
 
 
-def _hf_cache(name: str) -> tuple[bool, str]:
-    repo = name[len("hf_cache:"):] if name.startswith("hf_cache:") else name
-    org, _, model = repo.partition("/")
-    roots = [
-        Path(os.environ.get("HF_HUB_CACHE", "")) if os.environ.get("HF_HUB_CACHE") else None,
-        Path.home() / ".cache" / "huggingface" / "hub",
-    ]
-    found = False
-    for root in roots:
-        if root and root.is_dir():
-            found = any((root.glob(f"models--{org}--{model}")) or
-                        (root.glob(f"models--{org}--{model}*")))
-            if found:
-                break
-    return (found, "" if found else f"hf cache for {repo!r} not found locally")
+def _probe_hf_cache(spec: str) -> tuple[bool, str]:
+    root = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    cached = root / ("models--" + spec.replace("/", "--"))
+    if cached.is_dir() and any(cached.iterdir()):
+        return True, ""
+    return False, f"{spec!r} is not in the local Hugging Face cache ({cached})"
 
 
 def probe(capability: str) -> tuple[bool, str]:
-    """Return (available, reason). Never claims a capability it cannot verify."""
-    if not capability:
-        return (True, "")
-    if capability.startswith("dataset:"):
-        return _dataset(capability)
-    if capability.startswith("hf_cache:"):
-        return _hf_cache(capability)
+    """Return ``(present, reason)`` for one declared capability."""
     if capability == "colmap":
-        return _colmap()
+        return _probe_colmap()
     if capability == "cuda":
-        return _cuda()
-    return _module(capability)
+        return _probe_cuda()
+    if capability.startswith("dataset:"):
+        return _probe_dataset(capability.split(":", 1)[1])
+    if capability.startswith("hf_cache:"):
+        return _probe_hf_cache(capability.split(":", 1)[1])
+    return _probe_module(capability)
 
 
-def unmet(capabilities) -> list[str]:
-    """Human-readable reasons for each missing capability (deduplicated)."""
-    reasons: list[str] = []
-    seen = set()
-    for cap in capabilities:
-        ok, reason = probe(cap)
-        if not ok:
-            msg = f"{cap}: {reason}" if reason else cap
-            if msg not in seen:
-                seen.add(msg)
-                reasons.append(msg)
-    return reasons
+def unmet(declared: tuple[str, ...] | list[str]) -> list[str]:
+    """Messages for each declared capability that is not present."""
+    messages: list[str] = []
+    for capability in declared:
+        present, reason = probe(capability)
+        if present:
+            continue
+        messages.append(f"{capability} ({reason})" if reason else capability)
+    return messages
+
+
+if __name__ == "__main__":  # quick manual probe: python -m tests._capabilities colmap cuda
+    for _cap in sys.argv[1:]:
+        _ok, _why = probe(_cap)
+        print(f"{_cap}: {'yes' if _ok else 'NO'} {_why}".rstrip())

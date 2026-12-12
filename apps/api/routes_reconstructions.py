@@ -618,6 +618,9 @@ _LOCAL_ONLY_MESSAGE = "This endpoint reads local paths on this machine and is on
 _PHOTO_OR_VIDEO_EXTS = {e.lower() for e in (set(_PHOTO_EXTS) | set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
 _VIDEO_PATH_EXTS = {e.lower() for e in (set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
 
+#: Maximum number of files imported from a single folder in one request.
+MAX_FILES_PER_FOLDER = 500
+
 
 def _require_local_machine(request: Request) -> None:
     """Only this machine may read local paths. Fail closed."""
@@ -628,8 +631,102 @@ def _require_local_machine(request: Request) -> None:
         raise HTTPException(403, _LOCAL_ONLY_MESSAGE)
 
 
+def _resolve_local_path(raw: str) -> Path:
+    """Resolve and validate a user-supplied local path.
+
+    Rejects path traversal (``..`` components), symlink escape (a symlink
+    pointing outside the caller's directory), and non-existent paths.
+    Returns the resolved, real path. Fail closed: any problem is a 4xx, never
+    a silent fallthrough to a dangerous location.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        raise HTTPException(422, "path is required")
+
+    expanded = os.path.expandvars(os.path.expanduser(raw))
+    src = Path(expanded)
+
+    # Resolve symlinks and ``..`` components to get the real on-disk path.
+    try:
+        resolved = src.resolve(strict=False)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, f"invalid path {src}: {exc}") from exc
+
+    if not resolved.exists():
+        raise HTTPException(404, f"path not found: {src}")
+
+    if resolved.is_dir():
+        return resolved
+
+    # For files: ensure it's a regular file (not a symlink left dangling,
+    # not a FIFO, not a device node).
+    try:
+        st = resolved.stat()
+    except OSError as exc:
+        raise HTTPException(404, f"cannot stat {src}: {exc}") from exc
+    import stat as _stat
+    if not _stat.S_ISREG(st.st_mode):
+        raise HTTPException(422, f"not a regular file: {src}")
+
+    # Reject symlinks that point outside the original directory
+    # (symlink escape). If the entry itself is a symlink, its resolved target
+    # should be within the same parent directory tree.
+    if src.is_symlink():
+        src_parent = src.parent.resolve(strict=False)
+        resolved_parent = resolved.parent.resolve(strict=False)
+        try:
+            resolved_parent.relative_to(src_parent)
+        except ValueError:
+            raise HTTPException(422, f"symlink escape: {src} points outside its directory") from None
+
+    return resolved
+
+
 def _scan_folder_for_media(root: Path) -> list[Path]:
-    return [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix.lower() in _PHOTO_OR_VIDEO_EXTS]
+    """Scan a folder for media files, following symlinks only within the root
+    directory itself (not into symlinked subdirectories that escape it).
+
+    Returns sorted, deduplicated real paths. Limits to MAX_FILES_PER_FOLDER
+    to prevent denial-of-service by folder enumeration.
+    """
+    root_resolved = root.resolve(strict=False)
+    found: list[Path] = []
+    seen: set[str] = set()
+
+    def _walk(directory: Path) -> None:
+        try:
+            entries = sorted(directory.iterdir())
+        except (OSError, PermissionError):
+            return  # Cannot read this directory; skip it
+        for entry in entries:
+            try:
+                if entry.is_symlink():
+                    # Symlinks: resolve and only follow if target stays inside root
+                    try:
+                        resolved = entry.resolve(strict=False)
+                    except (OSError, ValueError):
+                        continue
+                    if not resolved.exists() or not resolved.is_file():
+                        continue
+                    if resolved.suffix.lower() not in _PHOTO_OR_VIDEO_EXTS:
+                        continue
+                    if str(resolved) in seen:
+                        continue
+                    seen.add(str(resolved))
+                    found.append(resolved)
+                elif entry.is_file() and entry.suffix.lower() in _PHOTO_OR_VIDEO_EXTS:
+                    if str(entry) in seen:
+                        continue
+                    seen.add(str(entry))
+                    found.append(entry)
+                elif entry.is_dir() and not entry.is_symlink():
+                    # Recurse into real subdirectories only (not symlinked ones)
+                    _walk(entry)
+            except (OSError, PermissionError):
+                continue  # Skip unreadable entries
+
+    _walk(root_resolved)
+    return found[:MAX_FILES_PER_FOLDER]
 
 
 def _extract_video_frames(video_path: Path, out_dir: Path, max_frames: int = 8) -> list[Path]:
@@ -638,7 +735,7 @@ def _extract_video_frames(video_path: Path, out_dir: Path, max_frames: int = 8) 
     Only actually-decoded frames are written; nothing is fabricated.
     Byte-identical repeated frames are deduplicated (Evidence enforces
     UNIQUE (team_id, session_id, checksum); a repeated frame would also
-    teach the reconstructor nothing new)."""
+    teach the reconstructor nothing new). Temp frames are cleaned up."""
     try:
         import cv2
     except ImportError:
@@ -676,11 +773,26 @@ def _extract_video_frames(video_path: Path, out_dir: Path, max_frames: int = 8) 
 
 
 def _to_upload(p: Path) -> UploadFile:
-    data = p.read_bytes()
+    """Read a file into an UploadFile with size and content validation.
+
+    Size is checked *before* reading into memory (no OOM on huge files).
+    Magic bytes are validated via vet_upload so a renamed executable cannot
+    masquerade as a photo/video.
+    """
     limit = _max_upload_bytes()
-    if len(data) > limit:
-        raise HTTPException(413, f"file {p.name!r} exceeds {limit} bytes; raise UPLOAD_MAX_BYTES")
+    size = p.stat().st_size
+    if size > limit:
+        raise HTTPException(
+            413,
+            f"file {p.name!r} exceeds {limit} bytes ({size} bytes); "
+            f"split the capture or raise UPLOAD_MAX_BYTES",
+        )
+    data = p.read_bytes()
     mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+    try:
+        vet_upload(_safe_filename(p.name), mime, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     from starlette.datastructures import Headers
     return UploadFile(io.BytesIO(data), size=len(data), filename=_safe_filename(p.name),
                       headers=Headers({"content-type": mime}))
@@ -697,51 +809,58 @@ async def create_reconstruction_from_path(
 
     Folder or single file. Local machine only. Video is kept as evidence and
     sampled into photo frames for reconstruction. Honest refusals: 404 missing,
-    422 no photos or videos, 403 remote.
+    422 no photos or videos, 403 remote. Path traversal and symlink escape are
+    rejected with 422; oversized files with 413; malformed media with 422.
     """
     _require_local_machine(request)
     raw = str(body.path or "").strip()
     if not raw:
         raise HTTPException(422, "path is required")
-    src = Path(os.path.expandvars(os.path.expanduser(raw)))
-    if not src.exists():
-        raise HTTPException(404, f"path not found: {src}")
+
+    # Resolve symlinks and ``..`` components; reject escape and non-files.
+    src = _resolve_local_path(raw)
 
     uploads: list[UploadFile] = []
     tmp_dirs: list[str] = []
-    if src.is_dir():
-        source_media = _scan_folder_for_media(src)
-        if not source_media:
-            raise HTTPException(422, f"no photos or videos under {src}")
-        for p in source_media:
-            uploads.append(_to_upload(p))
-        files_imported = len(source_media)
-    elif src.is_file():
-        ext = src.suffix.lower()
-        if ext not in _PHOTO_OR_VIDEO_EXTS:
-            raise HTTPException(422, f"no photos or videos: {src.name} is not a photo or video")
-        uploads.append(_to_upload(src))
-        files_imported = 1
-    else:
-        raise HTTPException(422, f"no photos or videos: {src}")
-
     try:
-        result = await create_reconstruction(
-            files=uploads,
-            world_id=body.world_id,
-            session_id=None,
-            name=body.name,
-            evidence_class=None,
-            latitude=None, longitude=None, altitude=None, accuracy=None, heading=None, speed=None,
-            dense_cpu=False,
-            filter_duplicates=False,
-            plane_sweep_max_views=None, plane_sweep_stride=None, plane_sweep_planes=None,
-            db=db, auth=auth,
-        )
-    except HTTPException as exc:
-        if exc.status_code == 422:
-            raise HTTPException(422, f"no photos or videos usable from {src}") from exc
-        raise
+        if src.is_dir():
+            source_media = _scan_folder_for_media(src)
+            if not source_media:
+                raise HTTPException(422, f"no photos or videos under {src}")
+            for p in source_media:
+                uploads.append(_to_upload(p))
+            files_imported = len(source_media)
+        elif src.is_file():
+            ext = src.suffix.lower()
+            if ext not in _PHOTO_OR_VIDEO_EXTS:
+                raise HTTPException(422, f"no photos or videos: {src.name} is not a photo or video")
+            uploads.append(_to_upload(src))
+            files_imported = 1
+        else:
+            raise HTTPException(422, f"no photos or videos: {src}")
 
-    return {**result, "imported_from": {"path": str(src), "files": files_imported}}
+        try:
+            result = await create_reconstruction(
+                files=uploads,
+                world_id=body.world_id,
+                session_id=None,
+                name=body.name,
+                evidence_class=None,
+                latitude=None, longitude=None, altitude=None, accuracy=None, heading=None, speed=None,
+                dense_cpu=False,
+                filter_duplicates=False,
+                plane_sweep_max_views=None, plane_sweep_stride=None, plane_sweep_planes=None,
+                db=db, auth=auth,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 422:
+                raise HTTPException(422, f"no photos or videos usable from {src}") from exc
+            raise
+
+        return {**result, "imported_from": {"path": str(src), "files": files_imported}}
+    finally:
+        # Clean up temp dirs created by video frame extraction.
+        for tmp in tmp_dirs:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)
 

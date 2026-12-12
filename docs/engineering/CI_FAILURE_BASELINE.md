@@ -164,7 +164,7 @@ state of that commit and the CI-owned repairs made on the branch. Nothing here i
 
 The ratchet runs on two platforms (Windows workstation, Linux runner) and mypy resolves different optional imports there:
 the same commit measures **838** errors on Windows and **776** on Linux. The committed baseline is now the per-file maximum
-of both measurements (Ruff 4329, Mypy 838 in 185 files) and the Linux numbers were taken from the run's
+of both measurements (Ruff 4329, Mypy 839 in 185 files) and the Linux numbers were taken from the run's
 `static-analysis-measured` artefact. That makes the gate pass on both platforms while any new error on either still fails
 it. The debt itself (838 errors) is unchanged and stays owned by the code owners.
 

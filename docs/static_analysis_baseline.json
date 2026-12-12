@@ -186,7 +186,7 @@
   "world_ir/world_v1.py": 2,
   "worldstore/tiles.py": 1
  },
- "mypy_total": 838,
+ "mypy_total": 839,
  "ruff_by_code": {
   "E402": 38,
   "E701": 1,

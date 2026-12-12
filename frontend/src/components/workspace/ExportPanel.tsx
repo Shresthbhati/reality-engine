@@ -108,6 +108,14 @@ export default function ExportPanel({
   };
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
     let cancelled = false;
     listExportFormats(worldId)
       .then((list) => {
@@ -183,7 +191,7 @@ export default function ExportPanel({
         e.stopPropagation(); // the Studio's own Escape would also clear the selection
         onClose();
       }}
-      className="absolute top-4 right-4 z-20 w-96 max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
+      className="absolute top-4 right-4 z-20 w-[min(24rem,calc(100vw-2rem))] max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
       style={{
         background: "var(--bg-surface)",
         border: "1px solid var(--border)",

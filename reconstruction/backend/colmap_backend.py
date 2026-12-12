@@ -347,7 +347,17 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                                        ("deterministic", deterministic))
                      if v is not None}
         self._config = dataclasses.replace(base, **overrides)
-        self._colmap_binary = colmap_binary
+        if colmap_binary == "colmap":
+            # Resolve through the single COLMAP locator (env > settings > PATH >
+            # common dirs). An explicitly passed path keeps caller precedence.
+            try:
+                from reconstruction.backend.locate import locate_colmap
+                _located = locate_colmap()
+                self._colmap_binary = _located.path or colmap_binary
+            except Exception:
+                self._colmap_binary = colmap_binary
+        else:
+            self._colmap_binary = colmap_binary
         self.deterministic = self._config.deterministic
         #: Optional reconstruction.colmap_session.ColmapSession. When set, the workspace
         #: PERSISTS between runs and new photographs are registered into the previous sparse
@@ -422,13 +432,21 @@ class ColmapReconstructionBackend(IReconstructionBackend):
     # it via a caught ReconstructionBackendUnavailableError. Same check the
     # reconstruct() path performs, factored so both use one truth.
     def _colmap_available(self):
-        colmap_path = shutil.which(self._colmap_binary)
+        colmap_path = None
+        if os.path.isfile(self._colmap_binary):
+            colmap_path = self._colmap_binary
+        else:
+            colmap_path = shutil.which(self._colmap_binary)
         if colmap_path is None:
-            return False, (
-                f"'{self._colmap_binary}' not found on PATH -- COLMAP must be "
-                "installed to run real reconstruction "
-                "(see docs/RECONSTRUCTION_BACKEND_DECISION.md)"
-            )
+            try:
+                from reconstruction.backend.locate import not_found_message
+                detail = not_found_message()
+            except Exception:
+                detail = (
+                    f"COLMAP was not found: '{self._colmap_binary}' not on PATH; "
+                    "install COLMAP and set REALITY_COLMAP_PATH."
+                )
+            return False, detail
         return True, f"colmap binary found: {colmap_path}"
 
     availability_probe = _colmap_available

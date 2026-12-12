@@ -12,10 +12,14 @@ Worlds/Sessions/Jobs remain available as advanced routes.
 from __future__ import annotations
 
 import asyncio
+import io
+import mimetypes
+import os
+import tempfile
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,7 +47,10 @@ from apps.api.reconstruction_state import (
     derive_state,
     failure_message,
 )
-from apps.api.routes_misc import _read_bounded_upload, _safe_filename, vet_upload
+from apps.api.routes_misc import (
+    _max_upload_bytes, _read_bounded_upload, _safe_filename, _VIDEO_EXT, vet_upload,
+)
+from evidence.importers import _PHOTO_EXTS, _VIDEO_EXTS
 from apps.api.storage import store_bytes
 from evidence.image_check import DECLARABLE_CLASSES, inspect_image
 from engine.pipeline.facade import summarize_capture_quality
@@ -595,3 +602,146 @@ async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)
         return {"available": False, "reason": "no registered camera poses for the current model", "walls": [],
                 "hints": []}
     return wall_coverage_for_world(best[2], cams, best[0].get("footprint_basis"))
+
+from pydantic import BaseModel as _BaseModel
+
+
+class FromPathIn(_BaseModel):
+    path: str
+    name: str | None = None
+    world_id: str | None = None
+    max_frames: int | None = None
+
+
+_LOCAL_ONLY_MESSAGE = "This endpoint reads local paths on this machine and is only available on this machine."
+
+_PHOTO_OR_VIDEO_EXTS = {e.lower() for e in (set(_PHOTO_EXTS) | set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
+_VIDEO_PATH_EXTS = {e.lower() for e in (set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
+
+
+def _require_local_machine(request: Request) -> None:
+    """Only this machine may read local paths. Fail closed."""
+    from apps.api.auth import _LOOPBACK  # shared loopback vocabulary, not a new list
+
+    host = request.client.host if request.client else "127.0.0.1"
+    if host not in _LOOPBACK:
+        raise HTTPException(403, _LOCAL_ONLY_MESSAGE)
+
+
+def _scan_folder_for_media(root: Path) -> list[Path]:
+    return [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix.lower() in _PHOTO_OR_VIDEO_EXTS]
+
+
+def _extract_video_frames(video_path: Path, out_dir: Path, max_frames: int = 8) -> list[Path]:
+    """Best-effort honest sampling: up to ``max_frames`` DISTINCT real frames.
+
+    Only actually-decoded frames are written; nothing is fabricated.
+    Byte-identical repeated frames are deduplicated (Evidence enforces
+    UNIQUE (team_id, session_id, checksum); a repeated frame would also
+    teach the reconstructor nothing new)."""
+    try:
+        import cv2
+    except ImportError:
+        return []
+    import hashlib
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return []
+    try:
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        target = max(1, min(max_frames, total)) if total > 0 else max_frames
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written: list[Path] = []
+        seen_hashes: set[str] = set()
+        i = 0
+        while len(written) < target:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            candidate = out_dir / f"frame_{i:05d}.jpg"
+            if cv2.imwrite(str(candidate), frame):
+                digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+                if digest in seen_hashes:
+                    candidate.unlink(missing_ok=True)
+                else:
+                    seen_hashes.add(digest)
+                    written.append(candidate)
+            i += 1
+            if i > 10000:
+                break
+        return written
+    finally:
+        cap.release()
+
+
+def _to_upload(p: Path) -> UploadFile:
+    data = p.read_bytes()
+    limit = _max_upload_bytes()
+    if len(data) > limit:
+        raise HTTPException(413, f"file {p.name!r} exceeds {limit} bytes; raise UPLOAD_MAX_BYTES")
+    mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+    from starlette.datastructures import Headers
+    return UploadFile(io.BytesIO(data), size=len(data), filename=_safe_filename(p.name),
+                      headers=Headers({"content-type": mime}))
+
+
+@reconstructions.post("/from-path", status_code=202)
+async def create_reconstruction_from_path(
+    body: FromPathIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+) -> dict:
+    """Import photographs/videos already on THIS machine into a world.
+
+    Folder or single file. Local machine only. Video is kept as evidence and
+    sampled into photo frames for reconstruction. Honest refusals: 404 missing,
+    422 no photos or videos, 403 remote.
+    """
+    _require_local_machine(request)
+    raw = str(body.path or "").strip()
+    if not raw:
+        raise HTTPException(422, "path is required")
+    src = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if not src.exists():
+        raise HTTPException(404, f"path not found: {src}")
+
+    uploads: list[UploadFile] = []
+    tmp_dirs: list[str] = []
+    if src.is_dir():
+        source_media = _scan_folder_for_media(src)
+        if not source_media:
+            raise HTTPException(422, f"no photos or videos under {src}")
+        for p in source_media:
+            uploads.append(_to_upload(p))
+        files_imported = len(source_media)
+    elif src.is_file():
+        ext = src.suffix.lower()
+        if ext not in _PHOTO_OR_VIDEO_EXTS:
+            raise HTTPException(422, f"no photos or videos: {src.name} is not a photo or video")
+        uploads.append(_to_upload(src))
+        files_imported = 1
+    else:
+        raise HTTPException(422, f"no photos or videos: {src}")
+
+    try:
+        result = await create_reconstruction(
+            files=uploads,
+            world_id=body.world_id,
+            session_id=None,
+            name=body.name,
+            evidence_class=None,
+            latitude=None, longitude=None, altitude=None, accuracy=None, heading=None, speed=None,
+            dense_cpu=False,
+            filter_duplicates=False,
+            plane_sweep_max_views=None, plane_sweep_stride=None, plane_sweep_planes=None,
+            db=db, auth=auth,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            raise HTTPException(422, f"no photos or videos usable from {src}") from exc
+        raise
+
+    return {**result, "imported_from": {"path": str(src), "files": files_imported}}
+

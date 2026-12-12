@@ -294,6 +294,10 @@ export function useWorldStatus(
         setError(null);
         if (wasProgressRef.current && !next.in_progress) settledRef.current?.(next);
         wasProgressRef.current = next.in_progress;
+        const isTerminalFailure =
+          !next.in_progress &&
+          (next.state === "FAILED" || next.state === "CANCELLED" || next.state === "NEEDS_MORE_EVIDENCE");
+        if (isTerminalFailure) return;
         timer = setTimeout(load, next.in_progress ? 1500 : 8000);
       } catch (err) {
         if (cancelled) return;

@@ -149,4 +149,20 @@ test("ReadinessPanel and ReconstructionStatusBar follow semantic token & refusal
   assert.match(barSrc, /classification\.category === "resource_refused"/);
   assert.match(barSrc, /data-testid="recheck-readiness"/);
   assert.match(panelSrc, /Not reported by backend/);
+
+  const settingsSrc = readFileSync(
+    new URL("../../src/app/(desktop)/settings/page.tsx", import.meta.url),
+    "utf8",
+  );
+  const reconstructSrc = readFileSync(
+    new URL("../../src/app/(desktop)/reconstruct/page.tsx", import.meta.url),
+    "utf8",
+  );
+  const pipelineSrc = readFileSync(
+    new URL("../../src/components/pipeline/PipelineGraph.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(settingsSrc, /ReadinessPanel/);
+  assert.match(reconstructSrc, /reconstruct-readiness-toggle/);
+  assert.match(pipelineSrc, /pipeline-admission-alert/);
 });

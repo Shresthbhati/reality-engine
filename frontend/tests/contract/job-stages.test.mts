@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseJobStages } from "../../src/lib/api/job-stages.ts";
+import { parseJobStages, summarizeStageOutcomes } from "../../src/lib/api/job-stages.ts";
 
 test("parseJobStages maps a valid body to stages", () => {
   const stages = parseJobStages({
@@ -31,4 +31,20 @@ test("parseJobStages maps unknown status strings to unknown", () => {
 
 test("parseJobStages returns [] for empty items", () => {
   assert.deepEqual(parseJobStages({ items: [] }), []);
+});
+
+test("summarizeStageOutcomes finds the earliest failed stage and counts each outcome", () => {
+  const stages = parseJobStages({
+    items: [
+      { name: "ingest", status: "succeeded", attempt: 1 },
+      { name: "depth_priors", status: "degraded", attempt: 1, warnings: ["CPU fallback"] },
+      { name: "sparse_sfm", status: "failed", attempt: 1, error: "COLMAP not found" },
+      { name: "dense_mvs", status: "failed", attempt: 1, error: "skipped upstream" },
+      { name: "export", status: "skipped", attempt: 1 },
+    ],
+  });
+  const summary = summarizeStageOutcomes(stages);
+  assert.equal(summary.earliestFailed?.name, "sparse_sfm");
+  assert.equal(summary.earliestFailed?.error, "COLMAP not found");
+  assert.deepEqual(summary.counts, { succeeded: 1, degraded: 1, skipped: 1, failed: 2, unknown: 0 });
 });

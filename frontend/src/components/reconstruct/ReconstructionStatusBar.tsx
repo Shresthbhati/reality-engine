@@ -223,8 +223,9 @@ export default function ReconstructionStatusBar({
   onScaleChanged,
 }: ReconstructionStatusBarProps) {
   const [showEvidence, setShowEvidence] = useState(false);
-  // null = automatic: open while there is no model yet (nothing else to look at),
-  // collapsed to a one-line strip once a model exists so the viewport keeps the space.
+  const [visibleEvidenceCount, setVisibleEvidenceCount] = useState(50);
+  // null = automatic: open while there is no model yet or when a failure needs attention,
+  // collapsed to a one-line strip once a healthy model exists so the viewport keeps the space.
   const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
   const counts = useMemo(() => provenanceCounts(world), [world]);
   // `/worlds/<id>?step=scale` (the reconstruct page's "Set scale" CTA) lands on the open scale card.
@@ -283,7 +284,7 @@ export default function ReconstructionStatusBar({
   // An older version explains itself from its own report, not the current version's.
   const own = viewingOld && inspecting ? inspecting : null;
   const prevLabel = own ? status.versions.find((v) => v.id === own.parent_version_id)?.label ?? null : null;
-  const expanded = expandedPref ?? !status.has_model;
+  const expanded = expandedPref ?? (!status.has_model || Boolean(status.failure));
   const topGuidance = status.guidance[0]?.message ?? null;
 
   return (
@@ -555,10 +556,37 @@ export default function ReconstructionStatusBar({
           {status.failure && (
             <div
               role="alert"
-              className="mt-2 rounded border border-error/40 bg-error-subtle px-2 py-1.5 text-[11px] text-error"
+              className="mt-2 rounded border border-error/40 bg-error-subtle px-2 py-1.5 text-[11px] text-error space-y-1.5"
             >
-              {failureCopy(status)}
-              {status.has_model ? " The previous model is still shown." : ""}
+              <div>
+                {failureCopy(status)}
+                {status.has_model ? " The previous model is still shown." : ""}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!status.in_progress && status.job && onRetry && (status.state === "FAILED" || status.state === "CANCELLED") && (
+                  <button
+                    type="button"
+                    onClick={() => onRetry(status.job!.session_id)}
+                    className="rounded border border-error/40 bg-[var(--bg-base)] px-2 py-0.5 text-[10px] font-medium text-error hover:bg-elevated cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                )}
+                {status.state === "NEEDS_MORE_EVIDENCE" && (
+                  <button
+                    type="button"
+                    onClick={onAddPhotos}
+                    className="rounded border border-warning/40 bg-[var(--bg-base)] px-2 py-0.5 text-[10px] font-medium text-warning hover:bg-elevated cursor-pointer"
+                  >
+                    Add evidence
+                  </button>
+                )}
+                {/colmap|engine|unavailable|tool/i.test(status.failure.message ?? "") && (
+                  <Link href="/settings" className="text-[10px] underline text-fg hover:text-[var(--accent)]">
+                    Check Reconstruction Tools
+                  </Link>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -681,7 +709,7 @@ export default function ReconstructionStatusBar({
           </p>
         )}
         <ul className="max-h-40 divide-y divide-[var(--border)] overflow-y-auto border-t border-[var(--border)] text-[11px]">
-          {status.evidence.map((e: EvidenceStatus) => (
+          {status.evidence.slice(0, visibleEvidenceCount).map((e: EvidenceStatus) => (
             <li key={e.id} className="flex items-center gap-3 px-3 py-1">
               <span className="w-48 shrink-0 truncate text-fg" title={e.name}>
                 {e.name}
@@ -707,6 +735,18 @@ export default function ReconstructionStatusBar({
             </li>
           ))}
         </ul>
+        {status.evidence.length > visibleEvidenceCount && (
+          <div className="border-t border-[var(--border)] px-3 py-1 text-center">
+            <button
+              type="button"
+              data-testid="show-more-evidence"
+              onClick={() => setVisibleEvidenceCount((c) => c + 50)}
+              className="text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              Show {Math.min(50, status.evidence.length - visibleEvidenceCount)} more ({status.evidence.length - visibleEvidenceCount} remaining)
+            </button>
+          </div>
+        )}
         </>
       )}
       </div>

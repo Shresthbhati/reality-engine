@@ -30,3 +30,27 @@ export function parseJobStages(body: unknown): JobStage[] {
 export async function fetchJobStages(jobId: string): Promise<JobStage[]> {
   return parseJobStages(await apiGet<unknown>(`/api/jobs/${encodeURIComponent(jobId)}/stages`));
 }
+
+export interface StageOutcomeSummary {
+  earliestFailed: JobStage | null;
+  counts: Record<StageStatus, number>;
+}
+
+/** Summarise recorded stage outcomes and identify the earliest failed stage. */
+export function summarizeStageOutcomes(stages: JobStage[]): StageOutcomeSummary {
+  const counts: Record<StageStatus, number> = {
+    succeeded: 0,
+    degraded: 0,
+    skipped: 0,
+    failed: 0,
+    unknown: 0,
+  };
+  let earliestFailed: JobStage | null = null;
+  for (const s of stages) {
+    counts[s.status] += 1;
+    if (s.status === "failed" && earliestFailed === null) {
+      earliestFailed = s;
+    }
+  }
+  return { earliestFailed, counts };
+}

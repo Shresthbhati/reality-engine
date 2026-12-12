@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BACKEND_URL, backendFetch } from "../../../../lib/api/backend.ts";
 
-const BACKEND_URL = process.env.REALITY_BACKEND_URL || "http://localhost:8100";
+function parseJson(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
 
 export async function POST(request: NextRequest) {
   // A malformed body is a client error (400), not a backend outage.
@@ -29,14 +37,20 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    const response = await fetch(`${BACKEND_URL}/api/sessions/mobile-tasks`, {
+    const response = await backendFetch(`${BACKEND_URL}/api/sessions/mobile-tasks`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ bundle_path, output_path, max_tasks, overwrite }),
       signal: AbortSignal.timeout(30000),
     });
-    
-    const data = await response.json();
+
+    const data = parseJson(await response.text());
+    if (data === null) {
+      return NextResponse.json(
+        { error: response.ok ? "The Reality Engine API returned an empty or invalid body." : `Mobile tasks failed with HTTP ${response.status}` },
+        { status: response.ok ? 502 : response.status }
+      );
+    }
     return NextResponse.json(data, { status: response.status });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

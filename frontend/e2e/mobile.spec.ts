@@ -99,7 +99,30 @@ test("camera page recovers offline queued photos from IndexedDB across page relo
   await expect(queueList.getByText("offline_test.jpg")).toBeVisible();
 });
 
-test("/m/evidence renders quality chips when available and degrades gracefully when quality API errors", async ({ page }) => {
+test("/m/evidence covers empty, quality loading, success, failure+retry, and keyboard focus at phone width", async ({ page }) => {
+  // 1. Empty state
+  await page.route("**/api/evidence?*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) }),
+  );
+  await page.route("**/api/evidence", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) }),
+  );
+  await page.route("**/api/evidence/quality", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [],
+        counts: { total: 0, accepted: 0, accepted_with_warning: 0, needs_review: 0, rejected: 0, not_inspected: 0 },
+        not_screened_non_photo: 0,
+      }),
+    }),
+  );
+
+  await page.goto("/m/evidence");
+  await expect(page.getByText("No Evidence has been added yet.")).toBeVisible();
+
+  // 2. Populated list + quality failure -> Retry recovery
   const evidenceItem = {
     id: "ev_mob_1",
     name: "kitchen_01.jpg",
@@ -111,6 +134,7 @@ test("/m/evidence renders quality chips when available and degrades gracefully w
     location: "Kitchen",
     capturedAt: "2026-12-12T10:00:00Z",
   };
+  let qualityFail = true;
 
   await page.route("**/api/evidence?*", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [evidenceItem] }) }),
@@ -118,8 +142,15 @@ test("/m/evidence renders quality chips when available and degrades gracefully w
   await page.route("**/api/evidence", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [evidenceItem] }) }),
   );
-  await page.route("**/api/evidence/quality", (route) =>
-    route.fulfill({
+  await page.route("**/api/evidence/quality", (route) => {
+    if (qualityFail) {
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Quality service down" }),
+      });
+    }
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
@@ -127,18 +158,21 @@ test("/m/evidence renders quality chips when available and degrades gracefully w
         counts: { total: 1, accepted: 1, accepted_with_warning: 0, needs_review: 0, rejected: 0, not_inspected: 0 },
         not_screened_non_photo: 0,
       }),
-    }),
-  );
+    });
+  });
 
-  await page.goto("/m/evidence");
-  await expect(page.getByText("kitchen_01.jpg")).toBeVisible();
-  await expect(page.getByTestId("quality-chip")).toContainText("92");
-
-  // Degraded quality endpoint: list still renders with an honest status note
-  await page.route("**/api/evidence/quality", (route) =>
-    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Quality service down" }) }),
-  );
   await page.reload();
   await expect(page.getByText("kitchen_01.jpg")).toBeVisible();
   await expect(page.getByText(/Quality results are not available right now/i)).toBeVisible();
+
+  // Click Retry -> quality chip appears from API
+  qualityFail = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByTestId("quality-chip")).toContainText("92");
+
+  // 3. Keyboard accessibility & phone-width layout
+  const itemLink = page.getByRole("link", { name: /kitchen_01\.jpg/i });
+  await itemLink.focus();
+  await expect(itemLink).toBeFocused();
+  await noHorizontalScroll(page);
 });

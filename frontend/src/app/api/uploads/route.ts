@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL = process.env.REALITY_BACKEND_URL || "http://localhost:8100";
+import { BACKEND_URL, backendFetch } from "../../../lib/api/backend.ts";
 
 function parseJson(text: string): unknown {
   if (!text) return null;
@@ -69,7 +68,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/uploads${request.nextUrl.search}`, {
+    const response = await backendFetch(`${BACKEND_URL}/api/uploads${request.nextUrl.search}`, {
       method: "POST",
       headers: { "Content-Type": contentType },
       body,

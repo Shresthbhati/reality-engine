@@ -25,12 +25,13 @@ test("a bad local path is refused with the exact reason", async ({ page }) => {
   await page.getByText("Import a folder or video from this computer").click();
   await page.getByTestId("local-path-input").fill(path.join(media, "does-not-exist"));
   await page.getByTestId("local-path-submit").click();
-  const alert = page.getByRole("alert").filter({ hasText: "does not exist on this machine" });
+  const alert = page.getByRole("alert").filter({ hasText: /path not found/i });
   await expect(alert).toBeVisible();
   await expect(page).toHaveURL(/\/reconstruct/);
 });
 
 test("a folder on this PC becomes a world and the UI never goes silent", async ({ page }) => {
+  test.skip(!process.env.RUN_ENGINE_E2E, "Set RUN_ENGINE_E2E=1 to run multi-minute real reconstruction tests");
   test.setTimeout(300_000); // a cold dev server compiles the world page on first visit; the engine then really runs
   await page.goto("/reconstruct");
   await page.getByText("Import a folder or video from this computer").click();
@@ -48,6 +49,7 @@ test("a folder on this PC becomes a world and the UI never goes silent", async (
 });
 
 test("a video chosen in the browser is accepted (not filtered out as a non-image)", async ({ page }) => {
+  test.skip(!process.env.RUN_ENGINE_E2E, "Set RUN_ENGINE_E2E=1 to run multi-minute real reconstruction tests");
   await page.goto("/reconstruct");
   test.setTimeout(180_000);
   const posted = page.waitForResponse((r) => r.url().endsWith("/api/reconstructions") && r.request().method() === "POST");

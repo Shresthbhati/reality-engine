@@ -235,6 +235,18 @@ export function createReconstruction(
   return apiPostFiles<CreateReconstructionResult>("/api/reconstructions", "files", files, fields);
 }
 
+/** Import photos/videos already on THIS machine (POST /api/reconstructions/from-path). */
+export function createReconstructionFromPath(
+  path: string,
+  opts: { worldId?: string | null; name?: string | null } = {},
+): Promise<CreateReconstructionResult> {
+  return apiPost<CreateReconstructionResult>("/api/reconstructions/from-path", {
+    path,
+    world_id: opts.worldId ?? null,
+    name: opts.name ?? null,
+  });
+}
+
 /** Ask the engine to stop a running reconstruction (takes effect at the next stage boundary). */
 export function cancelReconstruction(jobId: string): Promise<{ id: string; status: string }> {
   return apiPost<{ id: string; status: string }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`);

@@ -4,6 +4,7 @@ import React, { useCallback, useRef, useState } from "react";
 import { Camera, FolderUp, ImagePlus, Loader2, UploadCloud } from "lucide-react";
 import {
   createReconstruction,
+  createReconstructionFromPath,
   isApiError,
   type CreateReconstructionResult,
 } from "@/lib/api";
@@ -70,6 +71,37 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [evidenceClass, setEvidenceClass] = useState<string>("");
+  const [localPath, setLocalPath] = useState<string>("");
+
+  const submitLocalPath = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      const trimmed = localPath.trim();
+      setError(null);
+      setNotes([]);
+      if (!trimmed) {
+        setError("Enter a folder or video path on this computer.");
+        return;
+      }
+      setBusy("Importing from local path…");
+      try {
+        const result = await createReconstructionFromPath(trimmed, { worldId: worldId ?? null });
+        if (result.rejected.length > 0) {
+          setNotes(result.rejected.map((r) => `${r.name}: ${r.reason}`));
+        }
+        onCreated(result);
+      } catch (err) {
+        if (isApiError(err)) {
+          setError(err.describe());
+        } else {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        setBusy(null);
+      }
+    },
+    [localPath, worldId, onCreated],
+  );
 
   const submit = useCallback(
     async (picked: File[]) => {
@@ -199,6 +231,32 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
                 <Camera className="h-4 w-4" aria-hidden /> Take photo
               </button>
             </div>
+            {!compact && (
+              <details className="mx-auto mt-3 max-w-md text-left text-[11px] text-fg-muted">
+                <summary className="cursor-pointer select-none text-center hover:text-fg">
+                  Import a folder or video from this computer
+                </summary>
+                <form onSubmit={submitLocalPath} className="mt-2 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={localPath}
+                    onChange={(e) => setLocalPath(e.target.value)}
+                    placeholder="C:\path\to\photos or video.mp4"
+                    aria-label="Local folder or video path"
+                    data-testid="local-path-input"
+                    className="h-8 min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-base)] px-2.5 font-mono text-xs text-fg focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={Boolean(busy)}
+                    data-testid="local-path-submit"
+                    className="h-8 shrink-0 rounded bg-[var(--primary)] px-3 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    Import
+                  </button>
+                </form>
+              </details>
+            )}
             {!compact && (
               <details className="mx-auto mt-4 max-w-xs text-left text-[11px] text-fg-muted">
                 <summary className="cursor-pointer select-none text-center hover:text-fg">

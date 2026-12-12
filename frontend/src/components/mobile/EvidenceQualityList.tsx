@@ -38,10 +38,23 @@ export default function EvidenceQualityList({ sessionId }: { sessionId?: string 
   const scores = quality.data;
   return (
     <div className="flex flex-col gap-2">
-      {quality.error && (
+      {quality.isLoading && (
         <p role="status" className="text-xs" style={{ color: "var(--text-tertiary)" }}>
-          Quality results are not available right now ({failureText(quality.error, "quality")}). The list below is still current.
+          Checking photograph quality…
         </p>
+      )}
+      {quality.error && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs" style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", color: "var(--text-tertiary)" }}>
+          <span>Quality results are not available right now ({failureText(quality.error, "quality")}). The list below is still current.</span>
+          <button
+            type="button"
+            onClick={quality.refetch}
+            className="shrink-0 rounded px-2 py-1 text-xs font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ color: "var(--accent)" }}
+          >
+            Retry
+          </button>
+        </div>
       )}
       {rows.map((e) => {
         const q = scores?.get(e.id);
@@ -49,7 +62,8 @@ export default function EvidenceQualityList({ sessionId }: { sessionId?: string 
           <Link
             key={e.id}
             href={`/m/evidence/${e.id}`}
-            className="flex min-h-[64px] items-center gap-3 rounded-xl px-4 py-2.5"
+            aria-label={`${e.name}, ${resultLabel(e.processingStateRaw ?? e.processingState)}${q ? `, quality ${resultLabel(q.result)}${q.score !== null ? ` ${q.score}` : ""}` : ""}`}
+            className="flex min-h-[64px] items-center gap-3 rounded-xl px-4 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
           >
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">

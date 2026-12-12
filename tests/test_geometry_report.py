@@ -9,7 +9,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-import torch
+
+torch = pytest.importorskip("torch", reason="geometry report tests require the optional torch extra")
 
 from engine.multiengine.geometry_report import (
     DepthAlignmentRecord,

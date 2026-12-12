@@ -72,6 +72,11 @@ def _two_close_cams(z=2.0, spacing=0.3):
 
     At z=2.0 that is x in [-0.7, 1.0), y in [-0.75, 0.75).
     """
+    cams = [
+        _camera("c0", (0.0, 0.0, 0.0)),
+        _camera("c1", (spacing, 0.0, 0.0)),
+    ]
+    return cams, z
 
 
 class TestSpatialBudgetBasics:
@@ -98,9 +103,9 @@ class TestSpatialBudgetBasics:
         """Near (fine-GSD) cluster vs far (coarse-GSD) cluster, equal
         views: the near cluster must get a strictly finer level."""
         cams, _ = _two_close_cams(z=2.0)
-        near = [_point(f"n{i}", (0.02 * i, 0.0, 1.0), ["c0", "c1"])
+        near = [_point(f"n{i}", (0.005 * (i - 40), 0.0, 1.0), ["c0", "c1"])
                 for i in range(80)]
-        far = [_point(f"f{i}", (0.02 * i, 0.0, 6.0), ["c0", "c1"])
+        far = [_point(f"f{i}", (0.005 * (i - 40), 0.0, 6.0), ["c0", "c1"])
                for i in range(80)]
         result = _result(near + far, cams)
         budget = spatial_detail_budget(result, cams, max_depth=1,
@@ -133,7 +138,7 @@ class TestSpatialBudgetBasics:
     def test_coverage_cap_drops_single_view_region(self):
         """Fine-GSD region seen by ONE camera is capped at L2, not L4."""
         cams = [_camera("c0", (0.0, 0.0, 0.0))]
-        pts = [_point(f"p{i}", (0.02 * i, 0.0, 1.0), ["c0"]) for i in range(80)]
+        pts = [_point(f"p{i}", (0.005 * (i - 40), 0.0, 1.0), ["c0"]) for i in range(80)]
         result = _result(pts, cams)
         budget = spatial_detail_budget(result, cams, max_depth=1,
                                        min_points_per_leaf=5)
@@ -144,7 +149,7 @@ class TestSpatialBudgetBasics:
     def test_region_inherits_real_camera_models(self):
         """Spatial regions must NOT invent focal lengths."""
         cams, z = _two_close_cams()
-        pts = [_point(f"p{i}", (i * 0.05, 0.0, z), ["c0", "c1"])
+        pts = [_point(f"p{i}", (0.01 * (i - 30), 0.0, z), ["c0", "c1"])
                for i in range(60)]
         result = _result(pts, cams)
         budget = spatial_detail_budget(result, cams, max_depth=1,
@@ -154,7 +159,7 @@ class TestSpatialBudgetBasics:
 
     def test_serializes_and_roundtrips(self):
         cams, z = _two_close_cams()
-        pts = [_point(f"p{i}", (0.2 * (i % 10 - 5), 0.2 * (i // 10 - 5), z),
+        pts = [_point(f"p{i}", (0.1 * (i % 10 - 5), 0.04 * (i // 10 - 10), z),
                ["c0", "c1"]) for i in range(200)]
         result = _result(pts, cams)
         budget = spatial_detail_budget(result, cams, max_depth=1,
@@ -168,7 +173,7 @@ class TestSpatialBudgetBasics:
 
     def test_recommendation_scene_budget_matches(self):
         cams, z = _two_close_cams()
-        pts = [_point(f"p{i}", (0.2 * (i % 10 - 5), 0.2 * (i // 10 - 5), z),
+        pts = [_point(f"p{i}", (0.1 * (i % 10 - 5), 0.04 * (i // 10 - 10), z),
                ["c0", "c1"]) for i in range(200)]
         result = _result(pts, cams)
         report = assess_evidence_quality(result, cams)
@@ -182,7 +187,7 @@ class TestSpatialBudgetBasics:
 
     def test_deterministic(self):
         cams, z = _two_close_cams()
-        pts = [_point(f"p{i}", (0.2 * (i % 10 - 5), 0.2 * (i // 10 - 5), z),
+        pts = [_point(f"p{i}", (0.1 * (i % 10 - 5), 0.04 * (i // 10 - 10), z),
                ["c0", "c1"]) for i in range(200)]
         result = _result(pts, cams)
         b1 = spatial_detail_budget(result, cams, max_depth=2,

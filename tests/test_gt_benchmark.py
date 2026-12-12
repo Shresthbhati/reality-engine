@@ -54,8 +54,9 @@ def test_multiview_identity_detects_id_switch() -> None:
 
 def test_gt_fixture_bundle_loads_and_evaluates() -> None:
     gt_boxes, gt_rels = load_coco_gt_bundle(Path("datasets/gt_perception_benchmark/annotations.json"))
-    assert len(gt_boxes) == 11
-    assert len(gt_rels) == 3
+    # The v2 fixture contains 64 annotations across eight images.
+    assert len(gt_boxes) == 64
+    assert len(gt_rels) == 10
 
     preds = [
         PredBoxAnnotation(g.image_id, g.category, g.bbox_xyxy, score=0.9, track_id=g.track_id)

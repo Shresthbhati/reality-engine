@@ -238,8 +238,10 @@ DEFAULT_GUIDED_MATCHING = False
 #: Mapper attempts, in order. COLMAP's own default seed is -1 (random every run); a fixed first seed makes a run
 #: reproducible, and the later attempts only run when registration is weak: another seed, then relaxed initialisation
 #: and absolute-pose thresholds (weak-texture or low-parallax captures).
+COLMAP_SEED = 0
+
 MAPPER_ATTEMPTS: Tuple[Tuple[str, ...], ...] = (
-    ("--Mapper.random_seed", "0"),
+    ("--Mapper.random_seed", str(COLMAP_SEED)),
     ("--Mapper.random_seed", "1"),
     ("--Mapper.random_seed", "2", "--Mapper.init_min_tri_angle", "8", "--Mapper.abs_pose_min_num_inliers", "20",
      "--Mapper.abs_pose_min_inlier_ratio", "0.15"),

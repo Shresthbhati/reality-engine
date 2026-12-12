@@ -27,6 +27,7 @@ Honesty inherited from the rest of the quality stack:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import List, Optional, Sequence, Tuple
 
 from perception.quality.assessment import (
@@ -34,12 +35,7 @@ from perception.quality.assessment import (
     assess_evidence_quality,
 )
 from perception.quality.detail_budget import DetailBudget, detail_budget_for
-from reconstruction.backend.interface import (
-    ReconstructedCameraPose,
-    ReconstructedPoint,
-    ReconstructionResult,
-)
-from reconstruction.calibration.camera import PinholeCamera
+from world_ir.camera import PinholeCamera
 
 _Bounds = Tuple[float, float, float, float, float, float]
 
@@ -164,7 +160,7 @@ def _region_budget(region_points, poses, cameras, thresholds=None,
     regional ReconstructionResult and run the real assessor rather than
     duplicating any of its math.
     """
-    regional = ReconstructionResult(
+    regional = SimpleNamespace(
         points=list(region_points),
         camera_poses=list(poses),
         registration_status="success",
@@ -190,8 +186,8 @@ def spatial_detail_budget(result, cameras, *, max_depth=3,
     world_bounds = _point_aabb(points)
     if world_bounds is None:
         empty_report = assess_evidence_quality(
-            ReconstructionResult(points=[], camera_poses=list(poses),
-                                 registration_status="success"),
+            SimpleNamespace(points=[], camera_poses=list(poses),
+                            registration_status="success"),
             cameras, thresholds, min_views_for_fine)
         empty_budget = detail_budget_for(empty_report)
         return SpatialDetailBudget(

@@ -92,7 +92,9 @@ def test_cancel_before_second_stage_raises(tmp_path):
 
 def test_checkpoint_hit_skips_run(tmp_path):
     t = _now()
-    cached = StageResult(name="a", status="succeeded", inputs_hash="cached", outputs={"x": "d" * 64},
+    stage = FakeStage("a")
+    inputs_hash = compute_inputs_hash(stage.spec.version, {}, {})
+    cached = StageResult(name="a", status="succeeded", inputs_hash=inputs_hash, outputs={"x": "d" * 64},
                          metrics={}, warnings=[], error=None, started_at=t, ended_at=t, peak_rss_mb=None)
 
     class Store:
@@ -102,7 +104,6 @@ def test_checkpoint_hit_skips_run(tmp_path):
         def record(self, job_id, result):
             raise AssertionError("must not re-record a hit")
 
-    stage = FakeStage("a")
     m = run_stages([stage], _ctx(tmp_path), checkpoints=Store())
     assert stage.calls == 0
     assert m.stages == [cached]

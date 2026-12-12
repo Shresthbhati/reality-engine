@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL = process.env.REALITY_BACKEND_URL || "http://localhost:8100";
+import { BACKEND_URL, backendFetch } from "../../../../lib/api/backend.ts";
 
 function parseJson(text: string): unknown {
   if (!text) return null;
@@ -8,6 +7,34 @@ function parseJson(text: string): unknown {
     return JSON.parse(text) as unknown;
   } catch {
     return null;
+  }
+}
+
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ evidenceId: string }> }
+) {
+  const { evidenceId } = await context.params;
+  try {
+    const response = await backendFetch(
+      `${BACKEND_URL}/api/evidence/${encodeURIComponent(evidenceId)}${request.nextUrl.search}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: request.signal,
+      }
+    );
+    const data = parseJson(await response.text());
+    return NextResponse.json(
+      data ?? { detail: `Evidence request failed with HTTP ${response.status}`, evidence_id: evidenceId },
+      { status: response.status }
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json(
+      { detail: `Failed to reach the Reality Engine API: ${message}`, available: false },
+      { status: 503 }
+    );
   }
 }
 

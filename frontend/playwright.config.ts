@@ -23,7 +23,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 2, // more parallel Edge launches exhaust desktop resources on Windows (0xC0000142)
+  workers: process.env.CI || process.env.PLAYWRIGHT_USE_BUILD === "1" ? 2 : 1, // more parallel Edge launches or cold dev compiles exhaust desktop resources on Windows (0xC0000142)
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 45_000,
   expect: { timeout: 15_000 },
@@ -52,11 +52,13 @@ export default defineConfig({
         STORAGE_ROOT: path.join(sandbox, "storage"),
         WORLDSTORE_ROOT: path.join(sandbox, "worldstore"),
         CORS_ORIGINS: "http://localhost:3210",
+        OPENBLAS_NUM_THREADS: "1",
+        OMP_NUM_THREADS: "1",
       },
     },
     {
-      // CI serves the production build (a cold `next dev` compiles each route on first hit: slow/flaky there).
-      command: process.env.CI ? "npm run start" : "npm run dev -- -p 3210 --webpack",
+      // CI (and PLAYWRIGHT_USE_BUILD=1) serves the production build (a cold `next dev` compiles each route on first hit: slow/flaky there).
+      command: process.env.CI || process.env.PLAYWRIGHT_USE_BUILD === "1" ? "npm run start -- -p 3210" : "npm run dev -- -p 3210 --webpack",
       cwd: __dirname,
       url: "http://localhost:3210",
       reuseExistingServer: !process.env.CI,

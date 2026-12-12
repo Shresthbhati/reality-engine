@@ -661,10 +661,14 @@ function EntityDetails({
       window.dispatchEvent(new CustomEvent("clear-correction-preview"));
       setIsPreviewing(false);
     }
+    if (!isEditing) {
+      setCommittedSuccess(false);
+    }
     setIsEditing(!isEditing);
   };
   const correctDimension = (key: string) => {
     if (dimensionEntries.some(([k]) => k === key)) setDimensionProp(key);
+    setCommittedSuccess(false);
     setIsEditing(true);
     requestAnimationFrame(() => document.querySelector('[data-testid="verified-dimension"]')?.scrollIntoView({ block: "nearest" }));
   };

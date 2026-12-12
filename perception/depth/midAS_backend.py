@@ -13,19 +13,19 @@ repo doesn't fake perception output.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+from engine.core.device import drop_models
+from engine.runtime.budget import AdmissionDenied, Reservation, ReservationLedger, ResourceRequest
+from evidence.session import EvidenceItem, EvidenceKind
+from perception.device import select_device
+from perception.stage_runner import get_perception_ledger
 from provenance import Uncertainty
 
-from evidence.session import EvidenceItem, EvidenceKind
-from engine.core.device import drop_models
-from perception.device import select_device
-
-from .interface import IDepthBackend, DepthMap
+from .interface import DepthMap, IDepthBackend
 
 
 class DepthBackendUnavailableError(RuntimeError):
@@ -106,8 +106,9 @@ class MiDaSDepthBackend(IDepthBackend):
     def __init__(
         self,
         model_type: str = "DPT_Hybrid",
-        checkpoint_path: Optional[str] = None,
-        device: Optional[str] = None,
+        checkpoint_path: str | None = None,
+        device: str | None = None,
+        ledger: ReservationLedger | None = None,
     ):
         if model_type not in self.VALID_MODEL_TYPES:
             raise ValueError(
@@ -116,10 +117,15 @@ class MiDaSDepthBackend(IDepthBackend):
         self._model_type = model_type
         self._checkpoint_path = checkpoint_path
         self._device = device or select_device().device
+        self._ledger = ledger if ledger is not None else get_perception_ledger()
+        self._reservation: Reservation | None = None
         self._model = None
         self._transform = None
 
     def unload(self) -> None:
+        if self._reservation is not None and self._ledger is not None:
+            self._ledger.release(self._reservation)
+            self._reservation = None
         drop_models(self, "_model", "_transform")
 
     @staticmethod
@@ -139,6 +145,21 @@ class MiDaSDepthBackend(IDepthBackend):
 
         if self._model is not None:
             return
+
+        # Admission gate: claim VRAM before loading.
+        if self._reservation is None and self._ledger is not None:
+            from engine.hardware.model_pool import MEASURED_VRAM_MB
+            need_mb = MEASURED_VRAM_MB.get("dpt_hybrid", 0)
+            need_bytes = int(need_mb * 1024 * 1024)
+            if need_bytes > 0:
+                try:
+                    self._reservation = self._ledger.reserve(
+                        ResourceRequest(vram_bytes=need_bytes), holder="midas"
+                    )
+                except AdmissionDenied as exc:
+                    raise DepthBackendUnavailableError(
+                        f"VRAM budget exhausted for MiDaS: {exc}"
+                    ) from exc
 
         # Load model via torch.hub (downloads on first use) or from local checkpoint
         if self._checkpoint_path and Path(self._checkpoint_path).exists():
@@ -185,8 +206,9 @@ class MiDaSDepthBackend(IDepthBackend):
 
     def estimate_depth(self, evidence: List[EvidenceItem]) -> List[DepthMap]:
         _ensure_perception_deps()
-        import torch
         import numpy as np
+        import torch
+
         from engine.core.image_io import open_oriented
 
         self._load_model()

@@ -18,7 +18,7 @@ from typing import Any
 from engine.runtime.budget import Reservation, ReservationLedger, ResourceRequest
 
 #: measured on the 6 GB RTX 4050 (BUILD_SPEC B13)
-MEASURED_VRAM_MB = {"grounding_dino_tiny_fp16": 1700.0, "dpt_hybrid": 680.0, "depth_anything_v2_small_fp16": 420.0, "mask_rcnn": 1550.0}
+MEASURED_VRAM_MB = {"grounding_dino_tiny_fp16": 1700.0, "dpt_hybrid": 680.0, "depth_anything_v2_small_fp16": 420.0, "mask_rcnn": 1550.0, "owl_vit_base_patch32": 600.0, "torchvision_coco_fasterrcnn": 200.0}
 
 
 class ResourceUnavailable(RuntimeError):

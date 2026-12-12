@@ -25,6 +25,8 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from engine.core.device import drop_models, select_device
+from engine.runtime.budget import AdmissionDenied, Reservation, ReservationLedger, ResourceRequest
+from perception.stage_runner import get_perception_ledger
 from provenance import Uncertainty
 
 from .interface import DepthMap, IDepthBackend
@@ -92,9 +94,12 @@ class DepthAnythingV2Backend(IDepthBackend):
         self,
         checkpoint: str = DEFAULT_CHECKPOINT,
         device: str | None = None,
+        ledger: ReservationLedger | None = None,
     ):
         self._checkpoint = checkpoint
         self._custom_device = device
+        self._ledger = ledger if ledger is not None else get_perception_ledger()
+        self._reservation: Reservation | None = None
 
         self._processor = None
         self._model = None
@@ -108,6 +113,9 @@ class DepthAnythingV2Backend(IDepthBackend):
         return self._checkpoint
 
     def unload(self) -> None:
+        if self._reservation is not None and self._ledger is not None:
+            self._ledger.release(self._reservation)
+            self._reservation = None
         drop_models(self, "_model", "_processor")
 
     def _skip(self, evidence_id: Any, reason: str) -> None:
@@ -144,6 +152,21 @@ class DepthAnythingV2Backend(IDepthBackend):
         if self._model is not None:
             return
 
+        # Admission gate: claim VRAM before loading.
+        if self._reservation is None and self._ledger is not None:
+            from engine.hardware.model_pool import MEASURED_VRAM_MB
+            need_mb = MEASURED_VRAM_MB.get("depth_anything_v2_small_fp16", 0)
+            need_bytes = int(need_mb * 1024 * 1024)
+            if need_bytes > 0:
+                try:
+                    self._reservation = self._ledger.reserve(
+                        ResourceRequest(vram_bytes=need_bytes), holder="depth_anything"
+                    )
+                except AdmissionDenied as exc:
+                    raise DepthBackendUnavailableError(
+                        f"VRAM budget exhausted for Depth Anything V2: {exc}"
+                    ) from exc
+
         _ensure_dependencies()
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
@@ -162,6 +185,9 @@ class DepthAnythingV2Backend(IDepthBackend):
                 .eval()
             )
         except Exception as e:
+            if self._reservation is not None and self._ledger is not None:
+                self._ledger.release(self._reservation)
+                self._reservation = None
             raise DepthBackendUnavailableError(
                 f"Failed to load Depth Anything V2 checkpoint '{self._checkpoint}': {e}"
             ) from e
@@ -252,8 +278,9 @@ class DepthAnythingV2MetricBackend(DepthAnythingV2Backend):
         self,
         checkpoint: str = DEFAULT_CHECKPOINT,
         device: str | None = None,
+        ledger: ReservationLedger | None = None,
     ):
-        super().__init__(checkpoint=checkpoint, device=device)
+        super().__init__(checkpoint=checkpoint, device=device, ledger=ledger)
 
     def estimate_depth(self, evidence: list[Any]) -> list[DepthMap]:
         from engine.core.image_io import open_oriented

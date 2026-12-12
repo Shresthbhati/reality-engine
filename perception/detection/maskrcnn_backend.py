@@ -32,12 +32,11 @@ nearest-neighbor resampled back to the source image plane so every
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from engine.core.device import drop_models
+from engine.runtime.budget import AdmissionDenied, Reservation, ReservationLedger, ResourceRequest
 from evidence.session import EvidenceItem
-from provenance import Uncertainty
-
 from perception.detection.interface import (
     Detection,
     DetectionResult,
@@ -45,9 +44,11 @@ from perception.detection.interface import (
 )
 from perception.segmentation.interface import (
     ISegmentationBackend,
-    SegmentedRegion,
     SegmentationResult,
+    SegmentedRegion,
 )
+from perception.stage_runner import get_perception_ledger
+from provenance import Uncertainty
 
 MODEL_NAME = "maskrcnn_resnet50_fpn"
 MODEL_VERSION = "coco_v1"
@@ -76,12 +77,16 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
         score_threshold: float = DEFAULT_SCORE_THRESHOLD,
         min_mask_pixels: int = DEFAULT_MIN_MASK_PIXELS,
         device: str = "cpu",
-        weights_download_root: Optional[str] = None,
+        weights_download_root: str | None = None,
+        ledger: ReservationLedger | None = None,
     ):
         try:
             import torch
             import torchvision
-            from torchvision.models.detection import maskrcnn_resnet50_fpn, MaskRCNN_ResNet50_FPN_Weights
+            from torchvision.models.detection import (
+                MaskRCNN_ResNet50_FPN_Weights,
+                maskrcnn_resnet50_fpn,
+            )
         except ImportError as exc:
             raise DetectionBackendUnavailableError(
                 f"torch/torchvision unavailable: {exc} -- install torch+torchvision "
@@ -92,12 +97,27 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
         self._score_threshold = score_threshold
         self._min_mask_pixels = min_mask_pixels
         self._device = device
+        self._ledger = ledger if ledger is not None else get_perception_ledger()
+        self._reservation: Reservation | None = None
         self._model_version = f"coco_{torchvision.__version__}"
+
+        # Admission gate: claim VRAM before loading weights.
+        from engine.hardware.model_pool import MEASURED_VRAM_MB
+        need_mb = MEASURED_VRAM_MB.get("mask_rcnn", 0)
+        need_bytes = int(need_mb * 1024 * 1024)
+        if need_bytes > 0 and self._ledger is not None:
+            try:
+                self._reservation = self._ledger.reserve(
+                    ResourceRequest(vram_bytes=need_bytes), holder="maskrcnn"
+                )
+            except AdmissionDenied as exc:
+                raise DetectionBackendUnavailableError(
+                    f"VRAM budget exhausted for Mask R-CNN: {exc}"
+                ) from exc
 
         try:
             weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
             if weights_download_root:
-                import torchvision.models.detection as _det
                 # Route the download through an explicit root so operators
                 # can pre-seed it; the URL/checksum stays torchvision's.
                 torch.hub.set_dir(weights_download_root)
@@ -105,6 +125,9 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
             else:
                 self._model = maskrcnn_resnet50_fpn(weights=weights)
         except Exception as exc:  # noqa: BLE001 -- download/load failures are honest unavailability
+            if self._reservation is not None and self._ledger is not None:
+                self._ledger.release(self._reservation)
+                self._reservation = None
             raise DetectionBackendUnavailableError(
                 f"Mask R-CNN COCO weights could not be loaded: {exc} -- "
                 "pre-download via torchvision or set weights_download_root"
@@ -146,8 +169,9 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
         """Run the model on each decodable image. Returns a list of
         (item, result_dict) for items actually processed -- items that
         fail to decode are skipped, never fabricated."""
-        from engine.core.image_io import open_oriented
         import numpy as np
+
+        from engine.core.image_io import open_oriented
 
         self._torch.set_grad_enabled(False)
         out = []
@@ -164,6 +188,9 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
 
     # ---- IDetectorBackend ----
     def unload(self) -> None:
+        if self._reservation is not None and self._ledger is not None:
+            self._ledger.release(self._reservation)
+            self._reservation = None
         drop_models(self, "_model")
 
     def detect(self, evidence: List[EvidenceItem]) -> List[DetectionResult]:
@@ -246,7 +273,7 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
 def _uri_to_path(uri: str) -> str:
     """Convert evidence source_uri to a filesystem path. Evidence URIs are
     plain paths or file:// URIs; handle both without failing."""
-    from urllib.parse import urlparse, unquote
+    from urllib.parse import unquote, urlparse
     if "://" not in uri:
         return uri
     parsed = urlparse(uri)

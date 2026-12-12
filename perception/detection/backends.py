@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, Sequence, Tuple, Union
+from typing import Tuple, Union
 
 import numpy as np
 
+from engine.runtime.budget import AdmissionDenied, Reservation, ReservationLedger, ResourceRequest
 from perception.detection.interface import DetectorUnavailable, ImageDetection, register_detector
 from perception.detection.policy import canonical
+from perception.stage_runner import get_perception_ledger
 
 _OWL_REPO = "google/owlvit-base-patch32"
 
@@ -40,17 +43,23 @@ class OwlVitDetector:
     name = "owlvit"
     install = f"huggingface-cli download {_OWL_REPO}  (~600 MB; needs user approval)"
 
-    def __init__(self, repo: str = _OWL_REPO, threshold: float = 0.15):
+    def __init__(self, repo: str = _OWL_REPO, threshold: float = 0.15, ledger: ReservationLedger | None = None):
         self.repo, self.threshold = repo, threshold
         self._model = self._proc = None
         self._device = None
+        self._ledger = ledger if ledger is not None else get_perception_ledger()
+        self._reservation: Reservation | None = None
 
     def unload(self) -> None:
+        if self._reservation is not None and self._ledger is not None:
+            self._ledger.release(self._reservation)
+            self._reservation = None
         self._model = None
         self._proc = None
         self._device = None
         try:
             import gc
+
             import torch
             gc.collect()
             if torch.cuda.is_available():
@@ -79,8 +88,20 @@ class OwlVitDetector:
         import torch
         from PIL import Image
         from transformers import OwlViTForObjectDetection, OwlViTProcessor
+
         from engine.core.device import select_device
         if self._model is None:  # local_files_only: never triggers a download
+            if self._reservation is None:
+                from engine.hardware.model_pool import MEASURED_VRAM_MB
+                need_mb = MEASURED_VRAM_MB.get("owl_vit_base_patch32", 0)
+                need_bytes = int(need_mb * 1024 * 1024)
+                if need_bytes > 0:
+                    try:
+                        self._reservation = self._ledger.reserve(
+                            ResourceRequest(vram_bytes=need_bytes), holder="owl_vit"
+                        )
+                    except AdmissionDenied as exc:
+                        raise DetectorUnavailable(f"VRAM budget exhausted for OWL-ViT: {exc}") from exc
             self._device = select_device().device
             self._proc = OwlViTProcessor.from_pretrained(self.repo, local_files_only=True)
             self._model = OwlViTForObjectDetection.from_pretrained(self.repo, local_files_only=True).to(self._device).eval()
@@ -100,8 +121,17 @@ class OwlVitDetector:
 class TorchvisionCocoDetector:
     name = "torchvision-coco"
 
-    def __init__(self, threshold: float = 0.4):
+    def __init__(self, threshold: float = 0.4, ledger: ReservationLedger | None = None):
         self.threshold = threshold
+        self._model = None
+        self._cats = None
+        self._ledger = ledger if ledger is not None else get_perception_ledger()
+        self._reservation: Reservation | None = None
+
+    def unload(self) -> None:
+        if self._reservation is not None and self._ledger is not None:
+            self._ledger.release(self._reservation)
+            self._reservation = None
         self._model = None
         self._cats = None
 
@@ -132,6 +162,17 @@ class TorchvisionCocoDetector:
         import torch
         from torchvision.models.detection import fasterrcnn_mobilenet_v3_large_320_fpn
         if self._model is None:
+            if self._reservation is None:
+                from engine.hardware.model_pool import MEASURED_VRAM_MB
+                need_mb = MEASURED_VRAM_MB.get("torchvision_coco_fasterrcnn", 0)
+                need_bytes = int(need_mb * 1024 * 1024)
+                if need_bytes > 0:
+                    try:
+                        self._reservation = self._ledger.reserve(
+                            ResourceRequest(vram_bytes=need_bytes), holder="torchvision_coco"
+                        )
+                    except AdmissionDenied as exc:
+                        raise DetectorUnavailable(f"VRAM budget exhausted for Torchvision COCO: {exc}") from exc
             from perception.model_registry import require_verified
             require_verified(self._ckpt())
             m = fasterrcnn_mobilenet_v3_large_320_fpn(weights=None, weights_backbone=None)

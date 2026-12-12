@@ -11,22 +11,53 @@ Per docs/blueprint/15_ML_MODEL_STRATEGY.md:
 
 from __future__ import annotations
 
-import gc
 import json
 import logging
 import time
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence
+from typing import Any, Dict, List
 
 from engine.core.device import DeviceInfo, release_vram, select_device
+from engine.runtime.budget import ReservationLedger, ResourceRequest
 from perception.model_registry import get as get_model_spec
 
 logger = logging.getLogger(__name__)
 
 # RTX 4050 6GB VRAM Ceiling
 RTX4050_MAX_USABLE_VRAM_MB: float = 5200.0
+
+# ---------------------------------------------------------------------------
+# Shared runtime budget ledger for perception (P2 wiring).
+# One ledger per process, built from the device's measured VRAM when available;
+# an unmeasured (CPU-only) host falls back to the RTX 4050 usable ceiling so
+# admission stays a safety net rather than refusing every load.
+# ---------------------------------------------------------------------------
+_PERCEPTION_LEDGER: ReservationLedger | None = None
+
+
+def get_perception_ledger() -> ReservationLedger:
+    """Return the process-wide perception ledger, creating it on first use."""
+    global _PERCEPTION_LEDGER
+    if _PERCEPTION_LEDGER is None:
+        vram_total_bytes: int
+        try:
+            info = select_device()
+            if info.total_vram_mb:
+                vram_total_bytes = int(info.total_vram_mb) * 1024 * 1024
+            else:
+                vram_total_bytes = int(RTX4050_MAX_USABLE_VRAM_MB) * 1024 * 1024
+        except Exception:  # noqa: BLE001 -- never crash on a probe failure
+            vram_total_bytes = int(RTX4050_MAX_USABLE_VRAM_MB) * 1024 * 1024
+        _PERCEPTION_LEDGER = ReservationLedger(ram_total=0, vram_total=vram_total_bytes)
+    return _PERCEPTION_LEDGER
+
+
+def reset_perception_ledger() -> None:
+    """Drop the cached ledger (tests / worker restart)."""
+    global _PERCEPTION_LEDGER
+    _PERCEPTION_LEDGER = None
 
 
 @dataclass
@@ -40,7 +71,7 @@ class TaskExecutionRecord:
     peak_vram_mb: float
     cpu_fallback: bool
     status: str = "completed"
-    error: Optional[str] = None
+    error: str | None = None
 
 
 @dataclass
@@ -64,14 +95,16 @@ class ModelResidentScheduler:
     is collected before the new model is loaded.
     """
 
-    def __init__(self, vram_budget_mb: float = RTX4050_MAX_USABLE_VRAM_MB):
+    def __init__(self, vram_budget_mb: float = RTX4050_MAX_USABLE_VRAM_MB, ledger: ReservationLedger | None = None):
         self.vram_budget_mb = vram_budget_mb
-        self._current_model_id: Optional[str] = None
+        self.ledger = ledger  # None -> no admission gate (backward compat)
+        self._current_model_id: str | None = None
         self._current_model_ref: Any = None
+        self._current_reservation: Any = None
         self._peak_vram_observed_mb: float = 0.0
 
     @property
-    def current_model(self) -> Optional[str]:
+    def current_model(self) -> str | None:
         return self._current_model_id
 
     def evict_current(self) -> None:
@@ -96,7 +129,7 @@ class ModelResidentScheduler:
     def model_scope(
         self,
         model_id: str,
-        required_vram_mb: Optional[float] = None,
+        required_vram_mb: float | None = None,
         force_cpu: bool = False,
     ) -> Iterator[DeviceInfo]:
         """Context manager guaranteeing exclusive VRAM occupancy for a model execution scope.
@@ -127,6 +160,16 @@ class ModelResidentScheduler:
                 )
 
         self._current_model_id = model_id
+        # Ledger admission: claim the estimated VRAM before the model loads.
+        # A refusal raises AdmissionDenied (subclass of RuntimeError) so the
+        # caller can fall back to CPU or skip the stage instead of OOM'ing.
+        self._current_reservation = None
+        if self.ledger is not None:
+            need_bytes = int(est_vram * 1024 * 1024)
+            if need_bytes > 0:
+                self._current_reservation = self.ledger.reserve(
+                    ResourceRequest(vram_bytes=need_bytes), holder=f"perception:{model_id}"
+                )
         start_vram = self.get_gpu_memory_used_mb()
 
         try:
@@ -136,6 +179,10 @@ class ModelResidentScheduler:
             peak = max(start_vram, end_vram)
             if peak > self._peak_vram_observed_mb:
                 self._peak_vram_observed_mb = peak
+            # Release the ledger claim (idempotent) then evict the model.
+            if self._current_reservation is not None and self.ledger is not None:
+                self.ledger.release(self._current_reservation)
+                self._current_reservation = None
             # Evict immediately to honor single-model residence
             self.evict_current()
 
@@ -147,18 +194,20 @@ class PerceptionStageRunner:
 
     def __init__(
         self,
-        scheduler: Optional[ModelResidentScheduler] = None,
+        scheduler: ModelResidentScheduler | None = None,
         vram_budget_mb: float = RTX4050_MAX_USABLE_VRAM_MB,
+        ledger: ReservationLedger | None = None,
     ):
-        self.scheduler = scheduler or ModelResidentScheduler(vram_budget_mb=vram_budget_mb)
+        self.scheduler = scheduler or ModelResidentScheduler(vram_budget_mb=vram_budget_mb, ledger=ledger)
         self.vram_budget_mb = vram_budget_mb
+        self.ledger = ledger
 
     def run_pipeline(
         self,
         evidence_items: Sequence[Any],
-        segmentation_fn: Optional[Callable[[DeviceInfo, Sequence[Any]], Any]] = None,
-        depth_fn: Optional[Callable[[DeviceInfo, Sequence[Any]], Any]] = None,
-        embeddings_fn: Optional[Callable[[DeviceInfo, Sequence[Any]], Any]] = None,
+        segmentation_fn: Callable[[DeviceInfo, Sequence[Any]], Any] | None = None,
+        depth_fn: Callable[[DeviceInfo, Sequence[Any]], Any] | None = None,
+        embeddings_fn: Callable[[DeviceInfo, Sequence[Any]], Any] | None = None,
         segmentation_model: str = "maskrcnn_resnet50_fpn",
         depth_model: str = "midas_dpt_hybrid",
         embeddings_model: str = "xfeat",
@@ -188,7 +237,7 @@ class PerceptionStageRunner:
             with self.scheduler.model_scope(model_id, force_cpu=force_cpu) as dev:
                 cpu_fallback = (dev.device == "cpu")
                 vram_before = self.scheduler.get_gpu_memory_used_mb()
-                error_msg: Optional[str] = None
+                error_msg: str | None = None
                 output = None
 
                 try:

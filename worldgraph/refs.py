@@ -10,9 +10,9 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from enum import Enum
 from types import MappingProxyType
 
+from worldgraph.contracts import RefKind
 from worldgraph.dag import UnknownVersionError, VersionDag, VersionGraphError
 
 
@@ -40,12 +40,6 @@ class NonFastForwardError(VersionGraphError):
 
 class TagImmutableError(VersionGraphError):
     code = "tag_immutable"
-
-
-class RefKind(str, Enum):
-    BRANCH = "branch"
-    TAG = "tag"
-    HEAD = "head"
 
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")

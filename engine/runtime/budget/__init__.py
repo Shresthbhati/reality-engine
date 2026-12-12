@@ -7,8 +7,9 @@ WHAT THIS IS
 
 WHAT THIS IS NOT (yet)
     It does not start, stop or throttle any job. It does not read GPU counters itself. It does not persist reservations
-    across a process restart. Those belong to the stage executor and the job runner, and the adapters are described
-    below so they can be added without changing these types.
+    across a process restart.     Those belong to the stage executor and the job runner. The first consumer is ``engine.hardware.model_pool.ModelPool``,
+    which now reserves VRAM through a ledger for the lifetime of each cached model and refuses loads when capacity is
+    unknown or exhausted; the perception adapters still manage their own models and can opt in the same way.
 
 ADAPTER CONTRACT (for the API / job-runner owner -- nothing in this slice calls it)
     1. Worker startup: build ONE ledger per worker process from a measured snapshot

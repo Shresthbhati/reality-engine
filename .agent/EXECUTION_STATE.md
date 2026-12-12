@@ -253,3 +253,16 @@ Verification:
 - `pytest tests/test_trajectory_backend.py::...::test_hung_binary_times_out_explicitly` → 1 passed.
 - `pytest tests/test_proc_ownership.py` → 6 passed.
 - Shard 8 was NOT re-run in full locally; the process-group fix removes the kill path that killed it, and the ratchet/integrity checks pass.
+
+## Session 2026-12-12 — Runtime budget P2: ModelPool integration (Buffy)
+
+Branch: `ci/runtime-budget-reliability`.
+
+Changes:
+- `engine/hardware/model_pool.py`: admission now goes through `engine.runtime.budget.ReservationLedger`. Each cached model holds a VRAM reservation for its lifetime; eviction releases it; an unknown/zero-capacity ledger refuses every load. Backward-compatible constructor (`budget_mb` still works; optional `ledger`/`holder`).
+- `engine/runtime/budget/__init__.py`: adapter contract updated to name ModelPool as the first consumer.
+- `tests/test_model_pool.py`: 5 new tests (unknown capacity refuses, reservation held while cached, eviction releases, release_all, probe-snapshot-unknown pool).
+
+Verification:
+- `pytest tests/test_model_pool.py tests/test_runtime_budget.py` -> 43 passed.
+- `mypy engine/hardware/model_pool.py engine/runtime/budget/*.py` -> no errors in those files (pre-existing errors in device_manager.py unchanged).

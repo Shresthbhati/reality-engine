@@ -122,7 +122,32 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   await step(3, "reconstruct: stage status -> WorldIR", async () => {
     if (!canReconstruct) throw new Skip(whyNot);
     await page.goto(WORLD);
-    await expect(page.getByTestId("model-state")).toContainText("6/6 photos placed", { timeout: 8 * 60_000 });
+    let terminalFailure: string | null = null;
+    await expect
+      .poll(
+        async () => {
+          const st = await get<{
+            state: string;
+            in_progress: boolean;
+            failure?: { kind?: string; message?: string } | null;
+            model?: { images_registered?: number } | null;
+          }>(request, `/api/worlds/${id}/status`);
+          if (st.state === "FAILED" || st.state === "CANCELLED" || st.state === "NEEDS_MORE_EVIDENCE") {
+            terminalFailure = `${st.state}${st.failure?.message ? `: ${st.failure.message}` : ""}`;
+            return "terminal_failure";
+          }
+          if (!st.in_progress && (st.state === "READY_TO_INSPECT" || st.state === "PARTIALLY_COMPLETE") && st.model) {
+            return "settled";
+          }
+          return st.state;
+        },
+        { timeout: 8 * 60_000, intervals: [1500, 3000, 5000] },
+      )
+      .toMatch(/^(settled|terminal_failure)$/);
+    if (terminalFailure) {
+      throw new Error(`Reconstruction reached terminal failure instead of model: ${terminalFailure}`);
+    }
+    await expect(page.getByTestId("model-state")).toContainText("6/6 photos placed");
     const st = await get<{ state: string; model: { level: number; model_state: string; images_registered: number; images_used: number; scale: { state: string }; dense?: { state: string } } }>(
       request, `/api/worlds/${id}/status`);
     expect(["READY_TO_INSPECT", "PARTIALLY_COMPLETE"]).toContain(st.state);

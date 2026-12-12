@@ -109,6 +109,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write-baseline", action="store_true", help="record the current counts as the baseline (lower only)")
     ap.add_argument("--allow-increase", action="store_true", help="with --write-baseline: accept a HIGHER baseline (review!)")
     ap.add_argument("--fail-on-regression", action="store_true", help="fail if the total or any file is worse than baseline")
+    ap.add_argument("--json-out", type=Path, default=None,
+                    help="write the measured counts to this path (even when the ratchet fails), so a baseline can be "
+                         "recorded from the same platform that enforces it")
     args = ap.parse_args(argv)
 
     print("Running static analysis ratchet...")
@@ -119,6 +122,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(f"Ruff violations: {cur['ruff_total']} in {len(cur['ruff_by_file'])} files")
     print(f"Mypy errors (via {MYPY_ENTRYPOINT}): {cur['mypy_total']} in {len(cur['mypy_by_file'])} files")
+    if args.json_out is not None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(cur, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        print(f"Wrote measured counts to {args.json_out}")
     old = json.loads(BASELINE_PATH.read_text(encoding="utf-8")) if BASELINE_PATH.exists() else None
 
     if args.write_baseline:

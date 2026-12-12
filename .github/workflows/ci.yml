@@ -226,8 +226,13 @@ jobs:
           # method) then KILLS the whole process at 10 minutes for a single test: the shard fails with a named test
           # instead of burning the job's wall clock. The manifest must also be exactly this shard's slice of tests/.
           python scripts/ci_shard_tests.py --of 8 --check
-          pytest $(cat shard_files.txt) -m "not slow" -ra --tb=short --junitxml=junit.xml -o faulthandler_timeout=300 \
-            --timeout=600 --timeout-method=thread -v
+          # `timeout` bounds the whole pytest process BELOW the job limit, so a hang that
+          # pytest-timeout cannot interrupt (a blocked C call, a stuck subprocess) still
+          # ends the step at 20 minutes with its log intact and names the last test.
+          # Shard 8 previously ran into the 35-minute job limit and its log was lost.
+          timeout --signal=INT --kill-after=60 1200 \
+            pytest $(cat shard_files.txt) -m "not slow" -ra --tb=short --junitxml=junit.xml -o faulthandler_timeout=300 \
+              --timeout=600 --timeout-method=thread -v
       - name: Skip report (skips are not passes)
         if: always()
         run: python scripts/ci_skip_report.py junit.xml --max-skip-share 0.30
@@ -308,7 +313,18 @@ jobs:
         # (new rules in ruff, new checks in mypy) reads as new debt and fails the gate.
         run: pip install ruff==0.17.2 mypy==2.4.0
       - name: Static analysis gate (controlled baseline, zero-exit removed)
-        run: python scripts/ci_static_analysis_gate.py --fail-on-regression
+        # --json-out is written before the comparison, so a failing gate still uploads the
+        # counts from THIS platform; a baseline recorded on Windows cannot be compared to
+        # a Linux runner (mypy resolves different optional imports: 838 vs 776 errors).
+        run: python scripts/ci_static_analysis_gate.py --fail-on-regression --json-out static_analysis_measured.json
+
+      - name: Upload measured static analysis (for the baseline)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-measured
+          path: static_analysis_measured.json
+          retention-days: 7
 
   security:
     name: Security & Secret Scan (RE-SEC-000009)

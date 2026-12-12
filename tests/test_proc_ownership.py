@@ -17,6 +17,7 @@ import pytest
 
 from reconstruction.proc import (
     ProcessKilledError,
+    _kill_tree,
     discard_job,
     owned_pids,
     run_owned,
@@ -33,6 +34,35 @@ def _clean_registry():
     for job in ("j-basic", "j-kill", "j-tree", "j-order", "j-timeout", "j-plain"):
         discard_job(job)
     set_current_job(None)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups only")
+def test_run_owned_spawns_the_child_in_its_own_process_group():
+    """On POSIX the child must never share the runner's process group: a tree-kill that targets the child's group
+    must not be able to SIGKILL pytest itself (the failure mode behind shard 8's exit 137)."""
+    proc = run_owned(
+        [sys.executable, "-c", "import os; print(os.getpgid(0))"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    child_pg = int(proc.stdout.strip())
+    assert child_pg != os.getpgid(0), (child_pg, os.getpgid(0))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups only")
+def test_kill_tree_never_signals_the_runners_own_group():
+    """Even if a caller forces a child to share our process group, _kill_tree must not killpg our own group; it falls
+    back to killing only the child, so the runner survives."""
+    import subprocess
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        _kill_tree(proc)
+        assert proc.poll() is not None, "the child was not terminated"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
 
 def test_plain_run_without_job_context():

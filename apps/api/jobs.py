@@ -1435,18 +1435,31 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     from apps.api.stage_checkpoints import DbCheckpointStore
     from engine.pipeline.stages.base import StageContext
     from engine.hardware.admission import StageAdmission
-    from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, build_stages
+    from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
     from engine.pipeline.stages.runner import StageCancelled, run_stages
 
-    stages = build_stages(PROFILE_NAME)
+    pipeline_profile = (
+        SPATIAL_PROFILE_NAME
+        if os.environ.get("RE_SPATIAL_GLOBAL", "").strip().lower() in {"1", "true", "yes", "on"}
+        else PROFILE_NAME
+    )
+    stages = build_stages(pipeline_profile)
     specs = [stage.spec for stage in stages]
+    from apps.api import spatial_global_stage as _spatial_global
     ctx = StageContext(
         job_id=job.id, workdir=Path(tempfile.gettempdir()), artifacts={}, params={"session_id": job.entity_id},
-        state={"segments": {
-            "evidence_resolve": seg_evidence_resolve, "evidence_quality": seg_evidence_quality,
-            "reconstruct": seg_reconstruct, "compile_validate": seg_compile_validate,
-            "changeset_commit": seg_changeset_commit,
-        }},
+        state={
+            "segments": {
+                "evidence_resolve": seg_evidence_resolve, "evidence_quality": seg_evidence_quality,
+                "reconstruct": seg_reconstruct, "compile_validate": seg_compile_validate,
+                "changeset_commit": seg_changeset_commit,
+            },
+            "job_obj": job,
+            "spatial_inputs_provider": lambda: _spatial_global.inputs_for_job(job),
+            "spatial_store_opener": lambda: _spatial_global.open_store(
+                os.environ.get("WORLDSTORE_ROOT", "./data/worldstore"), world.team_id, world.id
+            ),
+        },
     )
     ended = [0]
 
@@ -1470,7 +1483,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                                   versions={s.name: s.version for s in specs}),
                 abandoned),
             should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
-            pipeline_profile=PROFILE_NAME, pipeline_version=PIPELINE_VERSION,
+            pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
             stage_timeouts=_stage_timeouts(),
             admission=StageAdmission.from_env(),  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
         )
@@ -1560,6 +1573,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "skipped_evidence": skipped_evidence,
         "scene_identity": scene_info,
         **({"evidence_world": holder["evidence_world"]} if holder.get("evidence_world") else {}),
+        **_spatial_global.facts_for_report(ctx.state.get("spatial_facts")),
     }
     await db.commit()
     _notify_world_version(db, job, world, version_row.id)

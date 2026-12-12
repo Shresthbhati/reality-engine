@@ -88,6 +88,24 @@ async def list_runs(world_id: str, db: AsyncSession = Depends(get_db), auth: Aut
     return {"world_id": world_id, "runs": runs}
 
 
+@evidence_world_router.get("/{run_id}/spatial-inputs")
+async def get_spatial_inputs(
+    world_id: str, run_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+) -> dict:
+    """Return the persisted, versioned spatial inputs for an authorized evidence-world run."""
+    d = _run_dir(await _world_dir(db, world_id, auth), run_id)
+    path = d / "spatial_inputs_v1.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(404, "Spatial inputs not found") from None
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, f"spatial inputs are unreadable: {exc}") from None
+    if not isinstance(payload, dict) or payload.get("schema_version") != "spatial_inputs.v1":
+        raise HTTPException(500, "spatial inputs have an invalid schema")
+    return payload
+
+
 @evidence_world_router.get("/{run_id}")
 async def get_run(
     world_id: str, run_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)

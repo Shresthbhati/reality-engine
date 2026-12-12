@@ -34,26 +34,26 @@ export default function EvidenceTrace({
   onSelectEvidence?: (evidenceId: string) => void;
 }) {
   const [state, setState] = useState<
-    { kind: "loading" } | { kind: "loaded"; data: EntityProvenance } | { kind: "error" }
-  >({ kind: "loading" });
+    { key: string; kind: "loaded"; data: EntityProvenance } | { key: string; kind: "error" }
+  >({ key: "", kind: "error" });
+  const key = `${worldId}:${entityId}`;
 
   useEffect(() => {
     let cancelled = false;
-    setState({ kind: "loading" });
     fetchEntityProvenance(worldId, entityId)
       .then((data) => {
         if (cancelled) return;
-        setState(data ? { kind: "loaded", data } : { kind: "error" });
+        setState(data ? { key, kind: "loaded", data } : { key, kind: "error" });
       })
       .catch(() => {
-        if (!cancelled) setState({ kind: "error" });
+        if (!cancelled) setState({ key, kind: "error" });
       });
     return () => {
       cancelled = true;
     };
-  }, [worldId, entityId]);
+  }, [worldId, entityId, key]);
 
-  if (state.kind === "loading") {
+  if (state.key !== key) {
     return (
       <div className="flex items-center gap-2 text-[11px] text-neutral-500 py-2">
         <Loader2 className="w-3 h-3 animate-spin" />

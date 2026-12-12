@@ -59,7 +59,13 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   test.setTimeout(20 * 60_000);
   const bag = watchErrors(page);
   const rows: Row[] = [];
-  const S: Record<string, any> = {};
+  const S: {
+    id: string;
+    reconIds: string[];
+    reconFp: Record<string, string>;
+    reconHead?: string;
+    nMeasurements?: number;
+  } = { id: "", reconIds: [], reconFp: {} };
 
   async function step(n: number, title: string, fn: () => Promise<string | void>) {
     const row: Row = { n, title, status: "PASS", note: "" };

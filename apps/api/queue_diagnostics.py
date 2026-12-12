@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api import jobs as jobrunner
 from apps.api.models import Job, utcnow
-from reconstruction import proc
 
 STATUSES = ("queued", "running", "succeeded", "partial", "failed", "cancelled")
 
@@ -48,7 +47,7 @@ async def queue_diagnostics(db: AsyncSession, *, team_id: str | None, include_al
     running = (await db.execute(_scoped(
         select(Job.id, Job.worker_id).where(Job.status == jobrunner.JOB_RUNNING),
         team_id=team_id, include_all=include_all))).all()
-    live_workers = sum(1 for job_id, worker_id in running if worker_id and proc.is_worker_alive(job_id))
+    live_workers = sum(1 for job_id, worker_id in running if worker_id and jobrunner.is_worker_alive(job_id))
 
     def _age_seconds(created) -> float | None:
         if not isinstance(created, datetime):

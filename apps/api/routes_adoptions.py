@@ -54,7 +54,9 @@ class AdoptionProposalIn(BaseModel):
     session_id: str
     min_confidence: float = Field(default=0.60, ge=0.0, le=1.0)
     candidate_world: dict[str, Any] | None = None
-    scale_factor: float = Field(default=1.0, gt=0.0)
+    # Registration evidence has NO defaults: an absent value is "not measured", never a plausible number. The server
+    # has no producer of these figures on the live path, so they are caller-supplied and reported as such.
+    scale_factor: float | None = Field(default=None, gt=0.0)
     overlap_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     feature_inlier_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
 
@@ -70,6 +72,11 @@ class AdoptionProposalOut(BaseModel):
     status: str  # PROPOSED, ACCEPTED, ADOPTED, REJECTED
     created_at: str
     summary: dict[str, Any] = Field(default_factory=dict)
+    #: "caller_supplied" (candidate_world in the request) | "session_reconstruction" (the session's own world, HEAD)
+    candidate_source: str = "caller_supplied"
+    candidate_version_id: str | None = None
+    #: per figure: {"value": float, "source": "caller_supplied"}; "measured" is reserved for server-measured registration
+    alignment_evidence: dict[str, Any] = Field(default_factory=dict)
 
 
 class CommitAdoptionIn(BaseModel):
@@ -261,22 +268,80 @@ async def propose_adoption(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to load HEAD version '{head_vid}': {exc}") from exc
 
-    # 2. Reconstruct or deserialize candidate world
+    # 2. The candidate is a real reconstruction or nothing: the caller's world, or the session's own world at its HEAD.
+    # An empty stand-in is never constructed (it would "adopt" nothing while reporting a confident alignment).
+    cand_version_id: str | None = None
     if payload.candidate_world is not None:
-        if isinstance(payload.candidate_world, dict) and "entities" in payload.candidate_world:
+        if not isinstance(payload.candidate_world, dict) or "entities" not in payload.candidate_world:
+            raise HTTPException(status_code=422, detail="candidate_world is not a WorldIR document (no 'entities')")
+        try:
             cand_world = WorldIR.from_dict(payload.candidate_world)
-        else:
-            cand_world = WorldIR(id=f"cand_{payload.session_id}")
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"candidate_world is not a valid WorldIR: {exc}") from exc
+        candidate_source = "caller_supplied"
     else:
-        # Construct candidate world from session evidence if available
-        cand_world = WorldIR(id=f"cand_{payload.session_id}")
+        session_row = await db.get(CaptureSession, payload.session_id)
+        if session_row is None:
+            raise HTTPException(status_code=404, detail=f"Session '{payload.session_id}' not found")
+        if not session_row.world_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Session '{payload.session_id}' has no reconstruction: it is not attached to a world. "
+                       "Reconstruct it first, or send candidate_world.",
+            )
+        if session_row.world_id == world_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Session '{payload.session_id}' already belongs to world '{world_id}': its photographs are "
+                       "reconstructed into this world's own versions, so there is no separate candidate to adopt. "
+                       "Send candidate_world to propose changes from another reconstruction.",
+            )
+        await assert_visible(db, World, session_row.world_id, auth)
+        cand_row = await db.get(World, session_row.world_id)
+        if cand_row is None or not cand_row.current_version_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Session '{payload.session_id}' has no reconstructed world version yet; nothing to adopt.",
+            )
+        try:
+            cand_world = store.load_version(cand_row.current_version_id)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500, detail=f"Failed to load session reconstruction '{cand_row.current_version_id}': {exc}"
+            ) from exc
+        cand_version_id = cand_row.current_version_id
+        candidate_source = "session_reconstruction"
 
     # 3. Calculate alignment confidence C_align per Decision 027 Section 4
     # C_align = 0.45 * w_overlap + 0.35 * w_feature + 0.20 * w_scale
-    overlap_val = payload.overlap_ratio if payload.overlap_ratio is not None else 0.90
-    feature_val = payload.feature_inlier_ratio if payload.feature_inlier_ratio is not None else 0.88
+    # Every figure must be supplied: a missing one is "not measured" and fails closed. Nothing is defaulted.
+    missing = [
+        name
+        for name, value in (
+            ("overlap_ratio", payload.overlap_ratio),
+            ("feature_inlier_ratio", payload.feature_inlier_ratio),
+            ("scale_factor", payload.scale_factor),
+        )
+        if value is None
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Alignment confidence cannot be computed: registration evidence missing for "
+                f"{', '.join(missing)}. No value is assumed. Supply measured values, or align manually "
+                "(3-point correspondence) / keep this session as a separate room cluster."
+            ),
+        )
+    overlap_val = payload.overlap_ratio
+    feature_val = payload.feature_inlier_ratio
     scale_diff = abs(1.0 - payload.scale_factor)
     scale_val = max(0.0, 1.0 - (scale_diff / 0.02))
+    alignment_evidence = {
+        "overlap_ratio": {"value": overlap_val, "source": "caller_supplied"},
+        "feature_inlier_ratio": {"value": feature_val, "source": "caller_supplied"},
+        "scale_factor": {"value": payload.scale_factor, "source": "caller_supplied"},
+    }
 
     c_align = round(0.45 * overlap_val + 0.35 * feature_val + 0.20 * scale_val, 4)
 
@@ -325,6 +390,9 @@ async def propose_adoption(
         "created_at": utcnow().isoformat(),
         "summary": summary,
         "candidate_world": cand_world.to_dict(),
+        "candidate_source": candidate_source,
+        "candidate_version_id": cand_version_id,
+        "alignment_evidence": alignment_evidence,
     }
 
     prop_path = _proposals_dir() / f"{adoption_id}.json"
@@ -341,6 +409,9 @@ async def propose_adoption(
         status="PROPOSED",
         created_at=proposal_data["created_at"],
         summary=summary,
+        candidate_source=candidate_source,
+        candidate_version_id=cand_version_id,
+        alignment_evidence=alignment_evidence,
     )
 
 
@@ -370,6 +441,9 @@ async def get_adoption_proposal(
         status=data["status"],
         created_at=data["created_at"],
         summary=data.get("summary", {}),
+        candidate_source=data.get("candidate_source", "caller_supplied"),
+        candidate_version_id=data.get("candidate_version_id"),
+        alignment_evidence=data.get("alignment_evidence", {}),
     )
 
 
@@ -403,7 +477,17 @@ async def commit_adoption(
     if world_row is None:
         raise HTTPException(status_code=404, detail=f"World '{world_id}' not found")
 
-    parent_vid = prop.get("parent_version_id") or world_row.current_version_id
+    # A proposal is a diff against the version it was made on. If HEAD has moved (a user correction, another adoption, a
+    # re-reconstruction) it would be applied onto an old base and silently drop what came after: refuse, nothing changes.
+    parent_vid = prop.get("parent_version_id")
+    if not parent_vid or parent_vid != world_row.current_version_id:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Adoption '{adoption_id}' is stale: it was proposed against version '{parent_vid}' but the world's "
+                f"HEAD is '{world_row.current_version_id}'. Propose again against the current version."
+            ),
+        )
     store = worldstore_service.get_store()
     base_world = store.load_version(parent_vid)
     cand_world = WorldIR.from_dict(prop["candidate_world"])
@@ -457,13 +541,25 @@ async def commit_adoption(
     synthesized_world.name = base_world.name
 
     # Atomic adoption protocol: commit_version manages begin_adoption -> verify -> move HEAD -> finish_adoption
-    new_version_row = await worldstore_service.commit_version(
-        db=db,
-        world_id=world_id,
-        world=synthesized_world,
-        parent=parent_vid,
-        source_session_ids=[prop["session_id"]],
-    )
+    # expect_parent makes the HEAD move one conditional UPDATE (HEAD must still be parent_vid): a writer that slips in
+    # after the check above wins, and this commit is refused instead of overwriting it.
+    try:
+        new_version_row = await worldstore_service.commit_version(
+            db=db,
+            world_id=world_id,
+            world=synthesized_world,
+            parent=parent_vid,
+            expect_parent=parent_vid,
+            source_session_ids=[prop["session_id"]],
+        )
+    except worldstore_service.ConcurrentModificationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Adoption '{adoption_id}' is stale: the world's HEAD moved while it was being committed ({exc}). "
+                   "Propose again against the current version.",
+        ) from exc
+    except worldstore_service.AdoptionVerificationError as exc:
+        raise HTTPException(status_code=409, detail=f"Adoption '{adoption_id}' was not adopted: {exc}") from exc
 
     # Mark proposal as ADOPTED
     prop["status"] = "ADOPTED"

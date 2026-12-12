@@ -1,7 +1,6 @@
 """December 2026 directive acceptance evidence (see docs/audits/DECEMBER_DIRECTIVE_ACCEPTANCE_AUDIT.md).
 
-Passing tests pin behaviour that exists today. ``xfail(strict=True)`` tests pin a verified gap: they flip to a hard
-failure the moment the gap is fixed, so the fixer must delete the marker (and tick the audit row) in the same change.
+Passing tests pin behaviour that exists today.
 """
 
 from __future__ import annotations
@@ -59,7 +58,7 @@ def test_exports_from_an_older_version_are_flagged_stale():
     assert by_id["c"]["stale"] is False and by_id["c"]["stale_unknown"] is True  # unknown is said, not assumed fresh
 
 
-# ---- GAP (verified by reading apps/api/routes_adoptions.py): adoption confidence is invented from defaults -----------
+# ---- adoption never invents registration confidence (was G1; fixed, full coverage in test_adoption_correctness.py) ---
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     pytest.importorskip("fastapi")
@@ -82,12 +81,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield c
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: propose_adoption substitutes overlap=0.90 / inliers=0.88 when the caller supplies no registration "
-    "evidence, so an unregistered second session is reported as alignment tier HIGH",
-)
 def test_adoption_without_registration_evidence_is_not_reported_high_confidence(client):
     import apps.api.db as db_mod
     from apps.api import worldstore_service as svc
@@ -101,8 +94,7 @@ def test_adoption_without_registration_evidence_is_not_reported_high_confidence(
             await svc.commit_version(db, world_id=wid, world=WorldIR(id=wid), parent=None)
 
     asyncio.run(seed())
-    r = client.post(f"/api/worlds/{wid}/adoptions", json={"session_id": sid})
-    if r.status_code != 200:
-        raise RuntimeError(f"setup failed: {r.status_code} {r.text}")  # not an AssertionError: must not be masked by xfail
-    body = r.json()
-    assert body["alignment_tier"] != "HIGH", body
+    candidate = WorldIR(id="cand").to_dict()
+    r = client.post(f"/api/worlds/{wid}/adoptions", json={"session_id": sid, "candidate_world": candidate})
+    assert r.status_code == 422, r.text  # fail closed: no tier is invented for unmeasured registration
+    assert "alignment_tier" not in r.json() and "evidence missing" in r.json()["detail"]

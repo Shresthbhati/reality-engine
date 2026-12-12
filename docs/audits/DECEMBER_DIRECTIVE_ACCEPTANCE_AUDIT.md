@@ -25,7 +25,7 @@ Nothing here claims six-room validation, annotated-image review, branch protecti
 | 3 | Evidence-backed WorldIR with uncertainty | Partial | Trace breaks across generated commits (G4); geometry validation findings recorded on the world (`jobs.py` room-geometry block) but not shown as proven |
 | 4 | Correction creates a new version | Met by code | `routes_worlds.py` commit: 428 without base, 409 when stale; `routes_evidence_world.py` `_require_fresh`; Studio sends `parent_version_id` (`SpatialWorkstation.tsx:325-334`); pinned by two `correction_log` tests |
 | 5 | Version diff | Wired | `GET /api/worlds/{id}/diff` (`routes_worlds.py:1147`); not exercised by a passing test in this audit |
-| 6 | Review and adopt a second session | **Not met** | G1, G2 |
+| 6 | Review and adopt a second session | Fixed in code, pending CI (2026-12-12) | G1, G2 below; `tests/test_adoption_correctness.py` (14 tests, passing locally) |
 | 7 | Export from a named version, units, provenance | Partial | `routes_export.py` records `version_id`, `scale` block and per-element `provenance_state`; `GET /derived-artifacts` flags stale exports (pinned by `test_exports_from_an_older_version_are_flagged_stale`); G3 |
 | 8 | Six measured rooms | **Not met** | `RELEASE.md` line 55; no physical data |
 | 9 | 15 images annotated | **Not met** | human review pending |
@@ -34,15 +34,15 @@ Nothing here claims six-room validation, annotated-image review, branch protecti
 
 ## Findings (gaps) by owner
 
-**G1. Adoption confidence is invented. Owner: backend / world-store lane.** `apps/api/routes_adoptions.py:276-277` substitutes
+**G1. FIXED. Adoption confidence was invented.** `apps/api/routes_adoptions.py:276-277` substitutes
 `overlap=0.90` and `feature_inlier_ratio=0.88` when the caller sends none, giving C_align about 0.91 and tier HIGH with no registration run. The
 candidate world is caller-supplied or an empty `WorldIR` (`:265-272`); nothing builds it from the second session's reconstruction. The
-review/adopt step therefore implies a capability that is not implemented. Pinned: `test_adoption_without_registration_evidence_is_not_reported_high_confidence` (strict xfail).
+review/adopt step therefore implied a capability that is not implemented. Fix: all three figures are required (422 `evidence missing`), the candidate is the caller's WorldIR or the session's own world at HEAD (422 when neither exists), and the response labels each figure `caller_supplied`; the server has no producer of measured overlap/inlier figures, so none is reported as measured. Pinned by `test_a_missing_registration_figure_is_refused_not_defaulted` and `test_adoption_without_registration_evidence_is_not_reported_high_confidence`.
 
-**G2. A stale proposal silently drops later corrections. Owner: backend / world-store lane.** `routes_adoptions.py:406` takes
+**G2. FIXED. A stale proposal silently dropped later corrections.** `routes_adoptions.py:406` takes
 `parent_version_id` from the proposal, not HEAD, and the commit applies onto that older base. `commit_version` is then called without `expect_parent`
 (`worldstore_service.py:241-247`), so it claims the current HEAD and moves it to a version built on the old base. Corrections made between
-propose and commit stay in history but vanish from HEAD. No test covers it; recommend a 409 when `prop.parent_version_id != HEAD`.
+propose and commit stay in history but vanish from HEAD. Fix: commit returns 409 when the proposal's parent is not HEAD, and passes `expect_parent` so the HEAD move is the existing conditional UPDATE (a `ConcurrentModificationError` becomes 409). Pinned by the V1-proposal / V2-correction / 409 test and the racing-writer tests.
 
 **G3. Evidence-world export lost the geometry store. Owner: backend / export lane.** `routes_evidence_world.py:204` exports with
 `FileArtifactStore(d / "export-artifacts")`, an empty directory. The removed code's own comment (Sprint 1C, #380) says this made the exporter

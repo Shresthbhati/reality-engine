@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
 import GuidedFlow from "@/components/reconstruct/GuidedFlow";
-import { retryReconstruction, useWorldStatus } from "@/lib/api";
+import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
+import { classifyReconstructionState, retryReconstruction, useWorldStatus } from "@/lib/api";
 import { ctaTarget, flowNav } from "@/lib/reconstruct/flow-model";
 
 const LINK_CLS = "rounded text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -22,6 +23,8 @@ function CreateReconstruction() {
   const worldId = useSearchParams().get("world");
   // With ?world= the flow reflects that world's real state; without it nothing exists yet, so step 1 is the only action.
   const { status, loading, refresh } = useWorldStatus(worldId);
+  const [showReadiness, setShowReadiness] = useState(false);
+  const classification = status ? classifyReconstructionState(status) : null;
   const nav = flowNav(worldId, Boolean(status?.has_model));
   return (
     <section aria-labelledby="reconstruct-title" className="flex h-full w-full flex-col items-center justify-center-safe overflow-y-auto p-6">
@@ -55,14 +58,38 @@ function CreateReconstruction() {
           onCta={(kind) => {
             const t = ctaTarget(kind, worldId);
             if (t.type === "route") router.push(t.href);
-            else if (t.type === "retry" && status?.job) void retryReconstruction(status.job.session_id).then(refresh, refresh);
-            else document.getElementById("photo-drop")?.scrollIntoView({ block: "center" });
+            else if (t.type === "retry" && status?.job) {
+              if (classification?.category === "resource_refused") {
+                setShowReadiness(true);
+              } else {
+                void retryReconstruction(status.job.session_id).then(refresh, refresh);
+              }
+            } else document.getElementById("photo-drop")?.scrollIntoView({ block: "center" });
           }}
         />
         )}
       </div>
       <div id="photo-drop" className="w-full max-w-xl">
         <PhotoDropZone worldId={worldId} onCreated={(res) => router.push(`/worlds/${res.world_id}`)} />
+      </div>
+      <div className="mt-4 w-full max-w-xl">
+        <button
+          type="button"
+          onClick={() => setShowReadiness((v) => !v)}
+          aria-expanded={showReadiness}
+          data-testid="reconstruct-readiness-toggle"
+          className="text-xs underline text-fg-muted hover:text-[var(--accent)]"
+        >
+          {showReadiness ? "Hide machine readiness" : "Check machine readiness"}
+        </button>
+        {showReadiness && (
+          <div className="mt-2">
+            <ReadinessPanel
+              admission={classification?.admission}
+              onClose={() => setShowReadiness(false)}
+            />
+          </div>
+        )}
       </div>
       {nav.next && (
         <div className="mt-4 w-full max-w-xl text-right">

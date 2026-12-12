@@ -191,3 +191,39 @@ test("[UI-contract] readiness panel handles 403 permission-denied, 503 unavailab
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
   expect(overflow).toBe(false);
 });
+
+test("[UI-contract] /reconstruct pre-flight readiness toggle and /worlds/[id]/pipeline admission alert", async ({
+  page,
+  request,
+}) => {
+  const worldId = await createWorld(request, "Pipeline & Reconstruct Readiness");
+
+  await page.route(`**/api/worlds/${worldId}/status`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(WORLD_STATUS_REFUSED(worldId)),
+    });
+  });
+  await page.route("**/api/jobs/job-refused-1", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "job-refused-1",
+        status: "failed",
+        stage: "reconstructing",
+        error: "admission refused: insufficient memory after waiting 30s: RAM: need 2500 MB + 768 MB reserve, 313 MB available",
+        created_at: "2026-12-12T10:00:00Z",
+      }),
+    });
+  });
+
+  await page.goto("/reconstruct");
+  await page.getByTestId("reconstruct-readiness-toggle").click();
+  await expect(page.getByTestId("readiness-panel")).toBeVisible();
+
+  await page.goto(`/worlds/${worldId}/pipeline`);
+  await expect(page.getByTestId("pipeline-admission-alert")).toContainText("Resource refused:");
+  await expect(page.getByTestId("readiness-panel")).toBeVisible();
+});

@@ -11,8 +11,9 @@ is the single source of truth for committed VRAM; ``budget_mb`` is only the defa
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator, Optional
+from typing import Any
 
 from engine.runtime.budget import ReservationLedger, ResourceRequest
 
@@ -29,7 +30,7 @@ def _mb_to_bytes(mb: float) -> int:
 
 
 class ModelPool:
-    def __init__(self, budget_mb: float = 5000.0, *, ledger: Optional[ReservationLedger] = None,
+    def __init__(self, budget_mb: float = 5000.0, *, ledger: ReservationLedger | None = None,
                  holder: str = "model_pool") -> None:   # 6 GB minus 1 GB headroom
         self.budget_mb = float(budget_mb)
         self._holder = holder
@@ -37,7 +38,7 @@ class ModelPool:
             ledger = ReservationLedger(ram_total=0, vram_total=_mb_to_bytes(self.budget_mb))
         self.ledger = ledger
         # entries: name -> (model, need_bytes, reservation)
-        self._m: "OrderedDict[str, tuple[Any, int, object]]" = OrderedDict()
+        self._m: OrderedDict[str, tuple[Any, int, object]] = OrderedDict()
         self.loads: dict[str, int] = {}
 
     @property
@@ -63,7 +64,7 @@ class ModelPool:
         self.ledger.release(reservation)  # type: ignore[arg-type]
 
     @contextmanager
-    def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: Optional[float] = None) -> Iterator[Any]:
+    def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: float | None = None) -> Iterator[Any]:
         if name in self._m:
             self._m.move_to_end(name)
             yield self._m[name][0]

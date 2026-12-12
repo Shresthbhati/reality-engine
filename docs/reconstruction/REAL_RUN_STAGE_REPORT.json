@@ -23395,6 +23395,6079 @@
    "when": "2026-11-23T23:58:07",
    "total_wall_s": 343.4,
    "machine": "RTX 4050 6GB laptop, Windows; COLMAP colmap"
+  },
+  "smoke3": {
+   "stages": [
+    {
+     "stage": "evidence_resolve",
+     "status": "succeeded",
+     "wall_s": 0.01,
+     "inputs": {
+      "files": 3
+     },
+     "outputs": {
+      "unique": 3,
+      "exact_duplicates_dropped": 0
+     }
+    },
+    {
+     "stage": "evidence_quality",
+     "status": "succeeded",
+     "wall_s": 0.13,
+     "peak_rss_mb": 645.0,
+     "inputs": {
+      "images": 3
+     },
+     "outputs": {
+      "ok": 3,
+      "geometry_eligible": 3,
+      "evidence_class": {
+       "photograph_unverified": 3
+      },
+      "sizes": [
+       "1024x768"
+      ],
+      "images_with_exif_focal_35mm": 0,
+      "exif_keys_seen": []
+     },
+     "rejected": []
+    },
+    {
+     "stage": "scene_gate",
+     "status": "ok",
+     "wall_s": 6.25,
+     "peak_rss_mb": 1507.0,
+     "inputs": {
+      "images": 3
+     },
+     "outputs": {
+      "groups": [
+       3
+      ],
+      "verified_pairs": 3,
+      "excluded": 0,
+      "unlinked": [],
+      "uncertain_links": []
+     },
+     "rejected": [],
+     "scene": {
+      "state": "ok",
+      "primary_group_id": "sg-92338418ff",
+      "groups": [
+       {
+        "group_id": "sg-92338418ff",
+        "members": [
+         "'ev_000'",
+         "'ev_001'",
+         "'ev_002'"
+        ]
+       }
+      ],
+      "unlinked": [],
+      "uncertain_links": [],
+      "declared_conflicts": [],
+      "verified_pairs": 3
+     }
+    },
+    {
+     "stage": "pose",
+     "status": "failed",
+     "wall_s": 22.11,
+     "peak_rss_mb": 1530.0,
+     "peak_child_colmap_rss_mb": 590.0,
+     "peak_gpu_used_mb_whole_device": 117.0,
+     "min_system_free_ram_mb": 476.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {
+      "images": 3
+     },
+     "outputs": {},
+     "failure": {
+      "type": "VerticalSliceError",
+      "message": "reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\images --output_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\sparse_full_try0 --Mapper.random_seed 0\nstderr tail:\nI20261212 14:06:04.678483 31092 ",
+      "trace_tail": [
+       "I20261212 14:06:04.694062 31092 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair",
+       "I20261212 14:06:04.695204 31092 incremental_pipeline.cc:465] Finding good initial image pair",
+       "I20261212 14:06:04.699627 31092 incremental_pipeline.cc:472] => No good initial image pair found.",
+       "I20261212 14:06:04.699705 31092 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair",
+       "I20261212 14:06:04.699752 31092 timer.cc:90] Elapsed time: 0.001 [minutes]",
+       "E20261212 14:06:04.699780 31092 sfm.cc:310] Failed to create any sparse model"
+      ]
+     }
+    }
+   ],
+   "id_to_name": {
+    "ev_000": "P1180141.JPG",
+    "ev_001": "P1180145.JPG",
+    "ev_002": "P1180149.JPG"
+   },
+   "intrinsics_record_before_solve": {
+    "image_size": [
+     1024,
+     768
+    ],
+    "intrinsics": null,
+    "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"
+   },
+   "options": {
+    "perception_model": "grounded",
+    "depth_model": "DPT_Hybrid",
+    "intrinsics": null,
+    "intrinsics_trust": "trusted",
+    "image_size": [
+     1024,
+     768
+    ],
+    "measured_baselines": 0,
+    "dense_auto": true,
+    "perception_mask_source": "sam2",
+    "perception_appearance": "dinov2"
+   },
+   "ladder": {
+    "wall_s": 134.56,
+    "peak_rss_mb": 2865.0,
+    "peak_child_colmap_rss_mb": 591.0,
+    "exception": null,
+    "level": 0,
+    "level_name": "single-image visual hypothesis",
+    "model_state": "ROUGH",
+    "attempts": [
+     {
+      "level": 2,
+      "name": "sparse photogrammetric reconstruction",
+      "outcome": "failed",
+      "elapsed_s": 22.284,
+      "detail": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo"
+     },
+     {
+      "level": 0,
+      "name": "single-image visual hypothesis",
+      "outcome": "succeeded",
+      "elapsed_s": 111.198,
+      "detail": "3 independent single-view hypotheses fused (unregistered)"
+     }
+    ],
+    "degraded": [
+     "multi-view reconstruction of 3 images failed; 3 photographs kept as independent single-view hypotheses (their relative placement is unknown)"
+    ],
+    "scale_state": "relative",
+    "registered": 0,
+    "inputs": 3,
+    "excluded": [],
+    "entities": 37,
+    "entity_types": {
+     "wall": 16,
+     "floor": 4,
+     "furniture": 7,
+     "unknown": 6,
+     "sensor": 3,
+     "window": 1
+    }
+   },
+   "fallbacks_ladder": [
+    {
+     "where": "ladder.attempts[0]",
+     "state": "failed",
+     "reason": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo",
+     "effect_stated_by_pipeline": "level achieved: single-image visual hypothesis"
+    },
+    {
+     "where": "ladder.degraded",
+     "state": "degraded",
+     "reason": "multi-view reconstruction of 3 images failed; 3 photographs kept as independent single-view hypotheses (their relative placement is unknown)",
+     "effect_stated_by_pipeline": "grades the job partial"
+    }
+   ],
+   "geometry_validation": {
+    "verdict": "no_violations_found_with_unknowns",
+    "errors": 0,
+    "warnings": 0,
+    "unknowns": 30,
+    "checks": {
+     "duplicate_walls": {
+      "check": "duplicate_walls",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 16,
+      "reasons": [
+       "wall boot1-plane-01: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-03: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-04: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-05: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-06: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-02: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-03: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-04: up axis not recorded (metadata.compiled_from.up)"
+      ]
+     },
+     "room_closure": {
+      "check": "room_closure",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "footprint_validity": {
+      "check": "footprint_validity",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "openings": {
+      "check": "openings",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "window boot3-opening-01: host boot3-plane-05 unreadable (up axis not recorded (metadata.compiled_from.up))"
+      ]
+     },
+     "surface_bounding": {
+      "check": "surface_bounding",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 4,
+      "reasons": [
+       "floor boot1-plane-02: no bounds or up axis",
+       "floor boot2-plane-01: no bounds or up axis",
+       "floor boot2-plane-08: no bounds or up axis",
+       "floor boot3-plane-02: no bounds or up axis"
+      ]
+     },
+     "attachments": {
+      "check": "attachments",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 7,
+      "reasons": [
+       "furniture boot1-furniture-01: no bounds or up axis",
+       "furniture boot1-furniture-02: no bounds or up axis",
+       "furniture boot2-furniture-01: no bounds or up axis",
+       "furniture boot2-furniture-02: no bounds or up axis",
+       "furniture boot3-furniture-01: no bounds or up axis",
+       "furniture boot3-furniture-02: no bounds or up axis",
+       "furniture boot3-furniture-03: no bounds or up axis"
+      ]
+     },
+     "camera_conflicts": {
+      "check": "camera_conflicts",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "up axis not recorded; camera/surface frame cannot be resolved"
+      ]
+     },
+     "topology": {
+      "check": "topology",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "the world has no room entity, so no element can be called an orphan"
+      ]
+     }
+    },
+    "rooms": {},
+    "context": {
+     "up_axis": null,
+     "scale_state": "unknown_or_relative",
+     "characteristic_length": null,
+     "walls": 16,
+     "walls_readable": 0,
+     "rooms": 0,
+     "cameras": 3,
+     "tolerances_are": "fractions of characteristic_length",
+     "config": {
+      "thin_wall_ratio": 0.06,
+      "duplicate_offset": 0.03,
+      "duplicate_overlap": 0.5,
+      "gap": 0.08,
+      "opening": 0.04,
+      "surface": 0.1,
+      "attach": 0.08,
+      "penetration": 0.05,
+      "camera": 0.01,
+      "camera_room": 0.05,
+      "area_mismatch": 0.1,
+      "min_m": 0.02
+     },
+     "frame_note": "walls are read from axis-aligned bounds; camera centres are assumed to be in the world frame"
+    },
+    "findings": [
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-02: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-07: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-07"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-07"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-07"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "opening_undecidable",
+      "check": "openings",
+      "severity": "info",
+      "status": "unknown",
+      "message": "window boot3-opening-01: host boot3-plane-05 unreadable (up axis not recorded (metadata.compiled_from.up))",
+      "element_ids": [
+       "boot3-opening-01",
+       "boot3-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-opening-01",
+        "boot3-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot3-opening-01",
+        "geom-boot3-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot1-plane-02: no bounds or up axis",
+      "element_ids": [
+       "boot1-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot2-plane-01: no bounds or up axis",
+      "element_ids": [
+       "boot2-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot2-plane-08: no bounds or up axis",
+      "element_ids": [
+       "boot2-plane-08"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-08"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-08"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot3-plane-02: no bounds or up axis",
+      "element_ids": [
+       "boot3-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot1-furniture-01: no bounds or up axis",
+      "element_ids": [
+       "boot1-furniture-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-furniture-01"
+       ],
+       "geometry_ids": [
+        "geom-boot1-furniture-01"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot1-furniture-02: no bounds or up axis",
+      "element_ids": [
+       "boot1-furniture-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-furniture-02"
+       ],
+       "geometry_ids": [
+        "geom-boot1-furniture-02"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot2-furniture-01: no bounds or up axis",
+      "element_ids": [
+       "boot2-furniture-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-furniture-01"
+       ],
+       "geometry_ids": [
+        "geom-boot2-furniture-01"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot2-furniture-02: no bounds or up axis",
+      "element_ids": [
+       "boot2-furniture-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-furniture-02"
+       ],
+       "geometry_ids": [
+        "geom-boot2-furniture-02"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot3-furniture-01: no bounds or up axis",
+      "element_ids": [
+       "boot3-furniture-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-furniture-01"
+       ],
+       "geometry_ids": [
+        "geom-boot3-furniture-01"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot3-furniture-02: no bounds or up axis",
+      "element_ids": [
+       "boot3-furniture-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-furniture-02"
+       ],
+       "geometry_ids": [
+        "geom-boot3-furniture-02"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "attachment_undecidable",
+      "check": "attachments",
+      "severity": "info",
+      "status": "unknown",
+      "message": "furniture boot3-furniture-03: no bounds or up axis",
+      "element_ids": [
+       "boot3-furniture-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-furniture-03"
+       ],
+       "geometry_ids": [
+        "geom-boot3-furniture-03"
+       ],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "camera_undecidable",
+      "check": "camera_conflicts",
+      "severity": "info",
+      "status": "unknown",
+      "message": "up axis not recorded; camera/surface frame cannot be resolved",
+      "element_ids": [],
+      "evidence": {
+       "entity_ids": [],
+       "geometry_ids": [],
+       "supporting_evidence_ids": []
+      }
+     },
+     {
+      "code": "orphans_undecidable",
+      "check": "topology",
+      "severity": "info",
+      "status": "unknown",
+      "message": "the world has no room entity, so no element can be called an orphan",
+      "element_ids": [],
+      "evidence": {
+       "entity_ids": [],
+       "geometry_ids": [],
+       "supporting_evidence_ids": []
+      }
+     }
+    ],
+    "camera_centres_supplied": 3,
+    "entity_types": {
+     "wall": 16,
+     "floor": 4,
+     "furniture": 7,
+     "unknown": 6,
+     "sensor": 3,
+     "window": 1
+    }
+   },
+   "colmap": {
+    "staging": {
+     "root": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging",
+     "sparse_model_dirs": [],
+     "models": [],
+     "images_in_db": 3,
+     "images_with_keypoints": 3,
+     "keypoints_per_image": {
+      "ev_000.JPG": 8428,
+      "ev_001.JPG": 10862,
+      "ev_002.JPG": 10993
+     },
+     "cameras_in_db": [
+      {
+       "camera_id": 1,
+       "model": 2,
+       "w": 1024,
+       "h": 768,
+       "params": [
+        1228.8,
+        512.0,
+        384.0,
+        0.0
+       ],
+       "prior_focal": 0
+      }
+     ],
+     "matches_rows": 3,
+     "two_view_geometries": {
+      "pairs_total": 3,
+      "pairs_with_inliers": 3,
+      "inlier_hist": {
+       "0-0": 0,
+       "1-14": 0,
+       "15-29": 0,
+       "30-49": 1,
+       "50-99": 2,
+       "100-199": 0,
+       "200-499": 0,
+       "500-+": 0
+      },
+      "config_counts": {
+       "3": 2,
+       "6": 1
+      }
+     },
+     "top_pairs": [
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 80,
+       "config": 6
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_001.JPG",
+       "inliers": 55,
+       "config": 3
+      },
+      {
+       "a": "ev_001.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 44,
+       "config": 3
+      }
+     ],
+     "pairs_with_inliers_ge_15": 3,
+     "pairs_with_inliers_ge_50": 2
+    }
+   },
+   "models_loaded": [
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\depth-save.pth",
+     "size_mb": 4.2,
+     "stages": [
+      "scene_gate",
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "9c2ee4ded238892dfa51569941372601e35e4a74aa6f84ea80053d2ab1c07abe"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\dpt_hybrid_384.pt",
+     "size_mb": 469.9,
+     "stages": [
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "501f0c75b3bca7daec6b3682c5054c09b366765aef6fa3a09d03a5cb4b230853"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth",
+     "size_mb": 169.8,
+     "stages": [
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "bf2d0c1efbc936eeee2bc95a48e80ebc86b891f61b0106485937fc29f9315fc0"
+    }
+   ],
+   "logged_warnings": [],
+   "not_run_here": [
+    "quality_report",
+    "compile_validate",
+    "changeset_commit"
+   ],
+   "sift_check": {
+    "images": 3,
+    "pairs": 3,
+    "inlier_hist": {
+     "0-0": 0,
+     "1-14": 0,
+     "15-29": 3,
+     "30-49": 0,
+     "50-99": 0,
+     "100-199": 0,
+     "200-499": 0,
+     "500-+": 0
+    },
+    "pairs_ge_30": 0,
+    "pairs_ge_100": 0,
+    "median_inliers": 18.0,
+    "components_at_30_inliers": [
+     1,
+     1,
+     1
+    ],
+    "top_pairs": [
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180145.JPG",
+      "ratio_matches": 86,
+      "ransac_inliers": 20
+     },
+     {
+      "a": "P1180145.JPG",
+      "b": "P1180149.JPG",
+      "ratio_matches": 83,
+      "ransac_inliers": 18
+     },
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180149.JPG",
+      "ratio_matches": 75,
+      "ransac_inliers": 17
+     }
+    ]
+   },
+   "gpu_used_mb_before_run": 0.0,
+   "images_dir": "datasets/south_building/images",
+   "n_images": 3,
+   "image_files": [
+    "P1180141.JPG",
+    "P1180145.JPG",
+    "P1180149.JPG"
+   ],
+   "workdir": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3",
+   "when": "2026-12-12T14:07:57",
+   "total_wall_s": 151.7,
+   "machine": "RTX 4050 6GB laptop, Windows; COLMAP colmap"
+  },
+  "probe6": {
+   "stages": [
+    {
+     "stage": "evidence_resolve",
+     "status": "succeeded",
+     "wall_s": 0.01,
+     "inputs": {
+      "files": 6
+     },
+     "outputs": {
+      "unique": 6,
+      "exact_duplicates_dropped": 0
+     }
+    },
+    {
+     "stage": "evidence_quality",
+     "status": "succeeded",
+     "wall_s": 0.18,
+     "peak_rss_mb": 646.0,
+     "inputs": {
+      "images": 6
+     },
+     "outputs": {
+      "ok": 6,
+      "geometry_eligible": 6,
+      "evidence_class": {
+       "photograph_unverified": 6
+      },
+      "sizes": [
+       "1024x768"
+      ],
+      "images_with_exif_focal_35mm": 0,
+      "exif_keys_seen": []
+     },
+     "rejected": []
+    },
+    {
+     "stage": "scene_gate",
+     "status": "ok",
+     "wall_s": 42.74,
+     "peak_rss_mb": 3472.0,
+     "inputs": {
+      "images": 6
+     },
+     "outputs": {
+      "groups": [
+       6
+      ],
+      "verified_pairs": 11,
+      "excluded": 0,
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       }
+      ]
+     },
+     "rejected": [],
+     "scene": {
+      "state": "ok",
+      "primary_group_id": "sg-51f2ae80cd",
+      "groups": [
+       {
+        "group_id": "sg-51f2ae80cd",
+        "members": [
+         "'ev_000'",
+         "'ev_001'",
+         "'ev_002'",
+         "'ev_003'",
+         "'ev_004'",
+         "'ev_005'"
+        ]
+       }
+      ],
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       }
+      ],
+      "declared_conflicts": [],
+      "verified_pairs": 11
+     }
+    },
+    {
+     "stage": "pose",
+     "status": "failed",
+     "wall_s": 59.53,
+     "peak_rss_mb": 244.0,
+     "peak_child_colmap_rss_mb": 1127.0,
+     "peak_gpu_used_mb_whole_device": 109.0,
+     "min_system_free_ram_mb": 2725.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {
+      "images": 6
+     },
+     "outputs": {},
+     "failure": {
+      "type": "VerticalSliceError",
+      "message": "reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\images --output_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\sparse_full_try0 --Mapper.random_seed 0\nstderr tail:\nI20261212 14:26:15.337018 29100 ",
+      "trace_tail": [
+       "I20261212 14:26:15.368546 29100 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair",
+       "I20261212 14:26:15.370034 29100 incremental_pipeline.cc:465] Finding good initial image pair",
+       "I20261212 14:26:15.374393 29100 incremental_pipeline.cc:472] => No good initial image pair found.",
+       "I20261212 14:26:15.374511 29100 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair",
+       "I20261212 14:26:15.374910 29100 timer.cc:90] Elapsed time: 0.002 [minutes]",
+       "E20261212 14:26:15.374973 29100 sfm.cc:310] Failed to create any sparse model"
+      ]
+     }
+    }
+   ],
+   "id_to_name": {
+    "ev_000": "P1180141.JPG",
+    "ev_001": "P1180145.JPG",
+    "ev_002": "P1180149.JPG",
+    "ev_003": "P1180153.JPG",
+    "ev_004": "P1180157.JPG",
+    "ev_005": "P1180161.JPG"
+   },
+   "intrinsics_record_before_solve": {
+    "image_size": [
+     1024,
+     768
+    ],
+    "intrinsics": null,
+    "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"
+   },
+   "options": {
+    "perception_model": "grounded",
+    "depth_model": "DPT_Hybrid",
+    "intrinsics": null,
+    "intrinsics_trust": "trusted",
+    "image_size": [
+     1024,
+     768
+    ],
+    "measured_baselines": 0,
+    "dense_auto": true,
+    "perception_mask_source": "sam2",
+    "perception_appearance": "dinov2"
+   },
+   "ladder": {
+    "wall_s": 263.62,
+    "peak_rss_mb": 1719.0,
+    "peak_child_colmap_rss_mb": 1127.0,
+    "exception": null,
+    "level": 0,
+    "level_name": "single-image visual hypothesis",
+    "model_state": "ROUGH",
+    "attempts": [
+     {
+      "level": 2,
+      "name": "sparse photogrammetric reconstruction",
+      "outcome": "failed",
+      "elapsed_s": 59.598,
+      "detail": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo"
+     },
+     {
+      "level": 0,
+      "name": "single-image visual hypothesis",
+      "outcome": "succeeded",
+      "elapsed_s": 197.701,
+      "detail": "6 independent single-view hypotheses fused (unregistered)"
+     }
+    ],
+    "degraded": [
+     "multi-view reconstruction of 6 images failed; 6 photographs kept as independent single-view hypotheses (their relative placement is unknown)"
+    ],
+    "scale_state": "relative",
+    "registered": 0,
+    "inputs": 6,
+    "excluded": [],
+    "entities": 71,
+    "entity_types": {
+     "wall": 31,
+     "floor": 8,
+     "furniture": 11,
+     "unknown": 12,
+     "sensor": 6,
+     "window": 2,
+     "ceiling": 1
+    }
+   },
+   "fallbacks_ladder": [
+    {
+     "where": "ladder.attempts[0]",
+     "state": "failed",
+     "reason": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo",
+     "effect_stated_by_pipeline": "level achieved: single-image visual hypothesis"
+    },
+    {
+     "where": "ladder.degraded",
+     "state": "degraded",
+     "reason": "multi-view reconstruction of 6 images failed; 6 photographs kept as independent single-view hypotheses (their relative placement is unknown)",
+     "effect_stated_by_pipeline": "grades the job partial"
+    }
+   ],
+   "geometry_validation": {
+    "verdict": "no_violations_found_with_unknowns",
+    "errors": 0,
+    "warnings": 0,
+    "unknowns": 55,
+    "checks": {
+     "duplicate_walls": {
+      "check": "duplicate_walls",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 31,
+      "reasons": [
+       "wall boot1-plane-01: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-03: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-04: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-05: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot1-plane-06: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-02: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-03: up axis not recorded (metadata.compiled_from.up)",
+       "wall boot2-plane-04: up axis not recorded (metadata.compiled_from.up)"
+      ]
+     },
+     "room_closure": {
+      "check": "room_closure",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "footprint_validity": {
+      "check": "footprint_validity",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "openings": {
+      "check": "openings",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 2,
+      "reasons": [
+       "window boot3-opening-01: host boot3-plane-05 unreadable (up axis not recorded (metadata.compiled_from.up))",
+       "window boot6-opening-01: host boot6-plane-01 unreadable (up axis not recorded (metadata.compiled_from.up))"
+      ]
+     },
+     "surface_bounding": {
+      "check": "surface_bounding",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 9,
+      "reasons": [
+       "floor boot1-plane-02: no bounds or up axis",
+       "floor boot2-plane-01: no bounds or up axis",
+       "floor boot2-plane-08: no bounds or up axis",
+       "floor boot3-plane-02: no bounds or up axis",
+       "floor boot4-plane-03: no bounds or up axis",
+       "floor boot5-plane-02: no bounds or up axis",
+       "floor boot5-plane-06: no bounds or up axis",
+       "floor boot6-plane-03: no bounds or up axis"
+      ]
+     },
+     "attachments": {
+      "check": "attachments",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 11,
+      "reasons": [
+       "furniture boot1-furniture-01: no bounds or up axis",
+       "furniture boot1-furniture-02: no bounds or up axis",
+       "furniture boot2-furniture-01: no bounds or up axis",
+       "furniture boot2-furniture-02: no bounds or up axis",
+       "furniture boot3-furniture-01: no bounds or up axis",
+       "furniture boot3-furniture-02: no bounds or up axis",
+       "furniture boot3-furniture-03: no bounds or up axis",
+       "furniture boot4-furniture-01: no bounds or up axis"
+      ]
+     },
+     "camera_conflicts": {
+      "check": "camera_conflicts",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "up axis not recorded; camera/surface frame cannot be resolved"
+      ]
+     },
+     "topology": {
+      "check": "topology",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "the world has no room entity, so no element can be called an orphan"
+      ]
+     }
+    },
+    "rooms": {},
+    "context": {
+     "up_axis": null,
+     "scale_state": "unknown_or_relative",
+     "characteristic_length": null,
+     "walls": 31,
+     "walls_readable": 0,
+     "rooms": 0,
+     "cameras": 6,
+     "tolerances_are": "fractions of characteristic_length",
+     "config": {
+      "thin_wall_ratio": 0.06,
+      "duplicate_offset": 0.03,
+      "duplicate_overlap": 0.5,
+      "gap": 0.08,
+      "opening": 0.04,
+      "surface": 0.1,
+      "attach": 0.08,
+      "penetration": 0.05,
+      "camera": 0.01,
+      "camera_room": 0.05,
+      "area_mismatch": 0.1,
+      "min_m": 0.02
+     },
+     "frame_note": "walls are read from axis-aligned bounds; camera centres are assumed to be in the world frame"
+    },
+    "findings": [
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot1-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot1-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-02: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot2-plane-07: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot2-plane-07"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-07"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-07"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot3-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot3-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot4-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot4-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot4-plane-02: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot4-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot4-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot4-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot4-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot4-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot4-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot4-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot5-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot5-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot5-plane-03: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot5-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot5-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot5-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot5-plane-05: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot5-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot5-plane-07: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot5-plane-07"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-07"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-07"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot6-plane-01: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot6-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot6-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot6-plane-02: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot6-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot6-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot6-plane-04: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot6-plane-04"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-plane-04"
+       ],
+       "geometry_ids": [
+        "geom-boot6-plane-04"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot6-plane-06: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot6-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot6-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall boot6-plane-07: up axis not recorded (metadata.compiled_from.up)",
+      "element_ids": [
+       "boot6-plane-07"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-plane-07"
+       ],
+       "geometry_ids": [
+        "geom-boot6-plane-07"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "opening_undecidable",
+      "check": "openings",
+      "severity": "info",
+      "status": "unknown",
+      "message": "window boot3-opening-01: host boot3-plane-05 unreadable (up axis not recorded (metadata.compiled_from.up))",
+      "element_ids": [
+       "boot3-opening-01",
+       "boot3-plane-05"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-opening-01",
+        "boot3-plane-05"
+       ],
+       "geometry_ids": [
+        "geom-boot3-opening-01",
+        "geom-boot3-plane-05"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "opening_undecidable",
+      "check": "openings",
+      "severity": "info",
+      "status": "unknown",
+      "message": "window boot6-opening-01: host boot6-plane-01 unreadable (up axis not recorded (metadata.compiled_from.up))",
+      "element_ids": [
+       "boot6-opening-01",
+       "boot6-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot6-opening-01",
+        "boot6-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot6-opening-01",
+        "geom-boot6-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_005"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot1-plane-02: no bounds or up axis",
+      "element_ids": [
+       "boot1-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot1-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot1-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_000"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot2-plane-01: no bounds or up axis",
+      "element_ids": [
+       "boot2-plane-01"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-01"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-01"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot2-plane-08: no bounds or up axis",
+      "element_ids": [
+       "boot2-plane-08"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot2-plane-08"
+       ],
+       "geometry_ids": [
+        "geom-boot2-plane-08"
+       ],
+       "supporting_evidence_ids": [
+        "ev_001"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot3-plane-02: no bounds or up axis",
+      "element_ids": [
+       "boot3-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot3-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot3-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_002"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot4-plane-03: no bounds or up axis",
+      "element_ids": [
+       "boot4-plane-03"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot4-plane-03"
+       ],
+       "geometry_ids": [
+        "geom-boot4-plane-03"
+       ],
+       "supporting_evidence_ids": [
+        "ev_003"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot5-plane-02: no bounds or up axis",
+      "element_ids": [
+       "boot5-plane-02"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-02"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-02"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     {
+      "code": "surface_undecidable",
+      "check": "surface_bounding",
+      "severity": "info",
+      "status": "unknown",
+      "message": "floor boot5-plane-06: no bounds or up axis",
+      "element_ids": [
+       "boot5-plane-06"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "boot5-plane-06"
+       ],
+       "geometry_ids": [
+        "geom-boot5-plane-06"
+       ],
+       "supporting_evidence_ids": [
+        "ev_004"
+       ]
+      }
+     },
+     "... +15 more"
+    ],
+    "camera_centres_supplied": 6,
+    "entity_types": {
+     "wall": 31,
+     "floor": 8,
+     "furniture": 11,
+     "unknown": 12,
+     "sensor": 6,
+     "window": 2,
+     "ceiling": 1
+    }
+   },
+   "colmap": {
+    "staging": {
+     "root": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging",
+     "sparse_model_dirs": [],
+     "models": [],
+     "images_in_db": 6,
+     "images_with_keypoints": 6,
+     "keypoints_per_image": {
+      "ev_000.JPG": 8428,
+      "ev_001.JPG": 10862,
+      "ev_002.JPG": 10993,
+      "ev_003.JPG": 11547,
+      "ev_004.JPG": 8375,
+      "ev_005.JPG": 8321
+     },
+     "cameras_in_db": [
+      {
+       "camera_id": 1,
+       "model": 2,
+       "w": 1024,
+       "h": 768,
+       "params": [
+        1228.8,
+        512.0,
+        384.0,
+        0.0
+       ],
+       "prior_focal": 0
+      }
+     ],
+     "matches_rows": 7,
+     "two_view_geometries": {
+      "pairs_total": 15,
+      "pairs_with_inliers": 6,
+      "inlier_hist": {
+       "0-0": 9,
+       "1-14": 0,
+       "15-29": 1,
+       "30-49": 2,
+       "50-99": 3,
+       "100-199": 0,
+       "200-499": 0,
+       "500-+": 0
+      },
+      "config_counts": {
+       "0": 9,
+       "3": 5,
+       "6": 1
+      }
+     },
+     "top_pairs": [
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 80,
+       "config": 6
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_005.JPG",
+       "inliers": 65,
+       "config": 3
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_001.JPG",
+       "inliers": 55,
+       "config": 3
+      },
+      {
+       "a": "ev_002.JPG",
+       "b": "ev_003.JPG",
+       "inliers": 46,
+       "config": 3
+      },
+      {
+       "a": "ev_001.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 44,
+       "config": 3
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_003.JPG",
+       "inliers": 29,
+       "config": 3
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_004.JPG",
+       "inliers": 0,
+       "config": 0
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_005.JPG",
+       "inliers": 0,
+       "config": 0
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_003.JPG",
+       "inliers": 0,
+       "config": 0
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_001.JPG",
+       "inliers": 0,
+       "config": 0
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 0,
+       "config": 0
+      },
+      {
+       "a": "ev_005.JPG",
+       "b": "ev_001.JPG",
+       "inliers": 0,
+       "config": 0
+      }
+     ],
+     "pairs_with_inliers_ge_15": 6,
+     "pairs_with_inliers_ge_50": 3
+    }
+   },
+   "models_loaded": [
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\depth-save.pth",
+     "size_mb": 4.2,
+     "stages": [
+      "scene_gate",
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "9c2ee4ded238892dfa51569941372601e35e4a74aa6f84ea80053d2ab1c07abe"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\dpt_hybrid_384.pt",
+     "size_mb": 469.9,
+     "stages": [
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "501f0c75b3bca7daec6b3682c5054c09b366765aef6fa3a09d03a5cb4b230853"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth",
+     "size_mb": 169.8,
+     "stages": [
+      "ladder_after_pose"
+     ],
+     "opened_via": "python open()",
+     "sha256": "bf2d0c1efbc936eeee2bc95a48e80ebc86b891f61b0106485937fc29f9315fc0"
+    }
+   ],
+   "logged_warnings": [],
+   "not_run_here": [
+    "quality_report",
+    "compile_validate",
+    "changeset_commit"
+   ],
+   "sift_check": {
+    "images": 6,
+    "pairs": 15,
+    "inlier_hist": {
+     "0-0": 0,
+     "1-14": 9,
+     "15-29": 6,
+     "30-49": 0,
+     "50-99": 0,
+     "100-199": 0,
+     "200-499": 0,
+     "500-+": 0
+    },
+    "pairs_ge_30": 0,
+    "pairs_ge_100": 0,
+    "median_inliers": 13.0,
+    "components_at_30_inliers": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "top_pairs": [
+     {
+      "a": "P1180149.JPG",
+      "b": "P1180153.JPG",
+      "ratio_matches": 77,
+      "ransac_inliers": 25
+     },
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180145.JPG",
+      "ratio_matches": 86,
+      "ransac_inliers": 20
+     },
+     {
+      "a": "P1180145.JPG",
+      "b": "P1180149.JPG",
+      "ratio_matches": 83,
+      "ransac_inliers": 18
+     },
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180149.JPG",
+      "ratio_matches": 75,
+      "ransac_inliers": 17
+     },
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180153.JPG",
+      "ratio_matches": 79,
+      "ransac_inliers": 17
+     },
+     {
+      "a": "P1180141.JPG",
+      "b": "P1180161.JPG",
+      "ratio_matches": 66,
+      "ransac_inliers": 16
+     },
+     {
+      "a": "P1180149.JPG",
+      "b": "P1180161.JPG",
+      "ratio_matches": 49,
+      "ransac_inliers": 13
+     },
+     {
+      "a": "P1180153.JPG",
+      "b": "P1180157.JPG",
+      "ratio_matches": 72,
+      "ransac_inliers": 13
+     }
+    ]
+   },
+   "gpu_used_mb_before_run": 0.0,
+   "images_dir": "datasets/south_building/images",
+   "n_images": 6,
+   "image_files": [
+    "P1180141.JPG",
+    "P1180145.JPG",
+    "P1180149.JPG",
+    "P1180153.JPG",
+    "P1180157.JPG",
+    "P1180161.JPG"
+   ],
+   "workdir": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6",
+   "when": "2026-12-12T14:29:37",
+   "total_wall_s": 325.7,
+   "machine": "RTX 4050 6GB laptop, Windows; COLMAP colmap"
+  },
+  "probe12": {
+   "stages": [
+    {
+     "stage": "evidence_resolve",
+     "status": "succeeded",
+     "wall_s": 0.03,
+     "inputs": {
+      "files": 12
+     },
+     "outputs": {
+      "unique": 12,
+      "exact_duplicates_dropped": 0
+     }
+    },
+    {
+     "stage": "evidence_quality",
+     "status": "succeeded",
+     "wall_s": 0.35,
+     "peak_rss_mb": 651.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "ok": 12,
+      "geometry_eligible": 12,
+      "evidence_class": {
+       "photograph_unverified": 12
+      },
+      "sizes": [
+       "1024x768"
+      ],
+      "images_with_exif_focal_35mm": 0,
+      "exif_keys_seen": []
+     },
+     "rejected": []
+    },
+    {
+     "stage": "scene_gate",
+     "status": "ok",
+     "wall_s": 121.42,
+     "peak_rss_mb": 4067.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "groups": [
+       12
+      ],
+      "verified_pairs": 45,
+      "excluded": 0,
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_006",
+        "matches": 24,
+        "inliers": 10,
+        "inlier_ratio": 0.4167
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_007",
+        "matches": 27,
+        "inliers": 11,
+        "inlier_ratio": 0.4074
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_008",
+        "matches": 20,
+        "inliers": 9,
+        "inlier_ratio": 0.45
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_010",
+        "matches": 43,
+        "inliers": 11,
+        "inlier_ratio": 0.2558
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_006",
+        "matches": 29,
+        "inliers": 11,
+        "inlier_ratio": 0.3793
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_009",
+        "matches": 19,
+        "inliers": 11,
+        "inlier_ratio": 0.5789
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_011",
+        "matches": 30,
+        "inliers": 10,
+        "inlier_ratio": 0.3333
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_006",
+        "matches": 15,
+        "inliers": 9,
+        "inlier_ratio": 0.6
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_007",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_009",
+        "matches": 16,
+        "inliers": 8,
+        "inlier_ratio": 0.5
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_010",
+        "matches": 29,
+        "inliers": 10,
+        "inlier_ratio": 0.3448
+       },
+       {
+        "a": "ev_005",
+        "b": "ev_010",
+        "matches": 16,
+        "inliers": 10,
+        "inlier_ratio": 0.625
+       },
+       {
+        "a": "ev_008",
+        "b": "ev_011",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       }
+      ]
+     },
+     "rejected": [],
+     "scene": {
+      "state": "ok",
+      "primary_group_id": "sg-6c5190c265",
+      "groups": [
+       {
+        "group_id": "sg-6c5190c265",
+        "members": [
+         "'ev_000'",
+         "'ev_001'",
+         "'ev_002'",
+         "'ev_003'",
+         "'ev_004'",
+         "'ev_005'",
+         "'ev_006'",
+         "'ev_007'",
+         "'ev_008'",
+         "'ev_009'",
+         "'ev_010'",
+         "'ev_011'"
+        ]
+       }
+      ],
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_006",
+        "matches": 24,
+        "inliers": 10,
+        "inlier_ratio": 0.4167
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_007",
+        "matches": 27,
+        "inliers": 11,
+        "inlier_ratio": 0.4074
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_008",
+        "matches": 20,
+        "inliers": 9,
+        "inlier_ratio": 0.45
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_010",
+        "matches": 43,
+        "inliers": 11,
+        "inlier_ratio": 0.2558
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_006",
+        "matches": 29,
+        "inliers": 11,
+        "inlier_ratio": 0.3793
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_009",
+        "matches": 19,
+        "inliers": 11,
+        "inlier_ratio": 0.5789
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_011",
+        "matches": 30,
+        "inliers": 10,
+        "inlier_ratio": 0.3333
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_006",
+        "matches": 15,
+        "inliers": 9,
+        "inlier_ratio": 0.6
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_007",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_009",
+        "matches": 16,
+        "inliers": 8,
+        "inlier_ratio": 0.5
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_010",
+        "matches": 29,
+        "inliers": 10,
+        "inlier_ratio": 0.3448
+       },
+       {
+        "a": "ev_005",
+        "b": "ev_010",
+        "matches": 16,
+        "inliers": 10,
+        "inlier_ratio": 0.625
+       },
+       {
+        "a": "ev_008",
+        "b": "ev_011",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       }
+      ],
+      "declared_conflicts": [],
+      "verified_pairs": 45
+     }
+    },
+    {
+     "stage": "pose",
+     "status": "degraded",
+     "wall_s": 135.35,
+     "peak_rss_mb": 248.0,
+     "peak_child_colmap_rss_mb": 2199.0,
+     "peak_gpu_used_mb_whole_device": 668.0,
+     "min_system_free_ram_mb": 2996.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "cameras_registered": 3,
+      "sparse_points": 78,
+      "registration_status": "partial"
+     },
+     "metrics": {
+      "cameras_registered": 3.0,
+      "cameras_input": 12.0,
+      "points": 78.0
+     },
+     "warnings": [
+      "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=827.6px, trust=estimated)",
+      "registration_status='partial': 3/12 cameras registered"
+     ],
+     "facts": {
+      "colmap_gpu_decision": null,
+      "backend": {
+       "evidence_count": 12,
+       "image_evidence_count": 12,
+       "evidence_validation": {
+        "total": 12,
+        "image": 12,
+        "kinds": [
+         "'photo'"
+        ],
+        "issues": []
+       },
+       "attempts": [
+        {
+         "backend_name": "'ColmapReconstructionBackend'",
+         "outcome": "'partial'",
+         "available": "True",
+         "detail": "'registration_status=partial'",
+         "error": "''",
+         "duration_s": "135.28230220000023"
+        }
+       ],
+       "final_status": "partial",
+       "backend_name": "ColmapReconstructionBackend",
+       "duration_s": 135.28277179999986,
+       "error": "",
+       "depth_consistency": null
+      },
+      "registration_status": "partial",
+      "cameras": 3,
+      "notes": null
+     },
+     "fallbacks": [
+      {
+       "where": "StageResult.warnings",
+       "state": "degraded",
+       "reason": "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=827.6px, trust=estimated)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "degraded",
+       "reason": "registration_status='partial': 3/12 cameras registered",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "scale",
+     "status": "succeeded",
+     "wall_s": 0.11,
+     "peak_rss_mb": 142.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 4478.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {},
+     "outputs": {
+      "scale_state": "relative",
+      "meters_per_unit": null,
+      "note": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled"
+     },
+     "metrics": {
+      "unit_k": 0.2516899263203397
+     },
+     "warnings": [],
+     "facts": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled so the median camera-to-point distance is 3 working units (a typical interior viewing distance); a working unit, NOT metres",
+     "fallbacks": []
+    },
+    {
+     "stage": "depth",
+     "status": "succeeded",
+     "wall_s": 14.89,
+     "peak_rss_mb": 1110.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": 992.0,
+     "min_system_free_ram_mb": 2804.0,
+     "peak_cuda_alloc_mb": 654.0,
+     "cuda_residual_after_stage_mb": 26.0,
+     "inputs": {},
+     "outputs": {
+      "metric_depth_maps": 3
+     },
+     "metrics": {
+      "maps": 12.0,
+      "metricized": 3.0,
+      "dense_points": 282.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "model": "DPT_Hybrid",
+      "maps": 12,
+      "metricized": 3,
+      "metricize_failed": 9,
+      "dense_points": 282,
+      "dense_points_trimmed_outside_scene": 8934,
+      "dense_points_with_colour": 282,
+      "stride": 16,
+      "residual_median_m": 0.18139340521308567,
+      "alignments": [
+       {
+        "evidence_id": "ev_008",
+        "residual_median_m": 0.18139340521308567,
+        "inlier_fraction": 0.7857142857142857,
+        "aligned_pixels": 70,
+        "scale": 0.24214005152771167,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 70 SfM sparse points (residual median 181.4 mm, inlier fraction 0.79); correct where the sparse cloud is dense, approximate elsewhere"
+       },
+       {
+        "evidence_id": "ev_009",
+        "residual_median_m": 0.09892935995322016,
+        "inlier_fraction": 0.6923076923076923,
+        "aligned_pixels": 78,
+        "scale": 0.5074929637157488,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 78 SfM sparse points (residual median 98.9 mm, inlier fraction 0.69); correct where the sparse cloud is dense, approximate elsewhere"
+       },
+       {
+        "evidence_id": "ev_010",
+        "residual_median_m": 0.1908207031739999,
+        "inlier_fraction": 0.7435897435897436,
+        "aligned_pixels": 78,
+        "scale": 0.8675005612416311,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 78 SfM sparse points (residual median 190.8 mm, inlier fraction 0.74); correct where the sparse cloud is dense, approximate elsewhere"
+       }
+      ],
+      "note": "relative monocular depth metricized per-view against the SfM sparse cloud (documented approximation, see reconstruction.depth_to_points)"
+     },
+     "fallbacks": []
+    },
+    {
+     "stage": "layout",
+     "status": "succeeded",
+     "wall_s": 8.19,
+     "peak_rss_mb": 610.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": 254.0,
+     "min_system_free_ram_mb": 3858.0,
+     "peak_cuda_alloc_mb": 26.0,
+     "cuda_residual_after_stage_mb": 26.0,
+     "inputs": {},
+     "outputs": {
+      "entities": 2
+     },
+     "metrics": {
+      "entities": 2.0,
+      "rooms_detected": 0.0,
+      "layout_hypotheses": 0.0
+     },
+     "warnings": [
+      "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)",
+      "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)"
+     ],
+     "facts": {
+      "status": "unavailable",
+      "reason": "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)",
+      "accepted_input": "layout/<stem>.json sidecars from any estimator, in the format documented in this module",
+      "unblocked_by": "choosing and installing a layout model (offline weights or a CPU-runnable package)",
+      "hypotheses": 0,
+      "errors": [],
+      "note": "no layout/<stem>.json sidecars in the capture",
+      "scene_gate": {
+       "allow_indoor": true,
+       "state": "degraded",
+       "reason": "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded",
+       "scene": {
+        "scene_type": "unmeasured",
+        "confidence": 0.0,
+        "score": null,
+        "views_measured": 0,
+        "views_total": 8,
+        "evidence": {
+         "error": "\"OSError: Can't load image processor for 'openmmlab/upernet-convnext-tiny'. If you were trying to load it from 'https://"
+        }
+       }
+      }
+     },
+     "fallbacks": [
+      {
+       "where": "<stage>",
+       "state": "unavailable",
+       "reason": "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "scene_gate",
+       "state": "degraded",
+       "reason": "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "succeeded",
+       "reason": "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "succeeded",
+       "reason": "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "perception",
+     "status": "succeeded",
+     "wall_s": 40.15,
+     "peak_rss_mb": 1302.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": 3800.0,
+     "min_system_free_ram_mb": 2812.0,
+     "peak_cuda_alloc_mb": 3192.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {
+      "metric_depth_maps": 3,
+      "images": 12
+     },
+     "outputs": {
+      "status": "ran",
+      "views_segmented": 3,
+      "masks_considered": 7,
+      "hypotheses_lifted": 7,
+      "candidates_merged": 0,
+      "entities_promoted": 0
+     },
+     "metrics": {
+      "views_segmented": 3.0,
+      "masks_considered": 7.0,
+      "hypotheses_lifted": 7.0,
+      "candidates_merged": 0.0,
+      "entities_promoted": 0.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "model": "grounded",
+      "detections_2d": {
+       "ev_008": [
+        {
+         "region_id": "'seg-ev_008-000'",
+         "label": "'sofa'",
+         "confidence": "0.4803",
+         "bbox_px": "[635.0, 632.0, 717.0, 673.0]"
+        },
+        {
+         "region_id": "'seg-ev_008-001'",
+         "label": "'rug'",
+         "confidence": "0.4644",
+         "bbox_px": "[33.0, 675.0, 731.0, 768.0]"
+        }
+       ],
+       "ev_009": [
+        {
+         "region_id": "'seg-ev_009-000'",
+         "label": "'bookshelf'",
+         "confidence": "0.4744",
+         "bbox_px": "[234.0, 604.0, 332.0, 664.0]"
+        }
+       ],
+       "ev_010": [
+        {
+         "region_id": "'seg-ev_010-000'",
+         "label": "'curtain'",
+         "confidence": "0.5496",
+         "bbox_px": "[665.0, 440.0, 742.0, 573.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-001'",
+         "label": "'floor lamp'",
+         "confidence": "0.5048",
+         "bbox_px": "[792.0, 0.0, 900.0, 768.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-002'",
+         "label": "'side table'",
+         "confidence": "0.4866",
+         "bbox_px": "[109.0, 590.0, 166.0, 649.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-003'",
+         "label": "'potted plant'",
+         "confidence": "0.4851",
+         "bbox_px": "[458.0, 558.0, 711.0, 768.0]"
+        }
+       ]
+      },
+      "views_segmented": 3,
+      "masks_considered": 7,
+      "hypotheses_lifted": 7,
+      "candidates_merged": 0,
+      "entities_promoted": 0,
+      "resolution": {
+       "resolver": "association",
+       "appearance": {
+        "requested": "dinov2",
+        "embedded": 0,
+        "skipped": 0,
+        "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+       },
+       "decisions": {
+        "DIFFERENT_ENTITY": 7
+       },
+       "ambiguous_entities": 0,
+       "fused_overlapping": 0,
+       "scene_box_cleaning": {
+        "n_in": 360,
+        "nb_neighbors": 20,
+        "std_ratio": 2.0,
+        "backend": "open3d",
+        "n_kept": 345
+       },
+       "dropped_detail": [
+        {
+         "label": "'bookshelf'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.474",
+         "position_m": "[-0.66, 0.03, -0.98]"
+        },
+        {
+         "label": "'curtain'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.55",
+         "position_m": "[0.83, 0.34, -1.87]"
+        },
+        {
+         "label": "'floor lamp'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.505",
+         "position_m": "[1.04, 0.8, -2.11]"
+        },
+        {
+         "label": "'potted plant'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.485",
+         "position_m": "[0.83, 0.09, -1.39]"
+        },
+        {
+         "label": "'rug'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.464",
+         "position_m": "[-1.49, -0.22, -0.6]"
+        },
+        {
+         "label": "'side table'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.487",
+         "position_m": "[-0.88, 0.05, -2.19]"
+        },
+        {
+         "label": "'sofa'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.48",
+         "position_m": "[-1.25, -0.03, -1.58]"
+        }
+       ],
+       "dropped": {
+        "outside_scene": 7
+       },
+       "dropped_weak_single_view": 0
+      },
+      "masks": {
+       "requested": "sam2",
+       "sam2": 7,
+       "depth_band": 0,
+       "fallback_reason": null
+      },
+      "note": "Grounding DINO boxes with SAM 2 instance masks (depth-band cut where SAM 2 gave none) lifted via SfM-aligned depth (metric-by-alignment, approximate); merged by the gated association resolver (or label+proximity if object_resolver='union_find'); provenance INFERRED with per-entity evidence ids"
+     },
+     "fallbacks": [
+      {
+       "where": "resolution.appearance",
+       "state": "fallback",
+       "reason": null,
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {
+        "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+       }
+      },
+      {
+       "where": "masks",
+       "state": "fallback",
+       "reason": null,
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {
+        "fallback_reason": null
+       }
+      }
+     ],
+     "observations": {
+      "detections_2d": 7,
+      "masks_considered": 7,
+      "lifted_to_3d": 7,
+      "merged_candidates": 0,
+      "promoted_entities": 0,
+      "association_decisions": {
+       "DIFFERENT_ENTITY": 7
+      },
+      "dropped_candidates_by_reason": {
+       "outside_scene": 7
+      },
+      "mask_source": {
+       "requested": "sam2",
+       "sam2": 7,
+       "depth_band": 0,
+       "fallback_reason": null
+      },
+      "appearance": {
+       "requested": "dinov2",
+       "embedded": 0,
+       "skipped": 0,
+       "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+      }
+     }
+    },
+    {
+     "stage": "mesh",
+     "status": "skipped",
+     "wall_s": 0.0,
+     "peak_rss_mb": 1026.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 2828.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "facts"
+      ]
+     },
+     "metrics": {},
+     "warnings": [
+      "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))"
+     ],
+     "facts": {
+      "status": "skipped",
+      "note": "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)"
+     },
+     "fallbacks": [
+      {
+       "where": "<stage>",
+       "state": "skipped",
+       "reason": "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "dense",
+     "status": "skipped",
+     "wall_s": 0.01,
+     "peak_rss_mb": 1026.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 2836.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "world",
+       "diagnostics",
+       "dense_mvs_facts",
+       "dense_gate_facts",
+       "structure_facts",
+       "plane_sweep_facts",
+       "fusion_facts"
+      ]
+     },
+     "metrics": {},
+     "warnings": [
+      "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)",
+      "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))",
+      "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)"
+     ],
+     "facts": {
+      "dense_mvs": {
+       "status": "disabled",
+       "note": "dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it"
+      },
+      "dense_gate": {
+       "escalate": false,
+       "criteria": {
+        "registration": {
+         "passed": "False",
+         "measured": "'3 of 12 photographs registered (25%; needs >= 80%)'"
+        },
+        "geometric support": {
+         "passed": "True",
+         "measured": "'median structure point is seen by 3 cameras (needs >= 3)'"
+        },
+        "coverage": {
+         "passed": "True",
+         "measured": "'cameras span 52 degrees around the scene (needs >= 15)'"
+        },
+        "structure": {
+         "passed": "False",
+         "measured": "'78 sparse structure points (needs >= 300)'"
+        }
+       },
+       "reasons": [
+        "registration: 3 of 12 photographs registered (25%; needs >= 80%)",
+        "structure: 78 sparse structure points (needs >= 300)"
+       ],
+       "thresholds_status": "EXPERIMENTAL",
+       "measured": {
+        "registered": 3,
+        "input": 12,
+        "registered_fraction": 0.25,
+        "median_track_length": 3.0,
+        "structure_points": 78,
+        "coverage_deg": 51.5
+       },
+       "decision": "sparse only: dense not justified by the measured evidence"
+      },
+      "structure": null,
+      "plane_sweep": {
+       "status": "disabled",
+       "note": "CPU plane sweep is opt-in (set plane_sweep_enabled=True)"
+      },
+      "fusion": {
+       "status": "skipped",
+       "note": "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters"
+      }
+     },
+     "fallbacks": [
+      {
+       "where": "fusion",
+       "state": "skipped",
+       "reason": "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "detail",
+     "status": "succeeded",
+     "wall_s": 0.25,
+     "peak_rss_mb": 1026.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 2836.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "facts"
+      ]
+     },
+     "metrics": {
+      "n_candidates": 14.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "quality": {
+       "gsd_mm_per_px": null,
+       "detail_tier": "scale_unavailable",
+       "observed_fraction": 1.0,
+       "view_counts": {
+        "1": 2,
+        "10": 3,
+        "11": 3,
+        "12": 3,
+        "13": 3,
+        "14": 3,
+        "15": 2,
+        "16": 3,
+        "17": 3,
+        "18": 3,
+        "19": 3,
+        "2": 3,
+        "20": 3,
+        "21": 3,
+        "22": 3,
+        "23": 3,
+        "24": 2,
+        "25": 3,
+        "26": 3,
+        "27": 3,
+        "28": 3,
+        "29": 3,
+        "3": 3,
+        "30": 3,
+        "31": 3,
+        "32": 3,
+        "33": 3,
+        "34": 3,
+        "35": 3,
+        "36": 3,
+        "37": 3,
+        "38": 3,
+        "39": 3,
+        "4": 3,
+        "40": 3,
+        "41": 3,
+        "42": 3,
+        "43": 2,
+        "44": 3,
+        "45": 3,
+        "46": 3,
+        "47": 3,
+        "48": 3,
+        "49": 3,
+        "5": 2,
+        "50": 3,
+        "51": 2,
+        "52": 3,
+        "53": 3,
+        "54": 3,
+        "55": 3,
+        "56": 3,
+        "57": 3,
+        "58": 3,
+        "59": 3,
+        "6": 3,
+        "60": 3,
+        "61": 3,
+        "62": 3,
+        "63": 2,
+        "64": 3,
+        "65": 3,
+        "66": 3,
+        "67": 3,
+        "68": 3,
+        "69": 3,
+        "7": 2,
+        "70": 3,
+        "71": 3,
+        "72": 3,
+        "73": 3,
+        "74": 3,
+        "75": 3,
+        "76": 3,
+        "77": 3,
+        "78": 3,
+        "8": 3,
+        "9": 3,
+        "depth-ev_008-00144-00784": 3,
+        "depth-ev_008-00144-00832": 3
+       },
+       "unprojectable_point_ids": [],
+       "overclaim_count": 0,
+       "view_angle_diversity_deg": 22.58388603113812,
+       "view_angle_diversity_n": 360,
+       "per_point_gsd_mm": {},
+       "scale_state": "relative",
+       "gsd_model_units_per_px": 0.0036923674251441484
+      },
+      "summary": {
+       "n_points": 360,
+       "n_candidates": 14,
+       "n_rois": 1,
+       "n_refined": 1,
+       "n_refused": 0,
+       "n_entities": 1,
+       "voxel": {
+        "size": 0.36091015748072386,
+        "basis": "scene_extent_fraction",
+        "scene_extent": 2.255688484254524,
+        "fraction": 0.16
+       },
+       "scale_state": "relative",
+       "n_geometries": 1,
+       "n_refusals": 0
+      },
+      "n_candidates": 14,
+      "voxel_size": 0.04287284408269258,
+      "voxel_basis": "1.5% of the scene extent (relative-scale world: model units, not meters)",
+      "budget_units": "model-unit mm/px: GSD level bands are NOT metric",
+      "rois": [
+       {
+        "roi_id": "roi--3-5--7",
+        "parent_entity_id": null,
+        "bounds": [
+         "-1.0827304724421716",
+         "1.8045507874036193",
+         "-2.526371102365067",
+         "-0.36091015748072386",
+         "2.165460944884343",
+         "-2.165460944884343"
+        ],
+        "n_cells": 2,
+        "n_points": 48,
+        "detail_cells": [
+         "'-3,5,-7'",
+         "'-2,5,-7'"
+        ],
+        "point_ids": [
+         "'21'",
+         "'depth-ev_008-00144-00784'",
+         "'depth-ev_008-00144-00832'",
+         "'depth-ev_008-00160-00784'",
+         "'depth-ev_008-00160-00800'",
+         "'depth-ev_008-00160-00816'",
+         "'depth-ev_008-00160-00832'",
+         "'depth-ev_009-00048-00560'",
+         "'depth-ev_009-00064-00496'",
+         "'depth-ev_009-00064-00512'",
+         "'depth-ev_009-00064-00528'",
+         "'depth-ev_009-00064-00544'",
+         "'depth-ev_009-00064-00560'",
+         "'depth-ev_009-00080-00480'",
+         "'depth-ev_009-00080-00496'",
+         "'depth-ev_009-00080-00512'",
+         "'depth-ev_009-00080-00528'",
+         "'depth-ev_009-00080-00544'",
+         "'depth-ev_009-00080-00560'",
+         "'depth-ev_010-00064-00320'",
+         "'depth-ev_010-00080-00304'",
+         "'depth-ev_010-00080-00320'",
+         "'4'",
+         "'52'",
+         "'58'",
+         "'77'",
+         "'depth-ev_008-00144-00848'",
+         "'depth-ev_008-00144-00864'",
+         "'depth-ev_008-00144-00880'",
+         "'depth-ev_008-00144-00896'",
+         "'depth-ev_008-00160-00848'",
+         "'depth-ev_008-00160-00864'",
+         "'depth-ev_009-00064-00576'",
+         "'depth-ev_009-00064-00592'",
+         "'depth-ev_009-00064-00608'",
+         "'depth-ev_009-00080-00672'",
+         "'depth-ev_009-00112-00672'",
+         "'depth-ev_010-00080-00336'",
+         "'depth-ev_010-00080-00352'",
+         "'depth-ev_010-00080-00368'",
+         "... +1 more"
+        ],
+        "budget": {
+         "justified_level": "'L2'",
+         "compute_tier": "'standard'",
+         "max_gsd_mm_per_px": "None",
+         "coverage_capped": "False",
+         "basis": "'relative_scale'",
+         "gsd_basis": "'unavailable'"
+        },
+        "max_curvature": 0.12743186558597602,
+        "status": "refined",
+        "provenance": {
+         "voxel_size": "0.36091015748072386",
+         "discovery": "'perception.detail.discovery.discover_detail'",
+         "grouping": "'26-adjacent region growth, <= max_cells_per_roi'"
+        },
+        "refinement_outcome": {
+         "backend": "'plane'",
+         "rms_residual_m": "0.045361528661551256",
+         "max_residual_m": "0.13843604551081673",
+         "quality": "0.8293477449950272",
+         "n_points": "48",
+         "fit": "{'normal': [0.05146439638824334, 0.11856846136398959, 0.9916112826476764], 'point': [-0.7074516812058694, 1.983302908407"
+        },
+        "status_reason": null
+       }
+      ],
+      "outcomes": [
+       {
+        "roi_id": "roi--3-5--7",
+        "status": "refined",
+        "reason": null,
+        "refinement": {
+         "backend": "'plane'",
+         "rms_residual_m": "0.045361528661551256",
+         "max_residual_m": "0.13843604551081673",
+         "quality": "0.8293477449950272",
+         "n_points": "48",
+         "fit": "{'normal': [0.05146439638824334, 0.11856846136398959, 0.9916112826476764], 'point': [-0.7074516812058694, 1.983302908407"
+        },
+        "fits_attempted": 1,
+        "fits_succeeded": 1,
+        "backends_run": [
+         "'plane'"
+        ]
+       }
+      ],
+      "note": "discovery budgets derive from the measured evidence-quality report; refinement consumes resolvable evidence only -- refusals are recorded, never retried with invented geometry"
+     },
+     "fallbacks": []
+    },
+    {
+     "stage": "finalize",
+     "status": "succeeded",
+     "wall_s": 0.06,
+     "peak_rss_mb": 1026.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 2837.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {},
+     "metrics": {
+      "points": 360.0,
+      "entities": 3.0,
+      "cameras_registered": 3.0
+     },
+     "warnings": [],
+     "facts": null,
+     "fallbacks": []
+    }
+   ],
+   "id_to_name": {
+    "ev_000": "P1180141.JPG",
+    "ev_001": "P1180145.JPG",
+    "ev_002": "P1180149.JPG",
+    "ev_003": "P1180153.JPG",
+    "ev_004": "P1180157.JPG",
+    "ev_005": "P1180161.JPG",
+    "ev_006": "P1180165.JPG",
+    "ev_007": "P1180169.JPG",
+    "ev_008": "P1180173.JPG",
+    "ev_009": "P1180177.JPG",
+    "ev_010": "P1180181.JPG",
+    "ev_011": "P1180185.JPG"
+   },
+   "intrinsics_record_before_solve": {
+    "image_size": [
+     1024,
+     768
+    ],
+    "intrinsics": null,
+    "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"
+   },
+   "options": {
+    "perception_model": "grounded",
+    "depth_model": "DPT_Hybrid",
+    "intrinsics": null,
+    "intrinsics_trust": "trusted",
+    "image_size": [
+     1024,
+     768
+    ],
+    "measured_baselines": 0,
+    "dense_auto": true,
+    "perception_mask_source": "sam2",
+    "perception_appearance": "dinov2"
+   },
+   "ladder": {
+    "wall_s": 216.32,
+    "peak_rss_mb": 1335.0,
+    "peak_child_colmap_rss_mb": 2198.0,
+    "exception": null,
+    "level": 2,
+    "level_name": "sparse photogrammetric reconstruction",
+    "model_state": "PARTIAL",
+    "attempts": [
+     {
+      "level": 2,
+      "name": "sparse photogrammetric reconstruction",
+      "outcome": "succeeded",
+      "elapsed_s": 201.941,
+      "detail": "3/12 cameras registered"
+     },
+     {
+      "level": 3,
+      "name": "dense reconstruction",
+      "outcome": "skipped",
+      "detail": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 78 sparse structure points (needs >= 300)"
+     }
+    ],
+    "degraded": [
+     "registration 'partial': 3/12 cameras"
+    ],
+    "scale_state": "relative",
+    "registered": 3,
+    "inputs": 12,
+    "excluded": [],
+    "entities": 3,
+    "entity_types": {
+     "wall": 2,
+     "structure": 1
+    }
+   },
+   "fallbacks_ladder": [
+    {
+     "where": "ladder.attempts[1]",
+     "state": "skipped",
+     "reason": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 78 sparse structure points (needs >= 300)",
+     "effect_stated_by_pipeline": "level achieved: sparse photogrammetric reconstruction"
+    },
+    {
+     "where": "ladder.degraded",
+     "state": "degraded",
+     "reason": "registration 'partial': 3/12 cameras",
+     "effect_stated_by_pipeline": "grades the job partial"
+    }
+   ],
+   "geometry_validation": {
+    "verdict": "no_violations_found_with_unknowns",
+    "errors": 0,
+    "warnings": 0,
+    "unknowns": 4,
+    "checks": {
+     "duplicate_walls": {
+      "check": "duplicate_walls",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 2,
+      "reasons": [
+       "wall struct-plane-000: axis-aligned box is not thin (0.134 x 2.05): a tilted or compound wall's line cannot be read from bounds",
+       "wall struct-plane-001: axis-aligned box is not thin (0.149 x 1.4): a tilted or compound wall's line cannot be read from bounds"
+      ]
+     },
+     "room_closure": {
+      "check": "room_closure",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "footprint_validity": {
+      "check": "footprint_validity",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "openings": {
+      "check": "openings",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "surface_bounding": {
+      "check": "surface_bounding",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "attachments": {
+      "check": "attachments",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "camera_conflicts": {
+      "check": "camera_conflicts",
+      "state": "partial",
+      "evaluated": 3,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "2 wall(s) have unreadable orientation, so the inside-wall test is incomplete for 3 camera(s)"
+      ]
+     },
+     "topology": {
+      "check": "topology",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "the world has no room entity, so no element can be called an orphan"
+      ]
+     }
+    },
+    "rooms": {},
+    "context": {
+     "up_axis": "y",
+     "scale_state": "unknown_or_relative",
+     "characteristic_length": null,
+     "walls": 2,
+     "walls_readable": 0,
+     "rooms": 0,
+     "cameras": 3,
+     "tolerances_are": "fractions of characteristic_length",
+     "config": {
+      "thin_wall_ratio": 0.06,
+      "duplicate_offset": 0.03,
+      "duplicate_overlap": 0.5,
+      "gap": 0.08,
+      "opening": 0.04,
+      "surface": 0.1,
+      "attach": 0.08,
+      "penetration": 0.05,
+      "camera": 0.01,
+      "camera_room": 0.05,
+      "area_mismatch": 0.1,
+      "min_m": 0.02
+     },
+     "frame_note": "walls are read from axis-aligned bounds; camera centres are assumed to be in the world frame"
+    },
+    "findings": [
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall struct-plane-000: axis-aligned box is not thin (0.134 x 2.05): a tilted or compound wall's line cannot be read from bounds",
+      "element_ids": [
+       "struct-plane-000"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-000"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-000"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall struct-plane-001: axis-aligned box is not thin (0.149 x 1.4): a tilted or compound wall's line cannot be read from bounds",
+      "element_ids": [
+       "struct-plane-001"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-001"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-001"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "camera_wall_test_partial",
+      "check": "camera_conflicts",
+      "severity": "info",
+      "status": "unknown",
+      "message": "2 wall(s) have unreadable orientation, so the inside-wall test is incomplete for 3 camera(s)",
+      "element_ids": [
+       "struct-plane-000",
+       "struct-plane-001"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-000",
+        "struct-plane-001"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-000",
+        "geom-struct-plane-001"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "orphans_undecidable",
+      "check": "topology",
+      "severity": "info",
+      "status": "unknown",
+      "message": "the world has no room entity, so no element can be called an orphan",
+      "element_ids": [],
+      "evidence": {
+       "entity_ids": [],
+       "geometry_ids": [],
+       "supporting_evidence_ids": []
+      }
+     }
+    ],
+    "camera_centres_supplied": 3,
+    "entity_types": {
+     "wall": 2,
+     "structure": 1
+    }
+   },
+   "colmap": {
+    "staging": {
+     "root": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe12\\colmap-sessions\\world\\staging",
+     "sparse_model_dirs": [
+      "0"
+     ],
+     "models": [
+      {
+       "model": "0",
+       "registered_images": 3,
+       "points3D": 78,
+       "cameras_txt": [
+        "1 SIMPLE_RADIAL 1024 768 827.56451967818396 512 384 -0.010615991205782712"
+       ],
+       "image_names": [
+        "ev_008.JPG",
+        "ev_009.JPG",
+        "ev_010.JPG"
+       ]
+      }
+     ],
+     "images_in_db": 12,
+     "images_with_keypoints": 12,
+     "keypoints_per_image": {
+      "ev_000.JPG": 8428,
+      "ev_001.JPG": 10862,
+      "ev_002.JPG": 10993,
+      "ev_003.JPG": 11547,
+      "ev_004.JPG": 8375,
+      "ev_005.JPG": 8321,
+      "ev_006.JPG": 12276,
+      "ev_007.JPG": 7417,
+      "ev_008.JPG": 7629,
+      "ev_009.JPG": 8097,
+      "ev_010.JPG": 9690,
+      "ev_011.JPG": 9663
+     },
+     "cameras_in_db": [
+      {
+       "camera_id": 1,
+       "model": 2,
+       "w": 1024,
+       "h": 768,
+       "params": [
+        1228.8,
+        512.0,
+        384.0,
+        0.0
+       ],
+       "prior_focal": 0
+      }
+     ],
+     "matches_rows": 20,
+     "two_view_geometries": {
+      "pairs_total": 66,
+      "pairs_with_inliers": 19,
+      "inlier_hist": {
+       "0-0": 47,
+       "1-14": 0,
+       "15-29": 4,
+       "30-49": 5,
+       "50-99": 4,
+       "100-199": 2,
+       "200-499": 3,
+       "500-+": 1
+      },
+      "config_counts": {
+       "6": 8,
+       "0": 47,
+       "3": 11
+      }
+     },
+     "top_pairs": [
+      {
+       "a": "ev_009.JPG",
+       "b": "ev_010.JPG",
+       "inliers": 1138,
+       "config": 6
+      },
+      {
+       "a": "ev_007.JPG",
+       "b": "ev_006.JPG",
+       "inliers": 489,
+       "config": 6
+      },
+      {
+       "a": "ev_005.JPG",
+       "b": "ev_006.JPG",
+       "inliers": 279,
+       "config": 6
+      },
+      {
+       "a": "ev_007.JPG",
+       "b": "ev_008.JPG",
+       "inliers": 223,
+       "config": 6
+      },
+      {
+       "a": "ev_008.JPG",
+       "b": "ev_009.JPG",
+       "inliers": 187,
+       "config": 6
+      },
+      {
+       "a": "ev_008.JPG",
+       "b": "ev_006.JPG",
+       "inliers": 126,
+       "config": 6
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 80,
+       "config": 6
+      },
+      {
+       "a": "ev_008.JPG",
+       "b": "ev_010.JPG",
+       "inliers": 66,
+       "config": 3
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_005.JPG",
+       "inliers": 65,
+       "config": 3
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_001.JPG",
+       "inliers": 55,
+       "config": 3
+      },
+      {
+       "a": "ev_010.JPG",
+       "b": "ev_011.JPG",
+       "inliers": 46,
+       "config": 3
+      },
+      {
+       "a": "ev_002.JPG",
+       "b": "ev_003.JPG",
+       "inliers": 45,
+       "config": 3
+      }
+     ],
+     "pairs_with_inliers_ge_15": 19,
+     "pairs_with_inliers_ge_50": 10
+    }
+   },
+   "models_loaded": [
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\depth-save.pth",
+     "size_mb": 4.2,
+     "stages": [
+      "scene_gate",
+      "ladder_after_finalize"
+     ],
+     "opened_via": "python open()",
+     "sha256": "9c2ee4ded238892dfa51569941372601e35e4a74aa6f84ea80053d2ab1c07abe"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\dpt_hybrid_384.pt",
+     "size_mb": 469.9,
+     "stages": [
+      "depth",
+      "ladder_after_finalize"
+     ],
+     "opened_via": "python open()",
+     "sha256": "501f0c75b3bca7daec6b3682c5054c09b366765aef6fa3a09d03a5cb4b230853"
+    }
+   ],
+   "logged_warnings": [
+    {
+     "stage": "layout",
+     "logger": "perception.scene_type",
+     "level": "WARNING",
+     "msg": "scene type classifier unavailable: Can't load image processor for 'openmmlab/upernet-convnext-tiny'. If you were trying to load it from 'https://huggingface.co/models', make sure you don't have a local directory with the same name. Otherwise, make sure 'openmmlab/upernet-convnext-tiny' is the correct path to a directory containing a preprocessor_config.json file"
+    },
+    {
+     "stage": "perception",
+     "logger": "engine.pipeline.vertical_slice",
+     "level": "WARNING",
+     "msg": "appearance embedding failed (association stays geometry-only)"
+    }
+   ],
+   "not_run_here": [
+    "quality_report",
+    "compile_validate",
+    "changeset_commit"
+   ],
+   "sift_check": {
+    "images": 12,
+    "pairs": 66,
+    "inlier_hist": {
+     "0-0": 0,
+     "1-14": 48,
+     "15-29": 9,
+     "30-49": 4,
+     "50-99": 1,
+     "100-199": 2,
+     "200-499": 2,
+     "500-+": 0
+    },
+    "pairs_ge_30": 9,
+    "pairs_ge_100": 4,
+    "median_inliers": 11.0,
+    "components_at_30_inliers": [
+     7,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "top_pairs": [
+     {
+      "a": "P1180177.JPG",
+      "b": "P1180181.JPG",
+      "ratio_matches": 547,
+      "ransac_inliers": 411
+     },
+     {
+      "a": "P1180165.JPG",
+      "b": "P1180169.JPG",
+      "ratio_matches": 303,
+      "ransac_inliers": 239
+     },
+     {
+      "a": "P1180169.JPG",
+      "b": "P1180173.JPG",
+      "ratio_matches": 271,
+      "ransac_inliers": 141
+     },
+     {
+      "a": "P1180173.JPG",
+      "b": "P1180177.JPG",
+      "ratio_matches": 260,
+      "ransac_inliers": 123
+     },
+     {
+      "a": "P1180161.JPG",
+      "b": "P1180165.JPG",
+      "ratio_matches": 154,
+      "ransac_inliers": 83
+     },
+     {
+      "a": "P1180169.JPG",
+      "b": "P1180177.JPG",
+      "ratio_matches": 195,
+      "ransac_inliers": 42
+     },
+     {
+      "a": "P1180165.JPG",
+      "b": "P1180173.JPG",
+      "ratio_matches": 76,
+      "ransac_inliers": 38
+     },
+     {
+      "a": "P1180173.JPG",
+      "b": "P1180181.JPG",
+      "ratio_matches": 134,
+      "ransac_inliers": 36
+     }
+    ]
+   },
+   "gpu_used_mb_before_run": 191.0,
+   "images_dir": "datasets/south_building/images",
+   "n_images": 12,
+   "image_files": [
+    "P1180141.JPG",
+    "P1180145.JPG",
+    "P1180149.JPG",
+    "P1180153.JPG",
+    "P1180157.JPG",
+    "P1180161.JPG",
+    "P1180165.JPG",
+    "P1180169.JPG",
+    "P1180173.JPG",
+    "P1180177.JPG",
+    "P1180181.JPG",
+    "P1180185.JPG"
+   ],
+   "workdir": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe12",
+   "when": "2026-12-12T14:38:57",
+   "total_wall_s": 357.1,
+   "machine": "RTX 4050 6GB laptop, Windows; COLMAP colmap"
+  },
+  "golden_12_run2": {
+   "stages": [
+    {
+     "stage": "evidence_resolve",
+     "status": "succeeded",
+     "wall_s": 0.03,
+     "inputs": {
+      "files": 12
+     },
+     "outputs": {
+      "unique": 12,
+      "exact_duplicates_dropped": 0
+     }
+    },
+    {
+     "stage": "evidence_quality",
+     "status": "succeeded",
+     "wall_s": 0.38,
+     "peak_rss_mb": 652.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "ok": 12,
+      "geometry_eligible": 12,
+      "evidence_class": {
+       "photograph_unverified": 12
+      },
+      "sizes": [
+       "1024x768"
+      ],
+      "images_with_exif_focal_35mm": 0,
+      "exif_keys_seen": []
+     },
+     "rejected": []
+    },
+    {
+     "stage": "scene_gate",
+     "status": "ok",
+     "wall_s": 135.9,
+     "peak_rss_mb": 4330.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "groups": [
+       12
+      ],
+      "verified_pairs": 45,
+      "excluded": 0,
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_006",
+        "matches": 24,
+        "inliers": 10,
+        "inlier_ratio": 0.4167
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_007",
+        "matches": 27,
+        "inliers": 11,
+        "inlier_ratio": 0.4074
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_008",
+        "matches": 20,
+        "inliers": 9,
+        "inlier_ratio": 0.45
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_010",
+        "matches": 43,
+        "inliers": 11,
+        "inlier_ratio": 0.2558
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_006",
+        "matches": 29,
+        "inliers": 11,
+        "inlier_ratio": 0.3793
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_009",
+        "matches": 19,
+        "inliers": 11,
+        "inlier_ratio": 0.5789
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_011",
+        "matches": 30,
+        "inliers": 10,
+        "inlier_ratio": 0.3333
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_006",
+        "matches": 15,
+        "inliers": 9,
+        "inlier_ratio": 0.6
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_007",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_009",
+        "matches": 16,
+        "inliers": 8,
+        "inlier_ratio": 0.5
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_010",
+        "matches": 29,
+        "inliers": 10,
+        "inlier_ratio": 0.3448
+       },
+       {
+        "a": "ev_005",
+        "b": "ev_010",
+        "matches": 16,
+        "inliers": 10,
+        "inlier_ratio": 0.625
+       },
+       {
+        "a": "ev_008",
+        "b": "ev_011",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       }
+      ]
+     },
+     "rejected": [],
+     "scene": {
+      "state": "ok",
+      "primary_group_id": "sg-6c5190c265",
+      "groups": [
+       {
+        "group_id": "sg-6c5190c265",
+        "members": [
+         "'ev_000'",
+         "'ev_001'",
+         "'ev_002'",
+         "'ev_003'",
+         "'ev_004'",
+         "'ev_005'",
+         "'ev_006'",
+         "'ev_007'",
+         "'ev_008'",
+         "'ev_009'",
+         "'ev_010'",
+         "'ev_011'"
+        ]
+       }
+      ],
+      "unlinked": [],
+      "uncertain_links": [
+       {
+        "a": "ev_001",
+        "b": "ev_004",
+        "matches": 18,
+        "inliers": 11,
+        "inlier_ratio": 0.6111
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_006",
+        "matches": 24,
+        "inliers": 10,
+        "inlier_ratio": 0.4167
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_007",
+        "matches": 27,
+        "inliers": 11,
+        "inlier_ratio": 0.4074
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_008",
+        "matches": 20,
+        "inliers": 9,
+        "inlier_ratio": 0.45
+       },
+       {
+        "a": "ev_001",
+        "b": "ev_010",
+        "matches": 43,
+        "inliers": 11,
+        "inlier_ratio": 0.2558
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_006",
+        "matches": 29,
+        "inliers": 11,
+        "inlier_ratio": 0.3793
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_009",
+        "matches": 19,
+        "inliers": 11,
+        "inlier_ratio": 0.5789
+       },
+       {
+        "a": "ev_002",
+        "b": "ev_011",
+        "matches": 30,
+        "inliers": 10,
+        "inlier_ratio": 0.3333
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_005",
+        "matches": 37,
+        "inliers": 11,
+        "inlier_ratio": 0.2973
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_006",
+        "matches": 15,
+        "inliers": 9,
+        "inlier_ratio": 0.6
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_007",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_009",
+        "matches": 16,
+        "inliers": 8,
+        "inlier_ratio": 0.5
+       },
+       {
+        "a": "ev_003",
+        "b": "ev_010",
+        "matches": 29,
+        "inliers": 10,
+        "inlier_ratio": 0.3448
+       },
+       {
+        "a": "ev_005",
+        "b": "ev_010",
+        "matches": 16,
+        "inliers": 10,
+        "inlier_ratio": 0.625
+       },
+       {
+        "a": "ev_008",
+        "b": "ev_011",
+        "matches": 14,
+        "inliers": 8,
+        "inlier_ratio": 0.5714
+       }
+      ],
+      "declared_conflicts": [],
+      "verified_pairs": 45
+     }
+    },
+    {
+     "stage": "pose",
+     "status": "degraded",
+     "wall_s": 179.08,
+     "peak_rss_mb": 237.0,
+     "peak_child_colmap_rss_mb": 2198.0,
+     "peak_gpu_used_mb_whole_device": 3973.0,
+     "min_system_free_ram_mb": 1173.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {
+      "images": 12
+     },
+     "outputs": {
+      "cameras_registered": 3,
+      "sparse_points": 76,
+      "registration_status": "partial"
+     },
+     "metrics": {
+      "cameras_registered": 3.0,
+      "cameras_input": 12.0,
+      "points": 76.0
+     },
+     "warnings": [
+      "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=935.9px, trust=estimated)",
+      "registration_status='partial': 3/12 cameras registered"
+     ],
+     "facts": {
+      "colmap_gpu_decision": null,
+      "backend": {
+       "evidence_count": 12,
+       "image_evidence_count": 12,
+       "evidence_validation": {
+        "total": 12,
+        "image": 12,
+        "kinds": [
+         "'photo'"
+        ],
+        "issues": []
+       },
+       "attempts": [
+        {
+         "backend_name": "'ColmapReconstructionBackend'",
+         "outcome": "'partial'",
+         "available": "True",
+         "detail": "'registration_status=partial'",
+         "error": "''",
+         "duration_s": "178.96590860000015"
+        }
+       ],
+       "final_status": "partial",
+       "backend_name": "ColmapReconstructionBackend",
+       "duration_s": 178.9666903999996,
+       "error": "",
+       "depth_consistency": null
+      },
+      "registration_status": "partial",
+      "cameras": 3,
+      "notes": null
+     },
+     "fallbacks": [
+      {
+       "where": "StageResult.warnings",
+       "state": "degraded",
+       "reason": "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=935.9px, trust=estimated)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "degraded",
+       "reason": "registration_status='partial': 3/12 cameras registered",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "scale",
+     "status": "succeeded",
+     "wall_s": 0.16,
+     "peak_rss_mb": 62.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 2244.0,
+     "peak_cuda_alloc_mb": 8.0,
+     "cuda_residual_after_stage_mb": 8.0,
+     "inputs": {},
+     "outputs": {
+      "scale_state": "relative",
+      "meters_per_unit": null,
+      "note": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled"
+     },
+     "metrics": {
+      "unit_k": 0.23346868137178736
+     },
+     "warnings": [],
+     "facts": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled so the median camera-to-point distance is 3 working units (a typical interior viewing distance); a working unit, NOT metres",
+     "fallbacks": []
+    },
+    {
+     "stage": "depth",
+     "status": "succeeded",
+     "wall_s": 19.73,
+     "peak_rss_mb": 1272.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": 1393.0,
+     "min_system_free_ram_mb": 795.0,
+     "peak_cuda_alloc_mb": 654.0,
+     "cuda_residual_after_stage_mb": 26.0,
+     "inputs": {},
+     "outputs": {
+      "metric_depth_maps": 3
+     },
+     "metrics": {
+      "maps": 12.0,
+      "metricized": 3.0,
+      "dense_points": 1826.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "model": "DPT_Hybrid",
+      "maps": 12,
+      "metricized": 3,
+      "metricize_failed": 9,
+      "dense_points": 1826,
+      "dense_points_trimmed_outside_scene": 7390,
+      "dense_points_with_colour": 1826,
+      "stride": 16,
+      "residual_median_m": 0.18604898013064441,
+      "alignments": [
+       {
+        "evidence_id": "ev_008",
+        "residual_median_m": 0.20530475348525234,
+        "inlier_fraction": 0.8115942028985508,
+        "aligned_pixels": 69,
+        "scale": 0.24289060222660508,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 69 SfM sparse points (residual median 205.3 mm, inlier fraction 0.81); correct where the sparse cloud is dense, approximate elsewhere"
+       },
+       {
+        "evidence_id": "ev_009",
+        "residual_median_m": 0.11310875378085461,
+        "inlier_fraction": 0.6710526315789473,
+        "aligned_pixels": 76,
+        "scale": 0.5158203058149303,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 76 SfM sparse points (residual median 113.1 mm, inlier fraction 0.67); correct where the sparse cloud is dense, approximate elsewhere"
+       },
+       {
+        "evidence_id": "ev_010",
+        "residual_median_m": 0.18604898013064441,
+        "inlier_fraction": 0.7631578947368421,
+        "aligned_pixels": 76,
+        "scale": 0.8746939302697619,
+        "shift": 0.0,
+        "model": "scale",
+        "note": "relative depth metricized by scale inverse-depth alignment against 76 SfM sparse points (residual median 186.0 mm, inlier fraction 0.76); correct where the sparse cloud is dense, approximate elsewhere"
+       }
+      ],
+      "note": "relative monocular depth metricized per-view against the SfM sparse cloud (documented approximation, see reconstruction.depth_to_points)",
+      "frame_refined": {
+       "correction_deg": 13.83,
+       "planes_used": 18,
+       "up_source": "camera_up_vectors+vertical_plane+dense_planes"
+      }
+     },
+     "fallbacks": []
+    },
+    {
+     "stage": "layout",
+     "status": "succeeded",
+     "wall_s": 20.63,
+     "peak_rss_mb": 599.0,
+     "peak_child_colmap_rss_mb": 223.0,
+     "peak_gpu_used_mb_whole_device": 833.0,
+     "min_system_free_ram_mb": 1903.0,
+     "peak_cuda_alloc_mb": 26.0,
+     "cuda_residual_after_stage_mb": 26.0,
+     "inputs": {},
+     "outputs": {
+      "entities": 3
+     },
+     "metrics": {
+      "entities": 3.0,
+      "rooms_detected": 0.0,
+      "layout_hypotheses": 0.0
+     },
+     "warnings": [
+      "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)",
+      "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)"
+     ],
+     "facts": {
+      "status": "unavailable",
+      "reason": "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)",
+      "accepted_input": "layout/<stem>.json sidecars from any estimator, in the format documented in this module",
+      "unblocked_by": "choosing and installing a layout model (offline weights or a CPU-runnable package)",
+      "hypotheses": 0,
+      "errors": [],
+      "note": "no layout/<stem>.json sidecars in the capture",
+      "scene_gate": {
+       "allow_indoor": true,
+       "state": "degraded",
+       "reason": "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded",
+       "scene": {
+        "scene_type": "unmeasured",
+        "confidence": 0.0,
+        "score": null,
+        "views_measured": 0,
+        "views_total": 8,
+        "evidence": {
+         "error": "\"OSError: Can't load image processor for 'openmmlab/upernet-convnext-tiny'. If you were trying to load it from 'https://"
+        }
+       }
+      }
+     },
+     "fallbacks": [
+      {
+       "where": "<stage>",
+       "state": "unavailable",
+       "reason": "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "scene_gate",
+       "state": "degraded",
+       "reason": "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "succeeded",
+       "reason": "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "succeeded",
+       "reason": "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "perception",
+     "status": "succeeded",
+     "wall_s": 62.34,
+     "peak_rss_mb": 1234.0,
+     "peak_child_colmap_rss_mb": 1715.0,
+     "peak_gpu_used_mb_whole_device": 5123.0,
+     "min_system_free_ram_mb": 483.0,
+     "peak_cuda_alloc_mb": 3192.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {
+      "metric_depth_maps": 3,
+      "images": 12
+     },
+     "outputs": {
+      "status": "ran",
+      "views_segmented": 3,
+      "masks_considered": 7,
+      "hypotheses_lifted": 7,
+      "candidates_merged": 0,
+      "entities_promoted": 0
+     },
+     "metrics": {
+      "views_segmented": 3.0,
+      "masks_considered": 7.0,
+      "hypotheses_lifted": 7.0,
+      "candidates_merged": 0.0,
+      "entities_promoted": 0.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "model": "grounded",
+      "detections_2d": {
+       "ev_008": [
+        {
+         "region_id": "'seg-ev_008-000'",
+         "label": "'sofa'",
+         "confidence": "0.4803",
+         "bbox_px": "[635.0, 632.0, 717.0, 673.0]"
+        },
+        {
+         "region_id": "'seg-ev_008-001'",
+         "label": "'rug'",
+         "confidence": "0.4644",
+         "bbox_px": "[33.0, 675.0, 731.0, 768.0]"
+        }
+       ],
+       "ev_009": [
+        {
+         "region_id": "'seg-ev_009-000'",
+         "label": "'bookshelf'",
+         "confidence": "0.4744",
+         "bbox_px": "[234.0, 604.0, 332.0, 664.0]"
+        }
+       ],
+       "ev_010": [
+        {
+         "region_id": "'seg-ev_010-000'",
+         "label": "'curtain'",
+         "confidence": "0.5496",
+         "bbox_px": "[665.0, 440.0, 742.0, 573.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-001'",
+         "label": "'floor lamp'",
+         "confidence": "0.5048",
+         "bbox_px": "[792.0, 0.0, 900.0, 768.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-002'",
+         "label": "'side table'",
+         "confidence": "0.4866",
+         "bbox_px": "[109.0, 590.0, 166.0, 649.0]"
+        },
+        {
+         "region_id": "'seg-ev_010-003'",
+         "label": "'potted plant'",
+         "confidence": "0.4851",
+         "bbox_px": "[458.0, 558.0, 711.0, 768.0]"
+        }
+       ]
+      },
+      "views_segmented": 3,
+      "masks_considered": 7,
+      "hypotheses_lifted": 7,
+      "candidates_merged": 0,
+      "entities_promoted": 0,
+      "resolution": {
+       "resolver": "association",
+       "appearance": {
+        "requested": "dinov2",
+        "embedded": 0,
+        "skipped": 0,
+        "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+       },
+       "decisions": {
+        "DIFFERENT_ENTITY": 7
+       },
+       "ambiguous_entities": 0,
+       "fused_overlapping": 0,
+       "scene_box_cleaning": {
+        "n_in": 1902,
+        "nb_neighbors": 20,
+        "std_ratio": 2.0,
+        "backend": "open3d",
+        "n_kept": 1901
+       },
+       "dropped_detail": [
+        {
+         "label": "'bookshelf'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.474",
+         "position_m": "[-0.88, -0.08, -0.76]"
+        },
+        {
+         "label": "'curtain'",
+         "reason": "'weak_single_view'",
+         "views": "1",
+         "confidence": "0.55",
+         "position_m": "[0.11, 0.54, -1.9]"
+        },
+        {
+         "label": "'floor lamp'",
+         "reason": "'weak_single_view'",
+         "views": "1",
+         "confidence": "0.505",
+         "position_m": "[0.11, 0.98, -2.14]"
+        },
+        {
+         "label": "'potted plant'",
+         "reason": "'weak_single_view'",
+         "views": "1",
+         "confidence": "0.485",
+         "position_m": "[0.32, 0.31, -1.46]"
+        },
+        {
+         "label": "'rug'",
+         "reason": "'outside_scene'",
+         "views": "1",
+         "confidence": "0.464",
+         "position_m": "[-1.44, -0.51, -0.31]"
+        },
+        {
+         "label": "'side table'",
+         "reason": "'weak_single_view'",
+         "views": "1",
+         "confidence": "0.487",
+         "position_m": "[-1.41, -0.06, -1.86]"
+        },
+        {
+         "label": "'sofa'",
+         "reason": "'weak_single_view'",
+         "views": "1",
+         "confidence": "0.48",
+         "position_m": "[-1.56, -0.24, -1.26]"
+        }
+       ],
+       "dropped": {
+        "outside_scene": 2,
+        "weak_single_view": 5
+       },
+       "dropped_weak_single_view": 5
+      },
+      "masks": {
+       "requested": "sam2",
+       "sam2": 7,
+       "depth_band": 0,
+       "fallback_reason": null
+      },
+      "note": "Grounding DINO boxes with SAM 2 instance masks (depth-band cut where SAM 2 gave none) lifted via SfM-aligned depth (metric-by-alignment, approximate); merged by the gated association resolver (or label+proximity if object_resolver='union_find'); provenance INFERRED with per-entity evidence ids"
+     },
+     "fallbacks": [
+      {
+       "where": "resolution.appearance",
+       "state": "fallback",
+       "reason": null,
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {
+        "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+       }
+      },
+      {
+       "where": "masks",
+       "state": "fallback",
+       "reason": null,
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {
+        "fallback_reason": null
+       }
+      }
+     ],
+     "observations": {
+      "detections_2d": 7,
+      "masks_considered": 7,
+      "lifted_to_3d": 7,
+      "merged_candidates": 0,
+      "promoted_entities": 0,
+      "association_decisions": {
+       "DIFFERENT_ENTITY": 7
+      },
+      "dropped_candidates_by_reason": {
+       "outside_scene": 2,
+       "weak_single_view": 5
+      },
+      "mask_source": {
+       "requested": "sam2",
+       "sam2": 7,
+       "depth_band": 0,
+       "fallback_reason": null
+      },
+      "appearance": {
+       "requested": "dinov2",
+       "embedded": 0,
+       "skipped": 0,
+       "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""
+      }
+     }
+    },
+    {
+     "stage": "mesh",
+     "status": "skipped",
+     "wall_s": 0.01,
+     "peak_rss_mb": 642.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 3357.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "facts"
+      ]
+     },
+     "metrics": {},
+     "warnings": [
+      "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))"
+     ],
+     "facts": {
+      "status": "skipped",
+      "note": "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)"
+     },
+     "fallbacks": [
+      {
+       "where": "<stage>",
+       "state": "skipped",
+       "reason": "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "dense",
+     "status": "skipped",
+     "wall_s": 0.01,
+     "peak_rss_mb": 642.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 3313.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "world",
+       "diagnostics",
+       "dense_mvs_facts",
+       "dense_gate_facts",
+       "structure_facts",
+       "plane_sweep_facts",
+       "fusion_facts"
+      ]
+     },
+     "metrics": {},
+     "warnings": [
+      "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)",
+      "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))",
+      "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)"
+     ],
+     "facts": {
+      "dense_mvs": {
+       "status": "disabled",
+       "note": "dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it"
+      },
+      "dense_gate": {
+       "escalate": false,
+       "criteria": {
+        "registration": {
+         "passed": "False",
+         "measured": "'3 of 12 photographs registered (25%; needs >= 80%)'"
+        },
+        "geometric support": {
+         "passed": "True",
+         "measured": "'median structure point is seen by 3 cameras (needs >= 3)'"
+        },
+        "coverage": {
+         "passed": "True",
+         "measured": "'cameras span 47 degrees around the scene (needs >= 15)'"
+        },
+        "structure": {
+         "passed": "False",
+         "measured": "'76 sparse structure points (needs >= 300)'"
+        }
+       },
+       "reasons": [
+        "registration: 3 of 12 photographs registered (25%; needs >= 80%)",
+        "structure: 76 sparse structure points (needs >= 300)"
+       ],
+       "thresholds_status": "EXPERIMENTAL",
+       "measured": {
+        "registered": 3,
+        "input": 12,
+        "registered_fraction": 0.25,
+        "median_track_length": 3.0,
+        "structure_points": 76,
+        "coverage_deg": 47.3
+       },
+       "decision": "sparse only: dense not justified by the measured evidence"
+      },
+      "structure": null,
+      "plane_sweep": {
+       "status": "disabled",
+       "note": "CPU plane sweep is opt-in (set plane_sweep_enabled=True)"
+      },
+      "fusion": {
+       "status": "skipped",
+       "note": "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters"
+      }
+     },
+     "fallbacks": [
+      {
+       "where": "fusion",
+       "state": "skipped",
+       "reason": "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters",
+       "effect_stated_by_pipeline": "NOT STATED by the pipeline",
+       "fallback_keys": {}
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))",
+       "effect_stated_by_pipeline": "see reason"
+      },
+      {
+       "where": "StageResult.warnings",
+       "state": "skipped",
+       "reason": "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)",
+       "effect_stated_by_pipeline": "see reason"
+      }
+     ]
+    },
+    {
+     "stage": "detail",
+     "status": "succeeded",
+     "wall_s": 0.3,
+     "peak_rss_mb": 642.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 3300.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {
+      "keys": [
+       "facts"
+      ]
+     },
+     "metrics": {
+      "n_candidates": 33.0
+     },
+     "warnings": [],
+     "facts": {
+      "status": "ran",
+      "quality": {
+       "gsd_mm_per_px": null,
+       "detail_tier": "scale_unavailable",
+       "observed_fraction": 1.0,
+       "view_counts": {
+        "1": 3,
+        "10": 3,
+        "11": 3,
+        "12": 3,
+        "13": 3,
+        "14": 3,
+        "15": 3,
+        "16": 3,
+        "17": 3,
+        "18": 3,
+        "19": 3,
+        "2": 3,
+        "20": 3,
+        "21": 3,
+        "22": 3,
+        "23": 3,
+        "24": 3,
+        "25": 2,
+        "26": 3,
+        "27": 3,
+        "28": 3,
+        "29": 3,
+        "3": 2,
+        "30": 2,
+        "31": 3,
+        "32": 3,
+        "33": 3,
+        "34": 3,
+        "35": 3,
+        "36": 3,
+        "37": 3,
+        "38": 3,
+        "39": 3,
+        "4": 3,
+        "40": 3,
+        "41": 3,
+        "42": 3,
+        "43": 3,
+        "44": 3,
+        "45": 3,
+        "46": 3,
+        "47": 3,
+        "48": 3,
+        "49": 3,
+        "5": 3,
+        "50": 3,
+        "51": 3,
+        "52": 3,
+        "53": 3,
+        "54": 3,
+        "55": 3,
+        "56": 3,
+        "57": 3,
+        "58": 3,
+        "59": 2,
+        "6": 3,
+        "60": 2,
+        "61": 3,
+        "62": 3,
+        "63": 3,
+        "64": 3,
+        "65": 3,
+        "66": 3,
+        "67": 3,
+        "68": 3,
+        "69": 3,
+        "7": 2,
+        "70": 3,
+        "71": 3,
+        "72": 3,
+        "73": 3,
+        "74": 3,
+        "75": 3,
+        "76": 3,
+        "8": 2,
+        "9": 3,
+        "depth-ev_008-00128-00784": 3,
+        "depth-ev_008-00144-00784": 3,
+        "depth-ev_008-00144-00832": 3,
+        "depth-ev_008-00144-00848": 3
+       },
+       "unprojectable_point_ids": [],
+       "overclaim_count": 0,
+       "view_angle_diversity_deg": 20.59994834739912,
+       "view_angle_diversity_n": 440,
+       "per_point_gsd_mm": {},
+       "scale_state": "relative",
+       "gsd_model_units_per_px": 0.003103589794668508
+      },
+      "summary": {
+       "n_points": 1902,
+       "n_candidates": 33,
+       "n_rois": 1,
+       "n_refined": 1,
+       "n_refused": 0,
+       "n_entities": 1,
+       "voxel": {
+        "size": 0.4832483652790888,
+        "basis": "scene_extent_fraction",
+        "scene_extent": 3.020302282994305,
+        "fraction": 0.16
+       },
+       "scale_state": "relative",
+       "n_geometries": 1,
+       "n_refusals": 0
+      },
+      "n_candidates": 33,
+      "voxel_size": 0.15957781619966324,
+      "voxel_basis": "1.5% of the scene extent (relative-scale world: model units, not meters)",
+      "budget_units": "model-unit mm/px: GSD level bands are NOT metric",
+      "rois": [
+       {
+        "roi_id": "roi--6-1--5",
+        "parent_entity_id": null,
+        "bounds": [
+         "-2.899490191674533",
+         "0.0",
+         "-2.416241826395444",
+         "-0.9664967305581776",
+         "1.9329934611163553",
+         "-1.9329934611163553"
+        ],
+        "n_cells": 8,
+        "n_points": 600,
+        "detail_cells": [
+         "'-6,1,-5'",
+         "'-6,2,-5'",
+         "'-5,0,-5'",
+         "'-5,2,-5'",
+         "'-5,3,-5'",
+         "'-4,1,-5'",
+         "'-4,3,-5'",
+         "'-3,3,-5'"
+        ],
+        "point_ids": [
+         "'depth-ev_008-00352-00608'",
+         "'depth-ev_008-00352-00624'",
+         "'depth-ev_008-00352-00640'",
+         "'depth-ev_008-00368-00624'",
+         "'depth-ev_009-00272-00288'",
+         "'depth-ev_009-00288-00272'",
+         "'depth-ev_009-00288-00288'",
+         "'depth-ev_009-00304-00288'",
+         "'depth-ev_009-00304-00304'",
+         "'depth-ev_009-00320-00288'",
+         "'depth-ev_009-00320-00304'",
+         "'depth-ev_009-00320-00320'",
+         "'depth-ev_009-00336-00304'",
+         "'depth-ev_009-00336-00320'",
+         "'depth-ev_009-00352-00304'",
+         "'depth-ev_009-00352-00320'",
+         "'depth-ev_009-00368-00304'",
+         "'depth-ev_009-00368-00320'",
+         "'depth-ev_009-00368-00336'",
+         "'depth-ev_009-00384-00320'",
+         "'depth-ev_009-00384-00336'",
+         "'depth-ev_009-00400-00336'",
+         "'depth-ev_009-00400-00352'",
+         "'depth-ev_010-00288-00192'",
+         "'depth-ev_010-00304-00176'",
+         "'depth-ev_010-00304-00192'",
+         "'depth-ev_010-00320-00176'",
+         "'depth-ev_010-00336-00176'",
+         "'depth-ev_010-00352-00176'",
+         "'depth-ev_010-00368-00160'",
+         "'depth-ev_010-00384-00128'",
+         "'depth-ev_010-00384-00144'",
+         "'depth-ev_010-00384-00160'",
+         "'depth-ev_010-00400-00144'",
+         "'depth-ev_008-00208-00608'",
+         "'depth-ev_008-00304-00608'",
+         "'depth-ev_008-00304-00640'",
+         "'depth-ev_008-00304-00656'",
+         "'depth-ev_008-00320-00608'",
+         "'depth-ev_008-00320-00624'",
+         "... +1 more"
+        ],
+        "budget": {
+         "justified_level": "'L2'",
+         "compute_tier": "'standard'",
+         "max_gsd_mm_per_px": "None",
+         "coverage_capped": "False",
+         "basis": "'relative_scale'",
+         "gsd_basis": "'unavailable'"
+        },
+        "max_curvature": 0.20115758882474163,
+        "status": "refined",
+        "provenance": {
+         "voxel_size": "0.4832483652790888",
+         "discovery": "'perception.detail.discovery.discover_detail'",
+         "grouping": "'26-adjacent region growth, <= max_cells_per_roi'"
+        },
+        "refinement_outcome": {
+         "backend": "'plane'",
+         "rms_residual_m": "0.1023688474182116",
+         "max_residual_m": "0.3399491123365512",
+         "quality": "0.4882960104222595",
+         "n_points": "600",
+         "fit": "{'normal': [-0.11392611211099901, 0.13133240595561943, 0.9847703489266828], 'point': [-1.8149880968962895, 1.28127642213"
+        },
+        "status_reason": null
+       }
+      ],
+      "outcomes": [
+       {
+        "roi_id": "roi--6-1--5",
+        "status": "refined",
+        "reason": null,
+        "refinement": {
+         "backend": "'plane'",
+         "rms_residual_m": "0.1023688474182116",
+         "max_residual_m": "0.3399491123365512",
+         "quality": "0.4882960104222595",
+         "n_points": "600",
+         "fit": "{'normal': [-0.11392611211099901, 0.13133240595561943, 0.9847703489266828], 'point': [-1.8149880968962895, 1.28127642213"
+        },
+        "fits_attempted": 1,
+        "fits_succeeded": 1,
+        "backends_run": [
+         "'plane'"
+        ]
+       }
+      ],
+      "note": "discovery budgets derive from the measured evidence-quality report; refinement consumes resolvable evidence only -- refusals are recorded, never retried with invented geometry"
+     },
+     "fallbacks": []
+    },
+    {
+     "stage": "finalize",
+     "status": "succeeded",
+     "wall_s": 0.11,
+     "peak_rss_mb": 642.0,
+     "peak_child_colmap_rss_mb": 0.0,
+     "peak_gpu_used_mb_whole_device": null,
+     "min_system_free_ram_mb": 3301.0,
+     "peak_cuda_alloc_mb": 90.0,
+     "cuda_residual_after_stage_mb": 90.0,
+     "inputs": {},
+     "outputs": {},
+     "metrics": {
+      "points": 1902.0,
+      "entities": 4.0,
+      "cameras_registered": 3.0
+     },
+     "warnings": [],
+     "facts": null,
+     "fallbacks": []
+    }
+   ],
+   "id_to_name": {
+    "ev_000": "P1180141.JPG",
+    "ev_001": "P1180145.JPG",
+    "ev_002": "P1180149.JPG",
+    "ev_003": "P1180153.JPG",
+    "ev_004": "P1180157.JPG",
+    "ev_005": "P1180161.JPG",
+    "ev_006": "P1180165.JPG",
+    "ev_007": "P1180169.JPG",
+    "ev_008": "P1180173.JPG",
+    "ev_009": "P1180177.JPG",
+    "ev_010": "P1180181.JPG",
+    "ev_011": "P1180185.JPG"
+   },
+   "intrinsics_record_before_solve": {
+    "image_size": [
+     1024,
+     768
+    ],
+    "intrinsics": null,
+    "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"
+   },
+   "options": {
+    "perception_model": "grounded",
+    "depth_model": "DPT_Hybrid",
+    "intrinsics": null,
+    "intrinsics_trust": "trusted",
+    "image_size": [
+     1024,
+     768
+    ],
+    "measured_baselines": 0,
+    "dense_auto": true,
+    "perception_mask_source": "sam2",
+    "perception_appearance": "dinov2"
+   },
+   "ladder": {
+    "wall_s": 306.5,
+    "peak_rss_mb": 1272.0,
+    "peak_child_colmap_rss_mb": 2198.0,
+    "exception": null,
+    "level": 2,
+    "level_name": "sparse photogrammetric reconstruction",
+    "model_state": "PARTIAL",
+    "attempts": [
+     {
+      "level": 2,
+      "name": "sparse photogrammetric reconstruction",
+      "outcome": "succeeded",
+      "elapsed_s": 287.151,
+      "detail": "3/12 cameras registered"
+     },
+     {
+      "level": 3,
+      "name": "dense reconstruction",
+      "outcome": "skipped",
+      "detail": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 76 sparse structure points (needs >= 300)"
+     }
+    ],
+    "degraded": [
+     "registration 'partial': 3/12 cameras"
+    ],
+    "scale_state": "relative",
+    "registered": 3,
+    "inputs": 12,
+    "excluded": [],
+    "entities": 4,
+    "entity_types": {
+     "wall": 2,
+     "window": 1,
+     "structure": 1
+    }
+   },
+   "fallbacks_ladder": [
+    {
+     "where": "ladder.attempts[1]",
+     "state": "skipped",
+     "reason": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 76 sparse structure points (needs >= 300)",
+     "effect_stated_by_pipeline": "level achieved: sparse photogrammetric reconstruction"
+    },
+    {
+     "where": "ladder.degraded",
+     "state": "degraded",
+     "reason": "registration 'partial': 3/12 cameras",
+     "effect_stated_by_pipeline": "grades the job partial"
+    }
+   ],
+   "geometry_validation": {
+    "verdict": "no_violations_found_with_unknowns",
+    "errors": 0,
+    "warnings": 0,
+    "unknowns": 5,
+    "checks": {
+     "duplicate_walls": {
+      "check": "duplicate_walls",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 2,
+      "reasons": [
+       "wall struct-plane-000: axis-aligned box is not thin (0.596 x 2.69): a tilted or compound wall's line cannot be read from bounds",
+       "wall struct-plane-008: axis-aligned box is not thin (0.542 x 1.82): a tilted or compound wall's line cannot be read from bounds"
+      ]
+     },
+     "room_closure": {
+      "check": "room_closure",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "footprint_validity": {
+      "check": "footprint_validity",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "openings": {
+      "check": "openings",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "window window-001: host struct-plane-008 unreadable (axis-aligned box is not thin (0.542 x 1.82): a tilted or compound wall's line cannot be read from bounds)"
+      ]
+     },
+     "surface_bounding": {
+      "check": "surface_bounding",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "attachments": {
+      "check": "attachments",
+      "state": "not_applicable",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 0,
+      "reasons": []
+     },
+     "camera_conflicts": {
+      "check": "camera_conflicts",
+      "state": "partial",
+      "evaluated": 3,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "2 wall(s) have unreadable orientation, so the inside-wall test is incomplete for 3 camera(s)"
+      ]
+     },
+     "topology": {
+      "check": "topology",
+      "state": "unknown",
+      "evaluated": 0,
+      "violations": 0,
+      "undecided": 1,
+      "reasons": [
+       "the world has no room entity, so no element can be called an orphan"
+      ]
+     }
+    },
+    "rooms": {},
+    "context": {
+     "up_axis": "y",
+     "scale_state": "unknown_or_relative",
+     "characteristic_length": null,
+     "walls": 2,
+     "walls_readable": 0,
+     "rooms": 0,
+     "cameras": 3,
+     "tolerances_are": "fractions of characteristic_length",
+     "config": {
+      "thin_wall_ratio": 0.06,
+      "duplicate_offset": 0.03,
+      "duplicate_overlap": 0.5,
+      "gap": 0.08,
+      "opening": 0.04,
+      "surface": 0.1,
+      "attach": 0.08,
+      "penetration": 0.05,
+      "camera": 0.01,
+      "camera_room": 0.05,
+      "area_mismatch": 0.1,
+      "min_m": 0.02
+     },
+     "frame_note": "walls are read from axis-aligned bounds; camera centres are assumed to be in the world frame"
+    },
+    "findings": [
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall struct-plane-000: axis-aligned box is not thin (0.596 x 2.69): a tilted or compound wall's line cannot be read from bounds",
+      "element_ids": [
+       "struct-plane-000"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-000"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-000"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "wall_orientation_unreadable",
+      "check": "duplicate_walls",
+      "severity": "info",
+      "status": "unknown",
+      "message": "wall struct-plane-008: axis-aligned box is not thin (0.542 x 1.82): a tilted or compound wall's line cannot be read from bounds",
+      "element_ids": [
+       "struct-plane-008"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-008"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-008"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "opening_undecidable",
+      "check": "openings",
+      "severity": "info",
+      "status": "unknown",
+      "message": "window window-001: host struct-plane-008 unreadable (axis-aligned box is not thin (0.542 x 1.82): a tilted or compound wall's line cannot be read from bounds)",
+      "element_ids": [
+       "window-001",
+       "struct-plane-008"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "window-001",
+        "struct-plane-008"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-008",
+        "geom-window-001"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "camera_wall_test_partial",
+      "check": "camera_conflicts",
+      "severity": "info",
+      "status": "unknown",
+      "message": "2 wall(s) have unreadable orientation, so the inside-wall test is incomplete for 3 camera(s)",
+      "element_ids": [
+       "struct-plane-000",
+       "struct-plane-008"
+      ],
+      "evidence": {
+       "entity_ids": [
+        "struct-plane-000",
+        "struct-plane-008"
+       ],
+       "geometry_ids": [
+        "geom-struct-plane-000",
+        "geom-struct-plane-008"
+       ],
+       "supporting_evidence_ids": [
+        "ev_008",
+        "ev_009",
+        "ev_010"
+       ]
+      }
+     },
+     {
+      "code": "orphans_undecidable",
+      "check": "topology",
+      "severity": "info",
+      "status": "unknown",
+      "message": "the world has no room entity, so no element can be called an orphan",
+      "element_ids": [],
+      "evidence": {
+       "entity_ids": [],
+       "geometry_ids": [],
+       "supporting_evidence_ids": []
+      }
+     }
+    ],
+    "camera_centres_supplied": 3,
+    "entity_types": {
+     "wall": 2,
+     "window": 1,
+     "structure": 1
+    }
+   },
+   "colmap": {
+    "staging": {
+     "root": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\golden_run2\\colmap-sessions\\world\\staging",
+     "sparse_model_dirs": [
+      "0"
+     ],
+     "models": [
+      {
+       "model": "0",
+       "registered_images": 3,
+       "points3D": 76,
+       "cameras_txt": [
+        "1 SIMPLE_RADIAL 1024 768 935.94001946888068 512 384 -0.029435576710567138"
+       ],
+       "image_names": [
+        "ev_010.JPG",
+        "ev_009.JPG",
+        "ev_008.JPG"
+       ]
+      }
+     ],
+     "images_in_db": 12,
+     "images_with_keypoints": 12,
+     "keypoints_per_image": {
+      "ev_000.JPG": 8428,
+      "ev_001.JPG": 10862,
+      "ev_002.JPG": 10993,
+      "ev_003.JPG": 11547,
+      "ev_004.JPG": 8375,
+      "ev_005.JPG": 8321,
+      "ev_006.JPG": 12276,
+      "ev_007.JPG": 7417,
+      "ev_008.JPG": 7629,
+      "ev_009.JPG": 8097,
+      "ev_010.JPG": 9690,
+      "ev_011.JPG": 9663
+     },
+     "cameras_in_db": [
+      {
+       "camera_id": 1,
+       "model": 2,
+       "w": 1024,
+       "h": 768,
+       "params": [
+        1228.8,
+        512.0,
+        384.0,
+        0.0
+       ],
+       "prior_focal": 0
+      }
+     ],
+     "matches_rows": 20,
+     "two_view_geometries": {
+      "pairs_total": 66,
+      "pairs_with_inliers": 18,
+      "inlier_hist": {
+       "0-0": 48,
+       "1-14": 0,
+       "15-29": 3,
+       "30-49": 5,
+       "50-99": 4,
+       "100-199": 2,
+       "200-499": 3,
+       "500-+": 1
+      },
+      "config_counts": {
+       "0": 48,
+       "3": 10,
+       "6": 8
+      }
+     },
+     "top_pairs": [
+      {
+       "a": "ev_010.JPG",
+       "b": "ev_009.JPG",
+       "inliers": 1130,
+       "config": 6
+      },
+      {
+       "a": "ev_007.JPG",
+       "b": "ev_006.JPG",
+       "inliers": 489,
+       "config": 6
+      },
+      {
+       "a": "ev_006.JPG",
+       "b": "ev_005.JPG",
+       "inliers": 301,
+       "config": 6
+      },
+      {
+       "a": "ev_007.JPG",
+       "b": "ev_008.JPG",
+       "inliers": 223,
+       "config": 6
+      },
+      {
+       "a": "ev_009.JPG",
+       "b": "ev_008.JPG",
+       "inliers": 189,
+       "config": 6
+      },
+      {
+       "a": "ev_006.JPG",
+       "b": "ev_008.JPG",
+       "inliers": 125,
+       "config": 6
+      },
+      {
+       "a": "ev_000.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 80,
+       "config": 6
+      },
+      {
+       "a": "ev_004.JPG",
+       "b": "ev_005.JPG",
+       "inliers": 65,
+       "config": 3
+      },
+      {
+       "a": "ev_010.JPG",
+       "b": "ev_008.JPG",
+       "inliers": 64,
+       "config": 3
+      },
+      {
+       "a": "ev_001.JPG",
+       "b": "ev_000.JPG",
+       "inliers": 55,
+       "config": 3
+      },
+      {
+       "a": "ev_010.JPG",
+       "b": "ev_011.JPG",
+       "inliers": 46,
+       "config": 3
+      },
+      {
+       "a": "ev_003.JPG",
+       "b": "ev_002.JPG",
+       "inliers": 45,
+       "config": 3
+      }
+     ],
+     "pairs_with_inliers_ge_15": 18,
+     "pairs_with_inliers_ge_50": 10
+    }
+   },
+   "models_loaded": [
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\depth-save.pth",
+     "size_mb": 4.2,
+     "stages": [
+      "scene_gate",
+      "ladder_after_finalize"
+     ],
+     "opened_via": "python open()",
+     "sha256": "9c2ee4ded238892dfa51569941372601e35e4a74aa6f84ea80053d2ab1c07abe"
+    },
+    {
+     "path": "C:\\Users\\shres\\.cache\\torch\\hub\\checkpoints\\dpt_hybrid_384.pt",
+     "size_mb": 469.9,
+     "stages": [
+      "depth",
+      "ladder_after_finalize"
+     ],
+     "opened_via": "python open()",
+     "sha256": "501f0c75b3bca7daec6b3682c5054c09b366765aef6fa3a09d03a5cb4b230853"
+    }
+   ],
+   "logged_warnings": [
+    {
+     "stage": "layout",
+     "logger": "perception.scene_type",
+     "level": "WARNING",
+     "msg": "scene type classifier unavailable: Can't load image processor for 'openmmlab/upernet-convnext-tiny'. If you were trying to load it from 'https://huggingface.co/models', make sure you don't have a local directory with the same name. Otherwise, make sure 'openmmlab/upernet-convnext-tiny' is the correct path to a directory containing a preprocessor_config.json file"
+    },
+    {
+     "stage": "perception",
+     "logger": "engine.pipeline.vertical_slice",
+     "level": "WARNING",
+     "msg": "appearance embedding failed (association stays geometry-only)"
+    }
+   ],
+   "not_run_here": [
+    "quality_report",
+    "compile_validate",
+    "changeset_commit"
+   ],
+   "sift_check": {
+    "images": 12,
+    "pairs": 66,
+    "inlier_hist": {
+     "0-0": 0,
+     "1-14": 48,
+     "15-29": 9,
+     "30-49": 4,
+     "50-99": 1,
+     "100-199": 2,
+     "200-499": 2,
+     "500-+": 0
+    },
+    "pairs_ge_30": 9,
+    "pairs_ge_100": 4,
+    "median_inliers": 11.0,
+    "components_at_30_inliers": [
+     7,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "top_pairs": [
+     {
+      "a": "P1180177.JPG",
+      "b": "P1180181.JPG",
+      "ratio_matches": 547,
+      "ransac_inliers": 411
+     },
+     {
+      "a": "P1180165.JPG",
+      "b": "P1180169.JPG",
+      "ratio_matches": 303,
+      "ransac_inliers": 239
+     },
+     {
+      "a": "P1180169.JPG",
+      "b": "P1180173.JPG",
+      "ratio_matches": 271,
+      "ransac_inliers": 141
+     },
+     {
+      "a": "P1180173.JPG",
+      "b": "P1180177.JPG",
+      "ratio_matches": 260,
+      "ransac_inliers": 123
+     },
+     {
+      "a": "P1180161.JPG",
+      "b": "P1180165.JPG",
+      "ratio_matches": 154,
+      "ransac_inliers": 83
+     },
+     {
+      "a": "P1180169.JPG",
+      "b": "P1180177.JPG",
+      "ratio_matches": 195,
+      "ransac_inliers": 42
+     },
+     {
+      "a": "P1180165.JPG",
+      "b": "P1180173.JPG",
+      "ratio_matches": 76,
+      "ransac_inliers": 38
+     },
+     {
+      "a": "P1180173.JPG",
+      "b": "P1180181.JPG",
+      "ratio_matches": 134,
+      "ransac_inliers": 36
+     }
+    ]
+   },
+   "gpu_used_mb_before_run": 0.0,
+   "images_dir": "datasets/south_building/images",
+   "n_images": 12,
+   "image_files": [
+    "P1180141.JPG",
+    "P1180145.JPG",
+    "P1180149.JPG",
+    "P1180153.JPG",
+    "P1180157.JPG",
+    "P1180161.JPG",
+    "P1180165.JPG",
+    "P1180169.JPG",
+    "P1180173.JPG",
+    "P1180177.JPG",
+    "P1180181.JPG",
+    "P1180185.JPG"
+   ],
+   "workdir": "C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\golden_run2",
+   "when": "2026-12-12T14:48:42",
+   "total_wall_s": 465.7,
+   "machine": "RTX 4050 6GB laptop, Windows; COLMAP colmap"
   }
  },
  "diagnosis_md": [

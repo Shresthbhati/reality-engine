@@ -625,3 +625,199 @@ warnings logged: 0
 
 warnings logged: 0
 
+## Run `smoke3`
+
+- images: `datasets/south_building/images` (3 used), run at 2026-12-12T14:07:57, RTX 4050 6GB laptop, Windows; COLMAP colmap
+- intrinsics before solve: `{"image_size": [1024, 768], "intrinsics": null, "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"}`
+- ladder: `{"wall_s": 134.56, "peak_rss_mb": 2865.0, "peak_child_colmap_rss_mb": 591.0, "exception": null, "level": 0, "level_name": "single-image visual hypothesis", "model_state": "ROUGH", "attempts": [{"level": 2, "name": "sparse photogrammetric reconstruction", "outcome": "failed", "elapsed_s": 22.284, "detail": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo"}, {"level": 0, "name": "single-image visual hypothesis", "outcome": "succeeded", "elapsed_s": 111.198, "detail": "3 independent single-view hypotheses fused (unregist`
+
+| stage | status | wall s | peak RSS MB (proc / colmap child) | min free RAM MB | torch CUDA peak / residual MB | GPU used MB (whole device) | inputs | outputs |
+|---|---|---|---|---|---|---|---|---|
+| evidence_resolve | succeeded | 0.01 | - / - | - | - / - | - | `{"files": 3}` | `{"unique": 3, "exact_duplicates_dropped": 0}` |
+| evidence_quality | succeeded | 0.13 | 645.0 / - | - | - / - | - | `{"images": 3}` | `{"ok": 3, "geometry_eligible": 3, "evidence_class": {"photograph_unverified": 3}, "sizes": ["1024x768"], "images_with_exif_focal_35mm": 0, "exif_keys_seen": []}` |
+| scene_gate | ok | 6.25 | 1507.0 / - | - | - / - | - | `{"images": 3}` | `{"groups": [3], "verified_pairs": 3, "excluded": 0, "unlinked": [], "uncertain_links": []}` |
+| pose | failed | 22.11 | 1530.0 / 590.0 | 476.0 | 8.0 / 8.0 | 117.0 | `{"images": 3}` | `{}` |
+
+**Failures / rejections**
+
+- `pose` FAILED: `VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)
+command: C:\Users\shres\tools\colmap-extracted\bin\colmap.EXE mapper --database_path C:\Users\shres\AppData\Local\Temp\kilo\smoke3\colmap-sessions\world\staging\database.db --image_path C:\Users\shres\AppData\Local\Temp\kilo\smoke3\colmap-sessions\world\staging\images --output_path C:\Users\shres\AppData\Local\Temp\kilo\smoke3\colmap-sessions\world\staging\sparse_full_try0 --Mapper.random_seed 0
+stderr tail:
+I20261212 14:06:04.678483 31092 `
+
+**Every fallback / skip taken**
+
+- `ladder` @ `ladder.attempts[0]` [failed]: "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\smoke3\\colmap-sessions\\world\\sta -- effect: "level achieved: single-image visual hypothesis"
+- `ladder` @ `ladder.degraded` [degraded]: "multi-view reconstruction of 3 images failed; 3 photographs kept as independent single-view hypotheses (their relative placement is unknown)" -- effect: "grades the job partial"
+
+**Models / checkpoints actually opened**
+
+- `C:\Users\shres\.cache\torch\hub\checkpoints\depth-save.pth` 4.2 MB sha256 `9c2ee4ded238892d...` stages ['scene_gate', 'ladder_after_pose'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\dpt_hybrid_384.pt` 469.9 MB sha256 `501f0c75b3bca7da...` stages ['ladder_after_pose'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth` 169.8 MB sha256 `bf2d0c1efbc936ee...` stages ['ladder_after_pose'] via python open()
+
+**COLMAP `staging`**: models [], registered per model [], images in db 3, two_view_geometries {"pairs_total": 3, "pairs_with_inliers": 3, "inlier_hist": {"0-0": 0, "1-14": 0, "15-29": 0, "30-49": 1, "50-99": 2, "100-199": 0, "200-499": 0, "500-+": 0}, "config_counts": {"3": 2, "6": 1}}
+
+**Independent SIFT+RANSAC check**: `{"images": 3, "pairs": 3, "inlier_hist": {"0-0": 0, "1-14": 0, "15-29": 3, "30-49": 0, "50-99": 0, "100-199": 0, "200-499": 0, "500-+": 0}, "pairs_ge_30": 0, "pairs_ge_100": 0, "median_inliers": 18.0, "components_at_30_inliers": [1, 1, 1]}`
+
+**Room-geometry validation `smoke3`**: verdict `no_violations_found_with_unknowns`, errors 0, warnings 0, unknown 30; checks `{"duplicate_walls": "unknown", "room_closure": "not_applicable", "footprint_validity": "not_applicable", "openings": "unknown", "surface_bounding": "unknown", "attachments": "unknown", "camera_conflicts": "unknown", "topology": "unknown"}`; rooms `{}`; context `{"up_axis": null, "scale_state": "unknown_or_relative", "walls": 16, "walls_readable": 0, "rooms": 0, "cameras": 3}`
+
+warnings logged: 0
+
+## Run `probe6`
+
+- images: `datasets/south_building/images` (6 used), run at 2026-12-12T14:29:37, RTX 4050 6GB laptop, Windows; COLMAP colmap
+- intrinsics before solve: `{"image_size": [1024, 768], "intrinsics": null, "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"}`
+- ladder: `{"wall_s": 263.62, "peak_rss_mb": 1719.0, "peak_child_colmap_rss_mb": 1127.0, "exception": null, "level": 0, "level_name": "single-image visual hypothesis", "model_state": "ROUGH", "attempts": [{"level": 2, "name": "sparse photogrammetric reconstruction", "outcome": "failed", "elapsed_s": 59.598, "detail": "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\staging\\database.db --image_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo"}, {"level": 0, "name": "single-image visual hypothesis", "outcome": "succeeded", "elapsed_s": 197.701, "detail": "6 independent single-view hypotheses fused (unregis`
+
+| stage | status | wall s | peak RSS MB (proc / colmap child) | min free RAM MB | torch CUDA peak / residual MB | GPU used MB (whole device) | inputs | outputs |
+|---|---|---|---|---|---|---|---|---|
+| evidence_resolve | succeeded | 0.01 | - / - | - | - / - | - | `{"files": 6}` | `{"unique": 6, "exact_duplicates_dropped": 0}` |
+| evidence_quality | succeeded | 0.18 | 646.0 / - | - | - / - | - | `{"images": 6}` | `{"ok": 6, "geometry_eligible": 6, "evidence_class": {"photograph_unverified": 6}, "sizes": ["1024x768"], "images_with_exif_focal_35mm": 0, "exif_keys_seen": []}` |
+| scene_gate | ok | 42.74 | 3472.0 / - | - | - / - | - | `{"images": 6}` | `{"groups": [6], "verified_pairs": 11, "excluded": 0, "unlinked": [], "uncertain_links": [{"a": "ev_001", "b": "ev_004", "matches": 18, "inliers": 11, "inlier_ratio": 0.6111}, {"a": "ev_003", "b": "ev_005", "matches": 37, "inliers": 11, "inlier_ratio": 0.2973}]}` |
+| pose | failed | 59.53 | 244.0 / 1127.0 | 2725.0 | 8.0 / 8.0 | 109.0 | `{"images": 6}` | `{}` |
+
+**Failures / rejections**
+
+- `pose` FAILED: `VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)
+command: C:\Users\shres\tools\colmap-extracted\bin\colmap.EXE mapper --database_path C:\Users\shres\AppData\Local\Temp\kilo\probe6\colmap-sessions\world\staging\database.db --image_path C:\Users\shres\AppData\Local\Temp\kilo\probe6\colmap-sessions\world\staging\images --output_path C:\Users\shres\AppData\Local\Temp\kilo\probe6\colmap-sessions\world\staging\sparse_full_try0 --Mapper.random_seed 0
+stderr tail:
+I20261212 14:26:15.337018 29100 `
+
+**Every fallback / skip taken**
+
+- `ladder` @ `ladder.attempts[0]` [failed]: "VerticalSliceError: reconstruction stage failed: all candidate backends failed or declined: ColmapReconstructionBackend: ReconstructionStepError: colmap mapper failed (exit 1)\ncommand: C:\\Users\\shres\\tools\\colmap-extracted\\bin\\colmap.EXE mapper --database_path C:\\Users\\shres\\AppData\\Local\\Temp\\kilo\\probe6\\colmap-sessions\\world\\sta -- effect: "level achieved: single-image visual hypothesis"
+- `ladder` @ `ladder.degraded` [degraded]: "multi-view reconstruction of 6 images failed; 6 photographs kept as independent single-view hypotheses (their relative placement is unknown)" -- effect: "grades the job partial"
+
+**Models / checkpoints actually opened**
+
+- `C:\Users\shres\.cache\torch\hub\checkpoints\depth-save.pth` 4.2 MB sha256 `9c2ee4ded238892d...` stages ['scene_gate', 'ladder_after_pose'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\dpt_hybrid_384.pt` 469.9 MB sha256 `501f0c75b3bca7da...` stages ['ladder_after_pose'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth` 169.8 MB sha256 `bf2d0c1efbc936ee...` stages ['ladder_after_pose'] via python open()
+
+**COLMAP `staging`**: models [], registered per model [], images in db 6, two_view_geometries {"pairs_total": 15, "pairs_with_inliers": 6, "inlier_hist": {"0-0": 9, "1-14": 0, "15-29": 1, "30-49": 2, "50-99": 3, "100-199": 0, "200-499": 0, "500-+": 0}, "config_counts": {"0": 9, "3": 5, "6": 1}}
+
+**Independent SIFT+RANSAC check**: `{"images": 6, "pairs": 15, "inlier_hist": {"0-0": 0, "1-14": 9, "15-29": 6, "30-49": 0, "50-99": 0, "100-199": 0, "200-499": 0, "500-+": 0}, "pairs_ge_30": 0, "pairs_ge_100": 0, "median_inliers": 13.0, "components_at_30_inliers": [1, 1, 1, 1, 1, 1]}`
+
+**Room-geometry validation `probe6`**: verdict `no_violations_found_with_unknowns`, errors 0, warnings 0, unknown 55; checks `{"duplicate_walls": "unknown", "room_closure": "not_applicable", "footprint_validity": "not_applicable", "openings": "unknown", "surface_bounding": "unknown", "attachments": "unknown", "camera_conflicts": "unknown", "topology": "unknown"}`; rooms `{}`; context `{"up_axis": null, "scale_state": "unknown_or_relative", "walls": 31, "walls_readable": 0, "rooms": 0, "cameras": 6}`
+
+warnings logged: 0
+
+## Run `probe12`
+
+- images: `datasets/south_building/images` (12 used), run at 2026-12-12T14:38:57, RTX 4050 6GB laptop, Windows; COLMAP colmap
+- intrinsics before solve: `{"image_size": [1024, 768], "intrinsics": null, "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"}`
+- ladder: `{"wall_s": 216.32, "peak_rss_mb": 1335.0, "peak_child_colmap_rss_mb": 2198.0, "exception": null, "level": 2, "level_name": "sparse photogrammetric reconstruction", "model_state": "PARTIAL", "attempts": [{"level": 2, "name": "sparse photogrammetric reconstruction", "outcome": "succeeded", "elapsed_s": 201.941, "detail": "3/12 cameras registered"}, {"level": 3, "name": "dense reconstruction", "outcome": "skipped", "detail": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 78 sparse structure points (needs >= 300)"}], "degraded": ["registration 'partial': 3/12 cameras"], "scale_state": "relative", "registered": 3, "inputs": 12, "excluded": [], "entities": 3, "entity_types": {"wall": 2, "structure": 1}}`
+
+| stage | status | wall s | peak RSS MB (proc / colmap child) | min free RAM MB | torch CUDA peak / residual MB | GPU used MB (whole device) | inputs | outputs |
+|---|---|---|---|---|---|---|---|---|
+| evidence_resolve | succeeded | 0.03 | - / - | - | - / - | - | `{"files": 12}` | `{"unique": 12, "exact_duplicates_dropped": 0}` |
+| evidence_quality | succeeded | 0.35 | 651.0 / - | - | - / - | - | `{"images": 12}` | `{"ok": 12, "geometry_eligible": 12, "evidence_class": {"photograph_unverified": 12}, "sizes": ["1024x768"], "images_with_exif_focal_35mm": 0, "exif_keys_seen": []}` |
+| scene_gate | ok | 121.42 | 4067.0 / - | - | - / - | - | `{"images": 12}` | `{"groups": [12], "verified_pairs": 45, "excluded": 0, "unlinked": [], "uncertain_links": [{"a": "ev_001", "b": "ev_004", "matches": 18, "inliers": 11, "inlier_ratio": 0.6111}, {"a": "ev_001", "b": "ev_006", "matches": 24, "inliers": 10, "inlier_ratio": 0.4167}, {"a": "ev_001", "b": "ev_007", "matche` |
+| pose | degraded | 135.35 | 248.0 / 2199.0 | 2996.0 | 8.0 / 8.0 | 668.0 | `{"images": 12}` | `{"cameras_registered": 3, "sparse_points": 78, "registration_status": "partial"}` |
+| scale | succeeded | 0.11 | 142.0 / 0.0 | 4478.0 | 8.0 / 8.0 | None | `{}` | `{"scale_state": "relative", "meters_per_unit": null, "note": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled"}` |
+| depth | succeeded | 14.89 | 1110.0 / 0.0 | 2804.0 | 654.0 / 26.0 | 992.0 | `{}` | `{"metric_depth_maps": 3}` |
+| layout | succeeded | 8.19 | 610.0 / 0.0 | 3858.0 | 26.0 / 26.0 | 254.0 | `{}` | `{"entities": 2}` |
+| perception | succeeded | 40.15 | 1302.0 / 0.0 | 2812.0 | 3192.0 / 90.0 | 3800.0 | `{"metric_depth_maps": 3, "images": 12}` | `{"status": "ran", "views_segmented": 3, "masks_considered": 7, "hypotheses_lifted": 7, "candidates_merged": 0, "entities_promoted": 0}` |
+| mesh | skipped | 0.0 | 1026.0 / 0.0 | 2828.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["facts"]}` |
+| dense | skipped | 0.01 | 1026.0 / 0.0 | 2836.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["world", "diagnostics", "dense_mvs_facts", "dense_gate_facts", "structure_facts", "plane_sweep_facts", "fusion_facts"]}` |
+| detail | succeeded | 0.25 | 1026.0 / 0.0 | 2836.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["facts"]}` |
+| finalize | succeeded | 0.06 | 1026.0 / 0.0 | 2837.0 | 90.0 / 90.0 | None | `{}` | `{}` |
+
+**Observations (perception)**: `{"detections_2d": 7, "masks_considered": 7, "lifted_to_3d": 7, "merged_candidates": 0, "promoted_entities": 0, "association_decisions": {"DIFFERENT_ENTITY": 7}, "dropped_candidates_by_reason": {"outside_scene": 7}, "mask_source": {"requested": "sam2", "sam2": 7, "depth_band": 0, "fallback_reason": null}, "appearance": {"requested": "dinov2", "embedded": 0, "skipped": 0, "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""}}`
+
+**Failures / rejections**
+
+- none
+
+**Every fallback / skip taken**
+
+- `pose` @ `StageResult.warnings` [degraded]: "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=827.6px, trust=estimated)" -- effect: "see reason"
+- `pose` @ `StageResult.warnings` [degraded]: "registration_status='partial': 3/12 cameras registered" -- effect: "see reason"
+- `layout` @ `<stage>` [unavailable]: "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)" -- effect: "NOT STATED by the pipeline"
+- `layout` @ `scene_gate` [degraded]: "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded" -- effect: "NOT STATED by the pipeline"
+- `layout` @ `StageResult.warnings` [succeeded]: "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)" -- effect: "see reason"
+- `layout` @ `StageResult.warnings` [succeeded]: "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)" -- effect: "see reason"
+- `perception` @ `resolution.appearance` [fallback]: null -- effect: "NOT STATED by the pipeline"
+- `perception` @ `masks` [fallback]: null -- effect: "NOT STATED by the pipeline"
+- `mesh` @ `<stage>` [skipped]: "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)" -- effect: "NOT STATED by the pipeline"
+- `mesh` @ `StageResult.warnings` [skipped]: "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))" -- effect: "see reason"
+- `dense` @ `fusion` [skipped]: "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters" -- effect: "NOT STATED by the pipeline"
+- `dense` @ `StageResult.warnings` [skipped]: "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)" -- effect: "see reason"
+- `dense` @ `StageResult.warnings` [skipped]: "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))" -- effect: "see reason"
+- `dense` @ `StageResult.warnings` [skipped]: "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)" -- effect: "see reason"
+- `ladder` @ `ladder.attempts[1]` [skipped]: "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 78 sparse structure points (needs >= 300)" -- effect: "level achieved: sparse photogrammetric reconstruction"
+- `ladder` @ `ladder.degraded` [degraded]: "registration 'partial': 3/12 cameras" -- effect: "grades the job partial"
+
+**Models / checkpoints actually opened**
+
+- `C:\Users\shres\.cache\torch\hub\checkpoints\depth-save.pth` 4.2 MB sha256 `9c2ee4ded238892d...` stages ['scene_gate', 'ladder_after_finalize'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\dpt_hybrid_384.pt` 469.9 MB sha256 `501f0c75b3bca7da...` stages ['depth', 'ladder_after_finalize'] via python open()
+
+**COLMAP `staging`**: models ['0'], registered per model [3], images in db 12, two_view_geometries {"pairs_total": 66, "pairs_with_inliers": 19, "inlier_hist": {"0-0": 47, "1-14": 0, "15-29": 4, "30-49": 5, "50-99": 4, "100-199": 2, "200-499": 3, "500-+": 1}, "config_counts": {"6": 8, "0": 47, "3": 11}}
+
+**Independent SIFT+RANSAC check**: `{"images": 12, "pairs": 66, "inlier_hist": {"0-0": 0, "1-14": 48, "15-29": 9, "30-49": 4, "50-99": 1, "100-199": 2, "200-499": 2, "500-+": 0}, "pairs_ge_30": 9, "pairs_ge_100": 4, "median_inliers": 11.0, "components_at_30_inliers": [7, 1, 1, 1, 1, 1]}`
+
+**Room-geometry validation `probe12`**: verdict `no_violations_found_with_unknowns`, errors 0, warnings 0, unknown 4; checks `{"duplicate_walls": "unknown", "room_closure": "not_applicable", "footprint_validity": "not_applicable", "openings": "not_applicable", "surface_bounding": "not_applicable", "attachments": "not_applicable", "camera_conflicts": "partial", "topology": "unknown"}`; rooms `{}`; context `{"up_axis": "y", "scale_state": "unknown_or_relative", "walls": 2, "walls_readable": 0, "rooms": 0, "cameras": 3}`
+
+warnings logged: 2
+
+## Run `golden_12_run2`
+
+- images: `datasets/south_building/images` (12 used), run at 2026-12-12T14:48:42, RTX 4050 6GB laptop, Windows; COLMAP colmap
+- intrinsics before solve: `{"image_size": [1024, 768], "intrinsics": null, "note": "no EXIF focal length or earlier COLMAP intrinsics: intrinsics unset, dependent stages skip"}`
+- ladder: `{"wall_s": 306.5, "peak_rss_mb": 1272.0, "peak_child_colmap_rss_mb": 2198.0, "exception": null, "level": 2, "level_name": "sparse photogrammetric reconstruction", "model_state": "PARTIAL", "attempts": [{"level": 2, "name": "sparse photogrammetric reconstruction", "outcome": "succeeded", "elapsed_s": 287.151, "detail": "3/12 cameras registered"}, {"level": 3, "name": "dense reconstruction", "outcome": "skipped", "detail": "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 76 sparse structure points (needs >= 300)"}], "degraded": ["registration 'partial': 3/12 cameras"], "scale_state": "relative", "registered": 3, "inputs": 12, "excluded": [], "entities": 4, "entity_types": {"wall": 2, "window": 1, "structure": 1}}`
+
+| stage | status | wall s | peak RSS MB (proc / colmap child) | min free RAM MB | torch CUDA peak / residual MB | GPU used MB (whole device) | inputs | outputs |
+|---|---|---|---|---|---|---|---|---|
+| evidence_resolve | succeeded | 0.03 | - / - | - | - / - | - | `{"files": 12}` | `{"unique": 12, "exact_duplicates_dropped": 0}` |
+| evidence_quality | succeeded | 0.38 | 652.0 / - | - | - / - | - | `{"images": 12}` | `{"ok": 12, "geometry_eligible": 12, "evidence_class": {"photograph_unverified": 12}, "sizes": ["1024x768"], "images_with_exif_focal_35mm": 0, "exif_keys_seen": []}` |
+| scene_gate | ok | 135.9 | 4330.0 / - | - | - / - | - | `{"images": 12}` | `{"groups": [12], "verified_pairs": 45, "excluded": 0, "unlinked": [], "uncertain_links": [{"a": "ev_001", "b": "ev_004", "matches": 18, "inliers": 11, "inlier_ratio": 0.6111}, {"a": "ev_001", "b": "ev_006", "matches": 24, "inliers": 10, "inlier_ratio": 0.4167}, {"a": "ev_001", "b": "ev_007", "matche` |
+| pose | degraded | 179.08 | 237.0 / 2198.0 | 1173.0 | 8.0 / 8.0 | 3973.0 | `{"images": 12}` | `{"cameras_registered": 3, "sparse_points": 76, "registration_status": "partial"}` |
+| scale | succeeded | 0.16 | 62.0 / 0.0 | 2244.0 | 8.0 / 8.0 | None | `{}` | `{"scale_state": "relative", "meters_per_unit": null, "note": "no metric reference supplied -- reconstruction stays in arbitrary model units (RELATIVE); all measurements derived from it are unit-less model distances, NOT meters | working unit: solver units scaled"}` |
+| depth | succeeded | 19.73 | 1272.0 / 0.0 | 795.0 | 654.0 / 26.0 | 1393.0 | `{}` | `{"metric_depth_maps": 3}` |
+| layout | succeeded | 20.63 | 599.0 / 223.0 | 1903.0 | 26.0 / 26.0 | 833.0 | `{}` | `{"entities": 3}` |
+| perception | succeeded | 62.34 | 1234.0 / 1715.0 | 483.0 | 3192.0 / 90.0 | 5123.0 | `{"metric_depth_maps": 3, "images": 12}` | `{"status": "ran", "views_segmented": 3, "masks_considered": 7, "hypotheses_lifted": 7, "candidates_merged": 0, "entities_promoted": 0}` |
+| mesh | skipped | 0.01 | 642.0 / 0.0 | 3357.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["facts"]}` |
+| dense | skipped | 0.01 | 642.0 / 0.0 | 3313.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["world", "diagnostics", "dense_mvs_facts", "dense_gate_facts", "structure_facts", "plane_sweep_facts", "fusion_facts"]}` |
+| detail | succeeded | 0.3 | 642.0 / 0.0 | 3300.0 | 90.0 / 90.0 | None | `{}` | `{"keys": ["facts"]}` |
+| finalize | succeeded | 0.11 | 642.0 / 0.0 | 3301.0 | 90.0 / 90.0 | None | `{}` | `{}` |
+
+**Observations (perception)**: `{"detections_2d": 7, "masks_considered": 7, "lifted_to_3d": 7, "merged_candidates": 0, "promoted_entities": 0, "association_decisions": {"DIFFERENT_ENTITY": 7}, "dropped_candidates_by_reason": {"outside_scene": 2, "weak_single_view": 5}, "mask_source": {"requested": "sam2", "sam2": 7, "depth_band": 0, "fallback_reason": null}, "appearance": {"requested": "dinov2", "embedded": 0, "skipped": 0, "fallback_reason": "DINOv2 is not available locally (We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached files.\nCheck your internet connection or see how to run the library in offline mode at 'https://huggingface.co/docs/transformers/installation#offline-mode'.); fetch once with python -c \"from huggingface_hub import snapshot_download as d; d('facebook/dinov2-small')\""}}`
+
+**Failures / rejections**
+
+- none
+
+**Every fallback / skip taken**
+
+- `pose` @ `StageResult.warnings` [degraded]: "no trusted intrinsics: using the focal length COLMAP estimated for this run (fx=935.9px, trust=estimated)" -- effect: "see reason"
+- `pose` @ `StageResult.warnings` [degraded]: "registration_status='partial': 3/12 cameras registered" -- effect: "see reason"
+- `layout` @ `<stage>` [unavailable]: "no learned single-image room-layout estimator is installed: HorizonNet/LayoutNet weights are not in this repository and installing a specific model is a product decision (plan section 6, item 3)" -- effect: "NOT STATED by the pipeline"
+- `layout` @ `scene_gate` [degraded]: "scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded" -- effect: "NOT STATED by the pipeline"
+- `layout` @ `StageResult.warnings` [succeeded]: "scene_gate: degraded (scene type could not be measured (segmenter unavailable or too little labelled evidence); interior stages ran unguarded)" -- effect: "see reason"
+- `layout` @ `StageResult.warnings` [succeeded]: "layout_evidence: unavailable (no layout/<stem>.json sidecars in the capture)" -- effect: "see reason"
+- `perception` @ `resolution.appearance` [fallback]: null -- effect: "NOT STATED by the pipeline"
+- `perception` @ `masks` [fallback]: null -- effect: "NOT STATED by the pipeline"
+- `mesh` @ `<stage>` [skipped]: "world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge)" -- effect: "NOT STATED by the pipeline"
+- `mesh` @ `StageResult.warnings` [skipped]: "mesh: skipped (world is not METRIC-scale -- meshing unit-less points would silently claim meters (set mesh_allow_relative_scale=True to reconstruct the surface in the declared SfM gauge))" -- effect: "see reason"
+- `dense` @ `fusion` [skipped]: "world is not METRIC-scale -- fusing unit-less ranges would silently claim meters" -- effect: "NOT STATED by the pipeline"
+- `dense` @ `StageResult.warnings` [skipped]: "dense_mvs: disabled (dense MVS is off by default (heavyweight GPU stage); set dense_mvs_enabled=True and name the capture paths to run it)" -- effect: "see reason"
+- `dense` @ `StageResult.warnings` [skipped]: "plane_sweep: disabled (CPU plane sweep is opt-in (set plane_sweep_enabled=True))" -- effect: "see reason"
+- `dense` @ `StageResult.warnings` [skipped]: "fusion: skipped (world is not METRIC-scale -- fusing unit-less ranges would silently claim meters)" -- effect: "see reason"
+- `ladder` @ `ladder.attempts[1]` [skipped]: "registration: 3 of 12 photographs registered (25%; needs >= 80%); structure: 76 sparse structure points (needs >= 300)" -- effect: "level achieved: sparse photogrammetric reconstruction"
+- `ladder` @ `ladder.degraded` [degraded]: "registration 'partial': 3/12 cameras" -- effect: "grades the job partial"
+
+**Models / checkpoints actually opened**
+
+- `C:\Users\shres\.cache\torch\hub\checkpoints\depth-save.pth` 4.2 MB sha256 `9c2ee4ded238892d...` stages ['scene_gate', 'ladder_after_finalize'] via python open()
+- `C:\Users\shres\.cache\torch\hub\checkpoints\dpt_hybrid_384.pt` 469.9 MB sha256 `501f0c75b3bca7da...` stages ['depth', 'ladder_after_finalize'] via python open()
+
+**COLMAP `staging`**: models ['0'], registered per model [3], images in db 12, two_view_geometries {"pairs_total": 66, "pairs_with_inliers": 18, "inlier_hist": {"0-0": 48, "1-14": 0, "15-29": 3, "30-49": 5, "50-99": 4, "100-199": 2, "200-499": 3, "500-+": 1}, "config_counts": {"0": 48, "3": 10, "6": 8}}
+
+**Independent SIFT+RANSAC check**: `{"images": 12, "pairs": 66, "inlier_hist": {"0-0": 0, "1-14": 48, "15-29": 9, "30-49": 4, "50-99": 1, "100-199": 2, "200-499": 2, "500-+": 0}, "pairs_ge_30": 9, "pairs_ge_100": 4, "median_inliers": 11.0, "components_at_30_inliers": [7, 1, 1, 1, 1, 1]}`
+
+**Room-geometry validation `golden_12_run2`**: verdict `no_violations_found_with_unknowns`, errors 0, warnings 0, unknown 5; checks `{"duplicate_walls": "unknown", "room_closure": "not_applicable", "footprint_validity": "not_applicable", "openings": "unknown", "surface_bounding": "not_applicable", "attachments": "not_applicable", "camera_conflicts": "partial", "topology": "unknown"}`; rooms `{}`; context `{"up_axis": "y", "scale_state": "unknown_or_relative", "walls": 2, "walls_readable": 0, "rooms": 0, "cameras": 3}`
+
+warnings logged: 2
+

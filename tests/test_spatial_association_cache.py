@@ -18,7 +18,7 @@ from benchmarks.spatial.synth import (
 )
 from reconstruction.spatial.association import AssociationConfig, associate_structure
 from reconstruction.spatial.multiview import MultiViewConfig, optimize_multiview
-from reconstruction.spatial.sparse_lm import solve_sparse_lm
+from engine.math.sparse_lm import solve_sparse_lm
 
 
 def _sig(r):

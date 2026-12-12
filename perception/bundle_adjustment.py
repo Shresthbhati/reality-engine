@@ -2,7 +2,7 @@
 
 Jointly optimises camera poses (rotation + translation) and 3D point
 positions to minimise reprojection error across all views. Built on the
-exact sparse Levenberg-Marquardt solver (reconstruction/spatial/sparse_lm.py)
+exact sparse Levenberg-Marquardt solver (engine/math/sparse_lm.py)
 and the camera model (world_ir.camera.PinholeCamera).
 
 Conventions:
@@ -36,7 +36,7 @@ from scipy.sparse import csr_matrix, diags, identity
 from scipy.sparse.linalg import splu
 
 from perception.camera_pose_graph import rotation_exp, rotation_log
-from reconstruction.spatial.sparse_lm import solve_sparse_lm, LMResult
+from engine.math.sparse_lm import solve_sparse_lm, LMResult
 from world_ir.camera import CameraIntrinsics, PinholeCamera, quat_to_matrix
 
 

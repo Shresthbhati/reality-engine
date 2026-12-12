@@ -37,7 +37,7 @@ from scipy.sparse.linalg import splu
 
 from .association import AssociationConfig, associate_structure
 from .model import Kind, StructuralObservation
-from .sparse_lm import _rho_and_weight, solve_sparse_lm
+from engine.math.sparse_lm import _rho_and_weight, solve_sparse_lm
 
 
 @dataclass(frozen=True)

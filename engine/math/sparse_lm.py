@@ -12,6 +12,8 @@ diagonal scaling absorbing the unit mismatch. W holds the IRLS weights rho'(z) o
 
 Termination is reported, never hidden: status 1 gradient, 2 cost change, 3 step size, 0 evaluation limit; `success` is False
 only for 0. The returned Jacobian is sqrt(W) J, the matrix whose J^T J approximates the robust Hessian (used for covariance).
+
+Shared location: engine.math (a layer both perception and reconstruction may import without crossing the sibling boundary).
 """
 
 from __future__ import annotations

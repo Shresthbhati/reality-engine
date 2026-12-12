@@ -20,14 +20,14 @@ from world_ir.world_v1 import WorldIR
 EVIDENCE = {"scale_factor": 1.0, "overlap_ratio": 0.92, "feature_inlier_ratio": 0.9}
 
 
-def _reconstruct(client: TestClient, sid: str) -> None:
+def _reconstruct(client: TestClient, sid: str) -> None:  # noqa: F811
     r = client.post(f"/api/sessions/{sid}/reconstruct")
     assert r.status_code == 200, r.text
     job = _wait(client, r.json()["job_id"])
     assert job["status"] in ("succeeded", "partial"), job
 
 
-def _head(client: TestClient, wid: str) -> str:
+def _head(client: TestClient, wid: str) -> str:  # noqa: F811
     return client.get(f"/api/worlds/{wid}").json()["current_version_id"]
 
 
@@ -39,7 +39,7 @@ def _cand_with_new_room() -> dict:
     return cand.to_dict()
 
 
-def _propose(client: TestClient, wid: str, sid: str, **body):
+def _propose(client: TestClient, wid: str, sid: str, **body):  # noqa: F811
     return client.post(f"/api/worlds/{wid}/adoptions", json={"session_id": sid, **body})
 
 
@@ -143,7 +143,7 @@ def test_an_unknown_session_without_a_candidate_is_not_found(client, tmp_path, m
 
 
 # ----------------------------------------------------------------------------------------- G2: stale-safe commit
-def _correct_an_entity(client: TestClient, wid: str) -> tuple[str, str, str]:
+def _correct_an_entity(client: TestClient, wid: str) -> tuple[str, str, str]:  # noqa: F811
     """A user correction on the current version: returns (entity_id, new_name, new_version_id)."""
     v1 = _head(client, wid)
     entities = client.get(f"/api/worlds/{wid}/worldir").json()["entities"]

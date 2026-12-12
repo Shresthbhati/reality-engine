@@ -2486,6 +2486,51 @@
         }
       }
     },
+    "/api/worlds/{world_id}/derived-artifacts": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "List Derived Artifacts",
+        "description": "List world exports and identify those built from a version older than HEAD.",
+        "operationId": "list_derived_artifacts_api_worlds__world_id__derived_artifacts_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Derived Artifacts Api Worlds  World Id  Derived Artifacts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/commit": {
       "post": {
         "tags": [
@@ -8264,6 +8309,30 @@
         }
       }
     },
+    "/api/system/workers": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Worker Health",
+        "description": "Aggregate queue depth and worker liveness.\n\nTenant-scoped for ordinary callers; system administrators receive the\nfleet-wide view. Only counts are returned -- never job payloads, errors,\nidentifiers or other tenants' data.",
+        "operationId": "get_worker_health_api_system_workers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Worker Health Api System Workers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/intent": {
       "put": {
         "tags": [
@@ -9590,6 +9659,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs": {
+      "get": {
+        "tags": [
+          "evidence-world"
+        ],
+        "summary": "Get Spatial Inputs",
+        "description": "Return the persisted, versioned spatial inputs for an authorized evidence-world run.",
+        "operationId": "get_spatial_inputs_api_worlds__world_id__evidence_world__run_id__spatial_inputs_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Spatial Inputs Api Worlds  World Id  Evidence World  Run Id  Spatial Inputs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/evidence-world/{run_id}": {
       "get": {
         "tags": [
@@ -10798,60 +10921,6 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Handler Api Worlds  World Id  Evidence World  Run Id  Refinement Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs": {
-      "get": {
-        "tags": [
-          "evidence-world"
-        ],
-        "summary": "Get Spatial Inputs V1",
-        "description": "Validated ``spatial_inputs.v1`` payload emitted by perception for this run (404 when absent).",
-        "operationId": "get_spatial_inputs_v1_api_worlds__world_id__evidence_world__run_id__spatial_inputs_get",
-        "parameters": [
-          {
-            "name": "world_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "World Id"
-            }
-          },
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Spatial Inputs V1 Api Worlds  World Id  Evidence World  Run Id  Spatial Inputs Get"
                 }
               }
             }

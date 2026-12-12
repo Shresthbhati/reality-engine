@@ -44,16 +44,28 @@ def run_ruff() -> tuple[int, dict[str, int], dict[str, int]]:
                           cwd=str(ROOT), capture_output=True, text=True)
     try:
         items = json.loads(proc.stdout)
-    except Exception:
-        items = []
+    except Exception as exc:
+        # Ruff exits 0 (clean) or 1 (violations). Unparsable output means it did not run;
+        # counting that as zero would silently empty the ratchet.
+        raise ToolUnavailable(f"ruff produced no JSON (exit {proc.returncode}): {(proc.stderr or proc.stdout).strip()[:400]}") from exc
     by_code: collections.Counter[str] = collections.Counter(i.get("code", "UNKNOWN") for i in items)
     by_file: collections.Counter[str] = collections.Counter(_norm(i["filename"]) for i in items if "filename" in i)
     return len(items), dict(by_code), dict(by_file)
 
 
+class ToolUnavailable(RuntimeError):
+    """The tool could not run, so its count is unknown -- never report that as zero."""
+
+
 def run_mypy() -> tuple[int, dict[str, int]]:
     proc = subprocess.run([sys.executable, "-m", "mypy", MYPY_ENTRYPOINT, "--ignore-missing-imports", "--no-error-summary"],
                           cwd=str(ROOT), capture_output=True, text=True)
+    # mypy exits 0 (clean) or 1 (errors found). Anything else means it did not run:
+    # e.g. "No module named mypy" also exits 1 with an empty stdout, which used to be
+    # recorded as a 0-error baseline (PR #479 did exactly that).
+    if proc.returncode not in (0, 1) or (proc.returncode == 1 and not proc.stdout.strip()
+                                         and "error:" not in proc.stderr):
+        raise ToolUnavailable(f"mypy did not run (exit {proc.returncode}): {(proc.stderr or proc.stdout).strip()[:400]}")
     by_file: collections.Counter[str] = collections.Counter()
     for line in proc.stdout.splitlines():
         m = _MYPY_LINE.match(line)
@@ -63,6 +75,8 @@ def run_mypy() -> tuple[int, dict[str, int]]:
 
 
 def measure() -> dict:
+    if subprocess.run([sys.executable, "-m", "mypy", "--version"], capture_output=True).returncode != 0:
+        raise ToolUnavailable("mypy is not installed in this interpreter; install it before measuring or recording a baseline")
     ruff_total, ruff_by_code, ruff_by_file = run_ruff()
     mypy_total, mypy_by_file = run_mypy()
     return {"ruff_total": ruff_total, "ruff_by_code": ruff_by_code, "ruff_by_file": ruff_by_file,
@@ -95,12 +109,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write-baseline", action="store_true", help="record the current counts as the baseline (lower only)")
     ap.add_argument("--allow-increase", action="store_true", help="with --write-baseline: accept a HIGHER baseline (review!)")
     ap.add_argument("--fail-on-regression", action="store_true", help="fail if the total or any file is worse than baseline")
+    ap.add_argument("--json-out", type=Path, default=None,
+                    help="write the measured counts to this path (even when the ratchet fails), so a baseline can be "
+                         "recorded from the same platform that enforces it")
     args = ap.parse_args(argv)
 
     print("Running static analysis ratchet...")
-    cur = measure()
+    try:
+        cur = measure()
+    except ToolUnavailable as exc:
+        print(f"ERROR: cannot measure static analysis: {exc}", file=sys.stderr)
+        return 2
     print(f"Ruff violations: {cur['ruff_total']} in {len(cur['ruff_by_file'])} files")
     print(f"Mypy errors (via {MYPY_ENTRYPOINT}): {cur['mypy_total']} in {len(cur['mypy_by_file'])} files")
+    if args.json_out is not None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(cur, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        print(f"Wrote measured counts to {args.json_out}")
     old = json.loads(BASELINE_PATH.read_text(encoding="utf-8")) if BASELINE_PATH.exists() else None
 
     if args.write_baseline:

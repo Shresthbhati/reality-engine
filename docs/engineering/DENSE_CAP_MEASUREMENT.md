@@ -48,6 +48,23 @@ So `patch_match_stereo` does use the GPU. The earlier 752.202 s figure was
 measured with the device *unrecorded*; with the GPU confirmed in use, the
 capped stage is far faster. Single runs, no claim of reproducibility.
 
+The full-resolution baseline was re-run on 2026-12-12 with the same
+instrumentation, from `ws_default/staging` into
+`C:/tmp/re_reg/dense_baseline_full`, and recorded in
+docs/benchmarks/dense_mvs_south_building_25cam.json under
+`instrumented_rerun_2026_12_12`:
+
+- `stereo_device`: `cuda (4 compute apps observed)`
+- `stereo_compute_app_count`: 4
+- `peak_gpu_memory_mb`: 1397.0 MiB (RTX 4050 Laptop, 6141 MiB total)
+- `patch_match_stereo`: 441.477 s, wall 463.4 s, 259,602 fused points
+
+That run also shows the coverage step completes on the full-res cloud after
+non-finite rows are filtered: 96.95 % covered at 1 % of the diagonal and
+97.6 % at 2 %, matching the pre-instrumentation baseline. Four compute apps
+were observed because other processes shared the GPU; the peak VRAM figure is
+the whole-GPU peak, as the stage samples `memory.used`.
+
 | Quantity | Baseline (full res, default sources) | Capped (512 px, 3 sources) | Change |
 |---|---|---|---|
 | image_undistorter | 0.689 s | 0.618 s | -0.07 s |
@@ -60,7 +77,7 @@ capped stage is far faster. Single runs, no claim of reproducibility.
 | dense to sparse, median | 0.02969 | 0.0266 | -0.003 |
 | dense to sparse, p90 | 0.1093 | 0.0938 | -0.016 |
 | geometric consistency | on | on | — |
-| stereo device | unrecorded (pre-instrumentation) | cuda (3 apps, 1342 MiB peak) | — |
+| stereo device | cuda (4 apps, 1397 MiB peak, re-run 2026-12-12) | cuda (3 apps, 1342 MiB peak) | — |
 
 ## What this shows
 
@@ -88,11 +105,11 @@ is made. The cap stays opt-in and off.
 
 ## Remaining work
 
-- Re-run the baseline (full res) with the instrumented code to record its
-device and peak VRAM (not yet captured; the full-res chain is ~6 min and
-the run did not finish in this session).
 - Decide, on repeated runs with stable device records, whether the cap, a
-GPU setting, or nothing is the right fix for the 368 s stage.
-- The full-res fused cloud contains ~4254 NaN positions (1.6 %); the
-coverage step in `scripts/dense_cap_experiment.py` must filter non-finite
-points before `cKDTree` or it aborts on real data.
+  GPU setting, or nothing is the right fix for the stereo stage. Single runs
+  only: the full-res stage measured 368.019 s (unrecorded device) and
+  441.477 s (cuda recorded) on different days, so neither number is a
+  benchmark yet.
+- The full-res fused cloud can contain non-finite positions; the coverage
+  step in `scripts/dense_cap_experiment.py` now filters them before
+  `cKDTree`. The 2026-12-12 full-res run completed with that filter in place.

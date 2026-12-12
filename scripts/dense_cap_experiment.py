@@ -71,9 +71,20 @@ def main() -> int:
     facts = run.to_dict() if hasattr(run, "to_dict") else {k: v for k, v in vars(run).items() if not k.startswith("_")}
     dense_ply = workspace / "dense" / "fused.ply"
 
-    sparse = np.asarray(_sparse_points(model_dir), float)
+    sparse_raw = np.asarray(_sparse_points(model_dir), float)
     dense_pts, ply_facts = parse_fused_ply(dense_ply.read_bytes(), return_facts=True)
-    dense = np.asarray([p.position for p in dense_pts], float)
+    dense_raw = np.asarray([p.position for p in dense_pts], float)
+    # Drop non-finite rows (NaN/inf) that occasionally leak out of COLMAP's
+    # fused output; cKDTree and the percentile-based extent cannot handle them
+    # and would abort the whole coverage step.
+    if sparse_raw.ndim == 2 and sparse_raw.size:
+        sparse = sparse_raw[np.isfinite(sparse_raw).all(axis=1)]
+    else:
+        sparse = sparse_raw
+    if dense_raw.ndim == 2 and dense_raw.size:
+        dense = dense_raw[np.isfinite(dense_raw).all(axis=1)]
+    else:
+        dense = dense_raw
 
     def extent(p: np.ndarray) -> float:
         lo, hi = np.percentile(p, 2, axis=0), np.percentile(p, 98, axis=0)

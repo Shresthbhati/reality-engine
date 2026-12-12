@@ -36,7 +36,7 @@ Three kinds of evidence are never mixed, and each box says which it rests on:
 - **Physical ground truth** — photos plus laser/tape measurements under `benchmarks/measured_rooms/PROTOCOL.md`. **None exists yet**, so no dimensional-accuracy claim is made.
 
 ### Must pass
-- [ ] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Not yet shown: the earlier 3.10/3.11 failures were fixed in #323/#324, but the CI run on `main` at `19d62795` had not completed when this was written. Tick this only against a completed green run, with its link.
+- [ ] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Not yet shown: the earlier 3.10/3.11 failures were fixed in #323/#324, but the CI run on `main` at `19d62795` had not completed when this was written. Tick this only against a completed green run, with its link. **Not met (2026-12-12):** PR #490 merged as `d764edf2` with Lint & Type Check, Frontend, Playwright E2E and full-suite shards 1, 2, 5, 7 red; the `main` CI run on that commit (run 48938876864) had the same jobs red while still in progress. Failing tests and owners: `docs/audits/DECEMBER_DIRECTIVE_ACCEPTANCE_AUDIT.md`.
 - [x] The six failing tests are fixed or their capability is removed from the release:
   - `tests/test_capture_quality.py::test_api_frame_picker_keeps_contract_and_falls_back` [Verified]
   - `tests/test_colmap_session.py::test_a_workspace_path_too_long_for_native_colmap_fails_early_with_the_real_cause` [Verified]

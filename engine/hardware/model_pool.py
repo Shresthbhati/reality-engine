@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from engine.runtime.budget import ReservationLedger, ResourceRequest
+from engine.runtime.budget import Reservation, ReservationLedger, ResourceRequest
 
 #: measured on the 6 GB RTX 4050 (BUILD_SPEC B13)
 MEASURED_VRAM_MB = {"grounding_dino_tiny_fp16": 1700.0, "dpt_hybrid": 680.0, "depth_anything_v2_small_fp16": 420.0, "mask_rcnn": 1550.0}
@@ -38,7 +38,7 @@ class ModelPool:
             ledger = ReservationLedger(ram_total=0, vram_total=_mb_to_bytes(self.budget_mb))
         self.ledger = ledger
         # entries: name -> (model, need_bytes, reservation)
-        self._m: OrderedDict[str, tuple[Any, int, object]] = OrderedDict()
+        self._m: OrderedDict[str, tuple[Any, int, Reservation]] = OrderedDict()
         self.loads: dict[str, int] = {}
 
     @property
@@ -61,7 +61,7 @@ class ModelPool:
         unload = getattr(model, "unload", None)
         if callable(unload):
             unload()
-        self.ledger.release(reservation)  # type: ignore[arg-type]
+        self.ledger.release(reservation)
 
     @contextmanager
     def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: float | None = None) -> Iterator[Any]:
@@ -110,6 +110,6 @@ class ModelPool:
             unload = getattr(model, "unload", None)
             if callable(unload):
                 unload()
-            if self.ledger.release(reservation):  # type: ignore[arg-type]
+            if self.ledger.release(reservation):
                 n += 1
         return n

@@ -37,8 +37,12 @@ def gt_faces(room: dict) -> List[Tuple[np.ndarray, float]]:
 
 
 def _geodesic_deg(Ra: np.ndarray, Rb: np.ndarray) -> float:
-    c = (np.trace(Ra.T @ Rb) - 1) / 2
-    return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
+    # Numerically stable angle between two rotations. The naive arccos((tr-1)/2) is ill-conditioned near 0:
+    # a machine-precision error in the trace becomes O(sqrt(eps)) in the angle. atan2 of the skew-vector
+    # norm against (tr - 1) is linear in the matrix error instead, keeping perfect inputs at ~eps.
+    M = Ra.T @ Rb
+    skew = np.array([M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1]])
+    return float(np.degrees(np.arctan2(np.linalg.norm(skew), M[0, 0] + M[1, 1] + M[2, 2] - 1.0)))
 
 
 def quat_wxyz_to_R(q: Sequence[float]) -> np.ndarray:

@@ -51,7 +51,7 @@
   "engine/technologies/registry.py": 1,
   "evidence/city_import.py": 3,
   "evidence/clocks.py": 8,
-  "evidence/importers.py": 5,
+  "evidence/importers.py": 6,
   "evidence/packages.py": 1,
   "evidence/promote.py": 2,
   "evidence/promote_rooms.py": 2,

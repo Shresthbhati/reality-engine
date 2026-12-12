@@ -523,3 +523,44 @@ def run_multiview_dense_cloud(
     )
     return builder.fuse(cameras_dict, depth_dict)
 
+
+
+def error_excerpt(log: str, tail_lines: int = 15, max_errors: int = 30) -> str:
+    """Pick out the failure lines from a verbose tool log; fall back to the tail.
+
+    COLMAP logs are long, mostly progress lines. A diagnostic excerpt should
+    surface the FATAL/ERROR lines (and check-failed lines) -- not bury the
+    root cause under progress output -- but when no error line exists, the
+    honest answer is the last lines of output, never an empty string.
+
+    Error lines recognised: glog ``F<date>``/``E<date>`` prefixes, lines
+    starting ``FATAL``/``ERROR``/``Check failed``, or lines containing
+    ``check failed``, ``out of memory``, ``error`` or ``failed``.
+    """
+    import re
+
+    if not log:
+        return ""
+    lines = [ln for ln in str(log).splitlines() if ln.strip()]
+    if not lines:
+        return ""
+
+    error_re = re.compile(r"\b(error|failed)\b", re.IGNORECASE)
+
+    def _is_error(line: str) -> bool:
+        s = line.strip()
+        if not s:
+            return False
+        if len(s) > 1 and s[0] in ("F", "E") and s[1].isdigit():
+            return True
+        low = s.lower()
+        if low.startswith(("fatal", "error", "check failed", "f ", "e ")):
+            return True
+        if "check failed" in low or "out of memory" in low:
+            return True
+        return bool(error_re.search(low))
+
+    errors = [ln for ln in lines if _is_error(ln)]
+    if errors:
+        return "\n".join(errors[-max_errors:])
+    return "\n".join(lines[-tail_lines:])

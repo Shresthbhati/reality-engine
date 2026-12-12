@@ -31,6 +31,15 @@ OPEN_PATHS = frozenset({"/api/health", "/healthz"})
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
 _warned = False
 
+#: Endpoints restricted to callers on this machine (local-file import, local
+#: tool configuration, local tool probing). Remote clients are refused BEFORE
+#: authentication so the response can't leak whether credentials would work.
+LOCAL_ONLY_PATHS = frozenset({
+    "/api/reconstructions/from-path",
+    "/api/system/tools",
+    "/api/system/tools/colmap",
+})
+
 
 def is_open_path(path: str) -> bool:
     """Paths accessible without bearer authentication (health probes, public signup/login, invite acceptance)."""
@@ -446,6 +455,9 @@ async def auth_middleware(request: Request, call_next):
     allowed, retry_after = rate_limiter.check(client_host)
     if not allowed:
         return _rate_limited(retry_after)
+
+    if request.url.path in LOCAL_ONLY_PATHS and client_host not in _LOOPBACK:
+        return _forbidden("This endpoint is only available on this machine.")
 
     # Open paths (health probes, public signup/login, invite acceptance) proceed without bearer token
     if is_open_path(request.url.path):

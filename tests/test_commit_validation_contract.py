@@ -126,3 +126,21 @@ def test_custom_properties_cannot_erase_the_reconstruction_trace(world):
     r = _commit(c, wid, {"entity_id": eid, "changes": {"custom_properties": {"reconstruction": {"session_id": "forged"}}}})
     assert r.status_code == 422, r.text
     assert _head(c, wid) == before
+
+def test_invalid_content_is_422_before_version_preconditions(world):
+    """A malformed correction can never masquerade as a version-precondition
+    failure (428 missing-parent / 409 stale-parent); content validation first."""
+    c, wid, eid = world
+    before = _head(c, wid)
+    # invalid content + missing parent -> 422, not 428
+    r = c.post(f"/api/worlds/{wid}/commit", json={"entity_id": eid, "changes": {"transform": {"foo": 1}}})
+    assert r.status_code == 422, r.text
+    # invalid content + stale parent -> 422, not 409
+    r = c.post(f"/api/worlds/{wid}/commit",
+               json={"entity_id": eid, "changes": {"transform": {"foo": 1}}, "parent_version_id": "v-bogus"})
+    assert r.status_code == 422, r.text
+    # invalid content + valid parent still 422
+    r = _commit(c, wid, {"entity_id": eid, "changes": {"transform": {"foo": 1}}})
+    assert r.status_code == 422, r.text
+    assert _head(c, wid) == before
+

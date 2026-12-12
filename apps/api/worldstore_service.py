@@ -239,12 +239,11 @@ async def commit_version(
     store = get_store()
     new_bytes = _canonical_bytes(world)
     if expect_parent is None:
-        head_row = await db.get(World, world_id)
-        head_now = head_row.current_version_id if head_row is not None else None
-        if head_now is not None:
-            if parent is None:
-                parent = head_now
-            expect_parent = head_now
+        # The caller's `parent` is the HEAD they based their work on. A
+        # concurrent mover may have advanced HEAD since then; the predicate
+        # below rejects the write unless HEAD still equals what the caller
+        # expected, preventing a silent last-writer-wins overwrite.
+        expect_parent = parent
     if parent is not None:
         try:
             parent_world = store.load_version(parent)

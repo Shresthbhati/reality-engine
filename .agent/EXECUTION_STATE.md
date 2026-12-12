@@ -231,3 +231,25 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+
+## Session 2026-12-12 — CI reliability + runtime budget kernel (Buffy)
+
+Branch: `ci/runtime-budget-reliability` (from `origin/codex/december-directive-ci` @ b1502909). Not merged.
+
+Changes:
+- `apps/api/routes_worlds.py`: body validation (`_validate_commit_changes`) now runs before the `parent_version_id` 428/409 checks; NaN/Infinity and other invalid input now returns 422 for both missing and stale parents. Both version checks preserved for valid bodies.
+- `reconstruction/proc.py`: child processes always start in their own process group/session (was conditional on a job owner). Root cause of shard-8 exit 137: the hung-binary test ran without a job owner, so `killpg` targeted pytest's own group and SIGKILLed the runner. Added a guard refusing to signal our own process group. `_kill_tree` fallback kills only the child.
+- `reconstruction/spatial/multiview.py`: import ordering (I001) cleared, restoring the ratchet to 4329.
+- `scripts/ci_rss_sample_plugin.py` + `scripts/ci_shard_rss.py`: per-file RSS sampler used to measure shard 8 (peak 2244 MiB, largest spike in `tests/test_perception_mega_sprint.py`; no evidence of OOM on the 7 GiB runner).
+- `engine/runtime/budget/`: P1 vertical slice (typed requests/snapshots, deterministic `decide`, concurrency-safe `ReservationLedger`, psutil/unknown-safe probes, adapter contract documented). 35 tests.
+- `tests/test_commit_validation_contract.py`: 3 ordering regression tests; `tests/test_runtime_budget.py`: property + concurrency tests.
+
+Verification:
+- `python scripts/ci_static_analysis_gate.py --fail-on-regression` → Ruff 4329/4329, Mypy 835/839.
+- `python scripts/ci_shard_tests.py --of 8 --check` → OK (831 files).
+- `pytest tests/test_runtime_budget.py` → 35 passed.
+- `pytest tests/test_commit_validation_contract.py` → 15 passed.
+- `pytest tests/test_application_api.py -k commit` → 19 passed.
+- `pytest tests/test_trajectory_backend.py::...::test_hung_binary_times_out_explicitly` → 1 passed.
+- `pytest tests/test_proc_ownership.py` → 6 passed.
+- Shard 8 was NOT re-run in full locally; the process-group fix removes the kill path that killed it, and the ratchet/integrity checks pass.

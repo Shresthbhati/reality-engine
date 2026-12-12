@@ -194,7 +194,15 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             if result.returncode not in (0, 128, 255):  # 128/255 can mean "not found"
                 log.warning("taskkill returned %d for pid %s: %s", result.returncode, proc.pid, result.stderr)
         else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            target_pg = os.getpgid(proc.pid)  # type: ignore[attr-defined]
+            own_pg = os.getpgid(0)  # type: ignore[attr-defined]
+            # Safety invariant: never SIGKILL our own process group, even if a caller forced the child to share it.
+            # That is the failure mode behind shard 8's exit 137. Killing only the child is the safe fallback.
+            if target_pg == own_pg:
+                log.warning("refusing killpg on our own process group for pid %s; killing the child only", proc.pid)
+                proc.kill()
+            else:
+                os.killpg(target_pg, signal.SIGKILL)  # type: ignore[attr-defined]
     except (ProcessLookupError, PermissionError, OSError) as exc:
         log.debug("tree-kill for pid %s already gone: %s", proc.pid, exc)
     except Exception:
@@ -253,11 +261,15 @@ def run_owned(
     if popen_kwargs.pop("capture_output", False):
         popen_kwargs.setdefault("stdout", subprocess.PIPE)
         popen_kwargs.setdefault("stderr", subprocess.PIPE)
-    if owner is not None:
-        if os.name == "nt":
-            popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
-        else:
-            popen_kwargs.setdefault("start_new_session", True)
+    # ALWAYS start the child in its own process group / session, whether or not a job owns it. The tree-kill path
+    # below uses killpg/taskkill /T: if the child shared the runner's process group (the no-owner path, which is
+    # exactly what tests and the CLI hit), that kill would SIGKILL the pytest/CLI process itself -- exit 137 with no
+    # traceback, which is what shard 8 was dying of. An unowned child that can never be tree-killed is worse than one
+    # that is, so the session is unconditional and `_kill_tree` still guards against ever signalling our own group.
+    if os.name == "nt":
+        popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
+    else:
+        popen_kwargs.setdefault("start_new_session", True)
     proc = subprocess.Popen(cmd, **popen_kwargs)
     if owner is not None:
         # (Job-level crash-detection registration is done once by

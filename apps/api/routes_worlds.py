@@ -1439,6 +1439,13 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     if w is None:
         raise HTTPException(404, "World not found")
     enforce_project_isolation(w, auth)
+    # The BODY is validated before the base-version precondition. A malformed or non-finite correction is invalid
+    # whatever base the caller names, and answering 428/409 for it would describe a conflict the caller can never
+    # resolve by reloading -- the browser would retry a payload that must never be stored. Both version checks stay
+    # in force for every body that passes this gate.
+    validated = _validate_commit_changes(body.changes)
+    if body.commit_message is not None and len(body.commit_message) > 500:
+        raise HTTPException(422, "commit_message must be at most 500 chars")
     if not body.parent_version_id or not body.parent_version_id.strip():
         current = w.current_version_id or "unknown"
         raise HTTPException(428, f"base version is required; current HEAD is '{current}'")
@@ -1457,10 +1464,6 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     entity = worldir.entities.get(body.entity_id)
     if entity is None:
         raise HTTPException(404, f"Entity {body.entity_id} not found in world")
-
-    validated = _validate_commit_changes(body.changes)
-    if body.commit_message is not None and len(body.commit_message) > 500:
-        raise HTTPException(422, "commit_message must be at most 500 chars")
     # Unify identifiers (same invariant worldstore_service.commit_version
     # enforces): the WorldIR's own id is the application world id, so
     # on-disk versions filter by world and the DB mirror stays truthful.

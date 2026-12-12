@@ -126,3 +126,48 @@ def test_custom_properties_cannot_erase_the_reconstruction_trace(world):
     r = _commit(c, wid, {"entity_id": eid, "changes": {"custom_properties": {"reconstruction": {"session_id": "forged"}}}})
     assert r.status_code == 422, r.text
     assert _head(c, wid) == before
+
+
+# --- Ordering of the failure contract (2026-12-12): the BODY is judged before the base-version precondition -------
+# An invalid payload answers 422 even when it also omits or misnames its base. A 428/409 for a body that must never be
+# stored describes a conflict the caller cannot fix by reloading, and a client that retries on 428 would re-send it.
+
+def _nan_confidence_body(eid: str, *, parent: str | None) -> str:
+    parent_field = "" if parent is None else f', "parent_version_id": "{parent}"'
+    return f'{{"entity_id": "{eid}", "changes": {{"confidence": NaN}}{parent_field}}}'
+
+
+def test_invalid_body_without_a_base_version_is_422_not_428(world):
+    c, wid, eid = world
+    before = _head(c, wid)
+    r = _commit(c, wid, _nan_confidence_body(eid, parent=None), raw=True)
+    assert r.status_code == 422, r.text
+    assert _head(c, wid) == before
+
+
+def test_invalid_body_with_a_stale_base_version_is_422_not_409(world):
+    c, wid, eid = world
+    before = _head(c, wid)
+    r = _commit(c, wid, _nan_confidence_body(eid, parent="ver-does-not-exist"), raw=True)
+    assert r.status_code == 422, r.text
+    assert _head(c, wid) == before
+    # nothing was persisted: the entity still parses and still carries its pipeline trace
+    ent = c.get(f"/api/worlds/{wid}/worldir").json()["entities"][eid]
+    assert "reconstruction" in (ent.get("custom_properties") or {})
+
+
+def test_valid_body_still_gets_the_version_precondition(world):
+    c, wid, eid = world
+    before = _head(c, wid)
+    missing = c.post(f"/api/worlds/{wid}/commit", json={"entity_id": eid, "changes": {"name": "Shed"}})
+    assert missing.status_code == 428, missing.text
+    stale = c.post(f"/api/worlds/{wid}/commit",
+                   json={"entity_id": eid, "changes": {"name": "Shed"}, "parent_version_id": "ver-does-not-exist"})
+    assert stale.status_code == 409, stale.text
+    assert "stale" in stale.json()["detail"].lower()
+    assert _head(c, wid) == before
+    # and the same valid body with the current base is accepted
+    ok = c.post(f"/api/worlds/{wid}/commit",
+                json={"entity_id": eid, "changes": {"name": "Shed"}, "parent_version_id": before})
+    assert ok.status_code == 200, ok.text
+    assert _head(c, wid) == ok.json()["version_id"]

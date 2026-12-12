@@ -35,9 +35,10 @@ from scipy.optimize import least_squares
 from scipy.sparse import csr_matrix, diags, identity
 from scipy.sparse.linalg import splu
 
+from engine.math.sparse_lm import _rho_and_weight, solve_sparse_lm
+
 from .association import AssociationConfig, associate_structure
 from .model import Kind, StructuralObservation
-from engine.math.sparse_lm import _rho_and_weight, solve_sparse_lm
 
 
 @dataclass(frozen=True)

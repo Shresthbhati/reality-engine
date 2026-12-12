@@ -2,7 +2,7 @@ name: E2E
 
 on:
   push:
-    branches: ["main", "agent/**", "feat/**", "fix/**"]
+    branches: ["main", "agent/**", "codex/**", "feat/**", "fix/**"]
   pull_request:
     branches: ["main"]
 

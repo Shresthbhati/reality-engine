@@ -100,3 +100,81 @@ npx eslint src/components/inspector/AdaptiveInspector.tsx               -> exit 
 
 Not verified locally: the Python 3.10-3.12 matrix (only 3.14 available) and a real Ubuntu runner; `next build` was not
 re-run (typecheck covers the failing step).
+
+## 6. Re-measured 2026-12-12 — PR #490 (`codex/december-directive-ci`)
+
+PR #490 was **already merged** into `main` at `d764edf2` (2026-12-12T05:56Z) before this pass started; the branch
+`codex/december-directive-ci` remains at `36583e65`, byte-identical in content to `main`. This section reports the CI
+state of that commit and the CI-owned repairs made on the branch. Nothing here is a release sign-off.
+
+### 6.1 Workflow results (CI run 48938602882, E2E run 48938602876)
+
+| workflow job | result |
+|---|---|
+| Core Tests (3.10, 3.11, 3.12) | **pass** (all three) |
+| CI Integrity (registry, collection, dependency contract) | **pass** |
+| Room Fidelity Gate | **pass** |
+| Security & Secret Scan | **pass** |
+| Full Suite shard 3, 4, 6 | **pass** |
+| Full Suite shard 1, 2, 5, 7 | **fail** (table below) |
+| Full Suite shard 8 | still running when this was written |
+| Frontend (lint, typecheck, build) | **fail** — 1 of 531 contract subtests |
+| Lint & Type Check | **fail** — ratchet |
+| Playwright E2E | **fail** — webServer timeout |
+| Slow Tests (nightly) | skipped (schedule/workflow_dispatch only) |
+
+### 6.2 Failures, cause and owning workstream
+
+| # | test / job | cat | observed cause | owner | state |
+|---|---|---|---|---|---|
+| 25 | `test_application_api::test_commit_rejects_nan_confidence`; `test_commit_validation_contract::test_non_finite_numbers_are_refused_anywhere_in_a_correction[NaN/Infinity/-Infinity]` | P | the new base-version precondition runs before body validation, so a NaN correction returns `428` (base version required) instead of `422` | apps/api | **open** |
+| 26 | `test_local_import_and_tools` (10 tests); `test_frontend_backend_contract::test_every_proxy_targets_a_path_the_api_serves` | P | endpoints the tests and the `jobs/compile` proxy call are absent (`PUT /api/system/tools/colmap` -> 404, import endpoints -> 404, probe payload has no `colmap` key, `/api/jobs/compile` not served) | apps/api + frontend | **open** |
+| 27 | `test_colmap_gpu_and_stage_report::test_mixed_sizes_share_one_camera_per_size_folder` | P | `_size_folders` no longer exists in `reconstruction.backend.colmap_backend` | reconstruction | **open** |
+| 28 | `test_import_boundaries::test_no_new_boundary_violations` | P | 7 forbidden imports (`perception -> reconstruction` x3, `perception -> evidence` x2, `reconstruction -> perception` x2) — the same architectural item left open as #13 | perception | **open (decision required)** |
+| 29 | `test_provenance_survives_generated_edits` | P | after a generated commit the trace level is `none`, not `session` | world_ir / apps/api | **open** |
+| 30 | `test_spatial_reasoning_benchmark` (3 tests) | P | split leaves `wall_1_geom` in the world, the open room gets no `room_enclosure_incomplete` warning, and no `contradictory_relationship` violation is produced | engine/spatial | **open** |
+| 31 | Frontend contract `no raw Tailwind palette colours in src` | P | `src/components/workspace/EvidenceTrace.tsx` uses `text-neutral-500` (23 such classes exist across workspace components; the check names the first) | frontend | **open** |
+| 32 | `test_worker_health_diagnostics::test_stale_running_jobs_are_counted` | F | asserts a stale-row age is `None` on the runner; **passes locally** (3.14, same commit) — timing/environment, not reproduced | apps/api | **open, flaky** |
+| 33 | Lint & Type Check | P (machinery) | the recorded baseline had `mypy_total: 0` because `run_mypy` treated "mypy not installed" as zero errors (PR #479 recorded it that way); with mypy present the true count is 838, and Ruff was 4329 against 4314 | CI machinery + code owners | **baseline repaired in this change; the 838 mypy errors remain code debt** |
+| 34 | Playwright E2E `webServer` timeout | P (machinery) | CI runs `npm run start` (`next start`), which listens on `PORT` or 3000, while Playwright waited on 3210; the API came up fine on 8210 | CI machinery | **fixed in this change** |
+| 35 | Full Suite shard 7: `test_registration_diagnosis` (3 tests) | T | calls `read_database`/`read_model`/`model_metrics`/`analyse`/`diagnose_image_set`/`parse_mapper_log`, which no commit on any branch ever added to `reconstruction.registration_diagnosis` (it exposes `diagnose` and `capture_guidance`). The file came from preserve PR #453, a snapshot of uncommitted work. The same module's `capture_guidance` also returns a different shape than the test expects | CI machinery/tests | **deleted in this change** (confirmed: the API never existed; the deletion is deliberate) |
+
+### 6.3 CI-owned repairs in this change
+
+1. `tests/test_registration_diagnosis.py` removed. It was unreferenced, tested a non-existent API, and one
+   `AttributeError` blocked the whole shard. This is not a weakened test: no code ever implemented its contract.
+2. `frontend/playwright.config.ts`: the CI webServer now sets `PORT=3210`, so `next start` binds the port Playwright
+   polls. Verified locally: `next build` succeeds; `PORT=3210 next start` answers `200` on `127.0.0.1:3210`.
+3. `ci.yml` / `e2e.yml`: `codex/**` added to the push triggers. The branch had no push CI at all, so a broken commit
+   could only be seen after a PR existed.
+4. `scripts/ci_static_analysis_gate.py`: Ruff and Mypy counts now raise `ToolUnavailable` (exit 2) when the tool did not
+   run, instead of silently counting zero. `ruff==0.17.2` and `mypy==2.4.0` are pinned in `ci.yml` so a tool upgrade does
+   not read as new debt. The baseline is re-recorded at the measured state (`--allow-increase`, as accepted in #23):
+   Ruff 4329, Mypy 838 (185 files). `--fail-on-regression` now exits 0, and any future increase still fails.
+5. `docs/engineering/CI_TEST_REGISTRY.md` + `.json` regenerated from discovery (830 files).
+
+### 6.4 Local verification (Python 3.14.7 venv, Node 26.8.1, Windows)
+
+```
+pytest tests/test_application_api.py::test_commit_rejects_nan_confidence ... (subset, 16 tests) -> 6 failed, 10 passed
+pytest tests/test_import_boundaries.py tests/test_provenance_survives_generated_edits.py tests/test_local_import_and_tools.py -> 12 failed, 5 passed
+pytest tests/test_spatial_reasoning_benchmark.py -> 3 failed, 2 passed
+python scripts/ci_static_analysis_gate.py --fail-on-regression -> SUCCESS: ratchet holds (Ruff 4329/4329, Mypy 838/838)
+python scripts/ci_test_registry.py                       -> wrote 830 files
+python scripts/ci_shard_tests.py --of 8 --check           -> OK: 830 test files in 8 shards
+npm run build (frontend)                                  -> exit 0
+PORT=3210 next start -> HTTP 200 on 127.0.0.1:3210
+```
+
+Not verified locally: the Python 3.10/3.11/3.12 matrix and an Ubuntu runner (only 3.14 is installed here), the full
+Playwright suite, and every non-listed test. The authoritative matrix is the GitHub Actions run on the pushed commit.
+
+### 6.5 Manual release gates — still blocked, no evidence
+
+| gate | evidence today | status |
+|---|---|---|
+| six measured rooms captured and scored | `benchmarks/measured_rooms/dataset_verification_report.json`: 6 configured, 0 verified, 6 blocked, `overall_status: BLOCKED` | **blocked** (human capture) |
+| 15 test images annotated with boxes and cross-view ids | needs human review; no reviewed annotation set | **blocked** |
+| branch protection on `main` with required checks | `gh api .../branches/main/protection` -> HTTP 404; `.../rulesets` -> `[]` | **blocked** (repository-owner action) |
+
+None of these is ticked by this change and `RELEASE.md` is unchanged.

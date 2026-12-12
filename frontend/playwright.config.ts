@@ -61,7 +61,9 @@ export default defineConfig({
       url: "http://localhost:3210",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
-      env: { NEXT_PUBLIC_API_BASE_URL: "http://localhost:8210", REALITY_BACKEND_URL: "http://localhost:8210" },
+      // `npm run start` is `next start`, which listens on PORT or 3000. Without this the CI server
+      // came up on 3000 while Playwright waited on 3210 and the whole run died on a webServer timeout.
+      env: { PORT: "3210", NEXT_PUBLIC_API_BASE_URL: "http://localhost:8210", REALITY_BACKEND_URL: "http://localhost:8210" },
     },
   ],
 });

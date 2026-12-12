@@ -194,15 +194,15 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             if result.returncode not in (0, 128, 255):  # 128/255 can mean "not found"
                 log.warning("taskkill returned %d for pid %s: %s", result.returncode, proc.pid, result.stderr)
         else:
-            target_pg = os.getpgid(proc.pid)  # type: ignore[attr-defined]
-            own_pg = os.getpgid(0)  # type: ignore[attr-defined]
+            target_pg = os.getpgid(proc.pid)
+            own_pg = os.getpgid(0)
             # Safety invariant: never SIGKILL our own process group, even if a caller forced the child to share it.
             # That is the failure mode behind shard 8's exit 137. Killing only the child is the safe fallback.
             if target_pg == own_pg:
                 log.warning("refusing killpg on our own process group for pid %s; killing the child only", proc.pid)
                 proc.kill()
             else:
-                os.killpg(target_pg, signal.SIGKILL)  # type: ignore[attr-defined]
+                os.killpg(target_pg, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError) as exc:
         log.debug("tree-kill for pid %s already gone: %s", proc.pid, exc)
     except Exception:

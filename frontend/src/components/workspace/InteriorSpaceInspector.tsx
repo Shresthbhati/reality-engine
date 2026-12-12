@@ -18,16 +18,16 @@ function Fact({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
-      <span className="text-[11px] text-neutral-500">{label}</span>
-      <span className="text-[11px] font-mono text-neutral-200 text-right">
+      <span className="text-[11px] text-fg-muted">{label}</span>
+      <span className="text-[11px] font-mono text-fg text-right">
         {value === null ? (
-          <span className="text-neutral-600">not measured</span>
+          <span className="text-fg-subtle">not measured</span>
         ) : (
           <>
             {Number.isInteger(value) ? value : value.toFixed(2)}
-            {unit && <span className="text-neutral-500"> {unit}</span>}
+            {unit && <span className="text-fg-muted"> {unit}</span>}
             {provenance && (
-              <span className="text-neutral-600 text-[10px] ml-1">{provenance}</span>
+              <span className="text-fg-subtle text-[10px] ml-1">{provenance}</span>
             )}
           </>
         )}
@@ -54,15 +54,15 @@ function IdList({
 }) {
   return (
     <div className="py-1.5">
-      <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1">
+      <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
         {label} ({items.length})
       </div>
       {items.length === 0 ? (
-        <div className="text-[11px] text-neutral-600">{emptyNote}</div>
+        <div className="text-[11px] text-fg-subtle">{emptyNote}</div>
       ) : (
         <ul className="space-y-0.5">
           {items.map((i) => (
-            <li key={i.id} className="text-[11px] text-neutral-300 truncate">
+            <li key={i.id} className="text-[11px] text-fg truncate">
               {i.name}
             </li>
           ))}
@@ -100,13 +100,13 @@ export default function InteriorSpaceInspector({
   return (
     <div className="space-y-3" data-testid="interior-space-inspector">
       <header>
-        <h3 className="text-sm font-semibold text-white">{space.name}</h3>
-        <p className="text-[11px] font-mono text-neutral-500 mt-0.5">
+        <h3 className="text-sm font-semibold text-fg">{space.name}</h3>
+        <p className="text-[11px] font-mono text-fg-muted mt-0.5">
           {KIND_LABELS[space.kind]} &middot; {space.rawType} &middot; {space.id}
         </p>
       </header>
 
-      <div className="rounded border border-neutral-800 divide-y divide-neutral-800/60 px-2.5 py-1">
+      <div className="rounded border border-[var(--border)] divide-y divide-[var(--border)] px-2.5 py-1">
         {isCorridor ? (
           <>
             <Fact label="Length" value={length} unit="m" provenance={dimU?.provenance} />
@@ -130,15 +130,15 @@ export default function InteriorSpaceInspector({
       </div>
 
       {space.bounds && (
-        <div className="rounded border border-neutral-800 px-2.5 py-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1">
+        <div className="rounded border border-[var(--border)] px-2.5 py-1.5">
+          <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
             Bounding geometry
           </div>
-          <div className="text-[11px] font-mono text-neutral-300">
+          <div className="text-[11px] font-mono text-fg">
             {space.bounds.size.x.toFixed(2)} x {space.bounds.size.y.toFixed(2)} x{" "}
             {space.bounds.size.z.toFixed(2)} m
           </div>
-          <div className="text-[10px] font-mono text-neutral-600 mt-0.5">
+          <div className="text-[10px] font-mono text-fg-subtle mt-0.5">
             min [{space.bounds.min.x.toFixed(2)}, {space.bounds.min.y.toFixed(2)},{" "}
             {space.bounds.min.z.toFixed(2)}] &middot; max [
             {space.bounds.max.x.toFixed(2)}, {space.bounds.max.y.toFixed(2)},{" "}
@@ -147,7 +147,7 @@ export default function InteriorSpaceInspector({
         </div>
       )}
 
-      <div className="divide-y divide-neutral-800/60">
+      <div className="divide-y divide-[var(--border)]">
         <IdList
           label="Connected rooms"
           items={space.connectedRooms}
@@ -165,12 +165,12 @@ export default function InteriorSpaceInspector({
         />
       </div>
 
-      <div className="pt-2 border-t border-neutral-800">
-        <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1">
+      <div className="pt-2 border-t border-[var(--border)]">
+        <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
           Contained elements ({space.containsElements.length})
         </div>
         {space.containsElements.length === 0 ? (
-          <div className="text-[11px] text-neutral-600">
+          <div className="text-[11px] text-fg-subtle">
             This space has no recorded CONTAINS edges.
           </div>
         ) : (
@@ -180,7 +180,7 @@ export default function InteriorSpaceInspector({
                 <button
                   type="button"
                   onClick={() => onSelectEntity?.(c.id)}
-                  className="text-[11px] text-neutral-300 hover:text-[#00e5ff] transition-colors text-left"
+                  className="text-[11px] text-fg hover:text-[#00e5ff] transition-colors text-left"
                 >
                   {KIND_LABELS[c.kind]} &middot; {c.name}
                 </button>
@@ -190,7 +190,7 @@ export default function InteriorSpaceInspector({
         )}
       </div>
 
-      <div className="pt-2 border-t border-neutral-800 text-[10px] text-neutral-600 leading-relaxed">
+      <div className="pt-2 border-t border-[var(--border)] text-[10px] text-fg-subtle leading-relaxed">
         {space.observationCount} observation(s), {space.relationshipCount}{" "}
         relationship(s) recorded on this entity.
       </div>

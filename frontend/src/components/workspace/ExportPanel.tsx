@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   exportWorld,
+  listDerivedArtifacts,
   listExportFormats,
   type ExportFormat,
   type ExportFormatStatus,
@@ -71,12 +72,17 @@ const ALL_FORMATS: FormatDefinition[] = [
 
 export default function ExportPanel({
   worldId,
+  versionId,
+  isHistoricalVersion = false,
   onClose,
 }: {
   worldId: string;
+  versionId?: string | null;
+  isHistoricalVersion?: boolean;
   onClose: () => void;
 }) {
   const [status, setStatus] = useState<Record<string, ExportFormatStatus>>({});
+  const [staleCount, setStaleCount] = useState<number>(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<"all" | "3d" | "bim" | "docs">("all");
   const [running, setRunning] = useState<ExportFormat | null>(null);
@@ -84,6 +90,7 @@ export default function ExportPanel({
   const [error, setError] = useState<{ message: string; code?: string; detail?: string } | null>(null);
   const [done, setDone] = useState<{
     format: string;
+    versionId: string;
     title: string;
     entitiesExported: number;
     entitiesSkipped: number;
@@ -112,6 +119,13 @@ export default function ExportPanel({
           setLoadError(isApiError(err) ? err.describe() : "Could not check export format availability from server.");
         }
       });
+    listDerivedArtifacts(worldId)
+      .then((res) => {
+        if (!cancelled) setStaleCount(res.stale_count ?? 0);
+      })
+      .catch(() => {
+        // Optional diagnostic: older servers or unversioned worlds may not have derived artifacts yet.
+      });
     return () => {
       cancelled = true;
     };
@@ -127,11 +141,12 @@ export default function ExportPanel({
     setError(null);
     setDone(null);
     try {
-      const result = await exportWorld(worldId, format);
+      const result = await exportWorld(worldId, format, versionId ?? undefined);
       await downloadArtifact(result.download_url, `${worldId}.${ext}`);
       const skipped = result.entities_skipped.length;
       setDone({
         format,
+        versionId: result.version_id,
         title: `${format.toUpperCase()} export completed and downloaded.`,
         entitiesExported: result.entities_exported.length,
         entitiesSkipped: skipped,
@@ -186,6 +201,18 @@ export default function ExportPanel({
           <h3 id="export-panel-title" className="text-sm font-semibold">
             Universal Exporter
           </h3>
+          {versionId && (
+            <span
+              data-testid="export-target-version"
+              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                isHistoricalVersion
+                  ? "border-[var(--warning)]/50 bg-[var(--warning-subtle)] text-[var(--warning)]"
+                  : "border-[var(--border)] text-fg-muted"
+              }`}
+            >
+              {isHistoricalVersion ? `Historical ${versionId.slice(0, 8)}` : versionId.slice(0, 8)}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -196,6 +223,17 @@ export default function ExportPanel({
           <X className="w-4 h-4" style={{ color: "var(--text-tertiary)" }} />
         </button>
       </div>
+
+      {/* Stale Derived Artifacts Notice */}
+      {staleCount > 0 && (
+        <div
+          role="status"
+          data-testid="stale-exports-notice"
+          className="rounded-md px-2.5 py-2 border border-[var(--warning)]/40 bg-[var(--warning-subtle)] text-[11px] text-[var(--warning)]"
+        >
+          {staleCount} previous export{staleCount === 1 ? " was" : "s were"} built from an older version than HEAD. Exporting now creates a fresh artifact from {isHistoricalVersion && versionId ? `selected version ${versionId.slice(0, 8)}` : "the current version"}.
+        </div>
+      )}
 
       {/* Category Tabs */}
       <div className="flex items-center gap-1 p-0.5 rounded-md bg-[var(--surface-sunken)] border text-[11px]" style={{ borderColor: "var(--border)" }}>
@@ -344,7 +382,8 @@ export default function ExportPanel({
             </div>
           </div>
           <div className="text-[11px] text-fg-muted">
-            Exported {done.entitiesExported} entities successfully.
+            Exported {done.entitiesExported} entities from version{" "}
+            <span className="font-mono text-fg">{done.versionId.slice(0, 8)}</span>.
             {done.entitiesSkipped > 0 && ` (${done.entitiesSkipped} skipped due to non-mesh geometry)`}
           </div>
           {done.scaleNote && (

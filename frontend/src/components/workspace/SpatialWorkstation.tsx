@@ -140,6 +140,8 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   // Version being inspected (null = the world's current version).
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+  // Tracks a newly committed version until listWorldVersions/useWorldStatus catches up.
+  const [pendingVersionHead, setPendingVersionHead] = useState<{ id: string; parentId: string } | null>(null);
   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
   const [savedVersionBadge, setSavedVersionBadge] = useState<string | null>(null);
 
@@ -228,7 +230,11 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     [worlds, worldId]
   );
 
-  const currentVersionId = versions[0]?.id ?? null;
+  const currentVersion = useMemo(
+    () => versions.find((v) => v.isCurrent) ?? versions[0] ?? null,
+    [versions],
+  );
+  const currentVersionId = currentVersion?.id ?? null;
 
   const selectedEntity = useMemo(() => {
     if (!worldIR || !selectedEntityId) return null;
@@ -301,13 +307,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     window.dispatchEvent(new CustomEvent('frame-camera', { detail: { id: evidenceId } }));
   }, []);
 
-  const handleVersionMutated = useCallback((newVersionId?: string) => {
+  const handleVersionMutated = useCallback((newVersionId?: string, parentVersionId?: string) => {
+    if (newVersionId) {
+      if (parentVersionId) {
+        setPendingVersionHead({ id: newVersionId, parentId: parentVersionId });
+      }
+      setSavedVersionBadge(newVersionId.slice(0, 8));
+    }
     refetchVersions();
     refetchIr();
     refreshStatus();
-    if (newVersionId) {
-      setSavedVersionBadge(newVersionId.slice(0, 8));
-    }
   }, [refetchVersions, refetchIr, refreshStatus]);
 
   useEffect(() => {
@@ -325,7 +334,11 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     if (!viewingCurrent) {
       throw new Error("Viewing a historical version (read-only). Return to the current version to save corrections.");
     }
-    const parentVersionId = currentModel?.version_id || versions[0]?.id || "";
+    const serverHead = currentVersionId || currentModel?.version_id || "";
+    const parentVersionId =
+      pendingVersionHead && serverHead === pendingVersionHead.parentId
+        ? pendingVersionHead.id
+        : serverHead;
     if (!parentVersionId) throw new Error("This world has no committed version yet, so there is nothing to correct."); // the server requires the base version
     const res = await commitWorldCorrection(worldId, {
       entity_id: entityId,
@@ -333,9 +346,9 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       parent_version_id: parentVersionId,
       commit_message: commitMessage,
     });
-    handleVersionMutated(res.duplicate ? undefined : res.version_id);
+    handleVersionMutated(res.duplicate ? undefined : res.version_id, parentVersionId);
     return { ...res, parent_version_id: parentVersionId };
-  }, [worldId, viewingCurrent, currentModel?.version_id, versions, handleVersionMutated]);
+  }, [worldId, viewingCurrent, currentVersionId, currentModel?.version_id, pendingVersionHead, handleVersionMutated]);
 
   const handleOpenDiff = useCallback((base?: string, head?: string) => {
     setDiffVersions({ base, head });
@@ -357,16 +370,18 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const handleExport = useCallback(async (format: "worldir" | "ply" | "cameras" | "report") => {
     let url = "";
     let filename = "";
+    const versionQuery = selectedVersionId ? `?version=${encodeURIComponent(selectedVersionId)}` : "";
+    const versionSuffix = selectedVersionId ? `-${selectedVersionId.slice(0, 8)}` : "";
 
     if (format === "worldir") {
-      url = `/api/worlds/${worldId}/worldir`;
-      filename = `worldir-${worldId}.json`;
+      url = `/api/worlds/${worldId}/worldir${versionQuery}`;
+      filename = `worldir-${worldId}${versionSuffix}.json`;
     } else if (format === "ply") {
-      url = `/api/worlds/${worldId}/points`;
-      filename = `points-${worldId}.ply`;
+      url = `/api/worlds/${worldId}/points${versionQuery}`;
+      filename = `points-${worldId}${versionSuffix}.ply`;
     } else if (format === "cameras") {
-      url = `/api/worlds/${worldId}/cameras`;
-      filename = `cameras-${worldId}.json`;
+      url = `/api/worlds/${worldId}/cameras${versionQuery}`;
+      filename = `cameras-${worldId}${versionSuffix}.json`;
     } else if (format === "report") {
       url = `/api/worlds/${worldId}/report`;
       filename = `report-${worldId}.json`;
@@ -379,7 +394,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     } catch (e) {
       setExportError(isApiError(e) ? e.describe() : `Export of ${format} failed.`);
     }
-  }, [worldId]);
+  }, [worldId, selectedVersionId]);
 
   // Restore & persist per-world workspace state (Phase 13)
   const [restoredForWorldId, setRestoredForWorldId] = useState<string | null>(null);
@@ -417,6 +432,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     setSelectedEvidenceId(null);
     setActiveQuery(null);
     setSelectedVersionId(null);
+    setPendingVersionHead(null);
     setAddPhotosOpen(false);
     setHiddenIds(new Set());
     setBrowseOpen(false);
@@ -511,6 +527,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     };
 
     const handleOpenDiffEvent = () => {
+      setDiffVersions({});
       setDiffModalOpen(true);
     };
 
@@ -920,7 +937,14 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
             />
           )}
 
-          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => setExportPanelOpen(false)} />}
+          {exportPanelOpen && (
+            <ExportPanel
+              worldId={worldId}
+              versionId={selectedVersionId ?? currentVersionId ?? currentModel?.version_id ?? null}
+              isHistoricalVersion={!viewingCurrent}
+              onClose={() => setExportPanelOpen(false)}
+            />
+          )}
           {evidencePanelOpen && (
             <EvidenceRunPanel worldId={worldId} onClose={() => setEvidencePanelOpen(false)} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
           )}
@@ -1116,8 +1140,8 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
         worldId={worldId}
         isOpen={diffModalOpen}
         onClose={() => setDiffModalOpen(false)}
-        baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
-        headVersion={diffVersions.head || versions[0]?.id || ""}
+        baseVersion={diffVersions.base || currentVersion?.parentVersionId || ""}
+        headVersion={diffVersions.head || currentVersion?.id || ""}
         versions={versions.map((v) => ({
           id: v.id,
           label: v.label,

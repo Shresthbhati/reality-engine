@@ -71,7 +71,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 h-full text-neutral-400 text-sm">
+      <div className="flex items-center gap-2 h-full text-fg-muted text-sm">
         <Loader2 className="w-4 h-4 animate-spin" />
         Loading reconstruction...
       </div>
@@ -87,13 +87,13 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
   }
 
   return (
-    <div className="h-full flex bg-[#0e1013] text-neutral-200">
+    <div className="h-full flex bg-[#0e1013] text-fg">
       {/* Hierarchy */}
       <aside className="w-[320px] shrink-0 border-r border-[#1f222b] overflow-y-auto p-3">
-        <h2 className="text-sm font-semibold text-white mb-0.5">
+        <h2 className="text-sm font-semibold text-fg mb-0.5">
           {world?.name ?? model?.worldName ?? worldId}
         </h2>
-        <p className="text-[11px] font-mono text-neutral-500 mb-3">
+        <p className="text-[11px] font-mono text-fg-muted mb-3">
           {worldId}
           {currentVersionId && ` \u00b7 ${currentVersionId}`}
         </p>
@@ -105,7 +105,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
             onSelect={setSelectedEntityId}
           />
         ) : (
-          <div className="text-[11px] text-neutral-500 border border-dashed border-neutral-800 rounded px-2.5 py-2">
+          <div className="text-[11px] text-fg-muted border border-dashed border-[var(--border)] rounded px-2.5 py-2">
             No WorldIR version is available for this world.
           </div>
         )}
@@ -118,24 +118,24 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
         {model && (
           <section className="rounded-lg border border-[#1f222b] bg-[#12141a] p-4">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
                 Version history
               </h3>
-              <span className="text-[10px] font-mono text-neutral-600">
+              <span className="text-[10px] font-mono text-fg-subtle">
                 {versions.length} version(s)
               </span>
             </div>
             {versions.length === 0 ? (
-              <div className="text-[11px] text-neutral-500">
+              <div className="text-[11px] text-fg-muted">
                 No versions yet. A reconstruction commit creates the first one.
               </div>
             ) : (
               <ol className="space-y-1">
                 {versions.map((v, i) => (
                   <li key={v.id} className="flex items-center gap-2 text-[11px]">
-                    <GitBranch className="w-3 h-3 text-neutral-600 shrink-0" />
-                    <span className="font-mono text-neutral-300">{v.id}</span>
-                    <span className="text-neutral-500 truncate">
+                    <GitBranch className="w-3 h-3 text-fg-subtle shrink-0" />
+                    <span className="font-mono text-fg">{v.id}</span>
+                    <span className="text-fg-muted truncate">
                       {v.changeSummary}
                     </span>
                     {v.isCurrent && (
@@ -144,7 +144,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
                       </span>
                     )}
                     {i < versions.length - 1 && (
-                      <span className="text-neutral-700">|</span>
+                      <span className="text-fg-subtle">|</span>
                     )}
                   </li>
                 ))}
@@ -168,20 +168,21 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
         {selectedEntityId ? (
           <>
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted mb-2">
                 Evidence trace
               </h3>
               <EvidenceTrace
                 worldId={worldId}
                 entityId={selectedEntityId}
+                version={currentVersionId}
               />
             </div>
 
-            <div className="pt-3 border-t border-neutral-800">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-2">
+            <div className="pt-3 border-t border-[var(--border)]">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted mb-2">
                 Correct this entity
               </h3>
-              <p className="text-[10px] text-neutral-600 leading-relaxed mb-2">
+              <p className="text-[10px] text-fg-subtle leading-relaxed mb-2">
                 A correction creates a new immutable WorldStore version. The
                 API rejects a stale parent version, and reports a duplicate
                 retry without minting a second version.
@@ -192,7 +193,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
                 onClick={() =>
                   handleCommit(`Reviewed ${selectedEntityId}`)
                 }
-                className="w-full px-3 py-1.5 rounded text-xs font-semibold bg-[#00e5ff] text-black hover:bg-[#33ebff] disabled:opacity-50 transition-colors"
+                className="w-full px-3 py-1.5 rounded text-xs font-semibold bg-[#00e5ff] text-on-primary hover:bg-[#33ebff] disabled:opacity-50 transition-colors"
               >
                 {pending ? "Committing..." : "Commit review note"}
               </button>
@@ -204,7 +205,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
             </div>
           </>
         ) : (
-          <div className="text-[11px] text-neutral-500 border border-dashed border-neutral-800 rounded px-2.5 py-2">
+          <div className="text-[11px] text-fg-muted border border-dashed border-[var(--border)] rounded px-2.5 py-2">
             Select a room, wall, floor, or ceiling to inspect its evidence and
             record a correction.
           </div>

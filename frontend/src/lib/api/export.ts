@@ -74,3 +74,24 @@ export async function listExportFormats(worldId: string): Promise<ExportFormatSt
   );
   return res.formats;
 }
+
+export interface DerivedArtifactDto {
+  artifact_id: string;
+  kind: string;
+  built_from_version_id: string | null;
+  stale: boolean;
+}
+
+export interface DerivedArtifactsResponse {
+  world_id: string;
+  current_version_id: string | null;
+  artifacts: DerivedArtifactDto[];
+  stale_count: number;
+}
+
+/** List recorded exports for this world and whether any predate HEAD. */
+export async function listDerivedArtifacts(worldId: string): Promise<DerivedArtifactsResponse> {
+  return apiGet<DerivedArtifactsResponse>(
+    `/api/worlds/${encodeURIComponent(worldId)}/derived-artifacts`,
+  );
+}

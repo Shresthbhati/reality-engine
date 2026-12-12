@@ -442,17 +442,21 @@ function EntityDetails({
   };
 
   // Real, entity-specific trace-to-evidence -- refetched whenever the
-  // selected entity (or world) changes.
+  // selected entity, world, or inspected version changes.
   const [provenance, setProvenance] = useState<EntityProvenance | null | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
-    fetchEntityProvenance(worldId, entity.id).then((p) => {
-      if (!cancelled) setProvenance(p);
-    });
+    fetchEntityProvenance(worldId, entity.id, activeVersion)
+      .then((p) => {
+        if (!cancelled) setProvenance(p);
+      })
+      .catch(() => {
+        if (!cancelled) setProvenance(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [worldId, entity.id]);
+  }, [worldId, entity.id, activeVersion]);
   const provenanceLoading = provenance === undefined;
 
   const handleSaveCorrection = async (overrideMode?: string) => {

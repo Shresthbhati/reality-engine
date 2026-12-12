@@ -27,20 +27,22 @@ import {
 export default function EvidenceTrace({
   worldId,
   entityId,
+  version,
   onSelectEvidence,
 }: {
   worldId: string;
   entityId: string;
+  version?: string | null;
   onSelectEvidence?: (evidenceId: string) => void;
 }) {
   const [state, setState] = useState<
     { key: string; kind: "loaded"; data: EntityProvenance } | { key: string; kind: "error" }
   >({ key: "", kind: "error" });
-  const key = `${worldId}:${entityId}`;
+  const key = `${worldId}:${entityId}:${version ?? "head"}`;
 
   useEffect(() => {
     let cancelled = false;
-    fetchEntityProvenance(worldId, entityId)
+    fetchEntityProvenance(worldId, entityId, version)
       .then((data) => {
         if (cancelled) return;
         setState(data ? { key, kind: "loaded", data } : { key, kind: "error" });
@@ -51,11 +53,11 @@ export default function EvidenceTrace({
     return () => {
       cancelled = true;
     };
-  }, [worldId, entityId, key]);
+  }, [worldId, entityId, version, key]);
 
   if (state.key !== key) {
     return (
-      <div className="flex items-center gap-2 text-[11px] text-neutral-500 py-2">
+      <div className="flex items-center gap-2 text-[11px] text-fg-muted py-2">
         <Loader2 className="w-3 h-3 animate-spin" />
         Tracing provenance...
       </div>
@@ -64,7 +66,7 @@ export default function EvidenceTrace({
 
   if (state.kind === "error") {
     return (
-      <div className="text-[11px] text-neutral-500 border border-dashed border-neutral-800 rounded px-2.5 py-2">
+      <div className="text-[11px] text-fg-muted border border-dashed border-[var(--border)] rounded px-2.5 py-2">
         Provenance for this entity is unavailable. The API did not return a
         trace.
       </div>
@@ -80,26 +82,26 @@ export default function EvidenceTrace({
 
   return (
     <div className="space-y-2" data-testid="evidence-trace">
-      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-neutral-500">
+      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-fg-muted">
         <Link2 className="w-3 h-3" />
         {levelLabel[data.trace_level]}
       </div>
 
       <dl className="text-[11px] space-y-0.5">
         <div className="flex justify-between gap-2">
-          <dt className="text-neutral-500">Version</dt>
-          <dd className="font-mono text-neutral-300 truncate">{data.version_id}</dd>
+          <dt className="text-fg-muted">Version</dt>
+          <dd className="font-mono text-fg truncate">{data.version_id}</dd>
         </div>
         <div className="flex justify-between gap-2">
-          <dt className="text-neutral-500">Provenance</dt>
-          <dd className="font-mono text-neutral-300">
+          <dt className="text-fg-muted">Provenance</dt>
+          <dd className="font-mono text-fg">
             {data.provenance ?? "unrecorded"}
           </dd>
         </div>
       </dl>
 
       {data.trace_level === "none" ? (
-        <div className="flex items-start gap-2 text-[11px] text-neutral-500 border border-dashed border-neutral-800 rounded px-2.5 py-2 leading-relaxed">
+        <div className="flex items-start gap-2 text-[11px] text-fg-muted border border-dashed border-[var(--border)] rounded px-2.5 py-2 leading-relaxed">
           <FileQuestion className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>
             {data.reason ??
@@ -107,7 +109,7 @@ export default function EvidenceTrace({
           </span>
         </div>
       ) : data.evidence.length === 0 ? (
-        <div className="text-[11px] text-neutral-600">No evidence rows matched.</div>
+        <div className="text-[11px] text-fg-subtle">No evidence rows matched.</div>
       ) : (
         <ul className="space-y-0.5 max-h-48 overflow-y-auto">
           {data.evidence.map((e) => (
@@ -116,10 +118,10 @@ export default function EvidenceTrace({
                 type="button"
                 onClick={() => onSelectEvidence?.(e.evidence_id)}
                 disabled={!onSelectEvidence}
-                className="w-full text-left text-[11px] text-neutral-300 hover:text-[#00e5ff] disabled:hover:text-neutral-300 transition-colors truncate"
+                className="w-full text-left text-[11px] text-fg hover:text-[#00e5ff] disabled:hover:text-fg transition-colors truncate"
               >
                 {e.evidence_name}
-                <span className="text-neutral-600"> &middot; {e.evidence_type}</span>
+                <span className="text-fg-subtle"> &middot; {e.evidence_type}</span>
               </button>
             </li>
           ))}
@@ -127,7 +129,7 @@ export default function EvidenceTrace({
       )}
 
       {data.trace_level === "session" && data.evidence.length > 0 && (
-        <p className="text-[10px] text-neutral-600 leading-relaxed">
+        <p className="text-[10px] text-fg-subtle leading-relaxed">
           These are all frames from the version&rsquo;s source capture
           {data.source_session_ids?.length
             ? ` (session ${data.source_session_ids.join(", ")})`

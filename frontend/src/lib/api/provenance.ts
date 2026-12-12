@@ -1,4 +1,4 @@
-import { apiGet, isApiError } from "./client";
+import { apiGet, isApiError, withQuery } from "./client";
 
 export interface EntityEvidenceRef {
   evidence_id: string;
@@ -53,10 +53,14 @@ export interface EntityProvenance {
 export async function fetchEntityProvenance(
   worldId: string,
   entityId: string,
+  version?: string | null,
 ): Promise<EntityProvenance | null> {
   try {
     return await apiGet<EntityProvenance>(
-      `/api/worlds/${encodeURIComponent(worldId)}/entities/${encodeURIComponent(entityId)}/provenance`,
+      withQuery(
+        `/api/worlds/${encodeURIComponent(worldId)}/entities/${encodeURIComponent(entityId)}/provenance`,
+        { version },
+      ),
     );
   } catch (err) {
     // 404 is the only honest "nothing to trace". Network failures and 5xx must reach the caller: swallowing them

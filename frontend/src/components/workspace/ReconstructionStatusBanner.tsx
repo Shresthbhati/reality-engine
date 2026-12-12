@@ -40,15 +40,15 @@ const PRESENTATION: Record<
   },
   insufficient_evidence: {
     icon: HelpCircle,
-    border: "border-neutral-600",
-    bg: "bg-neutral-900",
-    text: "text-neutral-300",
+    border: "border-[var(--border)]",
+    bg: "bg-surface",
+    text: "text-fg",
   },
   not_reconstructed: {
     icon: Clock,
-    border: "border-neutral-700",
-    bg: "bg-neutral-900",
-    text: "text-neutral-400",
+    border: "border-[var(--border)]",
+    bg: "bg-surface",
+    text: "text-fg-muted",
   },
 };
 
@@ -82,7 +82,7 @@ export default function ReconstructionStatusBanner({
         />
         <div className="min-w-0 flex-1">
           <div className={`text-xs font-semibold ${p.text}`}>{status.title}</div>
-          <div className="text-[11px] text-neutral-400 mt-0.5 leading-relaxed">
+          <div className="text-[11px] text-fg-muted mt-0.5 leading-relaxed">
             {status.detail}
           </div>
 
@@ -91,7 +91,7 @@ export default function ReconstructionStatusBanner({
               {status.missing.map((k) => (
                 <span
                   key={k}
-                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-neutral-400"
+                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-fg-muted"
                 >
                   {k}
                 </span>
@@ -111,8 +111,8 @@ export default function ReconstructionStatusBanner({
                       : s.status === "failed"
                         ? "bg-[#e74c3c]/20 text-[#ff6b6b]"
                         : s.status === "skipped"
-                          ? "bg-neutral-800 text-neutral-500"
-                          : "bg-neutral-800 text-neutral-400"
+                          ? "bg-elevated text-fg-subtle"
+                          : "bg-elevated text-fg-muted"
                   }`}
                 >
                   {s.name}

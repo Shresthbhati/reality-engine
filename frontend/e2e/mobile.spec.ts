@@ -98,3 +98,47 @@ test("camera page recovers offline queued photos from IndexedDB across page relo
   await expect(queueList).toBeVisible();
   await expect(queueList.getByText("offline_test.jpg")).toBeVisible();
 });
+
+test("/m/evidence renders quality chips when available and degrades gracefully when quality API errors", async ({ page }) => {
+  const evidenceItem = {
+    id: "ev_mob_1",
+    name: "kitchen_01.jpg",
+    type: "photo",
+    processingState: "PROCESSED",
+    processingStateRaw: "PROCESSED",
+    sessionId: "sess_1",
+    sessionName: "Kitchen",
+    location: "Kitchen",
+    capturedAt: "2026-12-12T10:00:00Z",
+  };
+
+  await page.route("**/api/evidence?*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [evidenceItem] }) }),
+  );
+  await page.route("**/api/evidence", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [evidenceItem] }) }),
+  );
+  await page.route("**/api/evidence/quality", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [{ id: "ev_mob_1", result: "accepted", score: 92 }],
+        counts: { total: 1, accepted: 1, accepted_with_warning: 0, needs_review: 0, rejected: 0, not_inspected: 0 },
+        not_screened_non_photo: 0,
+      }),
+    }),
+  );
+
+  await page.goto("/m/evidence");
+  await expect(page.getByText("kitchen_01.jpg")).toBeVisible();
+  await expect(page.getByTestId("quality-chip")).toContainText("92");
+
+  // Degraded quality endpoint: list still renders with an honest status note
+  await page.route("**/api/evidence/quality", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Quality service down" }) }),
+  );
+  await page.reload();
+  await expect(page.getByText("kitchen_01.jpg")).toBeVisible();
+  await expect(page.getByText(/Quality results are not available right now/i)).toBeVisible();
+});

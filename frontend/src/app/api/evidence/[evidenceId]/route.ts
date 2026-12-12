@@ -60,7 +60,7 @@ export async function DELETE(
   void request;
 
   try {
-    const response = await fetch(
+    const response = await backendFetch(
       `${BACKEND_URL}/api/evidence/${encodeURIComponent(evidenceId)}`,
       {
         method: "DELETE",

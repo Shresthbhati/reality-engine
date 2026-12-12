@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BACKEND_URL, backendFetch } from "../../../../lib/api/backend.ts";
 
-const BACKEND_URL = process.env.REALITY_BACKEND_URL || "http://localhost:8100";
+function parseJson(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
 
 export async function POST(request: NextRequest) {
   // Parse the request body OUTSIDE the transport try/catch. A malformed body
@@ -27,14 +35,27 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    const response = await fetch(`${BACKEND_URL}/api/jobs/ingest`, {
+    const response = await backendFetch(`${BACKEND_URL}/api/jobs/ingest`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ folder, output, seed }),
       signal: AbortSignal.timeout(60000),
     });
-    
-    const data = await response.json();
+
+    const raw = await response.text();
+    const data = parseJson(raw);
+    if (data === null) {
+      if (!response.ok) {
+        return NextResponse.json(
+          { error: `Ingest job failed with HTTP ${response.status}` },
+          { status: response.status }
+        );
+      }
+      return NextResponse.json(
+        { error: "The Reality Engine API returned an empty or invalid body for ingest job." },
+        { status: 502 }
+      );
+    }
     return NextResponse.json(data, { status: response.status });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

@@ -196,13 +196,21 @@ async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="crea
         added_ids = [eid for eid in world.entities if eid not in before_ids]
 
         base_head = w.current_version_id
+        # A generated object is built on the world's current capture, not instead of
+        # it. The new version must carry the parent version's source sessions, or every
+        # reconstructed entity loses its trace as soon as a room is built on it.
+        # Generated entities themselves still trace to "none" (see entity_provenance).
+        parent_sessions: list[str] = []
+        if base_head is not None:
+            parent_row = await worldstore_service.get_current_version_row(db, world_id)
+            parent_sessions = list((parent_row.source_session_ids if parent_row else None) or [])
         try:
             version = await worldstore_service.commit_version(
                 db,
                 world_id=world_id,
                 world=world,
                 parent=base_head,
-                source_session_ids=[],
+                source_session_ids=parent_sessions,
                 expect_parent=base_head,
             )
             break

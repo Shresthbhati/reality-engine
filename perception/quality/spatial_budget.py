@@ -28,26 +28,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import List, Optional, Sequence, Tuple
 
 from perception.quality.assessment import (
     EvidenceQualityReport,
     assess_evidence_quality,
 )
 from perception.quality.detail_budget import DetailBudget, detail_budget_for
-from world_ir.camera import PinholeCamera
 
-_Bounds = Tuple[float, float, float, float, float, float]
+_Bounds = tuple[float, float, float, float, float, float]
 
 
 @dataclass
 class SpatialRegion:
     """One spatial leaf and its measured detail budget."""
 
-    bounds_min: Tuple[float, float, float]
-    bounds_max: Tuple[float, float, float]
+    bounds_min: tuple[float, float, float]
+    bounds_max: tuple[float, float, float]
     point_count: int
-    point_ids: List[str]
+    point_ids: list[str]
     report: EvidenceQualityReport
     budget: DetailBudget
     level: int = 0
@@ -68,9 +66,9 @@ class SpatialRegion:
 class SpatialDetailBudget:
     """Scene-wide spatial detail budget."""
 
-    regions: List[SpatialRegion]
-    world_bounds_min: Tuple[float, float, float]
-    world_bounds_max: Tuple[float, float, float]
+    regions: list[SpatialRegion]
+    world_bounds_min: tuple[float, float, float]
+    world_bounds_max: tuple[float, float, float]
     total_points: int
     scene_budget: DetailBudget
     max_depth: int

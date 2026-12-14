@@ -94,7 +94,7 @@ def _environment() -> dict:
 
     env: dict = {"commit": os.environ.get("GITHUB_SHA"), "python": sys.version.split()[0], "platform": platform.platform(),
                  "ram_total_mb": psutil.virtual_memory().total // 2**20, "ram_available_mb_at_start": psutil.virtual_memory().available // 2**20,
-                 "memory_admission": os.environ.get("RE_MEMORY_ADMISSION", "enforce (default)"),
+                 "memory_admission": os.environ.get("RE_MEMORY_ADMISSION", "enforce"),
                  "engines": {m.name: {"status": m.status, "reason": m.reason} for m in report_real_models()
                              if m.name in ("colmap", "midas")}}
     try:
@@ -162,6 +162,9 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
 
     summary: dict = {"result": "INCOMPLETE", "stage_reached": "start", "inputs": _dataset_identity(), "environment": _environment()}
     try:
+        # conftest.py defaults pytest runs to RE_MEMORY_ADMISSION=record; this journey must run under the PRODUCTION guard.
+        assert os.environ.get("RE_MEMORY_ADMISSION", "enforce").strip().lower() == "enforce", (
+            f"the journey must run with memory admission enforced, got {os.environ.get('RE_MEMORY_ADMISSION')!r}")
         with app_client(tmp_path) as c:
             summary["stage_reached"] = "reconstruct_target"
             a = _post(c, TARGET)

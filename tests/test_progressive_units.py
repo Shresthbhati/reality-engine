@@ -297,6 +297,7 @@ def test_identical_camera_rotations_keep_the_dominant_plane_prior():
 def test_verified_pair_degenerate_inputs_are_classified_not_raised(monkeypatch):
     import cv2
     import numpy as np
+
     from evidence import contribution as c
 
     class KP:
@@ -550,3 +551,14 @@ def test_status_reports_dense_vs_sparse_from_the_recorded_level_3_attempt_and_al
     refused = _dense_state([{"level": 3, "outcome": "skipped", "detail": "only 38% of photos registered"}])
     assert refused["state"] == "sparse" and "38%" in refused["detail"] and "skipped" in refused["detail"]
     assert _dense_state([])["state"] == "sparse" and "not attempted" in _dense_state([])["detail"]
+
+
+def test_attempt_detail_clip_keeps_the_tail_where_the_real_error_is():
+    from engine.pipeline.progressive import _clip_detail
+
+    short = "VerticalSliceError: boom"
+    assert _clip_detail(short) == short
+    long = "head-" + "x" * 5000 + "-colmap: unrecognised option '--FeatureExtraction.use_gpu'"
+    out = _clip_detail(long)
+    assert out.startswith("head-") and out.endswith("unrecognised option '--FeatureExtraction.use_gpu'") and len(out) < 2200
+    assert "chars clipped" in out

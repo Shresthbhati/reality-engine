@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 120
     env:
       QT_QPA_PLATFORM: offscreen
+      RE_MEMORY_ADMISSION: enforce   # the production guard, explicitly: conftest.py would otherwise default pytest runs to 'record'
       JOURNEY_ARTIFACT_DIR: ${{ github.workspace }}/journey-artifacts
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +68,16 @@ jobs:
           bad = [n for n in ("colmap", "midas") if status[n].status != "available"]
           sys.exit(f"engines not usable: {bad}" if bad else 0)
           PY
+      - name: Diagnostic - the production COLMAP feature_extractor command on real photos (stderr is printed, never hidden)
+        continue-on-error: true
+        run: |
+          rm -rf /tmp/cdiag && mkdir -p /tmp/cdiag/images
+          cp $(ls datasets/south_building/images/*.JPG | sed -n '16,21p') /tmp/cdiag/images/
+          ls /tmp/cdiag/images
+          set +e
+          colmap feature_extractor --database_path /tmp/cdiag/database.db --image_path /tmp/cdiag/images \
+            --SiftExtraction.estimate_affine_shape 1 --SiftExtraction.domain_size_pooling 1 --FeatureExtraction.use_gpu 0
+          echo "feature_extractor exit=$?"
       - name: Run the real-session adoption journey
         run: pytest tests/integration/test_real_session_adoption_journey.py -v -s --tb=short -rs -p no:cacheprovider
       - name: Upload evidence

@@ -226,6 +226,42 @@ def test_measured_registration_is_persisted_and_bound_to_the_exact_versions(clie
     assert evidence_store().latest_for_pair("wld_other", vs, head) is None, "evidence is scoped to the target world"
 
 
+def _with_scale(monkeypatch, value):
+    """Make the real measurement report a given Sim(3) scale (None = unmeasured), everything else untouched."""
+    import dataclasses
+
+    import apps.api.adoption_registration as areg
+    from adoption.registration.measures import ScaleEstimate
+
+    real = areg.measure_and_store
+
+    def wrapped(*a, **k):
+        m, rec = real(*a, **k)
+        return dataclasses.replace(m, scale=ScaleEstimate(value, 0.01, 0.01, 100, 5.0, None if value else "not measured")), rec
+
+    monkeypatch.setattr(areg, "measure_and_store", wrapped)
+
+
+def test_measured_scale_mismatch_is_refused_not_rigidly_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """Real run 49313294633 measured a Sim(3) scale of 1.308 and the rigid adoption went ahead (31% mis-scaled). Refuse instead."""
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
+    _with_scale(monkeypatch, 1.308)
+    res = _propose(client, wid, sid, min_confidence=0.0)
+    assert res.status_code == 422, res.text
+    d = res.json()["detail"]
+    assert "incompatible gauges" in d and "1.3080" in d and "31%" in d and "Evidence record" in d
+    import apps.api.worldstore_service as ws
+    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json")), "no proposal on a gauge mismatch"
+
+
+def test_scale_within_tolerance_or_unmeasured_is_not_refused(client, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
+    _with_scale(monkeypatch, 1.01)  # inside the 2% contract tolerance
+    assert _propose(client, wid, sid).status_code == 200
+
+
 def test_reproposing_the_same_state_is_idempotent(client, tmp_path, monkeypatch):  # noqa: F811
     wid = _target(client, tmp_path, monkeypatch)
     sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])

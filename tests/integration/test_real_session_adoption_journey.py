@@ -296,7 +296,8 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
             assert adopted, "no new entity from the source session reached the persisted HEAD"
             for eid in adopted:
                 e = after["entities"][eid]
-                assert e["provenance"] == "RECONSTRUCTED" and e["transform"]["position"] == cand["entities"][eid]["transform"]["position"]
+                assert e["provenance"] == "RECONSTRUCTED"
+                assert e.get("transform") == cand["entities"][eid].get("transform"), eid  # equal incl. entities that have no transform
                 trace = (e.get("custom_properties") or {}).get("reconstruction") or {}
                 assert trace.get("session_id") == sid, "reconstruction provenance must trace to the source session"
             vr = c2.get(f"/api/worlds/{wid}/versions")

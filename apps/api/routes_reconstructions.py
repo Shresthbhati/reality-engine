@@ -12,6 +12,7 @@ Worlds/Sessions/Jobs remain available as advanced routes.
 from __future__ import annotations
 
 import asyncio
+import os
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -431,6 +432,30 @@ async def create_reconstruction(
     return res
 
 
+def _resolve_local_import_path(raw: str) -> Path:
+    """Resolve a local import path and reject traversal or escaping file symlinks."""
+    raw = (raw or "").strip()
+    if not raw:
+        raise HTTPException(422, "path is required")
+    src = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if ".." in src.parts:
+        raise HTTPException(422, "path traversal is not allowed")
+    try:
+        resolved = src.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, f"path does not exist on this machine: {raw}") from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(422, f"invalid local path: {exc}") from exc
+    if not resolved.is_dir() and not resolved.is_file():
+        raise HTTPException(422, "path is not a file or directory")
+    if src.is_symlink() and resolved.is_file():
+        try:
+            resolved.relative_to(src.parent.resolve(strict=True))
+        except (OSError, ValueError):
+            raise HTTPException(422, "symlink escape is not allowed") from None
+    return resolved
+
+
 @reconstructions.post("/from-path", status_code=202)
 async def import_from_path(
     body: ImportFromPathIn,
@@ -458,12 +483,8 @@ async def import_from_path(
     if (body.latitude is None) != (body.longitude is None):
         raise HTTPException(422, "latitude and longitude must be given together")
 
-    # Validate the path exists and is a file or directory.
-    p = Path(body.path)
-    if not p.exists():
-        raise HTTPException(404, f"path does not exist on this machine: {body.path}")
-    if not p.is_dir() and not p.is_file():
-        raise HTTPException(422, f"path is not a file or directory: {body.path}")
+    # Resolve before any file is read; reject traversal and symlink escapes.
+    p = _resolve_local_import_path(body.path)
 
     # Visibility check: a foreign world is a 404 before any file is read.
     await assert_visible(db, World, body.world_id, auth)
@@ -481,8 +502,23 @@ async def import_from_path(
     source_files: list[Path] = []
     if p.is_dir():
         for candidate in sorted(p.iterdir()):
-            if candidate.is_file() and len(source_files) < max_files:
-                source_files.append(candidate)
+            if candidate.is_symlink():
+                try:
+                    resolved = candidate.resolve(strict=True)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                try:
+                    resolved.relative_to(p)
+                except ValueError:
+                    raise HTTPException(422, f"symlink escape is not allowed: {candidate.name}") from None
+                if not resolved.is_file():
+                    continue
+                candidate = resolved
+            elif not candidate.is_file():
+                continue
+            if len(source_files) >= max_files:
+                raise HTTPException(413, f"at most {max_files} files may be imported from one path")
+            source_files.append(candidate)
     else:
         source_files = [p]
     if not source_files:
@@ -495,6 +531,9 @@ async def import_from_path(
     rejected: list[dict] = []
     for fpath in source_files:
         try:
+            if fpath.stat().st_size > size_limit:
+                rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+                continue
             data = fpath.read_bytes()
         except OSError as exc:
             rejected.append({"name": fpath.name, "reason": f"cannot read file ({exc})"})

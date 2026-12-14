@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
 
 from apps.api.auth import AuthContext, Role, get_auth_context
 from apps.api.db import get_db
@@ -34,3 +35,39 @@ async def get_worker_health(
         db, team_id=auth.tenant_id,
         include_all=bool(auth.role == Role.SYSTEM_ADMIN),
     )
+
+def _require_local_machine(request: Request) -> None:
+    """These endpoints reveal/change this machine's tools; local callers only. Fail closed."""
+    from apps.api.auth import _LOOPBACK
+
+    host = request.client.host if request.client else "127.0.0.1"
+    if host not in _LOOPBACK:
+        raise HTTPException(403, "This endpoint is only available on this machine.")
+
+
+@system.get("/tools")
+async def get_tools(request: Request) -> dict:
+    """Probe reconstruction tools on THIS machine: COLMAP discovery + video support."""
+    _require_local_machine(request)
+    from engine.pipeline import tools_probe
+
+    return {"colmap": tools_probe.colmap_snapshot(), "video": tools_probe.video_snapshot()}
+
+
+class ColmapPathIn(BaseModel):
+    path: str
+
+
+@system.put("/tools/colmap")
+async def set_colmap_path(body: ColmapPathIn, request: Request) -> dict:
+    """Point the reconstruction pipeline at a local COLMAP (file or folder);
+    an empty path clears the saved setting. A non-empty invalid path is refused."""
+    _require_local_machine(request)
+    from engine.pipeline import tools_probe
+
+    try:
+        colmap = tools_probe.set_colmap_path(str(body.path or ""))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"colmap": colmap}
+

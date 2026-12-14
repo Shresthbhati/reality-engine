@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from apps.api import worldstore_service
 from apps.api.db import get_db
 from apps.api.tenancy import world_scope
-from apps.api.models import ActivityEvent, World, new_id
+from apps.api.models import ActivityEvent, World, WorldVersion, new_id
 from procedural.room_grammar import RoomGrammarSpec, WallOpening
 from procedural import building_grammar, district_grammar, layout_solver, spec_store
 from procedural.urban_grammar import CityGrammarSpec, CorridorGrammarSpec
@@ -196,21 +196,18 @@ async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="crea
         added_ids = [eid for eid in world.entities if eid not in before_ids]
 
         base_head = w.current_version_id
-        # A generated object is built on the world's current capture, not instead of
-        # it. The new version must carry the parent version's source sessions, or every
-        # reconstructed entity loses its trace as soon as a room is built on it.
-        # Generated entities themselves still trace to "none" (see entity_provenance).
-        parent_sessions: list[str] = []
-        if base_head is not None:
-            parent_row = await worldstore_service.get_current_version_row(db, world_id)
-            parent_sessions = list((parent_row.source_session_ids if parent_row else None) or [])
+        # A generated commit changes entities only: the parent version's
+        # source-session provenance (and everything already built from it)
+        # carries forward verbatim -- never dropped, never invented.
+        parent_row = await db.get(WorldVersion, base_head) if base_head else None
+        inherit_sessions = list(parent_row.source_session_ids or []) if parent_row is not None else []
         try:
             version = await worldstore_service.commit_version(
                 db,
                 world_id=world_id,
                 world=world,
                 parent=base_head,
-                source_session_ids=parent_sessions,
+                source_session_ids=inherit_sessions,
                 expect_parent=base_head,
             )
             break

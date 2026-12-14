@@ -1622,6 +1622,32 @@ def _registered_camera_poses(prog) -> list:
     return [p for p in prog.camera_poses if p[0] in registered]
 
 
+def _uniform_image_size(evidence_rows) -> tuple[int, int] | None:
+    """The shared (width, height) of every photo in ``evidence_rows``, or None.
+
+    Honesty rule: a single unknown size, one different size, or an empty
+    set means we cannot record one -- never a guess. Sizes come from
+    ``metadata_json["image_facts"]`` (measured by evidence.image_check).
+    """
+    sizes: list[tuple] = []
+    for ev in evidence_rows or []:
+        meta = getattr(ev, "metadata_json", None) or {}
+        facts = meta.get("image_facts") or {}
+        w = facts.get("width")
+        h = facts.get("height")
+        if isinstance(w, bool) or isinstance(h, bool):
+            return None
+        if not isinstance(w, (int, float)) or not isinstance(h, (int, float)) or w <= 0 or h <= 0:
+            return None
+        sizes.append((w, h))
+    if not sizes:
+        return None
+    first = sizes[0]
+    if any(s != first for s in sizes[1:]):
+        return None
+    return (int(first[0]), int(first[1]))
+
+
 def _render_cameras_json(camera_poses, scale_state: str, image_size) -> bytes:
     """Same JSON shape engine.pipeline.artifacts.write_cameras_json
     writes -- kept in sync with that module, in-memory."""
@@ -1631,7 +1657,7 @@ def _render_cameras_json(camera_poses, scale_state: str, image_size) -> bytes:
         "frame": "world (meters, +Y up after frame canonicalization)",
         "scale_state": scale_state,
         "rotation_convention": "camera-to-world quaternion (w, x, y, z)",
-        "image_size": list(image_size),
+        "image_size": list(image_size) if image_size else None,
         "cameras": [
             {"evidence_id": eid, "position_m": list(pos), "rotation_wxyz": list(rot)}
             for eid, pos, rot in camera_poses

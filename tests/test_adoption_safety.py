@@ -61,23 +61,27 @@ def _target(client, tmp_path, monkeypatch, *, points=HEAD_PTS, entities=()) -> s
     return wid
 
 
-def _finished_job(session_id: str, version_id: str | None, *, adopted: bool = True, minutes: int = 0) -> None:
+def _finished_job(session_id: str, version_id: str | None, *, adopted: bool = True, minutes: int = 0) -> str:
     import apps.api.jobs as jobrunner
     from apps.api.db import get_sessionmaker
     from apps.api.models import Job, utcnow
 
+    job_id = f"job_{abs(hash((session_id, version_id, minutes))) % 10**10:010d}"
+
     async def go() -> None:
         async with get_sessionmaker()() as db:
-            db.add(Job(id=f"job_{abs(hash((session_id, version_id, minutes))) % 10**10:010d}", type=jobrunner.RECONSTRUCT_SESSION,
+            db.add(Job(id=job_id, type=jobrunner.RECONSTRUCT_SESSION,
                        entity_type="session", entity_id=session_id, status="succeeded",
                        payload={"world_id": "x", "version_id": version_id, "adopted": adopted},
                        created_at=utcnow() + timedelta(minutes=minutes)))
             await db.commit()
 
     asyncio.run(go())
+    return job_id
 
 
-def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), finished=True, name="second visit"):  # noqa: F811
+def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), finished=True, name="second visit",  # noqa: F811
+                   run_blobs=()):
     """A second capture session, attached to its own world, whose finished reconstruction version has `entities`
     (in the SESSION frame) and persisted `points`. Returns (session_id, source_world_id, source_version_id)."""
     sid = client.post("/api/sessions", json={"name": name}).json()["id"]
@@ -92,7 +96,20 @@ def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), fi
 
     vid = _commit(wb, build, points=points, parent_from_head=False)
     if finished:
-        _finished_job(sid, vid)
+        job_id = _finished_job(sid, vid)
+        if run_blobs:  # payloads production keeps in the RUN's artifact store (<run>/artifacts), not in the WorldStore's
+            from apps.api.db import get_sessionmaker
+            from apps.api.evidence_world_stage import evidence_root
+            from apps.api.models import World
+            from world_ir.artifact_store import FileArtifactStore
+
+            async def team() -> str | None:
+                async with get_sessionmaker()() as db:
+                    return (await db.get(World, wb)).team_id
+
+            run_store = FileArtifactStore(evidence_root(asyncio.run(team()), wb, job_id) / "artifacts")
+            for blob in run_blobs:
+                run_store.put(blob)
     return sid, wb, vid
 
 
@@ -241,6 +258,51 @@ def test_candidate_entities_and_geometry_are_the_sessions_and_reframed_consisten
     bmin = np.array([cg["bounds_min"]["x"], cg["bounds_min"]["y"], cg["bounds_min"]["z"]])
     assert bmin == pytest.approx(new_pts.min(axis=0), abs=1e-6)
     assert "w1" not in cand["entities"], "HEAD's own entities are not part of the session's candidate"
+
+
+def _pc_geometry(pts: np.ndarray, store_uri_only: bool):
+    """A point-cloud geometry whose payload is NOT written to the WorldStore (store_uri_only): the uri is computed from content only."""
+    import hashlib
+
+    from world_ir.artifact_store import FileArtifactStore
+
+    blob = PointCloudData(points=tuple(map(tuple, pts.tolist()))).to_bytes()
+    uri = FileArtifactStore("unused-never-written").uri_for(hashlib.sha256(blob).hexdigest())
+    g = Geometry(id="geom-run", type=GeometryType.POINTCLOUD, vertex_count=len(pts), data_uri=uri, data_hash=hashlib.sha256(blob).hexdigest(),
+                 bounds_min=Vector3(*pts.min(axis=0)), bounds_max=Vector3(*pts.max(axis=0)))
+    return g, blob
+
+
+def test_geometry_payload_that_lives_only_in_the_source_runs_store_is_resolved_and_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """Production writes meshes / point clouds to <run>/artifacts, not to the WorldStore's store (hosted run 49307926700: reading
+    only the WorldStore raised ArtifactNotFoundError -> 500). The payload must be found there, re-framed, and written to the
+    TARGET WorldStore's store so the adopted world does not depend on the source run's directory."""
+    import apps.api.worldstore_service as ws
+
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g], run_blobs=[blob])
+    assert not ws.get_store().artifacts.has(g.data_hash), "precondition: the payload is NOT in the WorldStore's store"
+    res = _propose(client, wid, sid)
+    assert res.status_code == 200, res.text
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    cg = stored["candidate_world"]["geometries"]["geom-run"]
+    assert cg["data_hash"] != g.data_hash and ws.get_store().artifacts.has(cg["data_hash"])
+    new_pts = np.array(PointCloudData.from_bytes(ws.get_store().artifacts.get(cg["data_uri"])).points)
+    M = np.asarray(res.json()["registration"]["transform"])
+    assert new_pts == pytest.approx(pts @ M[:3, :3].T + M[:3, 3], abs=1e-6)
+
+
+def test_geometry_payload_present_in_no_store_is_a_clean_409_not_a_500(client, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, _blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g])  # no run_blobs
+    res = _propose(client, wid, sid)
+    assert res.status_code == 409 and "not in any artifact store" in res.json()["detail"], res.text
+    import apps.api.worldstore_service as ws
+    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json"))
 
 
 def test_bounds_only_geometry_is_reframed_as_a_recorded_enclosing_box(client, tmp_path, monkeypatch):  # noqa: F811

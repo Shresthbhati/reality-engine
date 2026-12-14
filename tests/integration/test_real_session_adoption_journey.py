@@ -316,7 +316,10 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
     except BaseException as exc:  # noqa: BLE001 -- recorded, then re-raised: the test still fails
         if summary["result"] == "INCOMPLETE":
             summary["result"] = "FAILED"
+        import traceback
+
         summary["error"] = repr(exc)[:2000]
+        summary["traceback"] = traceback.format_exc()[-6000:]
         raise
     finally:
         _write_report(summary)

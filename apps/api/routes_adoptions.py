@@ -372,7 +372,8 @@ async def propose_adoption(
         source_world = store.load_version(recon.version.id)
     except Exception as exc:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} cannot be loaded: {exc}") from exc
-    cand_world = areg.reframe_candidate(WorldIR.from_dict(source_world.to_dict()), areg.matrix_of(measured), store.artifacts)
+    cand_world = areg.reframe_candidate(WorldIR.from_dict(source_world.to_dict()), areg.matrix_of(measured),
+                                         areg.source_artifact_store(recon, store))
     if not cand_world.entities:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} contains no entities to adopt")
 

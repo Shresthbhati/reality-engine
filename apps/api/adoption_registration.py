@@ -44,6 +44,7 @@ from apps.api.models import Job, World, WorldVersion
 from apps.api.models import Session as CaptureSession
 from engine.pipeline.stages.artifacts import get_bytes
 from registration.cross_session import align_session
+from world_ir.artifact_store import ArtifactNotFoundError
 from world_ir.compose import (  # the same rigid re-basing used when composing worlds
     _props,
     _Tf,
@@ -102,6 +103,24 @@ async def resolve_session_reconstruction(db: AsyncSession, session_id: str) -> S
         return SessionReconstruction(sess, source, job.id, row)
     raise unavailable("no finished reconstruction whose adopted version verifies")
 
+
+
+def source_artifact_store(recon: "SessionReconstruction", target_store: Any) -> Any:
+    """Where to resolve (and write) the geometry payloads of a source reconstruction.
+
+    Production writes a run's meshes / point clouds into the RUN's artifact store (``<run>/artifacts``), not into the WorldStore's
+    (a WorldStore keeps its own); reading only the latter loses real geometry. Reads consult the target WorldStore first, then the
+    source run's stores; writes (re-framed or copied payloads) always land in the target WorldStore's store, so an adopted world does
+    not depend on the source run's directory."""
+    from apps.api.evidence_world_stage import EvidenceWorldError, evidence_root, run_artifact_store
+    from world_ir.artifact_store import ChainedArtifactStore
+
+    stores = [target_store.artifacts]
+    try:
+        stores += list(run_artifact_store(evidence_root(recon.source_world.team_id, recon.source_world.id, recon.job_id)).stores)
+    except EvidenceWorldError:
+        pass
+    return ChainedArtifactStore(stores)
 
 # ------------------------------------------------------------------------------------------------ measurement
 
@@ -212,9 +231,14 @@ def _unsupported(what: str) -> HTTPException:
 def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
     ident = bool(np.allclose(m, np.eye(4), atol=1e-9))
     if g.data_uri:
+        try:
+            raw = artifacts.get(g.data_uri)
+        except ArtifactNotFoundError as exc:
+            raise HTTPException(409, f"the payload of geometry '{g.id}' ({g.data_uri}) is not in any artifact store of the source "
+                                     "reconstruction; refusing this adoption rather than adopting a geometry with no data") from exc
         if ident:
+            g.data_uri, g.data_hash = artifacts.put(raw)  # content-addressed: same uri, but now present in the target's own store
             return
-        raw = artifacts.get(g.data_uri)
         rot, trans = m[:3, :3], m[:3, 3]
         if raw[:8] == POINTCLOUD_MAGIC:
             pc = PointCloudData.from_bytes(raw)

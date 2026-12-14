@@ -105,22 +105,24 @@ async def resolve_session_reconstruction(db: AsyncSession, session_id: str) -> S
 
 
 
-def source_artifact_store(recon: "SessionReconstruction", target_store: Any) -> Any:
+def source_artifact_store(recon: SessionReconstruction, target_store: Any) -> Any:
     """Where to resolve (and write) the geometry payloads of a source reconstruction.
 
-    Production writes a run's meshes / point clouds into the RUN's artifact store (``<run>/artifacts``), not into the WorldStore's
-    (a WorldStore keeps its own); reading only the latter loses real geometry. Reads consult the target WorldStore first, then the
-    source run's stores; writes (re-framed or copied payloads) always land in the target WorldStore's store, so an adopted world does
-    not depend on the source run's directory."""
+    Production does not keep a world's geometry payloads in the WorldStore's own store: the reconstruction job writes them to
+    ``<worldstore>/pipeline-artifacts`` (apps/api/jobs.py), the evidence-to-world flow to the run's ``<run>/artifacts``; the export
+    and viewer routes resolve through the same set. Reads consult the target WorldStore store first (where adopted payloads end
+    up), then ``pipeline-artifacts``, then the source run's stores; writes (re-framed or copied payloads) always land in the
+    target WorldStore store, so an adopted world depends on neither the source run directory nor the pipeline cache."""
     from apps.api.evidence_world_stage import EvidenceWorldError, evidence_root, run_artifact_store
-    from world_ir.artifact_store import ChainedArtifactStore
+    from world_ir.artifact_store import ChainedArtifactStore, FileArtifactStore
 
-    stores = [target_store.artifacts]
+    stores = [target_store.artifacts, FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")]
     try:
         stores += list(run_artifact_store(evidence_root(recon.source_world.team_id, recon.source_world.id, recon.job_id)).stores)
     except EvidenceWorldError:
         pass
     return ChainedArtifactStore(stores)
+
 
 # ------------------------------------------------------------------------------------------------ measurement
 

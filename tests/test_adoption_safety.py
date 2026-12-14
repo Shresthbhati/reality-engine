@@ -81,7 +81,7 @@ def _finished_job(session_id: str, version_id: str | None, *, adopted: bool = Tr
 
 
 def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), finished=True, name="second visit",  # noqa: F811
-                   run_blobs=()):
+                   run_blobs=(), pipeline_blobs=()):
     """A second capture session, attached to its own world, whose finished reconstruction version has `entities`
     (in the SESSION frame) and persisted `points`. Returns (session_id, source_world_id, source_version_id)."""
     sid = client.post("/api/sessions", json={"name": name}).json()["id"]
@@ -110,6 +110,12 @@ def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), fi
             run_store = FileArtifactStore(evidence_root(asyncio.run(team()), wb, job_id) / "artifacts")
             for blob in run_blobs:
                 run_store.put(blob)
+    if pipeline_blobs:  # where the production reconstruction job actually writes geometry payloads (apps/api/jobs.py)
+        import apps.api.worldstore_service as _ws
+        from world_ir.artifact_store import FileArtifactStore
+        pipe = FileArtifactStore(_ws.worldstore_root() / "pipeline-artifacts")
+        for blob in pipeline_blobs:
+            pipe.put(blob)
     return sid, wb, vid
 
 
@@ -292,6 +298,23 @@ def test_geometry_payload_that_lives_only_in_the_source_runs_store_is_resolved_a
     new_pts = np.array(PointCloudData.from_bytes(ws.get_store().artifacts.get(cg["data_uri"])).points)
     M = np.asarray(res.json()["registration"]["transform"])
     assert new_pts == pytest.approx(pts @ M[:3, :3].T + M[:3, 3], abs=1e-6)
+
+
+def test_geometry_payload_in_the_production_pipeline_artifact_store_is_resolved_and_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """The reconstruction job writes geometry payloads to <worldstore>/pipeline-artifacts (hosted run 49311022498: four structural-plane
+    walls were refused because that store was not consulted). Same contract as the run-store case."""
+    import apps.api.worldstore_service as ws
+
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g], pipeline_blobs=[blob])
+    assert not ws.get_store().artifacts.has(g.data_hash)
+    res = _propose(client, wid, sid)
+    assert res.status_code == 200, res.text
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    cg = stored["candidate_world"]["geometries"]["geom-run"]
+    assert ws.get_store().artifacts.has(cg["data_hash"]), "the re-framed payload must be written to the TARGET WorldStore's store"
 
 
 def test_geometry_payload_present_in_no_store_is_a_clean_409_not_a_500(client, tmp_path, monkeypatch):  # noqa: F811

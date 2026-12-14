@@ -55,7 +55,7 @@ export default function EvidenceTrace({
 
   if (state.key !== key) {
     return (
-      <div className="flex items-center gap-2 text-[11px] text-fg-muted py-2">
+      <div className="flex items-center gap-2 text-[11px] text-fg-subtle py-2">
         <Loader2 className="w-3 h-3 animate-spin" />
         Tracing provenance...
       </div>
@@ -64,7 +64,7 @@ export default function EvidenceTrace({
 
   if (state.kind === "error") {
     return (
-      <div className="text-[11px] text-fg-muted border border-dashed border-line rounded px-2.5 py-2">
+      <div className="text-[11px] text-fg-subtle border border-dashed border-line rounded px-2.5 py-2">
         Provenance for this entity is unavailable. The API did not return a
         trace.
       </div>
@@ -80,18 +80,18 @@ export default function EvidenceTrace({
 
   return (
     <div className="space-y-2" data-testid="evidence-trace">
-      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-fg-muted">
+      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-fg-subtle">
         <Link2 className="w-3 h-3" />
         {levelLabel[data.trace_level]}
       </div>
 
       <dl className="text-[11px] space-y-0.5">
         <div className="flex justify-between gap-2">
-          <dt className="text-fg-muted">Version</dt>
+          <dt className="text-fg-subtle">Version</dt>
           <dd className="font-mono text-fg truncate">{data.version_id}</dd>
         </div>
         <div className="flex justify-between gap-2">
-          <dt className="text-fg-muted">Provenance</dt>
+          <dt className="text-fg-subtle">Provenance</dt>
           <dd className="font-mono text-fg">
             {data.provenance ?? "unrecorded"}
           </dd>
@@ -99,7 +99,7 @@ export default function EvidenceTrace({
       </dl>
 
       {data.trace_level === "none" ? (
-        <div className="flex items-start gap-2 text-[11px] text-fg-muted border border-dashed border-line rounded px-2.5 py-2 leading-relaxed">
+        <div className="flex items-start gap-2 text-[11px] text-fg-subtle border border-dashed border-line rounded px-2.5 py-2 leading-relaxed">
           <FileQuestion className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>
             {data.reason ??

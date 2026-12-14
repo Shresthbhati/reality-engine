@@ -80,7 +80,7 @@ function EntityRow({
     >
       <Icon className="w-3.5 h-3.5 shrink-0 opacity-70" />
       <span className="text-[11px] truncate flex-1">{entity.name}</span>
-      <span className="text-[10px] font-mono text-fg-muted shrink-0">
+      <span className="text-[10px] font-mono text-fg-subtle shrink-0">
         {confidencePct(entity.confidence)}
       </span>
     </button>
@@ -100,7 +100,7 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 
 function Empty({ text, hint }: { text: string; hint?: string }) {
   return (
-    <div className="text-[11px] text-fg-muted border border-dashed border-line rounded px-2.5 py-2 leading-relaxed">
+    <div className="text-[11px] text-fg-subtle border border-dashed border-line rounded px-2.5 py-2 leading-relaxed">
       <div>{text}</div>
       {hint && <div className="text-fg-subtle mt-0.5">{hint}</div>}
     </div>
@@ -156,7 +156,7 @@ export default function InteriorHierarchy({
           <Fragment key={kind}>
             <div
               style={{ paddingLeft: "22px" }}
-              className="text-[10px] uppercase tracking-wider text-fg-muted py-1"
+              className="text-[10px] uppercase tracking-wider text-fg-subtle py-1"
             >
               {KIND_LABELS[kind]}
             </div>
@@ -228,7 +228,7 @@ export default function InteriorHierarchy({
 
       {model.unsupported.length > 0 && (
         <div className="mt-4 pt-3 border-t border-line">
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-fg-muted mb-2">
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-fg-subtle mb-2">
             <Ban className="w-3 h-3" />
             Not produced by the current engine
           </div>
@@ -236,7 +236,7 @@ export default function InteriorHierarchy({
             {model.unsupported.map((u) => (
               <li
                 key={u.kind}
-                className="text-[10px] text-fg-muted leading-relaxed"
+                className="text-[10px] text-fg-subtle leading-relaxed"
               >
                 <span className="text-fg-muted">{u.label}</span> - {u.reason}
               </li>

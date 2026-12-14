@@ -93,7 +93,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
         <h2 className="text-sm font-semibold text-fg mb-0.5">
           {world?.name ?? model?.worldName ?? worldId}
         </h2>
-        <p className="text-[11px] font-mono text-fg-muted mb-3">
+        <p className="text-[11px] font-mono text-fg-subtle mb-3">
           {worldId}
           {currentVersionId && ` \u00b7 ${currentVersionId}`}
         </p>
@@ -105,7 +105,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
             onSelect={setSelectedEntityId}
           />
         ) : (
-          <div className="text-[11px] text-fg-muted border border-dashed border-line rounded px-2.5 py-2">
+          <div className="text-[11px] text-fg-subtle border border-dashed border-line rounded px-2.5 py-2">
             No WorldIR version is available for this world.
           </div>
         )}
@@ -126,7 +126,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
               </span>
             </div>
             {versions.length === 0 ? (
-              <div className="text-[11px] text-fg-muted">
+              <div className="text-[11px] text-fg-subtle">
                 No versions yet. A reconstruction commit creates the first one.
               </div>
             ) : (
@@ -135,7 +135,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
                   <li key={v.id} className="flex items-center gap-2 text-[11px]">
                     <GitBranch className="w-3 h-3 text-fg-subtle shrink-0" />
                     <span className="font-mono text-fg">{v.id}</span>
-                    <span className="text-fg-muted truncate">
+                    <span className="text-fg-subtle truncate">
                       {v.changeSummary}
                     </span>
                     {v.isCurrent && (
@@ -204,7 +204,7 @@ export default function InteriorWorkstation({ worldId }: { worldId: string }) {
             </div>
           </>
         ) : (
-          <div className="text-[11px] text-fg-muted border border-dashed border-line rounded px-2.5 py-2">
+          <div className="text-[11px] text-fg-subtle border border-dashed border-line rounded px-2.5 py-2">
             Select a room, wall, floor, or ceiling to inspect its evidence and
             record a correction.
           </div>

@@ -46,7 +46,7 @@ const PRESENTATION: Record<
   },
   not_reconstructed: {
     icon: Clock,
-    border: "border-line-strong",
+    border: "border-line",
     bg: "bg-surface",
     text: "text-fg-muted",
   },
@@ -111,8 +111,8 @@ export default function ReconstructionStatusBanner({
                       : s.status === "failed"
                         ? "bg-[#e74c3c]/20 text-[#ff6b6b]"
                         : s.status === "skipped"
-                          ? "bg-hover text-fg-muted"
-                          : "bg-hover text-fg-muted"
+                          ? "bg-elevated text-fg-subtle"
+                          : "bg-elevated text-fg-muted"
                   }`}
                 >
                   {s.name}

@@ -84,9 +84,10 @@ function useLayout(): Layout {
 
 interface SpatialWorkstationProps {
   worldId?: string;
+  initialEntityId?: string | null;
 }
 
-export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWorkstationProps) {
+export default function SpatialWorkstation({ worldId: propWorldId, initialEntityId = null }: SpatialWorkstationProps) {
   const router = useRouter();
   
   // Workspace UI State
@@ -103,7 +104,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
@@ -391,9 +392,13 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       setRestoredForWorldId(worldId);
       setViewMode(prefs.viewMode);
       setSelectedStoreyId(prefs.selectedStoreyId);
-      setSelectedEntityId(prefs.selectedEntityId);
+      setSelectedEntityId((prev) =>
+        initialEntityId && existingIds.has(initialEntityId)
+          ? initialEntityId
+          : (prev ?? prefs.selectedEntityId)
+      );
       setNavOpen(prefs.navOpen);
-      setInspectorOpen(prefs.inspectorOpen);
+      setInspectorOpen(initialEntityId ? true : prefs.inspectorOpen);
     }, 0);
     return () => clearTimeout(t);
   }, [worldId, worldIR, restoredForWorldId]);

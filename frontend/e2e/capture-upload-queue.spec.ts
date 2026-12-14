@@ -215,7 +215,7 @@ test("real backend upload session stores valid PNGs, rejects .txt, and does not 
   expect(reconJobs).toEqual([]);
 });
 
-test("concurrent byte-identical uploads preserve backend errors honestly and retry only failed items", async ({
+test("concurrent byte-identical uploads deduplicate to one canonical evidence row without retries", async ({
   page,
   request,
 }) => {
@@ -223,9 +223,21 @@ test("concurrent byte-identical uploads preserve backend errors honestly and ret
   await page.getByRole("button", { name: "Add Photographs" }).click();
 
   let uploadCalls = 0;
+  const uploadResponses: { status: number; evidence_id?: string; deduplicated?: boolean }[] = [];
+
   page.on("request", (req) => {
     if (req.url().includes("/api/uploads") && req.method() === "POST") {
       uploadCalls += 1;
+    }
+  });
+  page.on("response", async (res) => {
+    if (res.url().includes("/api/uploads") && res.request().method() === "POST") {
+      try {
+        const body = (await res.json()) as { evidence_id?: string; deduplicated?: boolean };
+        uploadResponses.push({ status: res.status(), evidence_id: body.evidence_id, deduplicated: body.deduplicated });
+      } catch {
+        uploadResponses.push({ status: res.status() });
+      }
     }
   });
 
@@ -233,7 +245,7 @@ test("concurrent byte-identical uploads preserve backend errors honestly and ret
     (r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
   );
 
-  // 4 distinct filenames with identical bytes trigger concurrent checksum race on real SQLite backend
+  // 4 distinct filenames with identical bytes trigger concurrent checksum dedup on real SQLite backend
   await page.getByTestId("capture-photo-input").setInputFiles(makePngFixtures(4, "ident", false));
   const sesRes = await sessionCreated;
   expect(sesRes.status()).toBe(201);
@@ -241,27 +253,109 @@ test("concurrent byte-identical uploads preserve backend errors honestly and ret
 
   const summary = page.getByTestId("upload-queue-summary");
   await expect(summary).toContainText("4 files", { timeout: 30_000 });
-  // Wait until queue settles (no active uploading/queued items: either Retry button or 4 accepted appears)
-  const retryBtn = page.getByTestId("retry-failed-btn");
-  await expect(retryBtn.or(summary.filter({ hasText: "4 accepted" }))).toBeVisible({ timeout: 30_000 });
+  await expect(summary).toContainText("4 accepted", { timeout: 30_000 });
+  await expect(summary).toContainText("1 unique evidence");
+  await expect(summary).toContainText("3 deduplicated");
+  await expect(page.getByTestId("retry-failed-btn")).toBeHidden();
+  expect(uploadCalls).toBe(4);
 
-  if (await retryBtn.isVisible()) {
-    // At least one upload failed (e.g. backend IntegrityError 500) and was preserved honestly as failed
-    const callsBeforeRetry = uploadCalls;
-    const text = (await retryBtn.textContent()) ?? "";
-    const failedCountMatch = text.match(/Retry failed \((\d+)\)/);
-    const failedCount = failedCountMatch ? Number(failedCountMatch[1]) : 0;
-    expect(failedCount).toBeGreaterThan(0);
+  expect(uploadResponses.length).toBe(4);
+  expect(uploadResponses.every((r) => r.status === 201)).toBe(true);
+  const canonicalId = uploadResponses[0]?.evidence_id;
+  expect(typeof canonicalId).toBe("string");
+  expect(canonicalId?.startsWith("ev_")).toBe(true);
+  expect(uploadResponses.every((r) => r.evidence_id === canonicalId)).toBe(true);
+  expect(uploadResponses.filter((r) => r.deduplicated === true).length).toBe(3);
 
-    await retryBtn.click();
-    await expect(summary).toContainText("4 accepted", { timeout: 30_000 });
-    // Retry must only re-upload the failed items, never the already-accepted ones
-    expect(uploadCalls - callsBeforeRetry).toBe(failedCount);
+  // Verify every item row displays the canonical evidence_id
+  for (let i = 0; i < 4; i += 1) {
+    const row = page.getByTestId(`upload-item-ident_${String(i).padStart(3, "0")}.png`);
+    await expect(row).toContainText(canonicalId!);
   }
 
-  // Real backend deduplicates by checksum within session -> 1 canonical Evidence row
+  // Real backend deduplicates by checksum within session -> exactly 1 canonical Evidence row
   const evRes = await request.get(`${API_URL}/api/evidence?session_id=${encodeURIComponent(sessionId)}`);
   expect(evRes.ok()).toBe(true);
   const evBody = (await evRes.json()) as { items: { id: string }[] };
-  expect(evBody.items.length).toBeGreaterThanOrEqual(1);
+  expect(evBody.items.length).toBe(1);
+  expect(evBody.items[0]?.id).toBe(canonicalId);
+});
+
+test("genuine 500 and network failures remain visibly failed and retry only failed items", async ({ page }) => {
+  await page.route("**/api/sessions", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "ses_fail_500", name: "Failure Test", status: "created" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  const uploadedCounts: Record<string, number> = {};
+  const fail500Once = new Set(["err_001.png"]);
+  const failNetOnce = new Set(["err_002.png"]);
+
+  await page.route("**/api/uploads**", async (route) => {
+    const body = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    const match = body.match(/filename="([^"]+)"/);
+    const filename = match?.[1] ?? "unknown.png";
+    uploadedCounts[filename] = (uploadedCounts[filename] ?? 0) + 1;
+
+    if (fail500Once.has(filename)) {
+      fail500Once.delete(filename);
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Simulated 500 internal error" }),
+      });
+      return;
+    }
+    if (failNetOnce.has(filename)) {
+      failNetOnce.delete(filename);
+      await route.abort("failed");
+      return;
+    }
+
+    const isDedup = filename === "err_003.png";
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        upload_id: `upl_${filename}`,
+        evidence_id: isDedup ? "ev_err_000.png" : `ev_${filename}`,
+        job_id: `job_${filename}`,
+        checksum: `sha_${filename}`,
+        deduplicated: isDedup,
+      }),
+    });
+  });
+
+  await page.goto("/capture");
+  await page.getByRole("button", { name: "Add Photographs" }).click();
+  await page.getByTestId("capture-photo-input").setInputFiles(makePngFixtures(4, "err", true));
+
+  const summary = page.getByTestId("upload-queue-summary");
+  await expect(summary).toContainText("4 files", { timeout: 15_000 });
+  await expect(summary).toContainText("2 accepted", { timeout: 15_000 });
+  await expect(summary).toContainText("1 unique evidence");
+  await expect(summary).toContainText("1 deduplicated");
+  await expect(summary).toContainText("2 failed");
+
+  await expect(page.getByTestId("upload-item-err_001.png")).toContainText("failed");
+  await expect(page.getByTestId("upload-item-err_002.png")).toContainText("failed");
+  await expect(page.getByTestId("upload-item-err_003.png")).toContainText("accepted · deduplicated");
+
+  const retryBtn = page.getByTestId("retry-failed-btn");
+  await expect(retryBtn).toContainText("Retry failed (2)");
+  await retryBtn.click();
+
+  await expect(summary).toContainText("4 accepted", { timeout: 15_000 });
+  await expect(summary).toContainText("3 unique evidence");
+  expect(uploadedCounts["err_000.png"]).toBe(1);
+  expect(uploadedCounts["err_003.png"]).toBe(1);
+  expect(uploadedCounts["err_001.png"]).toBe(2);
+  expect(uploadedCounts["err_002.png"]).toBe(2);
 });

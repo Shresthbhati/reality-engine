@@ -4,7 +4,11 @@ import path from "node:path";
 import { crc32 } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { API_URL } from "./support";
-import { MAX_FILES_PER_SESSION, MAX_UPLOAD_BYTES } from "../src/lib/capture/upload-queue-model";
+import {
+  DEFAULT_UPLOAD_CONCURRENCY,
+  MAX_FILES_PER_SESSION,
+  MAX_UPLOAD_BYTES,
+} from "../src/lib/capture/upload-queue-model";
 import { isSupportedMediaFile } from "../src/lib/reconstruct/upload-files";
 
 const ENABLED = process.env.REAL_UPLOAD_STRESS === "1";
@@ -139,12 +143,16 @@ test.describe("opt-in real-backend upload stress", () => {
       });
       const elapsedMs = Date.now() - t0;
 
-      // Verify persisted evidence count and IDs through real FastAPI backend
+      // Verify persisted evidence count and unique IDs through real FastAPI backend
       const evRes = await request.get(`${API_URL}/api/evidence?session_id=${encodeURIComponent(sessionId)}`);
       expect(evRes.ok()).toBe(true);
       const evBody = (await evRes.json()) as { items: { id: string; name: string }[] };
+      const uniqueEvidenceIds = new Set(evBody.items.map((e) => e.id));
       expect(evBody.items.length).toBe(filePaths.length);
+      expect(uniqueEvidenceIds.size).toBe(filePaths.length);
       expect(evBody.items.every((e) => typeof e.id === "string" && e.id.startsWith("ev_"))).toBe(true);
+      expect(peakInFlight).toBeLessThanOrEqual(DEFAULT_UPLOAD_CONCURRENCY);
+      expect(Object.keys(failuresByStatus)).toEqual([]);
 
       // Verify NO reconstruction job was enqueued
       const jobsRes = await request.get(`${API_URL}/api/jobs`);
@@ -168,11 +176,123 @@ test.describe("opt-in real-backend upload stress", () => {
         peakInFlight,
         failuresByStatus,
         persistedCount: evBody.items.length,
+        uniqueEvidenceCount: uniqueEvidenceIds.size,
         sampleEvidenceIds: evBody.items.slice(0, 5).map((e) => e.id),
         usedJSHeapSizeMB: memoryMb ?? "unavailable",
       };
       console.log("UPLOAD_STRESS_REPORT:", JSON.stringify(report, null, 2));
       await testInfo.attach("upload-stress-report", {
+        body: JSON.stringify(report, null, 2),
+        contentType: "application/json",
+      });
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test("uploads a mixed queue of distinct and byte-identical files concurrently without errors or retries", async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.setTimeout(5 * 60_000);
+    assertLocalBackend(API_URL);
+
+    const distinctCount = 20;
+    const duplicateCount = 10; // all 10 share identical bytes -> 1 unique evidence row
+    const totalCount = distinctCount + duplicateCount;
+    const expectedUniqueCount = distinctCount + 1;
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "re-upload-stress-mixed-"));
+    const filePaths: string[] = [];
+    let totalBytes = 0;
+
+    try {
+      for (let i = 0; i < distinctCount; i += 1) {
+        const name = `mix_distinct_${String(i).padStart(3, "0")}.png`;
+        const p = path.join(tempDir, name);
+        const buf = makeDistinctPng(name);
+        fs.writeFileSync(p, buf);
+        filePaths.push(p);
+        totalBytes += buf.length;
+      }
+      for (let i = 0; i < duplicateCount; i += 1) {
+        const name = `mix_dup_${String(i).padStart(3, "0")}.png`;
+        const p = path.join(tempDir, name);
+        fs.writeFileSync(p, TINY_PNG);
+        filePaths.push(p);
+        totalBytes += TINY_PNG.length;
+      }
+
+      let inFlight = 0;
+      let peakInFlight = 0;
+      const failuresByStatus: Record<string, number> = {};
+
+      page.on("request", (req) => {
+        if (req.url().includes("/api/uploads") && req.method() === "POST") {
+          inFlight += 1;
+          if (inFlight > peakInFlight) peakInFlight = inFlight;
+        }
+      });
+      page.on("requestfinished", (req) => {
+        if (req.url().includes("/api/uploads") && req.method() === "POST") {
+          inFlight = Math.max(0, inFlight - 1);
+        }
+      });
+      page.on("response", (res) => {
+        if (res.url().includes("/api/uploads") && res.request().method() === "POST" && res.status() >= 400) {
+          const key = `HTTP_${res.status()}`;
+          failuresByStatus[key] = (failuresByStatus[key] ?? 0) + 1;
+        }
+      });
+
+      await page.goto("/capture");
+      await page.getByRole("button", { name: "Add Photographs" }).click();
+
+      const sessionCreated = page.waitForResponse(
+        (r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
+      );
+
+      const t0 = Date.now();
+      await page.getByTestId("capture-photo-input").setInputFiles(filePaths);
+
+      const sesRes = await sessionCreated;
+      expect(sesRes.status()).toBe(201);
+      const { id: sessionId } = (await sesRes.json()) as { id: string };
+
+      const summary = page.getByTestId("upload-queue-summary");
+      await expect(summary).toContainText(`${totalCount} files`, { timeout: 60_000 });
+      await expect(summary).toContainText(`${totalCount} accepted`, { timeout: 120_000 });
+      await expect(summary).toContainText(`${expectedUniqueCount} unique evidence`);
+      await expect(summary).toContainText(`${duplicateCount - 1} deduplicated`);
+      await expect(page.getByTestId("retry-failed-btn")).toBeHidden();
+      const elapsedMs = Date.now() - t0;
+
+      const evRes = await request.get(`${API_URL}/api/evidence?session_id=${encodeURIComponent(sessionId)}`);
+      expect(evRes.ok()).toBe(true);
+      const evBody = (await evRes.json()) as { items: { id: string }[] };
+      const uniqueIds = new Set(evBody.items.map((e) => e.id));
+      expect(evBody.items.length).toBe(expectedUniqueCount);
+      expect(uniqueIds.size).toBe(expectedUniqueCount);
+      expect(peakInFlight).toBeLessThanOrEqual(DEFAULT_UPLOAD_CONCURRENCY);
+      expect(Object.keys(failuresByStatus)).toEqual([]);
+
+      const jobsRes = await request.get(`${API_URL}/api/jobs`);
+      const jobsBody = (await jobsRes.json()) as { items: { type: string; entity_id: string }[] };
+      expect(jobsBody.items.filter((j) => j.entity_id === sessionId && j.type.includes("reconstruct"))).toEqual([]);
+
+      const report = {
+        dataset: "mixed-distinct-and-identical",
+        sessionId,
+        totalSelected: totalCount,
+        distinctExpected: expectedUniqueCount,
+        persistedUniqueCount: uniqueIds.size,
+        totalBytes,
+        elapsedMs,
+        peakInFlight,
+        failuresByStatus,
+      };
+      console.log("UPLOAD_STRESS_MIXED_REPORT:", JSON.stringify(report, null, 2));
+      await testInfo.attach("upload-stress-mixed-report", {
         body: JSON.stringify(report, null, 2),
         contentType: "application/json",
       });

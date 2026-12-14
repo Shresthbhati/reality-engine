@@ -8,7 +8,7 @@ const env = {
 const result = spawnSync(
   process.platform === "win32" ? "npx.cmd" : "npx",
   ["playwright", "test", "e2e/capture-upload-stress.spec.ts", "--project=desktop", "--workers=1", ...process.argv.slice(2)],
-  { stdio: "inherit", env },
+  { stdio: "inherit", env, shell: process.platform === "win32" },
 );
 
 process.exit(result.status ?? 1);

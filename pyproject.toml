@@ -67,6 +67,8 @@ include = [
     "sdk*", "apps*", "uncertainty*", "worldstore*",
     "registration*", "trajectories*", "procedural*", "synthetic*", "geo*",
     "assistant*", "planning*", "world*",   # world/: imported by engine, sdk and apps.api; absent from the wheel until now
+    "adoption*",    # adoption/: imported at module level by apps/api/adoption_registration.py
+    "worldgraph*",  # worldgraph/: imported by the shipped world-graph code
     "geometry*",    # geometry/ (namespace package): imported by engine.compiler.geometry_compiler
     "adoption*", "worldgraph*",   # adoption/ (registration measurement) and worldgraph/ (its contracts): imported by apps.api.adoption_registration
 ]

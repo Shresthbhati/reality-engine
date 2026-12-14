@@ -2720,6 +2720,22 @@
    "category": "native",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_colmap_option_names.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": true,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "native",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_colmap_session.py",
    "gpu": false,
    "lanes": [

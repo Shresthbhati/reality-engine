@@ -13,6 +13,8 @@ on:
       - "tests/integration/test_real_session_adoption_journey.py"
       - "apps/api/adoption_registration.py"
       - "apps/api/routes_adoptions.py"
+      - "reconstruction/backend/colmap_backend.py"
+      - "perception/availability.py"
 
 jobs:
   journey:

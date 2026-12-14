@@ -42,6 +42,30 @@ class ReconstructionBackendUnavailableError(RuntimeError):
     pass
 
 
+
+#: Options COLMAP renamed between releases. This backend is written against the current names (FeatureExtraction.* /
+#: FeatureMatching.*, COLMAP >= 3.13 / 4.x); older releases (e.g. Ubuntu's 3.12.x) call the same options SiftExtraction.* /
+#: SiftMatching.* and reject the new names outright ("unrecognised option"), which made every reconstruction on such a binary
+#: fail at its first step and silently degrade to the single-image hypothesis.
+_LEGACY_OPTION_NAMES: Dict[str, str] = {
+    "--FeatureExtraction.use_gpu": "--SiftExtraction.use_gpu",
+    "--FeatureExtraction.max_image_size": "--SiftExtraction.max_image_size",
+    "--FeatureMatching.use_gpu": "--SiftMatching.use_gpu",
+    "--FeatureMatching.num_threads": "--SiftMatching.num_threads",
+    "--FeatureMatching.guided_matching": "--SiftMatching.guided_matching",
+}
+
+
+def uses_legacy_option_names(feature_extractor_help: str) -> bool:
+    """True when ``colmap feature_extractor -h`` documents the old SiftExtraction.use_gpu spelling and not the new one.
+    Unknown/empty help is NOT legacy: the current names are used, and a real mismatch still fails loudly with COLMAP's own error."""
+    return "--SiftExtraction.use_gpu" in feature_extractor_help and "--FeatureExtraction.use_gpu" not in feature_extractor_help
+
+
+def translate_options(args: List[str], legacy: bool) -> List[str]:
+    """Rewrite the renamed option names for an older COLMAP; values and every other argument are untouched."""
+    return [_LEGACY_OPTION_NAMES.get(a, a) for a in args] if legacy else list(args)
+
 class ReconstructionStepError(RuntimeError):
     """A COLMAP pipeline step failed; carries the step's real stderr/stdout.
 
@@ -607,6 +631,19 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             )
 
     # ------------------------------------------------------------------ shared steps
+    def _legacy_option_names(self, env: Dict[str, str]) -> bool:
+        """Does this COLMAP binary spell the renamed options the old way? Probed once per backend from its own ``-h`` output."""
+        cached = getattr(self, "_legacy_names", None)
+        if cached is None:
+            try:
+                probe = subprocess.run([self._colmap_binary, "feature_extractor", "-h"], capture_output=True, text=True,
+                                       env=env, timeout=60)
+                cached = uses_legacy_option_names((probe.stdout or "") + (probe.stderr or ""))
+            except (OSError, subprocess.SubprocessError):
+                cached = False
+            self._legacy_names = cached
+        return cached
+
     def _run_step(self, step: str, args: List[str], env: Dict[str, str]) -> None:
         # Bounded, OWNED subprocess lifecycle: a hung COLMAP step
         # must fail explicitly instead of outliving its job, and a
@@ -617,6 +654,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # the command is constructed.
         from reconstruction.proc import run_owned
 
+        args = translate_options(args, self._legacy_option_names(env))
         try:
             timeout_s = float(os.environ.get("COLMAP_SUBPROCESS_TIMEOUT_SECONDS", "3600"))
         except ValueError:

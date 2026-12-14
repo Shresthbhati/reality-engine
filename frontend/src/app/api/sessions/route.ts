@@ -67,3 +67,47 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export async function POST(request: NextRequest) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ detail: "Request body must be valid JSON" }, { status: 400 });
+  }
+
+  try {
+    const response = await backendFetch(`${BACKEND_URL}/api/sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const data = parseJson(await response.text());
+    if (!response.ok) {
+      return NextResponse.json(
+        data ?? { detail: `Session creation failed with HTTP ${response.status}` },
+        { status: response.status },
+      );
+    }
+
+    if (data === null) {
+      return NextResponse.json(
+        { detail: "The Reality Engine API returned an empty or invalid body for session creation." },
+        { status: 502 },
+      );
+    }
+
+    return NextResponse.json(data, { status: response.status });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json(
+      {
+        detail: `Failed to reach the Reality Engine API to create session: ${message}`,
+        available: false,
+      },
+      { status: 503 },
+    );
+  }
+}

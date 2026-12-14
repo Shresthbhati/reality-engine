@@ -25,6 +25,7 @@ from typing import Any
 
 import numpy as np
 from fastapi import HTTPException
+from scipy.spatial.transform import Rotation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,13 +44,17 @@ from apps.api.models import Job, World, WorldVersion
 from apps.api.models import Session as CaptureSession
 from engine.pipeline.stages.artifacts import get_bytes
 from registration.cross_session import align_session
+from world_ir.compose import (  # the same rigid re-basing used when composing worlds
+    _props,
+    _Tf,
+    _up_axis,
+)
 from world_ir.geometry_data import _MAGIC as POINTCLOUD_MAGIC
 from world_ir.geometry_data import MeshData, PointCloudData
-from world_ir.schema_v1 import Geometry, Vector3
+from world_ir.schema_v1 import Entity, Geometry, Vector3
 from world_ir.world_v1 import WorldIR
 
 _ORIENTATION_KEYS = ("rotation", "quaternion", "orientation", "rotation_euler", "rotation_deg")
-_POSITION_KEYS = ("position_m", "position", "start_xyz_m")
 
 
 def evidence_store() -> FileRegistrationEvidenceStore:
@@ -239,22 +244,82 @@ def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
     g.bounds_max = Vector3(g.bounds_max.x + t[0], g.bounds_max.y + t[1], g.bounds_max.z + t[2])
 
 
+class _FrameTf(_Tf):
+    """world_ir.compose's rigid transform without id namespacing (adoption keeps the candidate's own ids)."""
+
+    def ns(self, i):  # noqa: D102
+        return i
+
+
+def _pure_yaw(m: np.ndarray) -> float | None:
+    """The angle theta when M's rotation is exactly a rotation about +Y (up) -- Ry(theta) = [[c,0,s],[0,1,0],[-s,0,c]] -- else None."""
+    r = m[:3, :3]
+    if not (np.isclose(r[1, 1], 1.0, atol=1e-9) and np.allclose([r[0, 1], r[1, 0], r[1, 2], r[2, 1]], 0.0, atol=1e-9)):
+        return None
+    return float(math.atan2(r[0, 2], r[0, 0]))
+
+
+def _reframe_orientation(e: Entity, m: np.ndarray, yaw: float | None, up: str) -> None:
+    """Compose the registration rotation onto an entity's orientation, in the representation the entity already uses.
+
+    * ``transform["rotation"]`` as ``[0, yaw_rad, 0]`` (what the edit commands write: a rotation about +Y): exact only
+      when M is itself a rotation about +Y (gravity-aligned registration) -> yaw + theta. A general rotation cannot be
+      written back in that representation, so it is refused rather than approximated.
+    * ``transform["rotation"]`` as an explicit ``{"w","x","y","z"}`` quaternion: R_M composed onto it, exactly.
+    * ``transform["rotation"]`` as a bare 4-list: the repository writes both [w,x,y,z] and [x,y,z,w], so the order cannot
+      be known from the data -> refused (identity rotations never get here).
+    * ``yaw_rad`` / ``yaw_deg`` custom properties follow the same rule as the yaw vector and stay consistent with it.
+    Any other orientation field name is refused: its convention is unknown."""
+    tf = e.transform if isinstance(e.transform, dict) else None
+    cp = e.custom_properties or {}
+    if up != "y":
+        if (tf and "rotation" in tf) or any(k in cp for k in ("yaw_rad", "yaw_deg")):
+            raise _unsupported(f"the orientation of entity '{e.id}' in a {up.upper()}-up candidate")
+    if tf is not None:
+        for k in _ORIENTATION_KEYS:
+            if k != "rotation" and k in tf:
+                raise _unsupported(f"the '{k}' orientation field of entity '{e.id}'")
+        rot = tf.get("rotation")
+        if isinstance(rot, dict) and {"w", "x", "y", "z"} <= set(rot):
+            q = Rotation.from_quat([float(rot["x"]), float(rot["y"]), float(rot["z"]), float(rot["w"])])
+            x, y, z, w = (Rotation.from_matrix(m[:3, :3]) * q).as_quat()
+            tf["rotation"] = {**rot, "w": float(w), "x": float(x), "y": float(y), "z": float(z)}
+        elif isinstance(rot, (list, tuple)) and len(rot) == 3:
+            if yaw is None or not (float(rot[0]) == 0.0 and float(rot[2]) == 0.0):
+                raise _unsupported(f"the Euler orientation {list(rot)} of entity '{e.id}' under this rotation")
+            tf["rotation"] = [0.0, float(rot[1]) + yaw, 0.0]
+        elif rot is not None:
+            raise _unsupported(f"the orientation of entity '{e.id}' (a {len(rot) if hasattr(rot, '__len__') else '?'}-element "
+                               "rotation whose component order is not recorded)")
+    for key, unit in (("yaw_rad", 1.0), ("yaw_deg", 180.0 / math.pi)):
+        if key in cp:
+            if yaw is None:
+                raise _unsupported(f"'{key}' of entity '{e.id}' under this rotation")
+            cp[key] = float(cp[key]) + yaw * unit
+
+
 def reframe_candidate(cand: WorldIR, m: np.ndarray, artifacts: Any) -> WorldIR:
-    """Re-express ``cand`` (a private copy) in the target frame by the 4x4 ``m`` (p_target = M p_source). The candidate
-    keeps only the geometries its entities reference; every one of those is transformed, or the call raises 409."""
+    """Re-express ``cand`` (a private copy) in the target frame by the 4x4 ``m`` (p_target = M p_source), then keep only
+    the geometries the candidate's entities reference and transform every one of them. Positions, direction/point/bounds
+    fields of ``custom_properties`` (via world_ir.compose), and orientations are all moved; anything that cannot be moved
+    faithfully raises 409 so a partially re-framed candidate is never adopted."""
+    ident = bool(np.allclose(m, np.eye(4), atol=1e-9))
     rot_id = _is_identity_rotation(m)
+    up = _up_axis(cand, "candidate") if not rot_id else "y"
+    yaw = _pure_yaw(m)
+    ftf = _FrameTf(m[:3, :3], m[:3, 3], "")
     for e in cand.entities.values():
         tf = getattr(e, "transform", None)
-        if isinstance(tf, dict):
-            if not rot_id and any(k in tf for k in _ORIENTATION_KEYS):
-                raise _unsupported(f"the orientation of entity '{e.id}'")
-            if "position" in tf:
-                tf["position"] = _move(tf["position"], m)
+        if not rot_id:
+            _reframe_orientation(e, m, yaw, up)
+        if isinstance(tf, dict) and "position" in tf:
+            tf["position"] = _move(tf["position"], m)
         cp = e.custom_properties
-        if cp:
-            for k in _POSITION_KEYS:
-                if k in cp:
-                    cp[k] = _move(cp[k], m)
+        if cp and not ident:
+            warn: list = []
+            _props(cp, ftf, None, warn)
+            if warn:
+                raise _unsupported(f"entity '{e.id}': {'; '.join(warn)}")
     wanted = {gid for e in cand.entities.values() for gid in (e.geometry_ids or [])}
     missing = sorted(wanted - set(cand.geometries))
     if missing:

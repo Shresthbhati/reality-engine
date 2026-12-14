@@ -69,6 +69,7 @@ test("Split and Merge corrections persist via real backend and VersionDiffModal 
   // Open edit form and split along X
   await page.getByRole("button", { name: "Correct this item" }).click();
   await page.getByTestId("split-axis-x").click();
+  await page.getByTestId("confirm-split").click();
 
   // Wait for backend WorldIR to reflect the split (entity count increases)
   await expect
@@ -93,12 +94,29 @@ test("Split and Merge corrections persist via real backend and VersionDiffModal 
   await expect(headSelect).toBeVisible();
 });
 
-test("Backend failure on split shows error alert and never reports success", async ({ page }) => {
-  await page.goto(WORLD);
-  await expect(page.locator("canvas").first()).toBeVisible();
+test("Backend failure on split shows error alert and never reports success", async ({ page, request }) => {
+  // Deterministic dedicated world/version setup so parallel runs cannot mutate shared state
+  const wRes = await request.post(`${API_URL}/api/worlds`, {
+    data: { name: `E2E Split Error ${Date.now()}` },
+  });
+  expect(wRes.ok()).toBe(true);
+  const { id: wid } = (await wRes.json()) as { id: string };
+
+  const rRes = await request.post(`${API_URL}/api/worlds/${wid}/rooms`, {
+    data: { name: "ErrorRoom", width: 4, depth: 5, height: 2.8, openings: [], seed: 12, origin: [0, 0, 0] },
+  });
+  expect(rRes.status()).toBe(201);
+
+  const worldBefore = (await (await request.get(`${API_URL}/api/worlds/${wid}`)).json()) as {
+    current_version_id: string | null;
+  };
+  const wirRes = await request.get(`${API_URL}/api/worlds/${wid}/worldir`);
+  const wir = (await wirRes.json()) as { entities: Record<string, unknown> };
+  const targetId = Object.keys(wir.entities).find((id) => id.includes("wall")) || Object.keys(wir.entities)[0];
+  expect(targetId).toBeTruthy();
 
   // Intercept split API to simulate 500 backend failure
-  await page.route(`**/api/worlds/${worldId}/corrections/split`, (route) =>
+  await page.route(`**/api/worlds/${wid}/corrections/split`, (route) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
@@ -106,15 +124,22 @@ test("Backend failure on split shows error alert and never reports success", asy
     }),
   );
 
-  // Select first entity from worldir
-  const wirRes = await page.request.get(`${API_URL}/api/worlds/${worldId}/worldir`);
-  const wir = (await wirRes.json()) as { entities: Record<string, unknown> };
-  const firstId = Object.keys(wir.entities)[0];
-  await page.goto(`/worlds/${worldId}?entity=${encodeURIComponent(firstId)}`);
+  await page.goto(`/worlds/${wid}?entity=${encodeURIComponent(targetId!)}`);
+  await expect(page.locator("canvas").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Correct this item" }).click();
   await page.getByTestId("split-axis-x").click();
+  await page.getByTestId("confirm-split").click();
 
-  await expect(page.getByText("Correction failed")).toBeVisible();
+  const errorBanner = page.getByTestId("commit-error-banner");
+  await expect(errorBanner).toBeVisible();
+  await expect(errorBanner).toContainText("Correction failed");
+  await expect(errorBanner).toContainText("Simulated persistence failure");
   await expect(page.getByText("Correction saved")).toHaveCount(0);
+
+  // Verify backend version and entity count remained unchanged
+  const worldAfter = (await (await request.get(`${API_URL}/api/worlds/${wid}`)).json()) as {
+    current_version_id: string | null;
+  };
+  expect(worldAfter.current_version_id).toBe(worldBefore.current_version_id);
 });

@@ -18,7 +18,6 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
 
 ENV_VARS = ("REALITY_COLMAP_PATH", "COLMAP_PATH")
 _EXE = "colmap.exe" if os.name == "nt" else "colmap"
@@ -26,10 +25,10 @@ _EXE = "colmap.exe" if os.name == "nt" else "colmap"
 
 @dataclass(frozen=True)
 class ColmapLocation:
-    path: Optional[str]
+    path: str | None
     source: str  # explicit | env:<NAME> | settings | PATH | common_dir | not_found
-    tried: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
+    tried: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def found(self) -> bool:
@@ -68,7 +67,7 @@ def write_settings(update: dict) -> dict:
     return cur
 
 
-def as_binary(candidate: str) -> Optional[str]:
+def as_binary(candidate: str) -> str | None:
     """``candidate`` as a colmap executable: a file, or a dir with ``colmap`` / ``bin/colmap``."""
     p = Path(os.path.expandvars(os.path.expanduser(candidate)))
     if p.is_file():
@@ -80,9 +79,9 @@ def as_binary(candidate: str) -> Optional[str]:
     return None
 
 
-def _common_dirs() -> List[str]:
+def _common_dirs() -> list[str]:
     home = str(Path.home())
-    pats: List[str] = []
+    pats: list[str] = []
     if os.name == "nt":
         for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
                                   os.environ.get("LOCALAPPDATA"), "C:\\", "D:\\")):
@@ -94,17 +93,17 @@ def _common_dirs() -> List[str]:
     else:
         pats += ["/usr/local/bin", "/usr/bin", "/opt/colmap", "/opt/homebrew/bin", "/opt/local/bin",
                  os.path.join(home, ".local", "bin"), os.path.join(home, "colmap*")]
-    out: List[str] = []
+    out: list[str] = []
     for pat in pats:
         out += sorted(glob.glob(pat)) if any(c in pat for c in "*?[") else [pat]
     return out
 
 
 def locate_colmap(binary: str = "colmap") -> ColmapLocation:
-    tried: List[str] = []
-    warnings: List[str] = []
+    tried: list[str] = []
+    warnings: list[str] = []
 
-    def hit(path: Optional[str], source: str) -> Optional[ColmapLocation]:
+    def hit(path: str | None, source: str) -> ColmapLocation | None:
         return ColmapLocation(path, source, tried, warnings) if path else None
 
     has_dir = os.path.dirname(binary) != "" or os.path.isabs(binary)
@@ -143,7 +142,7 @@ def locate_colmap(binary: str = "colmap") -> ColmapLocation:
     return ColmapLocation(None, "not_found", tried, warnings)
 
 
-def which(binary: str) -> Optional[str]:
+def which(binary: str) -> str | None:
     """Drop-in for ``shutil.which`` that understands COLMAP's extra search locations; other binaries pass through."""
     stem = Path(binary).stem.lower()
     if stem == "colmap":

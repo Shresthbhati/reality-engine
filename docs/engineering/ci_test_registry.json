@@ -380,6 +380,27 @@
    "slow": false
   },
   {
+   "area": "perception",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "south_building"
+   ],
+   "file": "tests/integration/test_real_session_adoption_journey.py",
+   "gpu": false,
+   "lanes": [
+    "full",
+    "nightly-slow"
+   ],
+   "native_engine": true,
+   "optional_deps": [
+    "psutil"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": true
+  },
+  {
    "area": "worldstore",
    "category": "integration",
    "collected_in_default_run": true,

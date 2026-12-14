@@ -214,3 +214,54 @@ test("real backend upload session stores valid PNGs, rejects .txt, and does not 
   const reconJobs = jobsBody.items.filter((j) => j.entity_id === sessionId && j.type.includes("reconstruct"));
   expect(reconJobs).toEqual([]);
 });
+
+test("concurrent byte-identical uploads preserve backend errors honestly and retry only failed items", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/capture");
+  await page.getByRole("button", { name: "Add Photographs" }).click();
+
+  let uploadCalls = 0;
+  page.on("request", (req) => {
+    if (req.url().includes("/api/uploads") && req.method() === "POST") {
+      uploadCalls += 1;
+    }
+  });
+
+  const sessionCreated = page.waitForResponse(
+    (r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
+  );
+
+  // 4 distinct filenames with identical bytes trigger concurrent checksum race on real SQLite backend
+  await page.getByTestId("capture-photo-input").setInputFiles(makePngFixtures(4, "ident", false));
+  const sesRes = await sessionCreated;
+  expect(sesRes.status()).toBe(201);
+  const { id: sessionId } = (await sesRes.json()) as { id: string };
+
+  const summary = page.getByTestId("upload-queue-summary");
+  await expect(summary).toContainText("4 files", { timeout: 30_000 });
+  // Wait until queue settles (no active uploading/queued items: either Retry button or 4 accepted appears)
+  const retryBtn = page.getByTestId("retry-failed-btn");
+  await expect(retryBtn.or(summary.filter({ hasText: "4 accepted" }))).toBeVisible({ timeout: 30_000 });
+
+  if (await retryBtn.isVisible()) {
+    // At least one upload failed (e.g. backend IntegrityError 500) and was preserved honestly as failed
+    const callsBeforeRetry = uploadCalls;
+    const text = (await retryBtn.textContent()) ?? "";
+    const failedCountMatch = text.match(/Retry failed \((\d+)\)/);
+    const failedCount = failedCountMatch ? Number(failedCountMatch[1]) : 0;
+    expect(failedCount).toBeGreaterThan(0);
+
+    await retryBtn.click();
+    await expect(summary).toContainText("4 accepted", { timeout: 30_000 });
+    // Retry must only re-upload the failed items, never the already-accepted ones
+    expect(uploadCalls - callsBeforeRetry).toBe(failedCount);
+  }
+
+  // Real backend deduplicates by checksum within session -> 1 canonical Evidence row
+  const evRes = await request.get(`${API_URL}/api/evidence?session_id=${encodeURIComponent(sessionId)}`);
+  expect(evRes.ok()).toBe(true);
+  const evBody = (await evRes.json()) as { items: { id: string }[] };
+  expect(evBody.items.length).toBeGreaterThanOrEqual(1);
+});

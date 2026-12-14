@@ -1,0 +1,183 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { crc32 } from "node:zlib";
+import { expect, test } from "@playwright/test";
+import { API_URL } from "./support";
+import { MAX_FILES_PER_SESSION, MAX_UPLOAD_BYTES } from "../src/lib/capture/upload-queue-model";
+import { isSupportedMediaFile } from "../src/lib/reconstruct/upload-files";
+
+const ENABLED = process.env.REAL_UPLOAD_STRESS === "1";
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function makeDistinctPng(label: string): Buffer {
+  const textData = Buffer.concat([Buffer.from("Comment\0"), Buffer.from(label)]);
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(textData.length, 0);
+  const type = Buffer.from("tEXt");
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([type, textData])) >>> 0, 0);
+  const chunk = Buffer.concat([len, type, textData, crcBuf]);
+  return Buffer.concat([TINY_PNG.subarray(0, TINY_PNG.length - 12), chunk, TINY_PNG.subarray(TINY_PNG.length - 12)]);
+}
+
+function assertLocalBackend(urlStr: string) {
+  const parsed = new URL(urlStr);
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "localhost" && host !== "127.0.0.1" && host !== "::1") {
+    throw new Error(`Refusing upload stress run against non-local backend host: ${urlStr}`);
+  }
+}
+
+test.describe("opt-in real-backend upload stress", () => {
+  test.skip(!ENABLED, "Opt-in only: run via `npm run test:e2e:upload-stress` (REAL_UPLOAD_STRESS=1).");
+
+  test("uploads a configurable large photo set through real UI, Next proxy, and FastAPI without launching COLMAP", async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.setTimeout(10 * 60_000);
+    assertLocalBackend(API_URL);
+    if (process.env.NEXT_PUBLIC_API_BASE_URL) assertLocalBackend(process.env.NEXT_PUBLIC_API_BASE_URL);
+    if (process.env.REALITY_BACKEND_URL) assertLocalBackend(process.env.REALITY_BACKEND_URL);
+
+    const requestedCount = Number(process.env.UPLOAD_STRESS_COUNT ?? "100");
+    if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > MAX_FILES_PER_SESSION) {
+      throw new Error(
+        `UPLOAD_STRESS_COUNT must be an integer between 1 and ${MAX_FILES_PER_SESSION}, got ${process.env.UPLOAD_STRESS_COUNT}`,
+      );
+    }
+
+    const customDir = process.env.UPLOAD_STRESS_DIR?.trim() || "";
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "re-upload-stress-"));
+    const filePaths: string[] = [];
+    let totalBytes = 0;
+
+    try {
+      if (customDir) {
+        if (!fs.existsSync(customDir)) {
+          throw new Error(`UPLOAD_STRESS_DIR does not exist: ${customDir}`);
+        }
+        const entries = fs
+          .readdirSync(customDir, { withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => path.join(customDir, e.name))
+          .filter((p) => {
+            const st = fs.statSync(p);
+            return st.size > 0 && st.size <= MAX_UPLOAD_BYTES && isSupportedMediaFile({ name: path.basename(p), type: "" });
+          })
+          .sort();
+        if (entries.length === 0) {
+          throw new Error(`UPLOAD_STRESS_DIR contains no supported media files: ${customDir}`);
+        }
+        for (const p of entries.slice(0, requestedCount)) {
+          filePaths.push(p);
+          totalBytes += fs.statSync(p).size;
+        }
+      } else {
+        for (let i = 0; i < requestedCount; i += 1) {
+          const name = `stress_${String(i).padStart(4, "0")}.png`;
+          const p = path.join(tempDir, name);
+          const buf = makeDistinctPng(name);
+          fs.writeFileSync(p, buf);
+          filePaths.push(p);
+          totalBytes += buf.length;
+        }
+      }
+
+      let inFlight = 0;
+      let peakInFlight = 0;
+      const failuresByStatus: Record<string, number> = {};
+
+      page.on("request", (req) => {
+        if (req.url().includes("/api/uploads") && req.method() === "POST") {
+          inFlight += 1;
+          if (inFlight > peakInFlight) peakInFlight = inFlight;
+        }
+      });
+      page.on("requestfinished", (req) => {
+        if (req.url().includes("/api/uploads") && req.method() === "POST") {
+          inFlight = Math.max(0, inFlight - 1);
+        }
+      });
+      page.on("requestfailed", (req) => {
+        if (req.url().includes("/api/uploads") && req.method() === "POST") {
+          inFlight = Math.max(0, inFlight - 1);
+          const key = req.failure()?.errorText || "network_error";
+          failuresByStatus[key] = (failuresByStatus[key] ?? 0) + 1;
+        }
+      });
+      page.on("response", (res) => {
+        if (res.url().includes("/api/uploads") && res.request().method() === "POST" && res.status() >= 400) {
+          const key = `HTTP_${res.status()}`;
+          failuresByStatus[key] = (failuresByStatus[key] ?? 0) + 1;
+        }
+      });
+
+      await page.goto("/capture");
+      await page.getByRole("button", { name: "Add Photographs" }).click();
+
+      const sessionCreated = page.waitForResponse(
+        (r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
+      );
+
+      const t0 = Date.now();
+      await page.getByTestId("capture-photo-input").setInputFiles(filePaths);
+
+      const sesRes = await sessionCreated;
+      expect(sesRes.status()).toBe(201);
+      const { id: sessionId } = (await sesRes.json()) as { id: string };
+
+      const summary = page.getByTestId("upload-queue-summary");
+      await expect(summary).toContainText(`${filePaths.length} file`, { timeout: 60_000 });
+      await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100", {
+        timeout: 8 * 60_000,
+      });
+      const elapsedMs = Date.now() - t0;
+
+      // Verify persisted evidence count and IDs through real FastAPI backend
+      const evRes = await request.get(`${API_URL}/api/evidence?session_id=${encodeURIComponent(sessionId)}`);
+      expect(evRes.ok()).toBe(true);
+      const evBody = (await evRes.json()) as { items: { id: string; name: string }[] };
+      expect(evBody.items.length).toBe(filePaths.length);
+      expect(evBody.items.every((e) => typeof e.id === "string" && e.id.startsWith("ev_"))).toBe(true);
+
+      // Verify NO reconstruction job was enqueued
+      const jobsRes = await request.get(`${API_URL}/api/jobs`);
+      expect(jobsRes.ok()).toBe(true);
+      const jobsBody = (await jobsRes.json()) as { items: { id: string; type: string; entity_id: string }[] };
+      const reconJobs = jobsBody.items.filter((j) => j.entity_id === sessionId && j.type.includes("reconstruct"));
+      expect(reconJobs).toEqual([]);
+
+      const memoryMb = await page.evaluate(() => {
+        const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+        return mem ? Number((mem.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null;
+      });
+
+      const report = {
+        dataset: customDir || "generated-distinct-pngs",
+        sessionId,
+        count: filePaths.length,
+        totalBytes,
+        elapsedMs,
+        filesPerSec: Number((filePaths.length / Math.max(0.001, elapsedMs / 1000)).toFixed(2)),
+        peakInFlight,
+        failuresByStatus,
+        persistedCount: evBody.items.length,
+        sampleEvidenceIds: evBody.items.slice(0, 5).map((e) => e.id),
+        usedJSHeapSizeMB: memoryMb ?? "unavailable",
+      };
+      console.log("UPLOAD_STRESS_REPORT:", JSON.stringify(report, null, 2));
+      await testInfo.attach("upload-stress-report", {
+        body: JSON.stringify(report, null, 2),
+        contentType: "application/json",
+      });
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+});

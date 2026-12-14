@@ -44,6 +44,7 @@ from apps.api.models import Job, World, WorldVersion
 from apps.api.models import Session as CaptureSession
 from engine.pipeline.stages.artifacts import get_bytes
 from registration.cross_session import align_session
+from world_ir.artifact_store import ArtifactNotFoundError
 from world_ir.compose import (  # the same rigid re-basing used when composing worlds
     _props,
     _Tf,
@@ -101,6 +102,26 @@ async def resolve_session_reconstruction(db: AsyncSession, session_id: str) -> S
             continue
         return SessionReconstruction(sess, source, job.id, row)
     raise unavailable("no finished reconstruction whose adopted version verifies")
+
+
+
+def source_artifact_store(recon: SessionReconstruction, target_store: Any) -> Any:
+    """Where to resolve (and write) the geometry payloads of a source reconstruction.
+
+    Production does not keep a world's geometry payloads in the WorldStore's own store: the reconstruction job writes them to
+    ``<worldstore>/pipeline-artifacts`` (apps/api/jobs.py), the evidence-to-world flow to the run's ``<run>/artifacts``; the export
+    and viewer routes resolve through the same set. Reads consult the target WorldStore store first (where adopted payloads end
+    up), then ``pipeline-artifacts``, then the source run's stores; writes (re-framed or copied payloads) always land in the
+    target WorldStore store, so an adopted world depends on neither the source run directory nor the pipeline cache."""
+    from apps.api.evidence_world_stage import EvidenceWorldError, evidence_root, run_artifact_store
+    from world_ir.artifact_store import ChainedArtifactStore, FileArtifactStore
+
+    stores = [target_store.artifacts, FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")]
+    try:
+        stores += list(run_artifact_store(evidence_root(recon.source_world.team_id, recon.source_world.id, recon.job_id)).stores)
+    except EvidenceWorldError:
+        pass
+    return ChainedArtifactStore(stores)
 
 
 # ------------------------------------------------------------------------------------------------ measurement
@@ -212,9 +233,14 @@ def _unsupported(what: str) -> HTTPException:
 def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
     ident = bool(np.allclose(m, np.eye(4), atol=1e-9))
     if g.data_uri:
+        try:
+            raw = artifacts.get(g.data_uri)
+        except ArtifactNotFoundError as exc:
+            raise HTTPException(409, f"the payload of geometry '{g.id}' ({g.data_uri}) is not in any artifact store of the source "
+                                     "reconstruction; refusing this adoption rather than adopting a geometry with no data") from exc
         if ident:
+            g.data_uri, g.data_hash = artifacts.put(raw)  # content-addressed: same uri, but now present in the target's own store
             return
-        raw = artifacts.get(g.data_uri)
         rot, trans = m[:3, :3], m[:3, 3]
         if raw[:8] == POINTCLOUD_MAGIC:
             pc = PointCloudData.from_bytes(raw)
@@ -237,11 +263,17 @@ def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
         return
     if g.bounds_min is None or g.bounds_max is None or ident:
         return
+    # Bounds-only geometry (planes, boxes, regions of interest): the extent is an axis-aligned box. A translation moves it
+    # exactly; under a rotation the exact image of a box is not axis-aligned, so the re-framed bound is the ENCLOSING axis-aligned
+    # box of the rotated corners -- still a valid containing bound, but looser, and recorded as such rather than passed off as tight.
+    lo, hi = np.array([g.bounds_min.x, g.bounds_min.y, g.bounds_min.z]), np.array([g.bounds_max.x, g.bounds_max.y, g.bounds_max.z])
+    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+    moved = corners @ m[:3, :3].T + m[:3, 3]
+    g.bounds_min, g.bounds_max = Vector3(*map(float, moved.min(axis=0))), Vector3(*map(float, moved.max(axis=0)))
     if not _is_identity_rotation(m):
-        raise _unsupported(f"geometry '{g.id}' ({g.type.value}) that has bounds but no data under a rotation")
-    t = m[:3, 3]
-    g.bounds_min = Vector3(g.bounds_min.x + t[0], g.bounds_min.y + t[1], g.bounds_min.z + t[2])
-    g.bounds_max = Vector3(g.bounds_max.x + t[0], g.bounds_max.y + t[1], g.bounds_max.z + t[2])
+        g.quality_metrics = {**(g.quality_metrics or {}), "bounds_reframing": {
+            "method": "enclosing_aabb_of_rotated_box", "tight": False,
+            "note": "re-framed by a registration rotation; the box contains the true region but is larger than it"}}
 
 
 class _FrameTf(_Tf):

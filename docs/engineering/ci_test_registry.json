@@ -380,7 +380,7 @@
    "slow": false
   },
   {
-   "area": "perception",
+   "area": "world_ir",
    "category": "physical-data",
    "collected_in_default_run": true,
    "datasets": [
@@ -394,7 +394,8 @@
    ],
    "native_engine": true,
    "optional_deps": [
-    "psutil"
+    "psutil",
+    "torch"
    ],
    "owner": "@Shresthbhati",
    "requires": [],
@@ -2709,6 +2710,22 @@
     "full"
    ],
    "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "native",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_colmap_option_names.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": true,
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],

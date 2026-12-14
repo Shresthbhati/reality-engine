@@ -1,0 +1,52 @@
+name: Adoption real-session journey
+
+# The acceptance run for adoption on REAL photographs: production reconstruction (real COLMAP + MiDaS through the job
+# runner) of two overlapping South Building sessions, then measured registration -> proposal -> explicit acceptance of the
+# UNKNOWN-confidence alignment -> commit -> app restart -> verification. Nothing is seeded. It needs more RAM than a typical
+# dev laptop has free (the job's memory admission needs ~3.3 GB; the guard is NOT lowered), hence a hosted 16 GB runner.
+# Never blocks PRs: it runs on manual dispatch and on pushes that touch this file or the journey test.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/adoption-real-session.yml"
+      - "tests/integration/test_real_session_adoption_journey.py"
+      - "apps/api/adoption_registration.py"
+      - "apps/api/routes_adoptions.py"
+
+jobs:
+  journey:
+    name: Real-photo adoption journey
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      QT_QPA_PLATFORM: offscreen
+      JOURNEY_ARTIFACT_DIR: ${{ github.workspace }}/journey-artifacts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install COLMAP (real SfM engine)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y colmap
+          colmap -h | head -3
+      - name: Install package (editable, with perception models)
+        run: pip install -e ".[dev,perception]"
+      - name: Pre-download the MiDaS checkpoint (torch.hub cache)
+        run: python -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid', pretrained=True, trust_repo=True)"
+      - name: Machine and engine report
+        run: |
+          free -m
+          python -c "from perception.availability import report_real_models as r; [print(m.name, m.status, m.reason) for m in r()]"
+      - name: Run the real-session adoption journey
+        run: pytest tests/integration/test_real_session_adoption_journey.py -v -s --tb=short -rs -p no:cacheprovider
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adoption-journey-evidence
+          path: journey-artifacts/
+          if-no-files-found: warn

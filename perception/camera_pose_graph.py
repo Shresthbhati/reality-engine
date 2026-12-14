@@ -36,18 +36,9 @@ from typing import Any
 
 import numpy as np
 
+from engine.core.rotations import rotation_angle_deg, rotation_exp, rotation_log  # canonical home (engine.core); re-exported here
+
 # --------------------------------------------------------------------------- rotations
-
-
-def rotation_angle_deg(R: Any) -> float:
-    """Geodesic angle of a rotation matrix, in degrees."""
-    R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    return math.degrees(math.acos(cos))
-
-
-def _skew(v: np.ndarray) -> np.ndarray:
-    return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]], dtype=np.float64)
 
 
 def _rotation_defect(R: np.ndarray) -> str | None:
@@ -70,37 +61,6 @@ def _rotation_defect(R: np.ndarray) -> str | None:
     if float(np.max(np.abs(R @ R.T - np.eye(3)))) > 1e-4:
         return "not orthonormal (R R^T != I)"
     return None
-
-
-def rotation_log(R: Any) -> np.ndarray:
-    """Axis-angle vector of a rotation matrix (angle in [0, pi])."""
-    R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    angle = math.acos(cos)
-    if angle < 1e-9:
-        return np.zeros(3)
-    if abs(math.pi - angle) < 1e-5:
-        # Near pi the skew part vanishes; recover the axis from R + I.
-        A = (R + np.eye(3)) / 2.0
-        axis = np.sqrt(np.clip(np.diag(A), 0.0, None))
-        i = int(np.argmax(axis))
-        if axis[i] < 1e-12:
-            return np.zeros(3)
-        axis = A[:, i] / axis[i]
-        return axis / max(float(np.linalg.norm(axis)), 1e-12) * angle
-    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2.0 * math.sin(angle))
-    return w * angle
-
-
-def rotation_exp(w: Any) -> np.ndarray:
-    """Rotation matrix of an axis-angle vector."""
-    w = np.asarray(w, dtype=np.float64).reshape(3)
-    theta = float(np.linalg.norm(w))
-    if theta < 1e-12:
-        return np.eye(3) + _skew(w)
-    k = w / theta
-    K = _skew(k)
-    return np.eye(3) + math.sin(theta) * K + (1.0 - math.cos(theta)) * (K @ K)
 
 
 def relative_rotation(R_a: Any, R_b: Any) -> np.ndarray:
@@ -659,8 +619,8 @@ def _translation_average(nodes: Sequence[str], accepted: Sequence[Mapping[str, A
                 continue  # root centre is pinned; no cheirality variable for it
             R_c = np.asarray(R[cam_id], dtype=float)
             r_c = R_c[2, :]  # third row of R: optical axis expressed in world frame
-            for _point_id, P in obs_list:
-                P_w = np.asarray(P, dtype=float)
+            for _point_id, _Pw in obs_list:
+                P_w = np.asarray(_Pw, dtype=float)
                 if P_w.shape != (3,) or not np.all(np.isfinite(P_w)):
                     continue
                 cheirality.append((col[cam_id], P_w, r_c, 1.0))
@@ -764,10 +724,19 @@ def _translation_average(nodes: Sequence[str], accepted: Sequence[Mapping[str, A
     layout_rank = int(np.sum(sv > max(float(sv[0]), 1e-12) * 1e-6)) if sv.size else 0
     zero_baseline = [f"{with_dir[i]['a']}|{with_dir[i]['b']}" for i in keep if s[i] <= 1e-9]
 
+    # Extreme baseline spread: direction-only scales are unbounded above, so
+    # near-parallel inconsistent directions reconcile by sending cameras to
+    # ~1e11 while residuals stay tiny (measured on datasets/south_building:
+    # scales of 3e11 beside 1e-4, status 'estimated'). A physical capture
+    # does not span six orders of magnitude of baseline; report ambiguous.
+    _pos_scales = [float(s[i]) for i in range(n_e) if s[i] > 1e-12]
+    scale_ratio = (max(_pos_scales) / min(_pos_scales)) if len(_pos_scales) >= 2 else 1.0
+    extreme_scale = scale_ratio > 1e6
+
     # With cheirality, a layout that passes direction constraints but violates
     # cheirality (points behind cameras) is still ambiguous: the mirror layout
     # satisfies directions but puts points behind cameras. Cheirality rules it out.
-    ambiguous = collapsed > 0 or layout_rank < 3 or bool(zero_baseline)
+    ambiguous = collapsed > 0 or layout_rank < 3 or bool(zero_baseline) or extreme_scale
     if n_cheirality > 0 and cheirality_violations > 0:
         ambiguous = True
     reasons: list[str] = []
@@ -777,6 +746,9 @@ def _translation_average(nodes: Sequence[str], accepted: Sequence[Mapping[str, A
         reasons.append(f"the solved centres span rank {layout_rank} (a {len(nodes)}-camera layout must span 3)")
     if zero_baseline:
         reasons.append(f"{len(zero_baseline)} baseline(s) are pinned at zero, which folds two cameras onto one point")
+    if extreme_scale:
+        reasons.append(f"baseline scales span a ratio of {scale_ratio:.3g} "
+                       f"(max {max(_pos_scales):.3g}); direction-only geometry at that spread is degenerate")
     if n_cheirality > 0 and cheirality_violations > 0:
         reasons.append(f"{cheirality_violations} cheirality violation(s): 3D point behind its observing camera")
     extra_note = (
@@ -794,6 +766,8 @@ def _translation_average(nodes: Sequence[str], accepted: Sequence[Mapping[str, A
             "zero_baseline_edges": zero_baseline,
         }),
         "layout_rank": layout_rank,
+        "baseline_scale_ratio": round(float(scale_ratio), 6),
+        "max_baseline_scale": round(float(max(_pos_scales)), 6) if _pos_scales else None,
         "camera_degree": {Path(n).name: sum(1 for e in with_dir if n in (e["a"], e["b"])) for n in nodes},
         "translation_observability": {
             "cameras_with_two_or_more_directions": sum(

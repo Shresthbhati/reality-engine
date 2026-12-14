@@ -1,5 +1,11 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
+
+Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).
+
+Evidence: `tests/test_bundle_adjustment.py` (10) + `tests/test_harness_bundle_adjustment_stage.py` (1) + pose-graph/two-view/sfm suites green (53 passed sweep); South Building harness `--skip-production` run `multi_engine_20261214T144720`: BA optimised pass 2 at median reprojection 0.105 px / RMSE 0.135 px (10,300 obs, 6,000 pts, 22 cams), rotation vs reference median 4.99° (tree init) → 1.80° (BA), centre median 1.135 → 0.265 model units; second sequence (10 cams) disconnected after wrong-bridge tracks filtered → named unobservable. S5-25 stays IMPL-UNVERIFIED (harness skips production stages 2–3; reference agreement is not survey accuracy; main CI currently red upstream). Next: verify a second link for the second sequence; exercise python_backend BA end-to-end on a real capture.
+
 ## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
 
 Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.

@@ -356,6 +356,382 @@ def _gt_covisibility_score(nodes: Sequence[str], engine_pairs: list[tuple[str, s
     }
 
 
+# --------------------------------------------------------------------------- bundle adjustment stage
+def _undistort_normalised(u: float, v: float, intr: dict) -> tuple[float, float]:
+    """Distorted pixel -> normalised undistorted ray coords (iterative)."""
+    x_d = (u - intr["cx"]) / intr["fx"]
+    y_d = (v - intr["cy"]) / intr["fy"]
+    dist = intr.get("dist") or []
+    k1 = dist[0] if len(dist) > 0 else 0.0
+    k2 = dist[1] if len(dist) > 1 else 0.0
+    p1 = dist[2] if len(dist) > 2 else 0.0
+    p2 = dist[3] if len(dist) > 3 else 0.0
+    k3 = dist[4] if len(dist) > 4 else 0.0
+    x, y = x_d, y_d
+    for _ in range(10):
+        r2 = x * x + y * y
+        radial = 1 + k1 * r2 + k2 * r2 ** 2 + k3 * r2 ** 3
+        x_new = (x_d - (2 * p1 * x * y + p2 * (r2 + 2 * x * x))) / radial
+        y_new = (y_d - (p1 * (r2 + 2 * y * y) + 2 * p2 * x * y)) / radial
+        if abs(x_new - x) < 1e-12 and abs(y_new - y) < 1e-12:
+            x, y = x_new, y_new
+            break
+        x, y = x_new, y_new
+    return x, y
+
+
+def _triangulate_dlt(views):
+    """Multi-view linear triangulation from (R, t, xn, yn) views; cheirality-checked."""
+    import numpy as np
+
+    rows = []
+    for R, t, xn, yn in views:
+        P = np.hstack([R, np.asarray(t, dtype=float).reshape(3, 1)])
+        rows.append(xn * P[2] - P[0])
+        rows.append(yn * P[2] - P[1])
+    A = np.array(rows)
+    _, _, Vt = np.linalg.svd(A)
+    Xh = Vt[-1]
+    if abs(Xh[3]) < 1e-12:
+        return None
+    X = Xh[:3] / Xh[3]
+    for R, t, _, _ in views:
+        if float((R @ X + t)[2]) <= 0:
+            return None
+    return X
+
+
+def _similarity_align(src: dict, dst: dict):
+    """Umeyama similarity (s, U, t) with dst ~ s * U @ src + t over common keys."""
+    import numpy as np
+
+    keys = sorted(set(src) & set(dst))
+    if len(keys) < 3:
+        return None
+    X = np.array([src[k] for k in keys], dtype=float)
+    Y = np.array([dst[k] for k in keys], dtype=float)
+    mx, my = X.mean(axis=0), Y.mean(axis=0)
+    Xc, Yc = X - mx, Y - my
+    H = Xc.T @ Yc
+    U, S, Vt = np.linalg.svd(H)
+    d = np.sign(np.linalg.det(Vt.T @ U.T)) or 1.0
+    D = np.diag([1.0, 1.0, d])
+    R = Vt.T @ D @ U.T
+    var = float((Xc ** 2).sum() / len(keys))
+    s = float((S[0] + S[1] + d * S[2]) / (len(keys) * var)) if var > 0 else 0.0
+    if s <= 0:
+        return None
+    return s, R, my - s * (R @ mx)
+
+
+def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, reference):
+    """True bundle adjustment over measured tracks, scored vs the reference model.
+
+    Tracks are built only from measured pair inliers (union-find over
+    per-image rounded keypoint coordinates). Initial rotations come from
+    the pose graph; initial centres from the pose graph's translation
+    solve when estimated, else spanning-tree propagation of the measured
+    unit directions. Points are triangulated from those initials, then
+    joint BA (engine.core via the perception adapter) refines poses +
+    points with the per-image scaled intrinsics incl. distortion.
+    Agreement with the reference COLMAP model is reported in the
+    reference's own units after similarity alignment -- consistency,
+    never survey accuracy.
+    """
+    import time as _time
+    import tracemalloc
+
+    import numpy as np
+
+    from perception.bundle_adjustment import (
+        CameraObservation as _BAObs,
+    )
+    from perception.bundle_adjustment import (
+        CameraParams as _BACam,
+    )
+    from perception.bundle_adjustment import (
+        Point3D as _BAPt,
+    )
+    from perception.bundle_adjustment import (
+        run_bundle_adjustment,
+    )
+    from perception.camera_pose_graph import rotation_angle_deg
+    from world_ir.camera import CameraIntrinsics
+
+    t0 = _time.perf_counter()
+    tracemalloc.start()
+    try:
+        intr_by_image = {}
+        for p in images:
+            d = intrinsics.get(str(p)) or intrinsics.get(Path(str(p)).name)
+            if d:
+                intr_by_image[str(p)] = d
+        # --- tracks from measured inliers (best engine per pair only)
+        uf = _UnionFind([])
+
+        def _key(image, pt):
+            return f"{image}|{int(round(pt[0]))}|{int(round(pt[1]))}"
+
+        seen_keys: set[str] = set()
+        pair_points: list[tuple] = []
+        for r in best_rows:
+            pa, pb = r.get("inlier_points_a"), r.get("inlier_points_b")
+            if not pa or not pb or len(pa) != len(pb):
+                continue
+            for (ua, va), (ub, vb) in zip(pa, pb):
+                ka, kb = _key(r["a"], (ua, va)), _key(r["b"], (ub, vb))
+                for k in (ka, kb):
+                    if k not in uf.parent:
+                        uf.parent[k] = k
+                        seen_keys.add(k)
+                uf.union(ka, kb)
+                pair_points.append((ka, kb))
+        # representative (mean) pixel per key: use first-seen coordinates
+        rep: dict[str, tuple] = {}
+        for r in best_rows:
+            for side, img_key in (("inlier_points_a", "a"), ("inlier_points_b", "b")):
+                for pt in r.get(side) or []:
+                    k = _key(r[img_key], pt)
+                    rep.setdefault(k, (float(pt[0]), float(pt[1])))
+        groups: dict[str, list] = {}
+        for k in seen_keys:
+            root = uf.find(k)
+            img = k.rsplit("|", 2)[0]
+            groups.setdefault(root, []).append((img, rep[k][0], rep[k][1]))
+        tracks = []
+        for root in sorted(groups):
+            per_image = {}
+            for img, u, v in groups[root]:
+                per_image.setdefault(img, []).append((u, v))
+            views = [(img, float(np.mean([p[0] for p in ps])), float(np.mean([p[1] for p in ps])))
+                     for img, ps in sorted(per_image.items())]
+            if len(views) >= 2:
+                tracks.append(views)
+        if not tracks:
+            return {"status": "refused", "reason": "no multi-view tracks could be built from measured inliers",
+                    "seconds": round(_time.perf_counter() - t0, 2)}
+
+        # --- initial poses: pose-graph rotations; centres by spanning-tree
+        # propagation of the measured unit directions (unit baselines are a
+        # sane BA initialisation even where the direction-only translation
+        # solve degenerates -- measured baselines of 1e11 on this dataset).
+        rotations = {str(k): np.asarray(v, dtype=float) for k, v in (pose_graph.get("rotations") or {}).items()}
+        rejected = {frozenset((Path(r["a"]).name, Path(r["b"]).name))
+                    for r in (pose_graph.get("rejected_edges") or [])}
+        adj: dict[str, list] = {}
+        for r in best_rows:
+            rp = r.get("relative_pose") or {}
+            if not rp.get("t_unit"):
+                continue
+            a, b = str(r["a"]), str(r["b"])
+            if a not in rotations or b not in rotations:
+                continue
+            if frozenset((Path(a).name, Path(b).name)) in rejected:
+                continue
+            d = -rotations[b].T @ np.asarray(rp["t_unit"], dtype=float)  # world direction a->b
+            adj.setdefault(a, []).append((b, d, r["inliers"] or 0))
+            adj.setdefault(b, []).append((a, -d, r["inliers"] or 0))
+        centres: dict[str, np.ndarray] = {}
+        for start in sorted(rotations):
+            if start in centres or start not in adj:
+                continue
+            centres[start] = np.zeros(3)
+            queue = [start]
+            while queue:
+                cur = queue.pop(0)
+                for nb, d, _w in sorted(adj.get(cur, []), key=lambda x: -x[2]):
+                    if nb not in centres:
+                        centres[nb] = centres[cur] + d
+                        queue.append(nb)
+        cams_init: dict[str, tuple] = {}
+        for img in images:
+            s = str(img)
+            if s in rotations and s in centres and s in intr_by_image:
+                R = rotations[s]
+                cams_init[s] = (R, -R @ centres[s])
+
+        # --- triangulate track points from the initial poses (cheirality-checked)
+        points_init: dict[str, np.ndarray] = {}
+        ba_obs_src: list[tuple] = []
+        by_camera_points: dict[str, list] = {}
+        for ti, views in enumerate(tracks):
+            tri_views, usable = [], []
+            for img, u, v in views:
+                if img not in cams_init:
+                    continue
+                R, t = cams_init[img]
+                xn, yn = _undistort_normalised(u, v, intr_by_image[img])
+                tri_views.append((R, t, xn, yn))
+                usable.append((img, u, v))
+            if len(tri_views) < 2:
+                continue
+            X = _triangulate_dlt(tri_views)
+            if X is None:
+                continue
+            pid = f"track{ti}"
+            points_init[pid] = X
+            for img, u, v in usable:
+                ba_obs_src.append((img, pid, u, v))
+                by_camera_points.setdefault(img, []).append((pid, X))
+        if not points_init:
+            return {"status": "refused", "reason": "no track triangulated in front of its cameras from initial poses",
+                    "n_tracks": len(tracks), "seconds": round(_time.perf_counter() - t0, 2)}
+
+        intr_core = {
+            img: CameraIntrinsics(
+                fx=d["fx"], fy=d["fy"], cx=d["cx"], cy=d["cy"],
+                width=int(d["width"]), height=int(d["height"]),
+                k1=(d.get("dist") or [0.0])[0] if d.get("dist") else 0.0,
+                k2=(d.get("dist") or [])[1] if d.get("dist") and len(d["dist"]) > 1 else 0.0,
+            ) for img, d in intr_by_image.items() if img in cams_init
+        }
+        ba_cams = {img: _BACam(img, intr_core[img], R, t) for img, (R, t) in sorted(cams_init.items())}
+        ba_pts = {pid: _BAPt(pid, X) for pid, X in sorted(points_init.items())}
+        ba_obs = [_BAObs(img, pid, u, v, 1.0) for img, pid, u, v in ba_obs_src]
+        res = run_bundle_adjustment(ba_cams, ba_pts, ba_obs, max_nfev=100)
+        passes = [{"pass": 1, "status": res.status,
+                   "final_median_reprojection_px": res.median_reprojection_px,
+                   "final_rmse_px": res.final_rmse_px,
+                   "cheirality_violations_final": res.cheirality_violations_final,
+                   "n_observations": res.n_observations,
+                   "nfev": res.nfev, "optimality": res.optimality}]
+        # Warm-restart passes: keep only points the previous pass left in
+        # front of every observing camera with small reprojection error
+        # (wrong tracks, e.g. across the bad bridge pair, live in the dropped
+        # set -- counted, not silently dropped), cap the point set for tractable
+        # normal equations, and re-optimise from the previous poses. LM
+        # restarts reset damping, which unsticks the slow crawl a single
+        # long run exhibits on ill-conditioned near-plane points.
+        _pass_no = 1
+        _prev_median = res.median_reprojection_px
+        while res.status != "optimised" and _pass_no < 5:
+            _pass_no += 1
+            errs_by_pt: dict[str, list] = {}
+            for key, err in res.observations.items():
+                _cam_id, pid = key.rsplit("|", 1)
+                errs_by_pt.setdefault(pid, []).append(err)
+            ranked = sorted(
+                (pid for pid, errs in errs_by_pt.items()
+                 if pid in res.points and res.points[pid].optimised and all(e <= 10.0 for e in errs)),
+                key=lambda pid: (max(errs_by_pt[pid]), pid))
+            keep_pts = set(ranked[:6000])
+            if not keep_pts:
+                break
+            ba_cams2 = {}
+            for img, cam in ba_cams.items():
+                rc = res.cameras.get(img)
+                ba_cams2[img] = _BACam(img, intr_core[img],
+                                       rc.R if rc is not None else cam.R,
+                                       rc.t if rc is not None else cam.t)
+            ba_obs2 = [o for o in ba_obs if o.point_id in keep_pts]
+            res = run_bundle_adjustment(
+                ba_cams2, {pid: _BAPt(pid, res.points[pid].position) for pid in sorted(keep_pts)}, ba_obs2,
+                max_nfev=200)
+            passes.append({"pass": _pass_no, "status": res.status,
+                           "final_median_reprojection_px": res.median_reprojection_px,
+                           "final_rmse_px": res.final_rmse_px,
+                           "cheirality_violations_final": res.cheirality_violations_final,
+                           "n_observations": res.n_observations,
+                           "nfev": res.nfev, "optimality": res.optimality,
+                           "n_points_kept": len(keep_pts)})
+            if res.median_reprojection_px > 0.98 * _prev_median:
+                break
+            _prev_median = res.median_reprojection_px
+        _, peak = tracemalloc.get_traced_memory()
+
+        def _score(centres_est, rotations_est):
+            if not reference:
+                return {"status": "unavailable", "reason": "no reference model"}
+            ref_centres = {Path(str(c)).name: np.asarray(reference[Path(str(c)).name].center, dtype=float)
+                           for c in centres_est if Path(str(c)).name in reference}
+            al = _similarity_align({Path(str(c)).name: centres_est[c] for c in centres_est
+                                    if Path(str(c)).name in reference}, ref_centres)
+            if al is None:
+                return {"status": "unavailable", "reason": "fewer than 3 common cameras for gauge alignment"}
+            s, U, tv = al
+            rot_errs, cen_errs = {}, {}
+            for c in centres_est:
+                name = Path(str(c)).name
+                if name not in reference:
+                    continue
+                R_ref = np.asarray(reference[name].R, dtype=float)
+                rot_errs[name] = round(float(rotation_angle_deg(rotations_est[c] @ U.T @ R_ref.T)), 4)
+                cen_errs[name] = round(float(np.linalg.norm(s * (U @ centres_est[c]) + tv - ref_centres[name])), 6)
+            def stats(d, with_deg_counts=False):
+                vals = sorted(d.values())
+                if not vals:
+                    return {"cameras": 0}
+                out_s = {"cameras": len(vals), "median": vals[len(vals) // 2], "max": vals[-1]}
+                if with_deg_counts:
+                    out_s["n_within_2_deg"] = sum(1 for v in vals if v <= 2.0)
+                return out_s
+            return {"status": "measured", "scale_to_reference": round(float(s), 6),
+                    "rotation_error_deg": stats(rot_errs, with_deg_counts=True),
+                    "centre_error_model_units": stats(cen_errs),
+                    "per_camera_rotation_error_deg": rot_errs}
+
+        before = _score(centres, rotations) if centres else {"status": "unavailable", "reason": "no initial centres"}
+        if isinstance(before, dict):
+            before["centres_source"] = ("spanning-tree propagation of measured unit directions "
+                                        "(fallback initialisation, unit baselines; NOT optimised centres)")
+        ba_centres = {c: np.asarray(res.cameras[c].centre, dtype=float) for c in res.cameras if res.cameras[c].optimised}
+        ba_rotations = {c: np.asarray(res.cameras[c].R, dtype=float) for c in res.cameras if res.cameras[c].optimised}
+        after = _score(ba_centres, ba_rotations) if (ba_centres and res.status == "optimised") else \
+            {"status": "unavailable", "reason": f"bundle adjustment status {res.status}"}
+
+        # Translation solve re-run with triangulated points as cheirality constraints.
+        translation_with_points = None
+        try:
+            from perception.camera_pose_graph import solve_pose_graph as _spg
+            edges = [{"a": r["a"], "b": r["b"], "R": r["relative_pose"]["R"],
+                      "t_unit": r["relative_pose"].get("t_unit"), "inliers": r["inliers"]}
+                     for r in best_rows if r.get("relative_pose")]
+            pg2 = _spg(images, edges, points3d=by_camera_points)
+            translation_with_points = pg2.get("translation")
+        except Exception as exc:  # recorded, not fatal to the BA verdict
+            translation_with_points = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+
+        return {
+            "status": res.status,
+            "message": res.message,
+            "passes": passes,
+            "gauge": res.gauge,
+            "n_tracks": len(tracks),
+            "n_points_triangulated": len(points_init),
+            "n_cameras": res.n_cameras,
+            "n_observations": res.n_observations,
+            "initial_median_reprojection_px": res.initial_median_reprojection_px,
+            "initial_rmse_px": res.initial_rmse_px,
+            "final_median_reprojection_px": res.median_reprojection_px,
+            "final_rmse_px": res.final_rmse_px,
+            "inlier_count": res.inlier_count,
+            "outlier_count": res.outlier_count,
+            "inlier_px": res.inlier_px,
+            "cheirality_excluded_observations": res.cheirality_excluded_observations,
+            "cheirality_violations_final": res.cheirality_violations_final,
+            "parallax_excluded_points": res.parallax_excluded_points,
+            "unobservable_cameras": [{"camera": Path(u["camera_id"]).name, "reason": u["reason"]}
+                                     for u in res.unobservable_cameras],
+            "n_unobservable_points": len(res.unobservable_points),
+            "refusal_reasons": res.refusal_reasons,
+            "cov_status": res.cov_status,
+            "intrinsics_used": ("per-image intrinsics rescaled to each image's actual size "
+                                "(fx/fy/cx/cy scaled, principal point inside the image), "
+                                "distortion coefficients from the reference camera model applied"),
+            "centre_initialisation": ("spanning-tree unit-baseline propagation (fallback initialisation; "
+                                      "these centres are not optimised or resolved positions)"),
+            "score_vs_reference_before_ba": before,
+            "score_vs_reference_after_ba": after,
+            "translation_solve_with_triangulated_points": translation_with_points,
+            "seconds": round(_time.perf_counter() - t0, 2),
+            "peak_memory_mb": round(peak / (1024 * 1024), 1),
+            "note": ("agreement with the dataset's reference COLMAP model after similarity "
+                     "alignment, in reference-model units; not survey accuracy and not metric scale"),
+        }
+    finally:
+        tracemalloc.stop()
+
+
 # --------------------------------------------------------------------------- stages
 def _stage1_registration(images: Sequence[str], intrinsics: dict[str, dict[str, float]],
                          pairs: list[tuple[str, str]], min_inliers: int) -> dict[str, Any]:
@@ -398,6 +774,8 @@ def _pair_rows(merged: Any, min_inliers: int) -> list[dict[str, Any]]:
                 "b": m.get("b_path"),
                 "keypoints_a": m.get("keypoints_a"),
                 "keypoints_b": m.get("keypoints_b"),
+                "inlier_points_a": m.get("inlier_points_a"),
+                "inlier_points_b": m.get("inlier_points_b"),
                 "putative_matches": m.get("matches"),
                 "inliers": m.get("inliers"),
                 "inlier_ratio": m.get("inlier_ratio"),
@@ -542,6 +920,14 @@ def main() -> int:
                    "t_unit": r["relative_pose"].get("t_unit"), "inliers": r["inliers"]}
                   for r in best.values() if r.get("relative_pose")]
     pose_graph = solve_pose_graph(images, pose_edges, reference=ref_poses or None)
+    try:
+        bundle_adjustment = _bundle_adjustment_stage(images, list(best.values()), intrinsics,
+                                                     pose_graph, ref_poses or None)
+    except Exception as exc:  # recorded honestly; the pose-graph verdict stands alone
+        bundle_adjustment = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+    for _r in rows:  # coordinates served their purpose; do not bloat the report with them
+        _r.pop("inlier_points_a", None)
+        _r.pop("inlier_points_b", None)
     report["stage1_registration"] = {
         "status": "measured",
         "wall_s": stage1["wall_s"],
@@ -563,6 +949,7 @@ def main() -> int:
         "reference_model": ref_provenance,
         "reference_pose_comparison": ref_compare,
         "pose_graph": pose_graph,
+        "bundle_adjustment": bundle_adjustment,
     }
     print(f"[stage 1] verified {len(best)}/{len(pairs)} pairs; components={graph['n_components']}", flush=True)
     if ref_compare.get("status") == "measured":
@@ -572,6 +959,10 @@ def main() -> int:
         pc = pose_graph.get("reference_comparison") or {}
         print(f"[stage 1] pose graph: {pose_graph['edges_accepted']}/{pose_graph['edges_given']} edges, "
               f"camera rotation error median {(pc.get('rotation_error_deg') or {}).get('median')} deg", flush=True)
+    ba = bundle_adjustment
+    print(f"[stage 1] bundle adjustment: status={ba.get('status')} "
+          f"reprojection {ba.get('initial_median_reprojection_px')}px -> {ba.get('final_median_reprojection_px')}px "
+          f"({ba.get('seconds')}s)", flush=True)
 
     if not args.skip_production:
         print("[stage 2] production evidence-world run (all engines + matrix + world)", flush=True)
@@ -644,6 +1035,7 @@ def main() -> int:
         "pose_graph_solved": acc["pose_graph"].get("status") == "optimised",
         "pose_graph_camera_error_measured": ((acc["pose_graph"].get("reference_comparison") or {})
                                              .get("status") == "measured"),
+        "bundle_adjustment_measured": (acc.get("bundle_adjustment") or {}).get("status") == "optimised",
         "world_lineage_reload": (report.get("stage3_reload") or {}).get("status") == "verified",
         "not_claimed": ["metric scale", "survey accuracy", "depth accuracy (no ground-truth depth)",
                         "architectural entity accuracy (no surveyed ground truth)"],

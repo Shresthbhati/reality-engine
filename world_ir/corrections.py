@@ -237,12 +237,20 @@ def reclassify_entity(
     return decision
 
 
-def _get_box(ent) -> Optional[Tuple[List[float], List[float]]]:
+def _get_box(ent, world=None) -> Optional[Tuple[List[float], List[float]]]:
     cp = getattr(ent, "custom_properties", None) or {}
     if "bounding_box" in cp and isinstance(cp["bounding_box"], (list, tuple)) and len(cp["bounding_box"]) == 2:
         return [list(cp["bounding_box"][0]), list(cp["bounding_box"][1])]
     if "bounds" in cp and isinstance(cp["bounds"], (list, tuple)) and len(cp["bounds"]) == 2:
         return [list(cp["bounds"][0]), list(cp["bounds"][1])]
+    # The measured geometry is the authoritative extent: a wall slab's midpoint is not its box.
+    for gid in getattr(ent, "geometry_ids", ()):
+        geometry = (getattr(world, "geometries", None) or {}).get(gid)
+        if geometry is not None and geometry.bounds_min is not None and geometry.bounds_max is not None:
+            return [
+                [float(geometry.bounds_min.x), float(geometry.bounds_min.y), float(geometry.bounds_min.z)],
+                [float(geometry.bounds_max.x), float(geometry.bounds_max.y), float(geometry.bounds_max.z)],
+            ]
     anchor = _anchor_of(ent)
     if anchor is not None:
         return [
@@ -275,7 +283,7 @@ def split_entity(
         raise CorrectionError(f"split_ratio {split_ratio} must be between 0.05 and 0.95")
 
     axis_idx = {"x": 0, "y": 1, "z": 2}[axis]
-    box = _get_box(ent)
+    box = _get_box(ent, world)
     b_min, b_max = list(box[0]), list(box[1])
 
     split_coord = b_min[axis_idx] + split_ratio * (b_max[axis_idx] - b_min[axis_idx])
@@ -290,7 +298,7 @@ def split_entity(
     box2_min[axis_idx] = split_coord
     box2 = (tuple(box2_min), tuple(b_max))
 
-    from world_ir.schema_v1 import Entity as WEntity, Provenance as WProv
+    from world_ir.schema_v1 import Entity as WEntity, Geometry, GeometryType, Provenance as WProv, Vector3
 
     id1 = f"{entity_id}_part1"
     id2 = f"{entity_id}_part2"
@@ -327,6 +335,28 @@ def split_entity(
         custom_properties=cp2,
         observations=list(ent.observations),
     )
+
+    # The parts are real geometry, not just entity records: WorldIR validation requires every
+    # geometry id to resolve, and the source geometry must not survive as an orphan.
+    src_geoms = [world.geometries[g] for g in ent.geometry_ids if g in world.geometries]
+    src = src_geoms[0] if src_geoms else None
+    for gid in list(world.geometries):
+        if gid in ent.geometry_ids:
+            del world.geometries[gid]
+    g1 = Geometry(id=f"{id1}_geom", type=GeometryType.BOX,
+                  bounds_min=Vector3(float(box1[0][0]), float(box1[0][1]), float(box1[0][2])),
+                  bounds_max=Vector3(float(box1[1][0]), float(box1[1][1]), float(box1[1][2])),
+                  provenance=src.provenance if src else WProv.RECONSTRUCTED,
+                  confidence=src.confidence if src else None)
+    g2 = Geometry(id=f"{id2}_geom", type=GeometryType.BOX,
+                  bounds_min=Vector3(float(box2[0][0]), float(box2[0][1]), float(box2[0][2])),
+                  bounds_max=Vector3(float(box2[1][0]), float(box2[1][1]), float(box2[1][2])),
+                  provenance=src.provenance if src else WProv.RECONSTRUCTED,
+                  confidence=src.confidence if src else None)
+    world.geometries[g1.id] = g1
+    world.geometries[g2.id] = g2
+    ent1.geometry_ids = [g1.id]
+    ent2.geometry_ids = [g2.id]
 
     # Rewire existing relationships in the world
     for other in world.entities.values():
@@ -394,7 +424,7 @@ def merge_entities(
 
     # Union bounding boxes
     all_ents = [primary] + secondaries
-    boxes = [_get_box(e) for e in all_ents]
+    boxes = [_get_box(e, world) for e in all_ents]
     min_x = min(b[0][0] for b in boxes)
     min_y = min(b[0][1] for b in boxes)
     min_z = min(b[0][2] for b in boxes)
@@ -425,6 +455,26 @@ def merge_entities(
         for gid in sec.geometry_ids:
             if gid not in primary.geometry_ids:
                 primary.geometry_ids.append(gid)
+
+    # Union the geometries themselves, not only the ids: the merged entity's box must cover every
+    # part, and the absorbed geometries must not remain as orphans in world.geometries.
+    from world_ir.schema_v1 import Vector3
+
+    geom_ids = [gid for gid in primary.geometry_ids if gid in world.geometries]
+    bounded = []
+    for gid in geom_ids:
+        g = world.geometries[gid]
+        if g.bounds_min is not None and g.bounds_max is not None:
+            bounded.append((g, g.bounds_min, g.bounds_max))
+    if bounded:
+        keep = bounded[0][0]
+        lo = [min(b[1].x for b in bounded), min(b[1].y for b in bounded), min(b[1].z for b in bounded)]
+        hi = [max(b[2].x for b in bounded), max(b[2].y for b in bounded), max(b[2].z for b in bounded)]
+        keep.bounds_min = Vector3(float(lo[0]), float(lo[1]), float(lo[2]))
+        keep.bounds_max = Vector3(float(hi[0]), float(hi[1]), float(hi[2]))
+        primary.geometry_ids = [keep.id]
+        for gid in geom_ids[1:]:
+            del world.geometries[gid]
 
     # Rewire all external relationships targeting any secondary entity to primary
     sec_ids = {s.id for s in secondaries}

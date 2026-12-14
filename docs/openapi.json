@@ -1047,6 +1047,50 @@
         }
       }
     },
+    "/api/reconstructions/from-path": {
+      "post": {
+        "tags": [
+          "reconstructions"
+        ],
+        "summary": "Create Reconstruction From Path",
+        "description": "Import photographs/videos already on THIS machine into a world.\n\nFolder or single file. Local machine only. Video is kept as evidence and\nsampled into photo frames for reconstruction. Honest refusals: 404 missing,\n422 no photos or videos, 403 remote. Path traversal and symlink escape are\nrejected with 422; oversized files with 413; malformed media with 422.",
+        "operationId": "create_reconstruction_from_path_api_reconstructions_from_path_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Create Reconstruction From Path Api Reconstructions From Path Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/status": {
       "get": {
         "tags": [
@@ -8326,6 +8370,74 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Get Worker Health Api System Workers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Tools",
+        "description": "Probe reconstruction tools on THIS machine: COLMAP discovery + video support.",
+        "operationId": "get_tools_api_system_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools/colmap": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Set Colmap Path",
+        "description": "Point the reconstruction pipeline at a local COLMAP (file or folder);\nan empty path clears the saved setting. A non-empty invalid path is refused.",
+        "operationId": "set_colmap_path_api_system_tools_colmap_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColmapPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Colmap Path Api System Tools Colmap Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -16532,7 +16644,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "title": "Files"
@@ -16549,7 +16661,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "title": "Files"
@@ -16724,7 +16836,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16738,7 +16850,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16752,7 +16864,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16778,7 +16890,7 @@
           },
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16835,7 +16947,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -17669,6 +17781,19 @@
         },
         "type": "object",
         "title": "ClashDetectRequest"
+      },
+      "ColmapPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ColmapPathIn"
       },
       "CommitAdoptionIn": {
         "properties": {
@@ -19225,6 +19350,52 @@
         ],
         "title": "FloorLayoutIn",
         "description": "ApartmentSpec fields minus name/footprint (the footprint is derived from\nthe building minus its stairs core). `rects` is the solved plan; omit it."
+      },
+      "FromPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Id"
+          },
+          "max_frames": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FromPathIn"
       },
       "GenerateDrawingRequest": {
         "properties": {
@@ -21407,13 +21578,6 @@
           "type": {
             "type": "string",
             "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
           }
         },
         "type": "object",

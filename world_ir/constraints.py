@@ -15,7 +15,7 @@ stair_not_connecting_two_storeys.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
+from math import hypot
 
 from world_ir import WorldIR
 from world_ir.schema_v1 import EntityType, RelationshipKind
@@ -29,17 +29,19 @@ class ConstraintConfig:
     """Tolerances in metres. ``floor_tolerance_m`` matches perception.architecture.room_graph's floor-height band."""
     floor_tolerance_m: float = 0.05
     extent_tolerance_m: float = 0.05
+    join_tolerance_m: float = 0.05         # endpoints this close are the same corner
+    connectivity_tolerance_m: float = 0.5  # largest gap still reported as a missing wall join
 
 
 @dataclass(frozen=True)
 class ConstraintViolation:
     code: str
-    entity_ids: Tuple[str, ...]
+    entity_ids: tuple[str, ...]
     message: str
     severity: str  # "error" | "warning"
 
 
-def _host_id(world: WorldIR, opening) -> Optional[str]:
+def _host_id(world: WorldIR, opening) -> str | None:
     cp = opening.custom_properties or {}
     host = cp.get("host_wall_id") or cp.get("surface_id")
     if host:
@@ -56,13 +58,13 @@ def _host_id(world: WorldIR, opening) -> Optional[str]:
     return None
 
 
-def _long_axis_span(box) -> Tuple[int, float, float]:
+def _long_axis_span(box) -> tuple[int, float, float]:
     lo, hi = box
     axis = 0 if (hi[0] - lo[0]) >= (hi[1] - lo[1]) else 1
     return axis, lo[axis], hi[axis]
 
 
-def _wall_storey(world: WorldIR, wall_id: str) -> Optional[str]:
+def _wall_storey(world: WorldIR, wall_id: str) -> str | None:
     sid = (world.entities[wall_id].custom_properties or {}).get("storey_id")
     if sid in world.entities:
         return sid
@@ -76,7 +78,106 @@ def _wall_storey(world: WorldIR, wall_id: str) -> Optional[str]:
     return None
 
 
-def _stair_storeys(world: WorldIR, stair_id: str) -> Set[str]:
+def _wall_segment(world: WorldIR, entity_id: str) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """The wall's 2D ground segment from its slab, else the long axis of its box."""
+    entity = world.entities.get(entity_id)
+    if entity is None:
+        return None
+    slab = (entity.custom_properties or {}).get("wall_slab") or {}
+    start, end = slab.get("start_xyz_m"), slab.get("end_xyz_m")
+    if start and end and len(start) >= 2 and len(end) >= 2:
+        return (float(start[0]), float(start[1])), (float(end[0]), float(end[1]))
+    box = _entity_aabb(world, entity)
+    if box is None:
+        return None
+    axis, lo, hi = _long_axis_span(box)
+    mid = (box[0][1 - axis] + box[1][1 - axis]) / 2.0
+    return ((lo, mid), (hi, mid)) if axis == 0 else ((mid, lo), (mid, hi))
+
+
+def _room_enclosure_violations(world: WorldIR, tol: float) -> list[ConstraintViolation]:
+    """A room's boundary_element_ids must resolve to walls that close one loop; otherwise it is a warning
+    (an incomplete room stays representable, it is just not enclosed)."""
+    out: list[ConstraintViolation] = []
+    for eid in sorted(world.entities):
+        room = world.entities[eid]
+        if room.type is not EntityType.ROOM:
+            continue
+        ids = [str(i) for i in ((room.custom_properties or {}).get("boundary_element_ids") or [])]
+        if not ids:
+            continue
+        segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
+        complete = True
+        for wid in ids:
+            wall = world.entities.get(wid)
+            segment = _wall_segment(world, wid) if wall is not None and wall.type is EntityType.WALL else None
+            if segment is None:
+                complete = False
+                break
+            segments.append(segment)
+        closed = False
+        if complete and len(segments) >= 3:
+            def key(p: tuple[float, float]) -> tuple[float, float]:
+                return round(p[0] / tol), round(p[1] / tol)
+            uses: dict[tuple[float, float], int] = {}
+            for a, b in segments:
+                uses[key(a)] = uses.get(key(a), 0) + 1
+                uses[key(b)] = uses.get(key(b), 0) + 1
+            closed = all(count == 2 for count in uses.values())
+        if not closed:
+            out.append(ConstraintViolation(
+                "room_enclosure_incomplete", (eid, *ids),
+                f"room {eid} boundary is not a closed loop of existing walls (boundary={ids})", "warning"))
+    return out
+
+
+def _relationship_cycle_violations(world: WorldIR) -> list[ConstraintViolation]:
+    """CONTAINS is a hierarchy: a cycle is a contradiction (A contains B contains A)."""
+    edges: dict[str, list[str]] = {}
+    for eid, entity in world.entities.items():
+        for rel in entity.relationships:
+            if rel.kind is RelationshipKind.CONTAINS and rel.target_id in world.entities:
+                edges.setdefault(eid, []).append(rel.target_id)
+    cycles: set[tuple[str, ...]] = set()
+
+    def walk(start: str, node: str, path: tuple[str, ...]) -> None:
+        for nxt in edges.get(node, ()):
+            if nxt == start:
+                cycles.add(tuple(sorted(path)))
+            elif nxt not in path and len(path) <= len(world.entities):
+                walk(start, nxt, path + (nxt,))
+
+    for start in sorted(edges):
+        walk(start, start, (start,))
+    return [ConstraintViolation(
+        "contradictory_relationship", cycle,
+        "containment cycle: " + " -> ".join(cycle + (cycle[0],)), "error") for cycle in sorted(cycles)]
+
+
+def _wall_gap_violations(world: WorldIR, join_tol: float, max_gap: float) -> list[ConstraintViolation]:
+    """Two collinear walls whose nearest ends are apart by more than a join tolerance but no more than
+    max_gap look like one wall with a missing piece; report the orphaned end pair."""
+    walls = [(eid, seg) for eid in sorted(world.entities)
+             if world.entities[eid].type is EntityType.WALL and (seg := _wall_segment(world, eid)) is not None]
+    out: list[ConstraintViolation] = []
+    for i, (id1, (a1, b1)) in enumerate(walls):
+        d1 = (b1[0] - a1[0], b1[1] - a1[1])
+        n1 = hypot(*d1) or 1.0
+        for id2, (a2, b2) in walls[i + 1:]:
+            gap = min(hypot(p[0] - q[0], p[1] - q[1]) for p in (a1, b1) for q in (a2, b2))
+            if not (join_tol < gap <= max_gap):
+                continue
+            d2 = (b2[0] - a2[0], b2[1] - a2[1])
+            n2 = hypot(*d2) or 1.0
+            if abs(d1[0] * d2[1] - d1[1] * d2[0]) / (n1 * n2) > 0.05:
+                continue  # not collinear: a genuine corner, not a missing piece
+            out.append(ConstraintViolation(
+                "wall_connectivity_gap", (id1, id2),
+                f"walls {id1} and {id2} have a {gap:.2f}m gap between their nearest ends", "warning"))
+    return out
+
+
+def _stair_storeys(world: WorldIR, stair_id: str) -> set[str]:
     out = {r.target_id for r in world.entities[stair_id].relationships
            if r.target_id in world.entities and world.entities[r.target_id].type is EntityType.STOREY}
     for e in world.entities.values():
@@ -85,8 +186,8 @@ def _stair_storeys(world: WorldIR, stair_id: str) -> Set[str]:
     return out
 
 
-def check_architectural_constraints(world: WorldIR, config: ConstraintConfig = ConstraintConfig()) -> List[ConstraintViolation]:
-    out: List[ConstraintViolation] = []
+def check_architectural_constraints(world: WorldIR, config: ConstraintConfig = ConstraintConfig()) -> list[ConstraintViolation]:
+    out: list[ConstraintViolation] = []
     tol = config.extent_tolerance_m
     for eid in sorted(world.entities):
         e = world.entities[eid]
@@ -126,10 +227,13 @@ def check_architectural_constraints(world: WorldIR, config: ConstraintConfig = C
                 "stair_not_connecting_two_storeys", (eid,),
                 f"stair {eid} is linked to {len(linked)} storey(s); a stair must connect two",
                 "error" if len(storeys) >= 2 else "warning"))
+    out.extend(_room_enclosure_violations(world, config.join_tolerance_m))
+    out.extend(_relationship_cycle_violations(world))
+    out.extend(_wall_gap_violations(world, config.join_tolerance_m, config.connectivity_tolerance_m))
     return out
 
 
-def violations_to_segment_fields(violations: List[ConstraintViolation]) -> Tuple[List[str], Dict[str, float]]:
+def violations_to_segment_fields(violations: list[ConstraintViolation]) -> tuple[list[str], dict[str, float]]:
     """Stage fields: only errors become stage warnings (=> ``degraded``); both severities are counted in metrics."""
     errors = [v for v in violations if v.severity == "error"]
     warnings = [f"constraint {v.code}: {v.message}" for v in errors]

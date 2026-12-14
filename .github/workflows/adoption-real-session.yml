@@ -49,10 +49,24 @@ jobs:
         run: pip install -e ".[dev,perception]"
       - name: Pre-download the MiDaS checkpoint (torch.hub cache)
         run: python -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid', pretrained=True, trust_repo=True)"
-      - name: Machine and engine report
+      - name: Engine gate (executable checks, never PATH presence) and machine report
         run: |
           free -m
-          python -c "from perception.availability import report_real_models as r; [print(m.name, m.status, m.reason) for m in r()]"
+          echo "colmap: $(command -v colmap)"
+          colmap help > colmap_help.txt   # exit status is NOT hidden behind a pipe
+          head -1 colmap_help.txt
+          python - <<'PY'
+          import sys, torch
+          from perception.availability import report_real_models, _first_existing
+          print("torch", torch.__version__)
+          ckpt = _first_existing(["midas_small", "dpt_hybrid_384.pt", "dpt_large_384.pt", "dpt_hybrid-midas-501f0c75.pt"])
+          print("midas checkpoint read by production code:", ckpt, (ckpt.stat().st_size // 2**20) if ckpt else None, "MiB")
+          status = {m.name: m for m in report_real_models()}
+          for n in ("colmap", "midas"):
+              print(n, status[n].status, status[n].reason)
+          bad = [n for n in ("colmap", "midas") if status[n].status != "available"]
+          sys.exit(f"engines not usable: {bad}" if bad else 0)
+          PY
       - name: Run the real-session adoption journey
         run: pytest tests/integration/test_real_session_adoption_journey.py -v -s --tb=short -rs -p no:cacheprovider
       - name: Upload evidence

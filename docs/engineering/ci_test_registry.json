@@ -394,7 +394,8 @@
    ],
    "native_engine": true,
    "optional_deps": [
-    "psutil"
+    "psutil",
+    "torch"
    ],
    "owner": "@Shresthbhati",
    "requires": [],

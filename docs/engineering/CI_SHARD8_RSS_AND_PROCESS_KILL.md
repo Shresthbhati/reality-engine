@@ -64,20 +64,45 @@ being cancelled / the runner lost, not as an OOM or a test failure. It is a
 specific test that triggers a product defect in process ownership geometry; it
 is not runner pressure.
 
-The same fix was made on the earlier branch `ci/runtime-budget-reliability`
-(commit `aa9a868b`) but is **not on main**. Owner: reconstruction
-(`reconstruction/proc.py`). Proposed change (not applied here, product code):
+This is an **observed** CI symptom (the 40-minute job, the step and job timeouts
+that never fire, the cancelled job with no log) plus a **code-path diagnosis**.
+It has not yet been reproduced on a Linux runner from this workstation: Docker
+Desktop is installed but its daemon is not running, and the WSL image has no
+Python. The POSIX assertions in the new tests run on the PR's Linux CI, which is
+the confirmation step.
+
+Applied fix in `reconstruction/proc.py`:
 
 ```python
-# in run_owned: always start a new session/group, not only when owned
-popen_kwargs.setdefault("start_new_session", True)   # POSIX
-# or creationflags=CREATE_NEW_PROCESS_GROUP on Windows
+# run_owned: ALWAYS isolate the child, not only when a job owns it
+if os.name == "nt":
+    popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
+else:
+    popen_kwargs.setdefault("start_new_session", True)
 
-# in _kill_tree: never signal our own group
+# _kill_tree: never signal our own group (defence in depth)
 pgid = os.getpgid(proc.pid)
-if pgid != os.getpgid(0):
+if pgid == os.getpgid(0):
+    log.warning("refusing to kill our own process group %s; killing pid %s only", pgid, proc.pid)
+    proc.kill()
+else:
     os.killpg(pgid, signal.SIGKILL)
 ```
+
+Focused tests added to `tests/test_proc_ownership.py`:
+`test_timeout_isolates_child_and_never_signals_own_group` (parametrised over
+no owner / job owner: timeout still raises, the child is dead, pytest is alive,
+and on POSIX the child's process group differs from ours) and
+`test_kill_tree_refuses_to_signal_own_group` (POSIX only: with a forced shared
+group, `killpg` is never called and the child is still killed).
+
+### Verification status of the fix
+
+* Windows local: `tests/test_proc_ownership.py` + `tests/test_trajectory_backend.py`
+  -> **30 passed, 1 skipped** (the POSIX-only guard test skips on Windows).
+* Linux: **not yet observed from this workstation** (see above). The PR's shard 8
+  is the Linux confirmation; if it still cancels, the evidence belongs to a
+  different cause and this diagnosis must be revised.
 
 ## 3. Nightly slow tests
 

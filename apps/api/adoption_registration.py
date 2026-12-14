@@ -237,11 +237,17 @@ def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
         return
     if g.bounds_min is None or g.bounds_max is None or ident:
         return
+    # Bounds-only geometry (planes, boxes, regions of interest): the extent is an axis-aligned box. A translation moves it
+    # exactly; under a rotation the exact image of a box is not axis-aligned, so the re-framed bound is the ENCLOSING axis-aligned
+    # box of the rotated corners -- still a valid containing bound, but looser, and recorded as such rather than passed off as tight.
+    lo, hi = np.array([g.bounds_min.x, g.bounds_min.y, g.bounds_min.z]), np.array([g.bounds_max.x, g.bounds_max.y, g.bounds_max.z])
+    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+    moved = corners @ m[:3, :3].T + m[:3, 3]
+    g.bounds_min, g.bounds_max = Vector3(*map(float, moved.min(axis=0))), Vector3(*map(float, moved.max(axis=0)))
     if not _is_identity_rotation(m):
-        raise _unsupported(f"geometry '{g.id}' ({g.type.value}) that has bounds but no data under a rotation")
-    t = m[:3, 3]
-    g.bounds_min = Vector3(g.bounds_min.x + t[0], g.bounds_min.y + t[1], g.bounds_min.z + t[2])
-    g.bounds_max = Vector3(g.bounds_max.x + t[0], g.bounds_max.y + t[1], g.bounds_max.z + t[2])
+        g.quality_metrics = {**(g.quality_metrics or {}), "bounds_reframing": {
+            "method": "enclosing_aabb_of_rotated_box", "tight": False,
+            "note": "re-framed by a registration rotation; the box contains the true region but is larger than it"}}
 
 
 class _FrameTf(_Tf):

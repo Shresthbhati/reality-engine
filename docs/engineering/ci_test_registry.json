@@ -380,7 +380,7 @@
    "slow": false
   },
   {
-   "area": "perception",
+   "area": "world_ir",
    "category": "physical-data",
    "collected_in_default_run": true,
    "datasets": [

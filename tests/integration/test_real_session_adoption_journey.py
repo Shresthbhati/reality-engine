@@ -153,6 +153,42 @@ def _solver_inputs(wid: str, sid: str) -> dict:
                     "mismatch the rigid solver cannot absorb"}
 
 
+
+def _refusal_survey(wid: str, head: str, source_version: str) -> dict:
+    """On a refusal AFTER measurement: the stored registration metrics, and EVERYTHING the re-framing would refuse (each entity and
+    geometry tried on its own), so one run shows every blocker instead of the first."""
+    import numpy as np
+    from fastapi import HTTPException
+
+    import apps.api.worldstore_service as ws
+    from apps.api.adoption_registration import evidence_store, reframe_candidate
+    from world_ir.world_v1 import WorldIR
+
+    out: dict = {}
+    rec = evidence_store().latest_for_pair(wid, source_version, head)
+    if rec is None:
+        return {"registration_record": None}
+    m = rec.measurement
+    out["registration_record"] = {"record_id": rec.record_id, "status": m.get("status"), "solver": m.get("solver"), "overlap": m.get("overlap"),
+                                  "overlap_pose": m.get("overlap_pose"), "scale": m.get("scale"),
+                                  "geometric_inlier_fraction": m.get("geometric_inlier_fraction"), "transform": m.get("transform")}
+    if m.get("transform") is None:
+        return out
+    M = np.asarray(m["transform"], dtype=float)
+    store = ws.get_store()
+    src = store.load_version(source_version)
+    blockers: list = []
+    for eid in src.entities:
+        one = WorldIR.from_dict(src.to_dict())
+        one.entities = {eid: one.entities[eid]}
+        try:
+            reframe_candidate(one, M, store.artifacts)
+        except HTTPException as exc:
+            blockers.append({"entity": eid, "type": str(src.entities[eid].type), "reason": exc.detail})
+    out["reframe_blockers"] = blockers
+    out["entities_total"] = len(src.entities)
+    return out
+
 @pytest.mark.skipif(not _OK, reason=f"real production journey cannot run here -- UNVERIFIED ({_WHY})")
 def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart(tmp_path):
     import resource
@@ -192,8 +228,13 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
                     summary["solver_inputs"] = _solver_inputs(wid, sid)
                 except Exception as exc:  # noqa: BLE001
                     summary["solver_inputs"] = {"error": repr(exc)}
+                try:
+                    summary["refusal_survey"] = _refusal_survey(wid, head, summary["solver_inputs"]["versions"]["source_version"])
+                except Exception as exc:  # noqa: BLE001
+                    summary["refusal_survey"] = {"error": repr(exc)}
                 pytest.fail(f"NOT ADOPTED ({res.status_code}, fail-closed): {res.json().get('detail')}\n"
-                            f"solver inputs: {json.dumps(summary['solver_inputs'], default=str)}", pytrace=False)
+                            f"solver inputs: {json.dumps(summary['solver_inputs'], default=str)}\n"
+                            f"survey: {json.dumps(summary.get('refusal_survey'), default=str)[:3000]}", pytrace=False)
             prop = res.json()
 
             # measured evidence: bound to the exact versions, from persisted data, hash-verified on read-back

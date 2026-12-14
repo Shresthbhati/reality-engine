@@ -243,12 +243,22 @@ def test_candidate_entities_and_geometry_are_the_sessions_and_reframed_consisten
     assert "w1" not in cand["entities"], "HEAD's own entities are not part of the session's candidate"
 
 
-def test_unframeable_geometry_fails_closed(client, tmp_path, monkeypatch):  # noqa: F811
+def test_bounds_only_geometry_is_reframed_as_a_recorded_enclosing_box(client, tmp_path, monkeypatch):  # noqa: F811
+    """A bounds-only extent (plane / ROI) cannot be rotated exactly; it becomes the ENCLOSING axis-aligned box of the rotated
+    corners, and the geometry says so (quality_metrics.bounds_reframing.tight == False) instead of passing it off as tight."""
     wid = _target(client, tmp_path, monkeypatch)
     plane = Geometry(id="geom-p", type=GeometryType.PLANE, bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 1, 0))
     sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1)), geometry_ids=["geom-p"])], geometries=[plane])
     res = _propose(client, wid, sid)
-    assert res.status_code == 409 and "cannot re-express" in res.json()["detail"]
+    assert res.status_code == 200, res.text
+    import apps.api.worldstore_service as ws
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    g = stored["candidate_world"]["geometries"]["geom-p"]
+    M = np.asarray(res.json()["registration"]["transform"])  # the MEASURED transform that was applied (not the constructed truth)
+    corners = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0,)]) @ M[:3, :3].T + M[:3, 3]
+    assert [g["bounds_min"][a] for a in "xyz"] == pytest.approx(corners.min(axis=0).tolist(), abs=1e-6)
+    assert [g["bounds_max"][a] for a in "xyz"] == pytest.approx(corners.max(axis=0).tolist(), abs=1e-6)
+    assert g["quality_metrics"]["bounds_reframing"]["tight"] is False
 
 
 # ----------------------------------------------------------------------------------------- commit safety

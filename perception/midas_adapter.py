@@ -122,7 +122,7 @@ def _midas_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
             continue
 
         try:
-            from evidence.session import EvidenceItem, EvidenceKind
+            from world_ir.observations import EvidenceItem, EvidenceKind
 
             item = EvidenceItem(
                 id=f"midas:{img_path}",

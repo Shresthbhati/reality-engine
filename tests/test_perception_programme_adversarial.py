@@ -345,7 +345,7 @@ def test_vram_aware_plan_selection_and_improvement_ledger(tmp_path):
 
 
 def test_compare_local_feature_matchers_on_real_colmap_pair():
-    from perception.evidence_enrichment import compare_local_feature_matchers
+    from reconstruction.matching.comparison import compare_local_feature_matchers
 
     photo_dir = Path("data/worldstore/colmap-sessions/wld_1a3fc79fe10f/current/images")
     if not photo_dir.exists():

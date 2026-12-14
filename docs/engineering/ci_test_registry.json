@@ -2932,6 +2932,22 @@
    "slow": false
   },
   {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_concurrent_upload_dedup.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -9925,22 +9941,6 @@
     "full"
    ],
    "native_engine": false,
-   "optional_deps": [],
-   "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
-  },
-  {
-   "area": "reconstruction",
-   "category": "native",
-   "collected_in_default_run": true,
-   "datasets": [],
-   "file": "tests/test_registration_diagnosis.py",
-   "gpu": false,
-   "lanes": [
-    "full"
-   ],
-   "native_engine": true,
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],

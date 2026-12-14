@@ -14,7 +14,7 @@ import {
   History,
 } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
-import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
+import SessionUploadQueue from "@/components/capture/SessionUploadQueue";
 import { CaptureRequestCard } from "@/components/capture/CaptureRequestCard";
 import {
   listCaptureRequests,
@@ -256,20 +256,23 @@ function CapturePageInner() {
       {/* Tab 2: Upload Photographs */}
       {activeTab === "upload" && (
         <div className="mt-6 flex flex-col items-center">
-          <div className="w-full max-w-2xl">
+          <div className="w-full max-w-3xl">
             <div className="mb-4 text-center">
               <h3 className="text-base font-semibold text-fg">
-                {worldId ? `Add photographs to ${worldId}` : "Create a new spatial reconstruction"}
+                {worldId ? `Upload capture session for ${worldId}` : "Upload large photo set to a capture session"}
               </h3>
               <p className="mt-1 text-xs text-fg-muted">
-                Newly uploaded photographs register against existing geometry via incremental PnP. Only
-                affected regional entities will recompute.
+                Files upload in bounded concurrent batches and are preserved per-file. Start reconstruction
+                explicitly once your capture set is complete.
               </p>
             </div>
 
-            <PhotoDropZone
+            <SessionUploadQueue
               worldId={worldId || undefined}
-              onCreated={(res) => router.push(`/worlds/${res.world_id}`)}
+              onSessionCreated={() => setReloadTick((t) => t + 1)}
+              onReconstructionStarted={() => {
+                if (worldId) router.push(`/worlds/${worldId}`);
+              }}
             />
           </div>
         </div>

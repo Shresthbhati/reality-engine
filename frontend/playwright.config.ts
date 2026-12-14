@@ -56,7 +56,8 @@ export default defineConfig({
     },
     {
       // CI serves the production build (a cold `next dev` compiles each route on first hit: slow/flaky there).
-      command: process.env.CI ? "npm run start" : "npm run dev -- -p 3210 --webpack",
+      // `next start` defaults to :3000; the suite polls :3210, so the port is explicit in CI too.
+      command: process.env.CI ? "npm run start -- -p 3210" : "npm run dev -- -p 3210 --webpack",
       cwd: __dirname,
       url: "http://localhost:3210",
       reuseExistingServer: !process.env.CI,

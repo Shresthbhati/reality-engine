@@ -107,6 +107,28 @@ def _uniform_image_size(paths: List[Path]) -> bool:
     return len(paths) >= 2 and len(sizes) == 1
 
 
+def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
+    """Map each image to its per-pixel-size folder name, or None when there is nothing to split.
+
+    Mixed image sizes cannot share one COLMAP camera (the focal is in pixels), so tests and callers
+    group them as ``size_<w>x<h>`` and use ``--ImageReader.single_camera_per_folder``. Uniform sets
+    return None (the ``single_camera`` path covers them); any unreadable image returns None so the
+    default per-image behaviour is kept rather than guessed. Header reads only; nothing is decoded.
+    """
+    from PIL import Image
+
+    sizes: Dict[Path, tuple[int, int]] = {}
+    try:
+        for p in paths:
+            with Image.open(p) as im:
+                sizes[p] = im.size
+    except Exception:  # noqa: BLE001 -- unreadable image: keep the default
+        return None
+    if len(set(sizes.values())) <= 1:
+        return None
+    return {p: f"size_{w}x{h}" for p, (w, h) in sizes.items()}
+
+
 def _trusted_intrinsics(evidence: List[EvidenceItem]):
     """Per-image trusted intrinsics from evidence metadata, or None.
 

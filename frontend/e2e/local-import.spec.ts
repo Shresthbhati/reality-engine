@@ -63,7 +63,7 @@ test("settings state where COLMAP is, or exactly where it looked", async ({ page
   const status = page.getByTestId("colmap-status");
   await expect(status).toHaveText(/found|not found/);
   if ((await status.textContent()) === "not found") {
-    await expect(page.getByText("Looked in:")).toBeVisible();
+    await expect(page.getByTestId("reconstruction-tools").getByText("Looked in:", { exact: true })).toBeVisible();
   } else {
     await expect(page.getByTestId("reconstruction-tools")).toContainText("via");
   }

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
+    "test:e2e:upload-stress": "node e2e/run-upload-stress.mjs",
     "test:contract":"node --experimental-strip-types --test \"tests/contract/*.test.mts\" && node tests/contract/sessions-proxy.contract.mjs"
   },
   "dependencies": {

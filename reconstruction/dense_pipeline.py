@@ -30,9 +30,9 @@ import shutil
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
 
 from reconstruction.backend.colmap_backend import _subprocess_env
 
@@ -63,9 +63,9 @@ class DenseMVSRun:
     """
     fused_ply_path: str
     n_fused_points: int
-    stage_durations_s: Dict[str, float]
+    stage_durations_s: dict[str, float]
     geom_consistency: bool
-    use_gpu: Optional[bool]
+    use_gpu: bool | None
     #: True only when the installed binary actually accepted a GPU flag
     #: (newer COLMAP builds removed --PatchMatchStereo.use_gpu and pick
     #: GPU themselves). False + use_gpu set = the request could not be
@@ -88,13 +88,13 @@ class DenseMVSRun:
     n_compute_apps: int = 0
     #: Peak whole-device GPU memory (nvidia-smi memory.used, MiB) observed
     #: during patch_match_stereo. None when nvidia-smi is unavailable.
-    peak_gpu_memory_mb: Optional[float] = None
+    peak_gpu_memory_mb: float | None = None
     #: Alias for ``peak_gpu_memory_mb``.
-    peak_gpu_memory: Optional[float] = None
+    peak_gpu_memory: float | None = None
     #: Alias for ``peak_gpu_memory_mb``.
-    peak_vram_mb: Optional[float] = None
+    peak_vram_mb: float | None = None
     #: Alias for ``peak_gpu_memory_mb``.
-    peak_memory_mb: Optional[float] = None
+    peak_memory_mb: float | None = None
 
     def __post_init__(self) -> None:
         # Keep the primary + alias fields in sync so a caller that sets any
@@ -239,7 +239,7 @@ def _count_fused_points(fused_ply: Path) -> int:
     )
 
 
-def _nvidia_sample() -> tuple[int, Optional[float], bool]:
+def _nvidia_sample() -> tuple[int, float | None, bool]:
     """One best-effort sample of nvidia-smi. Returns
     (compute_app_count, memory_used_mb_or_None, available).
 
@@ -250,7 +250,7 @@ def _nvidia_sample() -> tuple[int, Optional[float], bool]:
     if nvidia is None:
         return 0, None, False
     count = 0
-    mem: Optional[float] = None
+    mem: float | None = None
     available = False
     try:
         proc = subprocess.run(
@@ -295,7 +295,7 @@ def _sample_gpu_during(run_fn, interval_s: float = 1.0):
     reported as unknown and no fabrication occurs.
     """
     max_apps = 0
-    peak_mem: Optional[float] = None
+    peak_mem: float | None = None
     available = False
     stop = threading.Event()
 
@@ -340,11 +340,11 @@ def run_dense_mvs(
     sparse_model_dir: Path,
     workspace: Path,
     binary: str = "colmap",
-    use_gpu: Optional[bool] = None,
+    use_gpu: bool | None = None,
     geom_consistency: bool = True,
     timeout_s: float = 3600.0,
-    max_image_size: Optional[int] = None,
-    num_src_images: Optional[int] = None,
+    max_image_size: int | None = None,
+    num_src_images: int | None = None,
 ) -> DenseMVSRun:
     """Run the COLMAP dense stereo chain and return the fused output's
     facts. `use_gpu=None` leaves the choice to COLMAP (the verified real
@@ -386,7 +386,7 @@ def run_dense_mvs(
                 f"COLMAP {step} failed (exit {proc.returncode}): {stderr}"
             )
 
-    stage_durations: Dict[str, float] = {}
+    stage_durations: dict[str, float] = {}
 
     # COLMAP's dense CLI has drifted across versions and this module's
     # flags were written blind (measured 2026-09-21: the installed 4.2

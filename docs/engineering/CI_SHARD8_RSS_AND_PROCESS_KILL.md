@@ -64,12 +64,14 @@ being cancelled / the runner lost, not as an OOM or a test failure. It is a
 specific test that triggers a product defect in process ownership geometry; it
 is not runner pressure.
 
-This is an **observed** CI symptom (the 40-minute job, the step and job timeouts
-that never fire, the cancelled job with no log) plus a **code-path diagnosis**.
-It has not yet been reproduced on a Linux runner from this workstation: Docker
-Desktop is installed but its daemon is not running, and the WSL image has no
-Python. The POSIX assertions in the new tests run on the PR's Linux CI, which is
-the confirmation step.
+This was an **observed** CI symptom (the 40-minute job, the step and job
+timeouts that never fire, the cancelled job with no log) plus a **code-path
+diagnosis**. It has now been confirmed on a Linux runner: on PR #491 the shard
+completed in **107.5 s** (previously 40 min then cancelled), with no SIGKILL and
+no hang, and `tests/test_trajectory_backend.py` passed. That run also produced
+Linux per-file RSS: start 44.4 MiB, process peak **756.3 MiB**
+(`tests/test_two_view_geometry.py`); the trajectory file peaked at 640.2 MiB
+(accumulated imports, not runaway growth). Memory is not the constraint.
 
 Applied fix in `reconstruction/proc.py`:
 
@@ -100,9 +102,13 @@ group, `killpg` is never called and the child is still killed).
 
 * Windows local: `tests/test_proc_ownership.py` + `tests/test_trajectory_backend.py`
   -> **30 passed, 1 skipped** (the POSIX-only guard test skips on Windows).
-* Linux: **not yet observed from this workstation** (see above). The PR's shard 8
-  is the Linux confirmation; if it still cancels, the evidence belongs to a
-  different cause and this diagnosis must be revised.
+* Linux (PR #491, run 49270406758): shard 8 -> 1066 tests, **107.5 s**, no kill.
+  Two failures remain and are unrelated to this fix:
+  `tests/test_colmap_gpu_and_stage_report.py::test_mixed_sizes_share_one_camera_per_size_folder`
+  (`ImportError: cannot import name '_size_folders' from reconstruction.backend.colmap_backend`,
+  a product symbol missing on main) and
+  `tests/test_deployment_and_docs.py::test_committed_openapi_lists_every_route`
+  (`docs/openapi.json` is stale). Both belong to their product/docs owners.
 
 ## 3. Nightly slow tests
 

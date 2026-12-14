@@ -28,11 +28,23 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-      - name: Install COLMAP (real SfM engine)
+      - name: Install COLMAP (real SfM engine) and prove the binary RUNS
         run: |
           sudo apt-get update
           sudo apt-get install -y colmap
-          colmap -h | head -3
+          # The distro package can be installed yet unable to start (an unresolved shared library): find and install what is
+          # missing, then require `colmap help` to exit 0. A binary that merely exists on PATH is not an engine.
+          for attempt in 1 2 3; do
+            if colmap help > /dev/null 2> colmap_err.txt; then break; fi
+            cat colmap_err.txt
+            echo "--- unresolved libraries:"; ldd "$(command -v colmap)" | grep "not found" || true
+            for lib in $(ldd "$(command -v colmap)" | awk '/not found/ {print $1}' | sed -E 's/\.so.*//; s/^lib//' | tr 'A-Z' 'a-z'); do
+              echo "--- apt candidates for $lib:"; apt-cache search -n "$lib" | head -5
+              for pkg in $(apt-cache search -n "$lib" | awk '{print $1}' | grep -v -E -- '-dev$|-dbg$|-doc$' | head -3); do sudo apt-get install -y "$pkg" || true; done
+            done
+          done
+          colmap help | head -3
+          colmap help > /dev/null   # hard gate: a non-zero exit fails the job here, not 9 minutes into the journey
       - name: Install package (editable, with perception models)
         run: pip install -e ".[dev,perception]"
       - name: Pre-download the MiDaS checkpoint (torch.hub cache)

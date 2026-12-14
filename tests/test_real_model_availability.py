@@ -110,3 +110,26 @@ def test_hf_models_blocked_on_missing_checkpoint_when_deps_present(monkeypatch):
     got = real_models_by_name()
     for n in ("depth_anything", "owlvit"):
         assert got[n].status == "blocked" and "checkpoint" in got[n].reason
+
+
+def test_colmap_on_path_that_cannot_start_is_blocked_not_available(monkeypatch):
+    """A package whose binary dies on an unresolved shared library must not count as an available engine."""
+    import subprocess
+    from types import SimpleNamespace
+
+    import perception.availability as av
+
+    monkeypatch.setattr(av.shutil, "which", lambda _n: "/usr/bin/colmap")
+    monkeypatch.setattr(av.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        returncode=127, stdout="", stderr="colmap: error while loading shared libraries: libPoseLib.so: cannot open shared object file\n"))
+    m = av._report_colmap()
+    assert m.status == "blocked" and "libPoseLib.so" in m.reason and m.remediation
+
+    monkeypatch.setattr(av.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="usage", stderr=""))
+    assert av._report_colmap().status == "available"
+
+    def boom(*a, **k):
+        raise subprocess.TimeoutExpired("colmap", 30)
+
+    monkeypatch.setattr(av.subprocess, "run", boom)
+    assert av._report_colmap().status == "blocked"

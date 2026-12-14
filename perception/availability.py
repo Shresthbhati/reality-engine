@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -342,9 +343,23 @@ def _report_colmap() -> ModelAvailability:
             remediation="install COLMAP (CUDA build for GPU MVS) and ensure "
                         "'colmap' is on PATH",
         )
+    # A binary on PATH is not a working binary: a distro package with an unresolved shared library exists but cannot start,
+    # and every reconstruction then silently degrades to the single-image hypothesis. Prove it runs.
+    try:
+        proc = subprocess.run([path, "help"], capture_output=True, text=True, timeout=30)
+        failure = None if proc.returncode == 0 else (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()[0]
+    except (OSError, subprocess.SubprocessError) as exc:
+        failure = repr(exc)
+    if failure is not None:
+        return ModelAvailability(
+            name="colmap", status="blocked", adapter=spec["adapter"], task=spec["task"],
+            reason=f"binary found on PATH ({path}) but it does not run: {failure}",
+            remediation="install the missing runtime library (see the message above) or a complete COLMAP build, "
+                        "and check that `colmap help` exits 0",
+        )
     return ModelAvailability(
         name="colmap", status="available", adapter=spec["adapter"],
-        task=spec["task"], reason=f"binary found on PATH ({path})",
+        task=spec["task"], reason=f"binary found on PATH and runs ({path})",
     )
 
 

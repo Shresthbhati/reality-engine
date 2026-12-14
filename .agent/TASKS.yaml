@@ -58,6 +58,20 @@ rules:
 # No new external dependencies. Docs/engineering plan/backlog/state docs NOT recreated (AGENTS.md §51).
 # Persistent memory: .agent/EXECUTION_STATE.md + .agent/TASKS.yaml.
 # -----------------------------------------------------------------------------
+#
+# --- Session 2026-12-14 (S5-25 bundle adjustment; branch feat/camera-geometry-bundle-adjustment) ---
+# Completed (committed): 9803fe6e rotations+sparse-LM -> engine.core (verbatim);
+#   1d9b6447 canonical BA engine/core/bundle_adjustment.py + perception adapter (Jacobian fixes);
+#   e7004898 BundleAdjustmentOptimizer consolidated + python_backend wired;
+#   e3b0169a harness BA stage + pose-graph extreme-scale ambiguity + P-shadowing fix.
+# BA consolidation verdict enacted: Option A (rigorous BA canonical in engine.core;
+#   BundleAdjustmentOptimizer contract preserved, now true BA).
+# Verification: BA suite 11 passed; sweep 53 passed; South Building harness
+#   --skip-production: BA optimised pass2 median 0.105px, rotation vs ref 4.99->1.80deg,
+#   centre 1.135->0.265 model units; second sequence unobservable (disconnected).
+# S5-25 stays IMPL-UNVERIFIED (no ground truth; harness skips production stages).
+# Next: second-sequence verifiable link; production-path BA end-to-end on real capture.
+# -----------------------------------------------------------------------------
 
 tasks:
 

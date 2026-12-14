@@ -218,6 +218,8 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Run this shard (every test file in it, slow tests excluded)
         timeout-minutes: 25   # ends the step cleanly (logs uploaded, skip report runs) instead of losing the whole runner
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts
         run: |
           python scripts/ci_shard_tests.py --shard ${{ matrix.shard }} --of 8 > shard_files.txt
           echo "shard ${{ matrix.shard }}: $(wc -l < shard_files.txt) test files"
@@ -226,8 +228,10 @@ jobs:
           # method) then KILLS the whole process at 10 minutes for a single test: the shard fails with a named test
           # instead of burning the job's wall clock. The manifest must also be exactly this shard's slice of tests/.
           python scripts/ci_shard_tests.py --of 8 --check
+          # ci_rss_sample_plugin records peak RSS per test file, so a SIGKILL or a lost runner leaves memory evidence
+          # (rss-shardN.json, uploaded below) instead of "logs lost". It does not change test behaviour.
           pytest $(cat shard_files.txt) -m "not slow" -ra --tb=short --junitxml=junit.xml -o faulthandler_timeout=300 \
-            --timeout=600 --timeout-method=thread -v
+            --timeout=600 --timeout-method=thread -p ci_rss_sample_plugin --rss-out rss-shard${{ matrix.shard }}.json -v
       - name: Skip report (skips are not passes)
         if: always()
         run: python scripts/ci_skip_report.py junit.xml --max-skip-share 0.30
@@ -242,6 +246,7 @@ jobs:
           path: |
             junit.xml
             ci_diagnostics_${{ matrix.shard }}.json
+            rss-shard${{ matrix.shard }}.json
             shard_files.txt
 
   # The test infrastructure verifies ITSELF: nothing can be silently dropped from collection, the registry is generated
@@ -358,7 +363,11 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-      - name: Install package (editable)
-        run: pip install -e ".[dev]"
+      # The real-photo pipeline (MiDaS/Depth-Anything depth, detectors) needs the
+      # perception extra: without torch/torchvision it reports "monocular depth
+      # unavailable" and the acceptance journey fails instead of running. This is
+      # the nightly job: install what the test actually needs, never skip it.
+      - name: Install package (editable, with perception models)
+        run: pip install -e ".[dev,perception]"
       - name: Run slow tests
         run: pytest tests/ -m slow -v --tb=short

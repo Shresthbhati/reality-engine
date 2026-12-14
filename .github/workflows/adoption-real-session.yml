@@ -70,16 +70,27 @@ jobs:
           bad = [n for n in ("colmap", "midas") if status[n].status != "available"]
           sys.exit(f"engines not usable: {bad}" if bad else 0)
           PY
-      - name: Diagnostic - the production COLMAP feature_extractor command on real photos (stderr is printed, never hidden)
+      - name: Preflight - every COLMAP option the backend emits vs this binary's own help (full mismatch list, after legacy translation)
         continue-on-error: true
         run: |
-          rm -rf /tmp/cdiag && mkdir -p /tmp/cdiag/images
-          cp $(ls datasets/south_building/images/*.JPG | sed -n '16,21p') /tmp/cdiag/images/
-          ls /tmp/cdiag/images
-          set +e
-          colmap feature_extractor --database_path /tmp/cdiag/database.db --image_path /tmp/cdiag/images \
-            --SiftExtraction.estimate_affine_shape 1 --SiftExtraction.domain_size_pooling 1 --FeatureExtraction.use_gpu 0
-          echo "feature_extractor exit=$?"
+          python - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          from reconstruction.backend.colmap_backend import translate_options, uses_legacy_option_names
+          steps = ["feature_extractor", "exhaustive_matcher", "mapper", "model_converter", "image_undistorter",
+                   "patch_match_stereo", "stereo_fusion"]
+          helps = {s: (lambda p: p.stdout + p.stderr)(subprocess.run(["colmap", s, "-h"], capture_output=True, text=True)) for s in steps}
+          legacy = uses_legacy_option_names(helps["feature_extractor"])
+          print("binary spells renamed options the OLD way:", legacy)
+          src = Path("reconstruction/backend/colmap_backend.py").read_text()
+          emitted = sorted(set(re.findall(r'"(--[A-Za-z_]+\.[A-Za-z_]+)"', src)))
+          known = "\n".join(helps.values())
+          missing = [o for o in emitted if translate_options([o], legacy)[0] not in known]
+          print("emitted dotted options:", len(emitted))
+          print("NOT accepted by this binary (after translation):", missing or "none")
+          for s in ("mapper", "feature_extractor", "exhaustive_matcher"):
+              print(f"--- {s} options:"); print("\n".join(l.strip() for l in helps[s].splitlines() if l.strip().startswith("--"))[:3500])
+          PY
       - name: Run the real-session adoption journey
         run: pytest tests/integration/test_real_session_adoption_journey.py -v -s --tb=short -rs -p no:cacheprovider
       - name: Upload evidence

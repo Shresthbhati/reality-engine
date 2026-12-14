@@ -68,6 +68,7 @@ include = [
     "registration*", "trajectories*", "procedural*", "synthetic*", "geo*",
     "assistant*", "planning*", "world*",   # world/: imported by engine, sdk and apps.api; absent from the wheel until now
     "geometry*",    # geometry/ (namespace package): imported by engine.compiler.geometry_compiler
+    "adoption*", "worldgraph*",   # adoption/ (registration measurement) and worldgraph/ (its contracts): imported by apps.api.adoption_registration
 ]
 
 [tool.pytest.ini_options]

@@ -283,6 +283,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 ### reconstructions
 
 - **`POST /api/reconstructions`**: Create Reconstruction
+- **`POST /api/reconstructions/from-path`**: Import Local Path
 - **`GET /api/worlds/{world_id}/capture-coverage`**: Get Capture Coverage
 - **`GET /api/worlds/{world_id}/status`**: Get World Status
 

@@ -37,8 +37,16 @@ def gt_faces(room: dict) -> List[Tuple[np.ndarray, float]]:
 
 
 def _geodesic_deg(Ra: np.ndarray, Rb: np.ndarray) -> float:
-    c = (np.trace(Ra.T @ Rb) - 1) / 2
-    return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
+    """Angle between two rotations, stable near 0 and 180 degrees.
+
+    ``arccos((trace - 1) / 2)`` loses half its significant digits at identity: a perfect
+    reconstruction scored ~1.7e-6 deg on Linux instead of ~0. ``atan2`` of the skew part uses
+    the well-conditioned sine near 0 and stays exact at 180 degrees.
+    """
+    rel = Ra.T @ Rb
+    c = (np.trace(rel) - 1) / 2
+    v = 0.5 * np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]])
+    return float(np.degrees(np.arctan2(np.linalg.norm(v), c)))
 
 
 def quat_wxyz_to_R(q: Sequence[float]) -> np.ndarray:

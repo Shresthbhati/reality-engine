@@ -18,9 +18,9 @@ def test_detects_which_spelling_the_binary_documents():
 def test_translation_renames_only_the_renamed_options_and_keeps_values():
     args = ["--database_path", "/x/db", "--SiftExtraction.estimate_affine_shape", "1", "--FeatureExtraction.use_gpu", "0",
             "--FeatureMatching.use_gpu", "0", "--FeatureMatching.num_threads", "1", "--FeatureMatching.guided_matching", "1",
-            "--Mapper.random_seed", "7"]
+            "--Mapper.random_seed", "7", "--Mapper.init_min_tri_angle", "8"]
     old = translate_options(args, legacy=True)
     assert old == ["--database_path", "/x/db", "--SiftExtraction.estimate_affine_shape", "1", "--SiftExtraction.use_gpu", "0",
                    "--SiftMatching.use_gpu", "0", "--SiftMatching.num_threads", "1", "--SiftMatching.guided_matching", "1",
-                   "--Mapper.random_seed", "7"]
+                   "--random_seed", "7", "--Mapper.init_min_tri_angle", "8"]
     assert translate_options(args, legacy=False) == args and translate_options(args, legacy=False) is not args

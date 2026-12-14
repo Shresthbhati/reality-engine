@@ -43,7 +43,7 @@ class ReconstructionBackendUnavailableError(RuntimeError):
 
 
 
-#: Options COLMAP renamed between releases. This backend is written against the current names (FeatureExtraction.* /
+#: Options COLMAP renamed/moved between releases. This backend is written against the current names (FeatureExtraction.* /
 #: FeatureMatching.*, COLMAP >= 3.13 / 4.x); older releases (e.g. Ubuntu's 3.12.x) call the same options SiftExtraction.* /
 #: SiftMatching.* and reject the new names outright ("unrecognised option"), which made every reconstruction on such a binary
 #: fail at its first step and silently degrade to the single-image hypothesis.
@@ -53,6 +53,9 @@ _LEGACY_OPTION_NAMES: Dict[str, str] = {
     "--FeatureMatching.use_gpu": "--SiftMatching.use_gpu",
     "--FeatureMatching.num_threads": "--SiftMatching.num_threads",
     "--FeatureMatching.guided_matching": "--SiftMatching.guided_matching",
+    # COLMAP 3.12.x has no Mapper.random_seed: the seed is the top-level --random_seed (measured on the 3.12.6 binary's own
+    # `colmap mapper -h`, hosted run 49301898194); 4.x scopes it as --Mapper.random_seed (default -1).
+    "--Mapper.random_seed": "--random_seed",
 }
 
 

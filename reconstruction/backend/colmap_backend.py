@@ -129,6 +129,18 @@ def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
     return {p: f"size_{w}x{h}" for p, (w, h) in sizes.items()}
 
 
+def _grouped_image_names(names: Dict[str, Path], folders: Dict[Path, str] | None) -> Dict[str, str]:
+    """Map each flat workspace name to the relative name COLMAP must see.
+
+    With ``folders`` (mixed pixel sizes) an image becomes ``size_<w>x<h>/<name>`` so
+    ``--ImageReader.single_camera_per_folder`` gives each size its own camera. Uniform sets
+    and trusted-intrinsics runs return the flat names unchanged.
+    """
+    if folders is None:
+        return {name: name for name in names}
+    return {name: (f"{folders[src]}/{name}" if src in folders else name) for name, src in names.items()}
+
+
 def _trusted_intrinsics(evidence: List[EvidenceItem]):
     """Per-image trusted intrinsics from evidence metadata, or None.
 
@@ -522,11 +534,18 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             extractor_args += _sift_extraction_args(robust=self.robust_sift)
             is_det = self.is_deterministic(len(image_evidence))
             items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-            for item in items:
-                src = _uri_to_path(item.source_uri)
-                dest_name = f"{item.id}{src.suffix or '.jpg'}"
-                shutil.copy(src, image_dir / dest_name)
-                evidence_id_by_name[dest_name] = item.id
+            sources = {f"{item.id}{_uri_to_path(item.source_uri).suffix or '.jpg'}": _uri_to_path(item.source_uri)
+                       for item in items}
+            # Mixed pixel sizes cannot share one camera: give each size its own folder, and COLMAP
+            # gives each folder its own camera. Trusted intrinsics already pin one shared camera.
+            folders = _size_folders(list(sources.values())) if trusted_intrinsics is None else None
+            if folders is not None:
+                extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
+            for dest_name, rel_name in _grouped_image_names(sources, folders).items():
+                src = sources[dest_name]
+                (image_dir / rel_name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, image_dir / rel_name)
+                evidence_id_by_name[rel_name] = dest_name.split(".", 1)[0]
 
             def _run(step: str, args: List[str]) -> None:
                 self._run_step(step, args, env)
@@ -756,10 +775,15 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # Per-image cameras let COLMAP fit a different focal to every photo (observed spread 694-1109 px plus a
         # diverged 150,712 px camera on a ten-photo room), which no downstream stage can use.
         single_camera = trusted is None and _uniform_image_size([p for _, p in by_name.values()])
+        folders = _size_folders([p for _, p in by_name.values()]) if trusted is None else None
         signature = {"robust_sift": bool(self.robust_sift), "guided_matching": bool(self.guided_matching),
                      "trusted_intrinsics": list(trusted) if trusted is not None else None}
         if single_camera:
             signature["single_camera"] = True   # only when on: states committed before this keep their signature
+        if folders is not None:
+            signature["size_folders"] = True    # a layout change must invalidate a flat-name prior state
+            grouped = _grouped_image_names({n: src for n, (_, src) in by_name.items()}, folders)
+            by_name = {grouped[n]: value for n, value in by_name.items()}
         evidence_id_by_name = {n: it.id for n, (it, _) in by_name.items()}
 
         ws, prior = self.session.begin(signature, by_name)
@@ -771,6 +795,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         known = set(prior["images"]) if prior else set()
         new_names = [n for n in by_name if n not in known]
         for n in new_names:
+            (image_dir / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(by_name[n][1], image_dir / n)
         db_path = ws / "database.db"
         extractor_args: List[str] = []
@@ -780,6 +805,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                               "--ImageReader.camera_params", f"{fx},{fy},{cx},{cy}"]
         if single_camera:
             extractor_args += ["--ImageReader.single_camera", "1"]
+        if folders is not None:
+            extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
         extractor_args += _sift_extraction_args(robust=self.robust_sift)
         # Affine-shape SIFT is CPU-only in COLMAP (see reconstruct()).
         cpu_or_gpu = "0" if self.robust_sift else gpu_flag

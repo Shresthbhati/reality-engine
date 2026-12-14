@@ -83,3 +83,21 @@ def test_mixed_sizes_share_one_camera_per_size_folder(tmp_path):
     assert f[a] == f[b] == "size_64x48" and f[c] == "size_48x64"
     assert _size_folders([a, b]) is None            # uniform: the single_camera path handles it
     assert _size_folders([a, tmp_path / "missing.png"]) is None   # unreadable: keep the per-image default
+
+
+def test_grouped_image_names_put_each_size_in_its_own_folder(tmp_path):
+    """The extractor writes to these names; without the prefix COLMAP would share one camera."""
+    from PIL import Image
+
+    from reconstruction.backend.colmap_backend import _grouped_image_names, _size_folders
+
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    Image.new("RGB", (64, 48)).save(a)
+    Image.new("RGB", (48, 64)).save(b)
+    names = {"a.png": a, "b.png": b}
+    folders = _size_folders([a, b])
+    assert _grouped_image_names(names, folders) == {
+        "a.png": "size_64x48/a.png",
+        "b.png": "size_48x64/b.png",
+    }
+    assert _grouped_image_names(names, None) == {"a.png": "a.png", "b.png": "b.png"}

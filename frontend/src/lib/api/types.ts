@@ -197,6 +197,7 @@ export interface UploadResult {
   evidence_id: string;
   job_id: string;
   checksum: string;
+  deduplicated?: boolean;
 }
 
 /** WorldIR DTO for /api/worlds/{id}/worldir */

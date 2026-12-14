@@ -154,14 +154,20 @@ def _solver_inputs(wid: str, sid: str) -> dict:
 
 
 
-def _refusal_survey(wid: str, head: str, source_version: str) -> dict:
+def _refusal_survey(wid: str, sid: str, head: str, source_version: str) -> dict:
     """On a refusal AFTER measurement: the stored registration metrics, and EVERYTHING the re-framing would refuse (each entity and
     geometry tried on its own), so one run shows every blocker instead of the first."""
     import numpy as np
     from fastapi import HTTPException
 
     import apps.api.worldstore_service as ws
-    from apps.api.adoption_registration import evidence_store, reframe_candidate
+    from apps.api.adoption_registration import (
+        evidence_store,
+        reframe_candidate,
+        resolve_session_reconstruction,
+        source_artifact_store,
+    )
+    from apps.api.db import get_sessionmaker
     from world_ir.world_v1 import WorldIR
 
     out: dict = {}
@@ -175,14 +181,22 @@ def _refusal_survey(wid: str, head: str, source_version: str) -> dict:
     if m.get("transform") is None:
         return out
     M = np.asarray(m["transform"], dtype=float)
+    import asyncio
+
     store = ws.get_store()
     src = store.load_version(source_version)
+
+    async def _recon():
+        async with get_sessionmaker()() as db:
+            return await resolve_session_reconstruction(db, sid)
+
+    artifacts = source_artifact_store(asyncio.run(_recon()), store)  # the SAME store chain the server resolves payloads through
     blockers: list = []
     for eid in src.entities:
         one = WorldIR.from_dict(src.to_dict())
         one.entities = {eid: one.entities[eid]}
         try:
-            reframe_candidate(one, M, store.artifacts)
+            reframe_candidate(one, M, artifacts)
         except HTTPException as exc:
             blockers.append({"entity": eid, "type": str(src.entities[eid].type), "reason": exc.detail})
     out["reframe_blockers"] = blockers
@@ -229,7 +243,7 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
                 except Exception as exc:  # noqa: BLE001
                     summary["solver_inputs"] = {"error": repr(exc)}
                 try:
-                    summary["refusal_survey"] = _refusal_survey(wid, head, summary["solver_inputs"]["versions"]["source_version"])
+                    summary["refusal_survey"] = _refusal_survey(wid, sid, head, summary["solver_inputs"]["versions"]["source_version"])
                 except Exception as exc:  # noqa: BLE001
                     summary["refusal_survey"] = {"error": repr(exc)}
                 pytest.fail(f"NOT ADOPTED ({res.status_code}, fail-closed): {res.json().get('detail')}\n"

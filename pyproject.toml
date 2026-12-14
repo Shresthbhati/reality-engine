@@ -75,6 +75,7 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"  # slice HTTP concurrency tests use plain async fixtures
 markers = [
     "canonical_interior: canonical two-storey interior fixture tests",
     "golden_loop: golden evidence-to-world loop tests",

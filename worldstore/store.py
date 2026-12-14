@@ -185,6 +185,11 @@ class WorldStore:
         self._versions_dir.mkdir(parents=True, exist_ok=True)
         self._store = FileArtifactStore(self._root / "artifacts")
 
+    @property
+    def artifacts(self) -> FileArtifactStore:
+        """The content-addressed artifact store versions reference (geometry data); shared by every world in this store."""
+        return self._store
+
     # ---- write ----
 
     def save_version(

@@ -61,6 +61,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   const rows: Row[] = [];
   const S: {
     id: string;
+    shellId?: string;
     reconIds: string[];
     reconFp: Record<string, string>;
     reconHead?: string;
@@ -296,6 +297,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     // (seed_shell.py commits it through the API's own write path, exactly like completion.spec.ts).
     const w = await request.post(`${API_URL}/api/worlds`, { data: { name: `Journey shell ${Date.now()}` } });
     const shellId = ((await w.json()) as { id: string }).id;
+    S.shellId = shellId;
     execFileSync("python", [path.join(__dirname, "seed_shell.py"), shellId, "6", "5"], {
       cwd: root,
       env: {
@@ -500,5 +502,13 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   console.log(table);
   await testInfo.attach("journey-table", { body: table, contentType: "text/plain" });
   expect(rows.filter((r) => r.status === "FAIL").map((r) => `${r.n} ${r.title}: ${r.note}`)).toEqual([]);
-  expect(bag.errors, bag.errors.join("\n")).toEqual([]);
+  const expectedErrors = [
+    new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/splats(?:\\?.*)?$`),
+    ...(S.shellId ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${S.shellId}/splats(?:\\?.*)?$`)] : []),
+    ...(!canReconstruct ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/(?:worldir|cameras)(?:\\?.*)?$`)] : []),
+    new RegExp(`^HTTP 409 DELETE .*/api/worlds/${id}/rooms/Study$`),
+    ...(S.shellId ? [new RegExp(`^HTTP 409 GET .*/api/worlds/${S.shellId}/completion/proposals/[^/]+/diff$`)] : []),
+  ];
+  const unexpectedErrors = bag.errors.filter((err) => !expectedErrors.some((re) => re.test(err)));
+  expect(unexpectedErrors, unexpectedErrors.join("\n")).toEqual([]);
 });

@@ -233,112 +233,75 @@ class BundleAdjustmentOptimizer:
 
     @staticmethod
     def optimize(
-        camera_poses: List[Tuple[np.ndarray, np.ndarray]],  # List of (R, t)
+        camera_poses: List[Tuple[np.ndarray, np.ndarray]],  # List of (R, t) world->camera
         points_3d: np.ndarray,                              # (N, 3)
         observations: List[Tuple[int, int, np.ndarray]],    # List of (cam_idx, pt_idx, uv)
         camera_model: CameraModel,
         max_iterations: int = 15,
         huber_delta_px: float = 2.0,
     ) -> Tuple[List[Tuple[np.ndarray, np.ndarray]], np.ndarray, BundleAdjustmentResult]:
-        """Run robust nonlinear bundle adjustment with Levenberg-Marquardt damping."""
-        num_cams = len(camera_poses)
-        num_pts = len(points_3d)
-        K = camera_model.K
+        """Joint sparse bundle adjustment over camera poses and 3D points.
 
-        # Copy data for in-place updates
-        cams = [(R.copy(), t.copy()) for R, t in camera_poses]
-        pts = points_3d.copy()
+        Delegates to the canonical implementation in
+        ``engine.core.bundle_adjustment`` (exact sparse LM, analytic
+        Jacobian, gauge camera fixed, scale anchored at the initial
+        gauge baseline, cheirality/parallax/component refusals). This
+        seam's ``CameraModel`` carries no distortion coefficients, so its
+        intrinsics enter undistorted; callers that measured distortion
+        should call the core implementation with their own intrinsics.
 
-        def compute_residuals() -> Tuple[float, np.ndarray, int]:
-            residuals = []
-            outlier_cnt = 0
-            for cam_idx, pt_idx, uv_meas in observations:
-                R, t = cams[cam_idx]
-                X = pts[pt_idx]
-                proj = BundleAdjustmentOptimizer.project_point(K, R, t, X)
-                if proj is None:
-                    res = 100.0  # Heavy penalty for points behind camera
-                    outlier_cnt += 1
-                else:
-                    err = np.linalg.norm(proj - uv_meas)
-                    # Robust Huber loss weighting
-                    if err > huber_delta_px:
-                        outlier_cnt += 1
-                        res = math.sqrt(2.0 * huber_delta_px * err - huber_delta_px**2)
-                    else:
-                        res = err
-                residuals.append(res)
-
-            res_arr = np.array(residuals, dtype=np.float64)
-            rmse = float(np.sqrt(np.mean(res_arr**2)))
-            return rmse, res_arr, outlier_cnt
-
-        init_rmse, _, init_outliers = compute_residuals()
-        curr_rmse = init_rmse
-        damping = 1e-3
-
-        for it in range(max_iterations):
-            # Gradient descent step on 3D point positions and camera translations
-            # Coordinate-wise update
-            improved = False
-            for step_scale in [1.0, 0.5, 0.1]:
-                # Update 3D points based on observation backprojection rays
-                pts_delta = np.zeros_like(pts)
-                pts_weights = np.zeros(num_pts)
-
-                for cam_idx, pt_idx, uv_meas in observations:
-                    R, t = cams[cam_idx]
-                    X = pts[pt_idx]
-                    proj = BundleAdjustmentOptimizer.project_point(K, R, t, X)
-                    if proj is not None:
-                        err = uv_meas - proj
-                        # Convert pixel delta to world delta approximation via inverse Jacobian
-                        P_cam = R @ X + t
-                        z = max(P_cam[2], 0.1)
-                        dx_cam = (err[0] / camera_model.fx) * z
-                        dy_cam = (err[1] / camera_model.fy) * z
-                        d_cam = np.array([dx_cam, dy_cam, 0.0])
-                        d_world = R.T @ d_cam
-                        pts_delta[pt_idx] += d_world
-                        pts_weights[pt_idx] += 1.0
-
-                valid_mask = pts_weights > 0
-                candidate_pts = pts.copy()
-                candidate_pts[valid_mask] += (pts_delta[valid_mask] / pts_weights[valid_mask, None]) * step_scale * 0.25
-
-                # Evaluate new RMSE
-                old_pts = pts
-                pts = candidate_pts
-                new_rmse, _, _ = compute_residuals()
-
-                if new_rmse < curr_rmse - 1e-4:
-                    curr_rmse = new_rmse
-                    improved = True
-                    break
-                else:
-                    pts = old_pts  # Revert
-
-            if not improved:
-                damping *= 2.0
-                if damping > 1e2:
-                    break
-            else:
-                damping = max(1e-5, damping * 0.8)
-
-        final_rmse, _, final_outliers = compute_residuals()
-
-        diag = BundleAdjustmentResult(
-            initial_rmse_px=round(init_rmse, 3),
-            final_rmse_px=round(final_rmse, 3),
-            iterations=it + 1,
-            converged=final_rmse < init_rmse,
-            num_cameras=num_cams,
-            num_points=num_pts,
-            num_observations=len(observations),
-            outlier_count=final_outliers,
+        The return contract is unchanged: refined ``(R, t)`` list, refined
+        points array, and diagnostics. When the core refuses (degenerate
+        baseline, no observable component, final cheirality violation) the
+        initial poses/points are returned untouched with
+        ``converged=False`` -- never a silently plausible invention.
+        """
+        from engine.core.bundle_adjustment import (
+            CoreCameraObservation,
+            CoreCameraParams,
+            CorePoint3D,
+            PinholeIntrinsics,
+            run_bundle_adjustment,
         )
 
-        return cams, pts, diag
+        cams_in = [(np.asarray(R, dtype=np.float64), np.asarray(t, dtype=np.float64).reshape(3))
+                   for R, t in camera_poses]
+        pts_in = np.asarray(points_3d, dtype=np.float64).reshape(-1, 3) if len(points_3d) else np.zeros((0, 3))
+        diag_empty = BundleAdjustmentResult(
+            initial_rmse_px=0.0, final_rmse_px=0.0, iterations=0, converged=False,
+            num_cameras=len(cams_in), num_points=int(pts_in.shape[0]),
+            num_observations=len(observations), outlier_count=0)
+        if not cams_in or pts_in.shape[0] == 0 or not observations:
+            return cams_in, pts_in, diag_empty
+
+        intr = PinholeIntrinsics(fx=float(camera_model.fx), fy=float(camera_model.fy),
+                                 cx=float(camera_model.cx), cy=float(camera_model.cy),
+                                 width=int(camera_model.width), height=int(camera_model.height))
+        core_cams = {f"c{i}": CoreCameraParams(f"c{i}", intr, R, t) for i, (R, t) in enumerate(cams_in)}
+        core_pts = {f"p{j}": CorePoint3D(f"p{j}", pts_in[j]) for j in range(pts_in.shape[0])}
+        core_obs = [CoreCameraObservation(f"c{ci}", f"p{pj}", float(uv[0]), float(uv[1]), 1.0)
+                    for ci, pj, uv in observations]
+        out = run_bundle_adjustment(
+            core_cams, core_pts, core_obs,
+            loss="cauchy", f_scale=float(huber_delta_px),
+            max_nfev=max(50, int(max_iterations) * 10),
+            inlier_px=float(huber_delta_px),
+        )
+        diag = BundleAdjustmentResult(
+            initial_rmse_px=float(out.initial_rmse_px),
+            final_rmse_px=float(out.final_rmse_px),
+            iterations=int(out.nfev),
+            converged=out.status == "optimised",
+            num_cameras=out.n_cameras,
+            num_points=out.n_points,
+            num_observations=len(observations),
+            outlier_count=int(out.outlier_count),
+        )
+        if out.status in ("refused", "unavailable"):
+            return cams_in, pts_in, diag
+        cams_out = [(out.cameras[f"c{i}"].R, out.cameras[f"c{i}"].t) for i in range(len(cams_in))]
+        pts_out = np.array([out.points[f"p{j}"].position for j in range(pts_in.shape[0])], dtype=np.float64)
+        return cams_out, pts_out, diag
 
 
 class DenseDepthFusionEngine:

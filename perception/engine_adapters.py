@@ -149,6 +149,12 @@ def _geometric_verification(p1: np.ndarray, p2: np.ndarray,
             out["epipolar_residual_median_px"] = round(float(np.median(finite)), 4)
             out["epipolar_residual_p90_px"] = round(float(np.percentile(finite, 90)), 4)
         out["verified"] = True
+    if out.get("verified"):
+        # The measured inlier correspondences themselves (pixels). Downstream
+        # bundle adjustment builds multi-view tracks from these; counts alone
+        # cannot. Rounded to 0.001 px to keep records compact.
+        out["inlier_points_a"] = [[round(float(u), 3), round(float(v), 3)] for u, v in p1[inlier_mask]]
+        out["inlier_points_b"] = [[round(float(u), 3), round(float(v), 3)] for u, v in p2[inlier_mask]]
     if out["verified"] and K1 is not None and K2 is not None:
         # Normalised coordinates, then a shared camera matrix of identity: the correct
         # essential-matrix form when the two cameras have different intrinsics.

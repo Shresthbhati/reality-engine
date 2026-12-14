@@ -32,6 +32,7 @@ from reconstruction.matching import MatcherUnavailableError, get_matcher
 from reconstruction.matching.interface import IMatcher
 from reconstruction.matching.policy import select_and_load_matcher
 from reconstruction.sfm.core_pipeline import (
+    BundleAdjustmentOptimizer,
     CameraModel,
     EssentialMatrixEstimator,
     TriangulationEngine,
@@ -230,6 +231,7 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
 
         # Triangulate tie points for pairs with sufficient matches.
         points: list[ReconstructedPoint] = []
+        ba_observations: list = []  # (cam_idx, pt_idx, uv) for the BA refinement below
         if matcher is not None:
             import cv2
 
@@ -266,6 +268,8 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                     for idx, (p1, p2) in enumerate(zip(inliers1, inliers2)):
                         X = TriangulationEngine.triangulate_dlt_point(P1, P2, p1, p2)
                         if X is not None and len(X) == 3:
+                            ba_observations.append((i - 1, point_idx, np.asarray(p1, dtype=np.float64)))
+                            ba_observations.append((i, point_idx, np.asarray(p2, dtype=np.float64)))
                             points.append(
                                 ReconstructedPoint(
                                     position=(float(X[0]), float(X[1]), float(X[2])),
@@ -277,6 +281,48 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                             point_idx += 1
                 except Exception:
                     continue
+
+        # Bundle adjustment over the triangulated points (canonical BA in
+        # engine.core via BundleAdjustmentOptimizer). Refuses honestly --
+        # degenerate/disconnected geometry keeps the chain poses untouched
+        # and records why -- instead of inventing a refinement.
+        ba_stats: dict = {"status": "not_run", "reason": "no triangulated points with observations"}
+        if points and ba_observations and len(poses) >= 2:
+            try:
+                from dataclasses import replace as _dc_replace
+
+                poses_rt = []
+                for pose in poses:
+                    R_wc = _R_from_quat(pose.rotation).T
+                    C = np.asarray(pose.position, dtype=np.float64).reshape(3)
+                    poses_rt.append((R_wc, -R_wc @ C))
+                pts_arr = np.array([pt.position for pt in points], dtype=np.float64)
+                refined_cams, refined_pts, diag = BundleAdjustmentOptimizer.optimize(
+                    poses_rt, pts_arr, ba_observations, self.camera_model)
+                ba_stats = {
+                    "status": "optimised" if diag.converged else "refused",
+                    "initial_rmse_px": diag.initial_rmse_px,
+                    "final_rmse_px": diag.final_rmse_px,
+                    "iterations": diag.iterations,
+                    "outlier_count": diag.outlier_count,
+                    "n_observations": len(ba_observations),
+                    "intrinsics": {"fx": self.camera_model.fx, "fy": self.camera_model.fy,
+                                   "cx": self.camera_model.cx, "cy": self.camera_model.cy,
+                                   "width": self.camera_model.width, "height": self.camera_model.height,
+                                   "distortion": "none (CameraModel carries no coefficients)"},
+                    "gauge": "camera 0 fixed; scale anchored at its initial baseline to the nearest camera",
+                }
+                if diag.converged:
+                    poses = [
+                        _dc_replace(pose,
+                                    position=tuple(float(v) for v in (-R_wc.T @ t_wc)),
+                                    rotation=_quat_from_R(R_wc.T))
+                        for pose, (R_wc, t_wc) in zip(poses, refined_cams)
+                    ]
+                    for pt, X in zip(points, refined_pts):
+                        pt.position = tuple(float(v) for v in X)
+            except Exception as exc:  # BA must never kill a registration that already triangulated
+                ba_stats = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
 
         # Registration status: success if at least one pair had usable matches.
         n_good_pairs = sum(1 for s in pair_stats if s["inliers"] >= 8)
@@ -293,6 +339,7 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                 "n_good_pairs": n_good_pairs,
                 "pair_stats": pair_stats,
                 "n_points": len(points),
-                "note": "chain registration; poses are relative to anchor camera 0, scale is relative (not metric)",
+                "bundle_adjustment": ba_stats,
+                "note": "chain registration refined by sparse bundle adjustment when observable; poses are relative to anchor camera 0, scale is relative (not metric)",
             },
         )

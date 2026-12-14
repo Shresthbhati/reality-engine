@@ -61,23 +61,27 @@ def _target(client, tmp_path, monkeypatch, *, points=HEAD_PTS, entities=()) -> s
     return wid
 
 
-def _finished_job(session_id: str, version_id: str | None, *, adopted: bool = True, minutes: int = 0) -> None:
+def _finished_job(session_id: str, version_id: str | None, *, adopted: bool = True, minutes: int = 0) -> str:
     import apps.api.jobs as jobrunner
     from apps.api.db import get_sessionmaker
     from apps.api.models import Job, utcnow
 
+    job_id = f"job_{abs(hash((session_id, version_id, minutes))) % 10**10:010d}"
+
     async def go() -> None:
         async with get_sessionmaker()() as db:
-            db.add(Job(id=f"job_{abs(hash((session_id, version_id, minutes))) % 10**10:010d}", type=jobrunner.RECONSTRUCT_SESSION,
+            db.add(Job(id=job_id, type=jobrunner.RECONSTRUCT_SESSION,
                        entity_type="session", entity_id=session_id, status="succeeded",
                        payload={"world_id": "x", "version_id": version_id, "adopted": adopted},
                        created_at=utcnow() + timedelta(minutes=minutes)))
             await db.commit()
 
     asyncio.run(go())
+    return job_id
 
 
-def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), finished=True, name="second visit"):  # noqa: F811
+def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), finished=True, name="second visit",  # noqa: F811
+                   run_blobs=(), pipeline_blobs=()):
     """A second capture session, attached to its own world, whose finished reconstruction version has `entities`
     (in the SESSION frame) and persisted `points`. Returns (session_id, source_world_id, source_version_id)."""
     sid = client.post("/api/sessions", json={"name": name}).json()["id"]
@@ -92,7 +96,26 @@ def second_session(client, *, entities=(), points=SESSION_PTS, geometries=(), fi
 
     vid = _commit(wb, build, points=points, parent_from_head=False)
     if finished:
-        _finished_job(sid, vid)
+        job_id = _finished_job(sid, vid)
+        if run_blobs:  # payloads production keeps in the RUN's artifact store (<run>/artifacts), not in the WorldStore's
+            from apps.api.db import get_sessionmaker
+            from apps.api.evidence_world_stage import evidence_root
+            from apps.api.models import World
+            from world_ir.artifact_store import FileArtifactStore
+
+            async def team() -> str | None:
+                async with get_sessionmaker()() as db:
+                    return (await db.get(World, wb)).team_id
+
+            run_store = FileArtifactStore(evidence_root(asyncio.run(team()), wb, job_id) / "artifacts")
+            for blob in run_blobs:
+                run_store.put(blob)
+    if pipeline_blobs:  # where the production reconstruction job actually writes geometry payloads (apps/api/jobs.py)
+        import apps.api.worldstore_service as _ws
+        from world_ir.artifact_store import FileArtifactStore
+        pipe = FileArtifactStore(_ws.worldstore_root() / "pipeline-artifacts")
+        for blob in pipeline_blobs:
+            pipe.put(blob)
     return sid, wb, vid
 
 
@@ -203,6 +226,42 @@ def test_measured_registration_is_persisted_and_bound_to_the_exact_versions(clie
     assert evidence_store().latest_for_pair("wld_other", vs, head) is None, "evidence is scoped to the target world"
 
 
+def _with_scale(monkeypatch, value):
+    """Make the real measurement report a given Sim(3) scale (None = unmeasured), everything else untouched."""
+    import dataclasses
+
+    import apps.api.adoption_registration as areg
+    from adoption.registration.measures import ScaleEstimate
+
+    real = areg.measure_and_store
+
+    def wrapped(*a, **k):
+        m, rec = real(*a, **k)
+        return dataclasses.replace(m, scale=ScaleEstimate(value, 0.01, 0.01, 100, 5.0, None if value else "not measured")), rec
+
+    monkeypatch.setattr(areg, "measure_and_store", wrapped)
+
+
+def test_measured_scale_mismatch_is_refused_not_rigidly_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """Real run 49313294633 measured a Sim(3) scale of 1.308 and the rigid adoption went ahead (31% mis-scaled). Refuse instead."""
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
+    _with_scale(monkeypatch, 1.308)
+    res = _propose(client, wid, sid, min_confidence=0.0)
+    assert res.status_code == 422, res.text
+    d = res.json()["detail"]
+    assert "incompatible gauges" in d and "1.3080" in d and "31%" in d and "Evidence record" in d
+    import apps.api.worldstore_service as ws
+    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json")), "no proposal on a gauge mismatch"
+
+
+def test_scale_within_tolerance_or_unmeasured_is_not_refused(client, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
+    _with_scale(monkeypatch, 1.01)  # inside the 2% contract tolerance
+    assert _propose(client, wid, sid).status_code == 200
+
+
 def test_reproposing_the_same_state_is_idempotent(client, tmp_path, monkeypatch):  # noqa: F811
     wid = _target(client, tmp_path, monkeypatch)
     sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
@@ -243,12 +302,84 @@ def test_candidate_entities_and_geometry_are_the_sessions_and_reframed_consisten
     assert "w1" not in cand["entities"], "HEAD's own entities are not part of the session's candidate"
 
 
-def test_unframeable_geometry_fails_closed(client, tmp_path, monkeypatch):  # noqa: F811
+def _pc_geometry(pts: np.ndarray, store_uri_only: bool):
+    """A point-cloud geometry whose payload is NOT written to the WorldStore (store_uri_only): the uri is computed from content only."""
+    import hashlib
+
+    from world_ir.artifact_store import FileArtifactStore
+
+    blob = PointCloudData(points=tuple(map(tuple, pts.tolist()))).to_bytes()
+    uri = FileArtifactStore("unused-never-written").uri_for(hashlib.sha256(blob).hexdigest())
+    g = Geometry(id="geom-run", type=GeometryType.POINTCLOUD, vertex_count=len(pts), data_uri=uri, data_hash=hashlib.sha256(blob).hexdigest(),
+                 bounds_min=Vector3(*pts.min(axis=0)), bounds_max=Vector3(*pts.max(axis=0)))
+    return g, blob
+
+
+def test_geometry_payload_that_lives_only_in_the_source_runs_store_is_resolved_and_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """Production writes meshes / point clouds to <run>/artifacts, not to the WorldStore's store (hosted run 49307926700: reading
+    only the WorldStore raised ArtifactNotFoundError -> 500). The payload must be found there, re-framed, and written to the
+    TARGET WorldStore's store so the adopted world does not depend on the source run's directory."""
+    import apps.api.worldstore_service as ws
+
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g], run_blobs=[blob])
+    assert not ws.get_store().artifacts.has(g.data_hash), "precondition: the payload is NOT in the WorldStore's store"
+    res = _propose(client, wid, sid)
+    assert res.status_code == 200, res.text
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    cg = stored["candidate_world"]["geometries"]["geom-run"]
+    assert cg["data_hash"] != g.data_hash and ws.get_store().artifacts.has(cg["data_hash"])
+    new_pts = np.array(PointCloudData.from_bytes(ws.get_store().artifacts.get(cg["data_uri"])).points)
+    M = np.asarray(res.json()["registration"]["transform"])
+    assert new_pts == pytest.approx(pts @ M[:3, :3].T + M[:3, 3], abs=1e-6)
+
+
+def test_geometry_payload_in_the_production_pipeline_artifact_store_is_resolved_and_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """The reconstruction job writes geometry payloads to <worldstore>/pipeline-artifacts (hosted run 49311022498: four structural-plane
+    walls were refused because that store was not consulted). Same contract as the run-store case."""
+    import apps.api.worldstore_service as ws
+
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g], pipeline_blobs=[blob])
+    assert not ws.get_store().artifacts.has(g.data_hash)
+    res = _propose(client, wid, sid)
+    assert res.status_code == 200, res.text
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    cg = stored["candidate_world"]["geometries"]["geom-run"]
+    assert ws.get_store().artifacts.has(cg["data_hash"]), "the re-framed payload must be written to the TARGET WorldStore's store"
+
+
+def test_geometry_payload_present_in_no_store_is_a_clean_409_not_a_500(client, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch)
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]) + _s((4, 4, 1))
+    g, _blob = _pc_geometry(pts, store_uri_only=True)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((4, 4, 1)), geometry_ids=[g.id])], geometries=[g])  # no run_blobs
+    res = _propose(client, wid, sid)
+    assert res.status_code == 409 and "not in any artifact store" in res.json()["detail"], res.text
+    import apps.api.worldstore_service as ws
+    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json"))
+
+
+def test_bounds_only_geometry_is_reframed_as_a_recorded_enclosing_box(client, tmp_path, monkeypatch):  # noqa: F811
+    """A bounds-only extent (plane / ROI) cannot be rotated exactly; it becomes the ENCLOSING axis-aligned box of the rotated
+    corners, and the geometry says so (quality_metrics.bounds_reframing.tight == False) instead of passing it off as tight."""
     wid = _target(client, tmp_path, monkeypatch)
     plane = Geometry(id="geom-p", type=GeometryType.PLANE, bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 1, 0))
     sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1)), geometry_ids=["geom-p"])], geometries=[plane])
     res = _propose(client, wid, sid)
-    assert res.status_code == 409 and "cannot re-express" in res.json()["detail"]
+    assert res.status_code == 200, res.text
+    import apps.api.worldstore_service as ws
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{res.json()['adoption_id']}.json").read_text("utf-8"))
+    g = stored["candidate_world"]["geometries"]["geom-p"]
+    M = np.asarray(res.json()["registration"]["transform"])  # the MEASURED transform that was applied (not the constructed truth)
+    corners = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0,)]) @ M[:3, :3].T + M[:3, 3]
+    assert [g["bounds_min"][a] for a in "xyz"] == pytest.approx(corners.min(axis=0).tolist(), abs=1e-6)
+    assert [g["bounds_max"][a] for a in "xyz"] == pytest.approx(corners.max(axis=0).tolist(), abs=1e-6)
+    assert g["quality_metrics"]["bounds_reframing"]["tight"] is False
 
 
 # ----------------------------------------------------------------------------------------- commit safety

@@ -39,6 +39,7 @@ from provenance import Provenance
 from world_ir.incremental import apply_incremental_update
 from world_ir.schema_v1 import Entity
 from world_ir.world_v1 import WorldIR
+from worldgraph.contracts import SCALE_TOLERANCE
 
 log = logging.getLogger("reality.api.adoptions")
 
@@ -357,6 +358,17 @@ async def propose_adoption(
             detail=("Automatic cross-session alignment refused: registration could not be measured "
                     f"({measured.status}: {measured.status_reason}). System offers manual 3-point correspondence alignment "
                     "or creation of a separate room cluster."))
+    # Incompatible gauges: the adoption re-frames RIGIDLY (rotation + translation). If the registration measured a Sim(3) scale away from
+    # 1, applying that transform would silently mis-scale every adopted position, geometry and bound; refuse rather than distort.
+    # An UNMEASURED scale (None) is not evidence of a mismatch and stays UNKNOWN (explicit acceptance still required).
+    measured_scale = measured.scale.value if measured.scale is not None else None
+    if measured_scale is not None and abs(measured_scale - 1.0) > SCALE_TOLERANCE:
+        raise HTTPException(
+            status_code=422,
+            detail=(f"Automatic cross-session alignment refused: incompatible gauges -- the registration measured a Sim(3) scale of "
+                    f"{measured_scale:.4f} between this session and the world (tolerance {SCALE_TOLERANCE:.2f}). A rigid adoption would "
+                    f"mis-scale the candidate by about {abs(measured_scale - 1.0) * 100:.0f}%. Provide a scale reference (manual 3-point "
+                    f"alignment) or keep the session as a separate room cluster. Evidence record: {record.record_id}."))
     ev = measured.to_registration_evidence(transform_ref=record.record_id)
     c_align, tier = ev.confidence(), ev.tier()
     if c_align is not None and c_align < payload.min_confidence:
@@ -372,7 +384,8 @@ async def propose_adoption(
         source_world = store.load_version(recon.version.id)
     except Exception as exc:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} cannot be loaded: {exc}") from exc
-    cand_world = areg.reframe_candidate(WorldIR.from_dict(source_world.to_dict()), areg.matrix_of(measured), store.artifacts)
+    cand_world = areg.reframe_candidate(WorldIR.from_dict(source_world.to_dict()), areg.matrix_of(measured),
+                                         areg.source_artifact_store(recon, store))
     if not cand_world.entities:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} contains no entities to adopt")
 

@@ -89,7 +89,7 @@ def test_path_traversal_rejected(api, isolated):
     try:
         # Path goes up from the test dir to the temp dir root, then down
         # to the sensitive file.
-        traversal = str(isolated.parent / "escape_test.jpg")
+        traversal = str(isolated / ".." / "escape_test.jpg")
         r = api.post("/api/reconstructions/from-path", json={"path": traversal, "name": "Trav"})
         assert r.status_code == 422, f"Expected 422 for path traversal, got {r.status_code}: {r.text}"
     finally:

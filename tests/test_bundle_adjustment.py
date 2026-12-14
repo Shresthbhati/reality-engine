@@ -25,8 +25,14 @@ from engine.core.bundle_adjustment import (  # noqa: E402
     camera_centre,
     run_bundle_adjustment,
 )
-from engine.core.rotations import rotation_exp, rotation_log  # noqa: E402
-from world_ir.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera, Quat, Vec3  # noqa: E402
+from engine.core.rotations import rotation_exp  # noqa: E402
+from world_ir.camera import (  # noqa: E402
+    CameraExtrinsics,
+    CameraIntrinsics,
+    PinholeCamera,
+    Quat,
+    Vec3,
+)
 
 K = PinholeIntrinsics(fx=800.0, fy=805.0, cx=320.0, cy=240.0, width=640, height=480,
                       k1=-0.08, k2=0.02, p1=0.001, p2=-0.0015, k3=0.0)

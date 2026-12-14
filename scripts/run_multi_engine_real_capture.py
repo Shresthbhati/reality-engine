@@ -380,7 +380,7 @@ def _undistort_normalised(u: float, v: float, intr: dict) -> tuple[float, float]
     return x, y
 
 
-def _triangulate_dlt(views) -> np.ndarray | None:
+def _triangulate_dlt(views):
     """Multi-view linear triangulation from (R, t, xn, yn) views; cheirality-checked."""
     import numpy as np
 
@@ -445,8 +445,14 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
 
     from perception.bundle_adjustment import (
         CameraObservation as _BAObs,
+    )
+    from perception.bundle_adjustment import (
         CameraParams as _BACam,
+    )
+    from perception.bundle_adjustment import (
         Point3D as _BAPt,
+    )
+    from perception.bundle_adjustment import (
         run_bundle_adjustment,
     )
     from perception.camera_pose_graph import rotation_angle_deg
@@ -462,7 +468,6 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
                 intr_by_image[str(p)] = d
         # --- tracks from measured inliers (best engine per pair only)
         uf = _UnionFind([])
-        track_obs: dict[str, list] = {}  # root -> [(image, u, v)]
 
         def _key(image, pt):
             return f"{image}|{int(round(pt[0]))}|{int(round(pt[1]))}"

@@ -655,7 +655,6 @@ def run_bundle_adjustment(
     sub_pts = {p: points[p] for p in main["points"]}
     prob = build_bundle_problem(sub_cams, sub_pts, kept_main, gauge_camera_id=gauge,
                                 scale_anchor=(gauge, anchor_cam, d0))
-    init_errs_main = _errors_px(init_Rt, init_P, kept_main, intrinsics)
 
     sol = solve_sparse_lm(prob["residuals"], prob["jacobian"], prob["x0"],
                           loss=loss, f_scale=f_scale, max_nfev=max_nfev)

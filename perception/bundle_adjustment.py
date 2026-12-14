@@ -27,11 +27,19 @@ from engine.core.bundle_adjustment import (
     CoreCameraParams,
     CorePoint3D,
     PinholeIntrinsics,
+)
+from engine.core.bundle_adjustment import (
     build_bundle_problem as _core_build,
+)
+from engine.core.bundle_adjustment import (
     run_bundle_adjustment as _core_run,
 )
 from engine.core.sparse_linalg import LMResult
-from world_ir.camera import CameraIntrinsics, PinholeCamera, quat_to_matrix  # noqa: F401  (re-exported names kept for existing importers)
+from world_ir.camera import (  # noqa: F401  (re-exported names kept for existing importers)
+    CameraIntrinsics,
+    PinholeCamera,
+    quat_to_matrix,
+)
 
 
 class BundleAdjustmentError(ValueError):

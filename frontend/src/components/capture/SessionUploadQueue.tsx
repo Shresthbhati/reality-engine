@@ -407,6 +407,8 @@ export default function SessionUploadQueue({
             <div>
               <div className="text-sm font-semibold text-fg" data-testid="upload-queue-summary">
                 {summary.total} file{summary.total === 1 ? "" : "s"} &middot; {summary.accepted} accepted
+                {summary.accepted > 0 && ` · ${summary.uniqueEvidenceCount} unique evidence`}
+                {summary.deduplicated > 0 && ` · ${summary.deduplicated} deduplicated`}
                 {summary.failed > 0 && ` · ${summary.failed} failed`}
                 {summary.rejected > 0 && ` · ${summary.rejected} rejected`}
                 {summary.cancelled > 0 && ` · ${summary.cancelled} cancelled`}
@@ -582,7 +584,7 @@ export default function SessionUploadQueue({
                   {(item.status === "failed" || item.status === "rejected") && (
                     <AlertCircle className="h-3 w-3" aria-hidden />
                   )}
-                  {item.status}
+                  {item.status === "accepted" && item.deduplicated ? "accepted · deduplicated" : item.status}
                 </span>
               </li>
             ))}

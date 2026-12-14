@@ -50,6 +50,7 @@ export interface QueueSummary {
   rejected: number;
   cancelled: number;
   deduplicated: number;
+  uniqueEvidenceCount: number;
   acceptedBytes: number;
   uploadableBytes: number;
   percent: number;
@@ -148,6 +149,7 @@ export function summarizeQueue(items: ReadonlyArray<UploadQueueItem>): QueueSumm
   let rejected = 0;
   let cancelled = 0;
   let deduplicated = 0;
+  const uniqueEvidenceIds = new Set<string>();
   let acceptedBytes = 0;
   let uploadableBytes = 0;
 
@@ -166,6 +168,7 @@ export function summarizeQueue(items: ReadonlyArray<UploadQueueItem>): QueueSumm
         accepted += 1;
         acceptedBytes += item.size;
         if (item.deduplicated) deduplicated += 1;
+        if (item.evidenceId) uniqueEvidenceIds.add(item.evidenceId);
         break;
       case "failed":
         failed += 1;
@@ -196,6 +199,7 @@ export function summarizeQueue(items: ReadonlyArray<UploadQueueItem>): QueueSumm
     rejected,
     cancelled,
     deduplicated,
+    uniqueEvidenceCount: uniqueEvidenceIds.size,
     acceptedBytes,
     uploadableBytes,
     percent,

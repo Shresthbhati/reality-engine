@@ -207,3 +207,63 @@ test("classifyUploadError marks 4xx validation errors as rejected (non-retryable
   assert.equal(c503.terminalStatus, "failed");
   assert.equal(c503.retryable, true);
 });
+
+test("deduplicated 201 responses are accepted, retain canonical evidence_id, distinguish unique count, and are never retried", async () => {
+  const files = Array.from({ length: 4 }, (_, i) => fakeFile(`dup_${i}.png`, 100, "image/png", i + 1));
+  const { next: initial } = enqueueFiles([], files);
+  let state: UploadQueueItem[] = initial;
+  let seq = 0;
+
+  await runBoundedUploadQueue(
+    state,
+    async (file) => {
+      seq += 1;
+      return {
+        upload_id: `upl_${file.name}`,
+        evidence_id: "ev_canonical_001",
+        job_id: `job_${file.name}`,
+        checksum: "sha_shared",
+        deduplicated: seq > 1,
+      };
+    },
+    {
+      onStart: (id) => {
+        state = state.map((it) => (it.id === id ? { ...it, status: "uploading", attempts: it.attempts + 1 } : it));
+      },
+      onSuccess: (id, r) => {
+        state = state.map((it) =>
+          it.id === id
+            ? {
+                ...it,
+                status: "accepted",
+                retryable: false,
+                evidenceId: r.evidence_id,
+                uploadId: r.upload_id,
+                jobId: r.job_id,
+                deduplicated: Boolean(r.deduplicated),
+              }
+            : it,
+        );
+      },
+      onFailure: () => {
+        assert.fail("deduplicated 201 response must not trigger onFailure");
+      },
+      onCancel: () => {},
+    },
+    { concurrency: 4 },
+  );
+
+  const summary = summarizeQueue(state);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.accepted, 4);
+  assert.equal(summary.uniqueEvidenceCount, 1);
+  assert.equal(summary.deduplicated, 3);
+  assert.equal(summary.failed, 0);
+  assert.equal(summary.hasRetryable, false);
+  assert.equal(summary.percent, 100);
+  assert.ok(state.every((it) => it.status === "accepted" && it.evidenceId === "ev_canonical_001" && !it.retryable));
+
+  // markRetryItems must leave all deduplicated/accepted items untouched
+  const afterRetry = markRetryItems(state);
+  assert.ok(afterRetry.every((it) => it.status === "accepted"));
+});

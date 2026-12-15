@@ -31,23 +31,10 @@ from typing import Any, Dict, List, Optional
 
 from provenance import Provenance, Uncertainty
 from world_ir.coordinates import Frame
+from world_ir.evidence_capture import EvidenceItem, EvidenceKind
 from engine.core.logging import get_logger
 
 _logger = get_logger("evidence.session")
-
-
-class EvidenceKind(str, Enum):
-    """spec: capture layer evidence types (photo, video, point cloud, ...)."""
-    PHOTO = "photo"
-    IMAGE = "photo"  # alias: some perception call sites use IMAGE; canonical value stays "photo"
-    VIDEO = "video"
-    POINT_CLOUD = "point_cloud"
-    DEPTH = "depth"
-    LIDAR = "lidar"
-    GPS_TRACK = "gps_track"
-    IMU = "imu"
-    MANUAL_MEASUREMENT = "manual_measurement"
-    OTHER = "other"
 
 
 class SessionStatus(str, Enum):

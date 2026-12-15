@@ -71,6 +71,8 @@ class BundleAdjustmentResult:
     num_points: int
     num_observations: int
     outlier_count: int
+    refusal_reasons: List[str] = field(default_factory=list)
+    unobservable_cameras: List[str] = field(default_factory=list)
 
 
 class EssentialMatrixEstimator:
@@ -367,6 +369,8 @@ class BundleAdjustmentOptimizer:
             num_points=out.n_points,
             num_observations=len(observations),
             outlier_count=int(out.outlier_count),
+            refusal_reasons=list(out.refusal_reasons),
+            unobservable_cameras=[str(u.get("camera_id")) for u in out.unobservable_cameras],
         )
         if out.status in ("refused", "unavailable"):
             return cams_in, pts_in, diag

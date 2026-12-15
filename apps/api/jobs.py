@@ -1320,6 +1320,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     "colmap_session": prog.stage_facts.get("colmap_session"),
                     # per-camera support and structured findings; None for the single-image fallback (no multi-view result)
                     "diagnostics": prog.stage_facts.get("reconstruction_diagnostics"),
+                    "bundle_adjustment": prog.stage_facts.get("bundle_adjustment"),
                     # what the bounded correction loop would do (recommendation only; nothing was applied to this version)
                     "correction_plan": prog.stage_facts.get("correction_plan"),
                 },

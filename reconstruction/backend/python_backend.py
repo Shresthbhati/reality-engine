@@ -88,6 +88,27 @@ def _projection_matrix(camera_model: CameraModel, pose: ReconstructedCameraPose)
     return camera_model.K @ np.column_stack((R_world_to_camera, t_world_to_camera))
 
 
+def _local_path(source_uri: str) -> str:
+    """Evidence source_uri -> local filesystem path (strips a file:// URI).
+
+    Jobs-store evidence carries ``file://`` URIs; cv2.imread and the matchers
+    need plain paths. Passing the URI through silently fails every read
+    (measured: registration collapsed to chained anchor poses on real
+    job-stored evidence while direct filesystem paths worked).
+    """
+    uri = str(source_uri)
+    if uri.startswith("file://"):
+        from urllib.parse import unquote, urlparse
+        from urllib.request import url2pathname
+
+        parsed = urlparse(uri)
+        path = url2pathname(unquote(parsed.path))
+        if parsed.netloc and len(parsed.netloc) > 1 and parsed.netloc[1] == ":":
+            path = parsed.netloc + path
+        return path
+    return uri
+
+
 def _load_matcher(paths: dict) -> IMatcher | None:
     """Return a real feature matcher for the given image paths.
 
@@ -134,7 +155,23 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
         if len(image_evidence) < 2:
             return ReconstructionResult(points=[], camera_poses=[], registration_status="failed")
 
-        paths = {e.id: e.source_uri for e in image_evidence}
+        # Honour trusted intrinsics injected into evidence metadata (the
+        # vertical_slice run_pose seam): essential estimation and bundle
+        # adjustment are both meaningless at the wrong image size/focal, and
+        # silently using the default 1920x1080 model on 1024x768 photographs
+        # is exactly how a BA refusal used to be manufactured.
+        for _e in image_evidence:
+            _intr = (_e.metadata or {}).get("intrinsics") if isinstance(getattr(_e, "metadata", None), dict) else None
+            if _intr and all(k in _intr for k in ("fx", "fy", "cx", "cy")):
+                self.camera_model = CameraModel(
+                    fx=float(_intr["fx"]), fy=float(_intr["fy"]),
+                    cx=float(_intr["cx"]), cy=float(_intr["cy"]),
+                    width=int(_intr.get("width") or self.camera_model.width),
+                    height=int(_intr.get("height") or self.camera_model.height),
+                )
+                break
+
+        paths = {e.id: _local_path(e.source_uri) for e in image_evidence}
         matcher = _load_matcher(paths)
         matcher_name = matcher.name if matcher is not None else "none"
 
@@ -319,8 +356,10 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                                     rotation=_quat_from_R(R_wc.T))
                         for pose, (R_wc, t_wc) in zip(poses, refined_cams)
                     ]
-                    for pt, X in zip(points, refined_pts):
-                        pt.position = tuple(float(v) for v in X)
+                    points = [
+                        _dc_replace(pt, position=tuple(float(v) for v in X))
+                        for pt, X in zip(points, refined_pts)
+                    ]
             except Exception as exc:  # BA must never kill a registration that already triangulated
                 ba_stats = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
 

@@ -99,20 +99,91 @@ class EssentialMatrixEstimator:
         n1 = (camera1.K_inv @ p1_h.T).T
         n2 = (camera2.K_inv @ p2_h.T).T
 
+        # Preferred path: OpenCV's RANSAC essential solver + recoverPose
+        # (seeded for determinism). The in-house 8-point+RANSAC fallback below
+        # measured 46-92 deg rotation errors on real South Building pairs
+        # where OpenCV measures ~2 deg on the same correspondences; the
+        # fallback is kept for environments without OpenCV and for clean
+        # synthetic inputs (where both paths agree to <0.1 deg).
+        try:
+            import cv2
+
+            cv2.setRNGSeed(0)
+            _E, _mask_e = cv2.findEssentialMat(
+                n1[:, :2].astype(np.float64), n2[:, :2].astype(np.float64), np.eye(3),
+                method=cv2.RANSAC, prob=0.999, threshold=1e-3)
+            if _E is not None and np.asarray(_E).size >= 9:
+                _E = np.asarray(_E, dtype=np.float64)[:3]
+                _nok, _R, _t, _mp = cv2.recoverPose(_E, n1[:, :2], n2[:, :2], np.eye(3))
+                if _R is not None and _t is not None and int(_nok) >= 8:
+                    _t = np.asarray(_t, dtype=np.float64).reshape(3)
+                    _t = _t / (np.linalg.norm(_t) + 1e-12)
+                    _P1 = np.hstack([np.eye(3), np.zeros((3, 1))])
+                    _P2 = np.hstack([_R, _t.reshape(3, 1)])
+                    _mask = np.zeros(len(n1), dtype=bool)
+                    if _mask_e is not None:
+                        _mask_e = np.asarray(_mask_e).ravel().astype(bool)
+                        if len(_mask_e) != len(n1):
+                            _mask_e = np.ones(len(n1), dtype=bool)
+                    else:
+                        _mask_e = np.ones(len(n1), dtype=bool)
+                    for _j in range(len(n1)):
+                        if not _mask_e[_j]:
+                            continue
+                        _X = TriangulationEngine.triangulate_dlt_point(_P1, _P2, n1[_j, :2], n2[_j, :2])
+                        if _X is not None and _X[2] > 0.01 and (_R @ _X + _t)[2] > 0.01:
+                            _mask[_j] = True
+                    if int(_mask.sum()) >= 8:
+                        return _R, _t, _mask
+        except Exception:  # noqa: BLE001 -- fall through to the in-house solver
+            pass
+
         # 8-point algorithm on normalized coordinates
-        A = np.zeros((len(pts1), 9), dtype=np.float64)
-        for i in range(len(pts1)):
-            x1, y1 = n1[i, 0], n1[i, 1]
-            x2, y2 = n2[i, 0], n2[i, 1]
-            A[i] = [x2 * x1, x2 * y1, x2, y2 * x1, y2 * y1, y2, x1, y1, 1.0]
+        def _fit_E(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+            A = np.zeros((len(a), 9), dtype=np.float64)
+            for i in range(len(a)):
+                x1, y1 = a[i, 0], a[i, 1]
+                x2, y2 = b[i, 0], b[i, 1]
+                A[i] = [x2 * x1, x2 * y1, x2, y2 * x1, y2 * y1, y2, x1, y1, 1.0]
+            _, _, Vt = np.linalg.svd(A)
+            E_raw = Vt[-1].reshape(3, 3)
+            # Enforce essential matrix internal constraints: singular values (s, s, 0)
+            U_, S_, Vt_E_ = np.linalg.svd(E_raw)
+            s_ = (S_[0] + S_[1]) / 2.0
+            return U_ @ np.diag([s_, s_, 0.0]) @ Vt_E_
 
-        _, _, Vt = np.linalg.svd(A)
-        E_raw = Vt[-1].reshape(3, 3)
+        # Deterministic RANSAC: plain least-squares 8-point breaks under the
+        # outlier fraction of ratio-test feature matches (measured 46-92 deg
+        # rotation errors on real South Building pairs; clean synthetic data
+        # is unaffected). Sampson distance in normalised units, ~1px threshold.
+        def _sampson_sq(E_: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+            Ex1 = (E_ @ a.T).T
+            Etx2 = (E_.T @ b.T).T
+            num = np.einsum("ij,ij->i", b, Ex1) ** 2
+            den = Ex1[:, 0] ** 2 + Ex1[:, 1] ** 2 + Etx2[:, 0] ** 2 + Etx2[:, 1] ** 2
+            return num / np.maximum(den, 1e-30)
 
-        # Enforce essential matrix internal constraints: singular values (s, s, 0)
-        U, S, Vt_E = np.linalg.svd(E_raw)
-        s = (S[0] + S[1]) / 2.0
-        E = U @ np.diag([s, s, 0.0]) @ Vt_E
+        _thresh = (1.0 / max(1.0, min(float(camera1.fx), float(camera2.fx)))) ** 2
+        _rng = np.random.default_rng(0)
+        _n = len(n1)
+        ransac_mask = np.ones(_n, dtype=bool)
+        E = None
+        if _n >= 8:
+            _best_mask = np.zeros(_n, dtype=bool)
+            _best_E = None
+            for _ in range(300):
+                _idx = _rng.choice(_n, size=8, replace=False)
+                _E = _fit_E(n1[_idx], n2[_idx])
+                _inl = _sampson_sq(_E, n1, n2) < _thresh
+                if int(_inl.sum()) > int(_best_mask.sum()):
+                    _best_mask, _best_E = _inl, _E
+            if _best_E is not None and int(_best_mask.sum()) >= 8:
+                E = _fit_E(n1[_best_mask], n2[_best_mask])
+                ransac_mask = _best_mask
+        if E is None:
+            E = _fit_E(n1, n2)
+            ransac_mask = np.ones(_n, dtype=bool)
+        U, S, Vt_E = np.linalg.svd(E)
 
         # Decompose E into R and t
         W = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
@@ -158,7 +229,7 @@ class EssentialMatrixEstimator:
                 best_t = t_h / (np.linalg.norm(t_h) + 1e-12)
                 best_mask = mask
 
-        return best_R, best_t, best_mask
+        return best_R, best_t, best_mask & ransac_mask
 
 
 class TriangulationEngine:

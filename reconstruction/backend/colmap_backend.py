@@ -566,8 +566,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if self.session is not None:
             return self._reconstruct_in_session(image_evidence, env, gpu_flag)
 
-        with tempfile.TemporaryDirectory(prefix="colmap_") as workspace:
-            workspace = Path(workspace)
+        with tempfile.TemporaryDirectory(prefix="colmap_") as tmp_workspace:
+            workspace = Path(tmp_workspace)
             image_dir = workspace / "images"
             image_dir.mkdir()
             evidence_id_by_name = {}
@@ -689,12 +689,16 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 capture_output=True, env=env, text=True, timeout=timeout_s,
             )
         except subprocess.TimeoutExpired as exc:
+            timeout_stdout = (exc.stdout if isinstance(exc.stdout, str)
+                              else exc.stdout.decode("utf-8", "replace") if exc.stdout else "")
+            timeout_stderr = (exc.stderr if isinstance(exc.stderr, str)
+                              else exc.stderr.decode("utf-8", "replace") if exc.stderr else "")
             raise ReconstructionStepError(
                 step,
                 subprocess.CompletedProcess(
                     args=[self._colmap_binary, step, *args], returncode=-1,
-                    stdout=exc.stdout or "",
-                    stderr=(exc.stderr or "") + f"\n[TIMEOUT after {timeout_s:.0f}s]",
+                    stdout=timeout_stdout,
+                    stderr=timeout_stderr + f"\n[TIMEOUT after {timeout_s:.0f}s]",
                 ),
                 [self._colmap_binary, step, *args],
             ) from exc
@@ -780,7 +784,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         from reconstruction.merge import merge_submodel_results
 
         merged, _merge_report = merge_submodel_results(model_results, reference=reference)
-        comps = [model_results[n].registration_stats for n in sorted(model_results)]
+        comps = [s for n in sorted(model_results)
+                 if (s := model_results[n].registration_stats) is not None]
         merged_ids = {p.evidence_id for p in merged.camera_poses}
         errs = [(c["mean_reprojection_error_px"], c["points"]) for c in comps
                 if c["mean_reprojection_error_px"] is not None]
@@ -990,7 +995,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                         arbiter = None
                 # A full rebuild is worth its cost when photographs remain unplaced OR the incremental
                 # candidate is not a clean evolution of the world (a drifted / lossy model can place every photo).
-                need_full = (inc_result is None or n_inc < n_input
+                need_full = (inc_result is None or n_inc is None or n_inc < n_input
                              or (inc_assess is not None and inc_assess["verdict"] != "ACCEPT"))
                 full = None
                 if need_full:
@@ -1009,14 +1014,17 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 if verdict is not None:
                     use_incremental = verdict["choice"] == "incremental"
                 else:  # no world-level evaluation available: the historical registration-count rule
-                    use_incremental = inc_result is not None and (full is None or len(full[0].camera_poses) <= n_inc)
+                    use_incremental = (inc_result is not None and n_inc is not None
+                                       and (full is None or len(full[0].camera_poses) <= n_inc))
                 if use_incremental:
+                    assert inc_result is not None
                     result, chosen_dir = inc_result, ws / "inc" / "adjusted"
                     info.update(mode="incremental", reason=(
                         "every photograph registered" if full is None else
                         verdict["why"] if verdict is not None else
                         "a full rebuild registered no more photographs, so the established model was kept"))
                 else:
+                    assert full is not None
                     result, dirs, ref = full
                     chosen_dir = ws / "sparse_full" / ref
                     incremental_ok = len(dirs) == 1
@@ -1083,7 +1091,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
         # Capability was already probed at the top of reconstruct()
         # (before any compute); this continuation assumes it.
-        from reconstruction.dense_pipeline import run_dense_mvs
+        from reconstruction.dense_pipeline import DenseMVSUnavailableError, run_dense_mvs
 
         # The sub-model to continue: the mapper's most complete model.
         # The workspace layout is <ws>/sparse/<n> after model_converter

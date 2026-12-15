@@ -8377,6 +8377,74 @@
         }
       }
     },
+    "/api/system/tools": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Tools",
+        "description": "Probe reconstruction tools on THIS machine: COLMAP discovery + video support.",
+        "operationId": "get_tools_api_system_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools/colmap": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Set Colmap Path",
+        "description": "Point the reconstruction pipeline at a local COLMAP (file or folder);\nan empty path clears the saved setting. A non-empty invalid path is refused.",
+        "operationId": "set_colmap_path_api_system_tools_colmap_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColmapPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Colmap Path Api System Tools Colmap Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/intent": {
       "put": {
         "tags": [
@@ -17713,6 +17781,19 @@
         },
         "type": "object",
         "title": "ClashDetectRequest"
+      },
+      "ColmapPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ColmapPathIn"
       },
       "CommitAdoptionIn": {
         "properties": {

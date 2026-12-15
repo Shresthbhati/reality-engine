@@ -285,16 +285,17 @@ def compute_delta(prev: Optional[dict], cand: dict) -> dict:
     alignment = None
     if cc:
         al = _align(prev["cameras"], cand["cameras"])
-        # kept so conflict hypotheses can be carried from the previous frame into the candidate's frame
-        alignment = {"R": al["R"].tolist(), "s": al["s"], "ma": al["ma"].tolist(), "mb": al["mb"].tolist()}
-        for i, k in enumerate(al["common"]):
-            rel = cc["per_camera"][k]
-            if rel > CAMERA_CONFLICT_REL:
-                # both hypotheses expressed in the PREVIOUS frame so they are comparable
-                cand_in_prev = (al["R"].T @ (al["b"][i] - al["mb"]) / al["s"] + al["ma"]).tolist()
-                moved.append({"evidence_id": k, "displacement_rel": rel,
-                              "previous_position": [round(float(v), 5) for v in al["a"][i]],
-                              "candidate_position": [round(float(v), 5) for v in cand_in_prev]})
+        if al is not None:
+            # kept so conflict hypotheses can be carried from the previous frame into the candidate's frame
+            alignment = {"R": al["R"].tolist(), "s": al["s"], "ma": al["ma"].tolist(), "mb": al["mb"].tolist()}
+            for i, k in enumerate(al["common"]):
+                rel = cc["per_camera"][k]
+                if rel > CAMERA_CONFLICT_REL:
+                    # both hypotheses expressed in the PREVIOUS frame so they are comparable
+                    cand_in_prev = (al["R"].T @ (al["b"][i] - al["mb"]) / al["s"] + al["ma"]).tolist()
+                    moved.append({"evidence_id": k, "displacement_rel": rel,
+                                  "previous_position": [round(float(v), 5) for v in al["a"][i]],
+                                  "candidate_position": [round(float(v), 5) for v in cand_in_prev]})
     return {
         "first_version": False,
         "evidence": {
@@ -627,7 +628,7 @@ def describe_changes(delta: dict, structure: bool = True, conflicts: Optional[Li
             out.append(f"{len(ev['kept'])} photo{s(len(ev['kept']))} stayed placed.")
         if ev["lost"]:
             out.append(f"{len(ev['lost'])} photo{s(len(ev['lost']))} could no longer be placed.")
-        phys = physical_changes(delta, conflicts) if structure else {"available": False}
+        phys: dict = physical_changes(delta, conflicts) if structure else {"available": False}
         if phys["available"]:
             if phys["preserved"]:
                 out.append(f"Preserved: {phys['preserved']} surface{s(phys['preserved'])} unchanged.")

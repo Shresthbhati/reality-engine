@@ -44,8 +44,9 @@ class Dense:
         for key, facts, field in (("dense_points_added", outcome.dense_mvs_facts, "dense_points_added"),
                                   ("plane_sweep_points", outcome.plane_sweep_facts, "points_added"),
                                   ("fusion_associated", outcome.fusion_facts, "n_associated")):
-            if isinstance((facts or {}).get(field), (int, float)):
-                metrics[key] = float(facts[field])
+            value = (facts or {}).get(field)
+            if isinstance(value, (int, float)):
+                metrics[key] = float(value)
         return StageResult(
             name=self.spec.name, status=status, inputs_hash="", outputs={}, metrics=metrics, warnings=warnings,
             error=None, started_at=started, ended_at=datetime.now(timezone.utc), peak_rss_mb=None,

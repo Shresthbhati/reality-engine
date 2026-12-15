@@ -36,7 +36,7 @@ from reconstruction.scale import (
 )
 from reconstruction.scale.base import ScaleSuggestion
 from world_ir.world_v1 import WorldIR
-from reconstruction.calibration.camera import camera_from_pose
+from reconstruction.calibration.camera import PinholeCamera, camera_from_pose
 
 
 def create_interior_space_graph(graph_dict: dict) -> InteriorSpaceGraph:

@@ -11,6 +11,7 @@ into.
 
 from __future__ import annotations
 
+import json
 import struct
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
@@ -180,7 +181,11 @@ class MeshData:
         vertices [then normals], then uint32 LE face indices. float64
         because these are reconstructed coordinates that must survive a
         hash-identical round trip (same reasoning as PointCloudData)."""
-        flags = (1 if self.normals else 0) | (2 if self.uvs else 0)
+        # Bit 4: a trailing frame/units block. Written ONLY for a non-default frame or unit, so every mesh in the
+        # defaults (meter, world) keeps its exact historical bytes and content hash; a millimetre or camera-frame
+        # mesh used to reload silently as metres/world, which is a coordinate-consistency defect, not a format.
+        has_meta = self.units != "meter" or self.frame != "world"
+        flags = (1 if self.normals else 0) | (2 if self.uvs else 0) | (4 if has_meta else 0)
         parts = [
             _MESH_MAGIC,
             struct.pack("<III", len(self.vertices), len(self.faces), flags),
@@ -195,6 +200,9 @@ class MeshData:
                 parts.append(struct.pack("<2d", float(uv[0]), float(uv[1])))
         for f in self.faces:
             parts.append(struct.pack("<3I", *f))
+        if has_meta:
+            meta = json.dumps({"frame": self.frame, "units": self.units}, sort_keys=True).encode("utf-8")
+            parts.append(struct.pack("<I", len(meta)) + meta)
         return b"".join(parts)
 
     @staticmethod
@@ -225,11 +233,17 @@ class MeshData:
         for _ in range(nf):
             faces.append(struct.unpack_from("<3I", data, off))
             off += 12
+        meta: dict = {}
+        if flags & 4:
+            (n,) = struct.unpack_from("<I", data, off)
+            meta = json.loads(data[off + 4:off + 4 + n].decode("utf-8"))
         return MeshData(
             vertices=tuple(vertices),
             faces=tuple(faces),
             normals=tuple(normals) if normals is not None else None,
             uvs=tuple(uvs) if uvs is not None else None,
+            units=meta.get("units", "meter"),
+            frame=meta.get("frame", "world"),
         )
 
     # -- PLY (binary little endian) ----------------------------------------

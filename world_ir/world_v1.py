@@ -15,6 +15,7 @@ INVARIANT: Every serialization must be bit-identical after deserialization.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from typing import Optional, Any
 from uuid import uuid4
@@ -225,10 +226,6 @@ class WorldIR:
     # empty history -- never a fabricated one.
     temporal_history: TemporalHistory = field(default_factory=TemporalHistory)
 
-    # WorldIR 2.0 (P9-01, additive): the world's ordered event log. Empty history is omitted on serialization and a
-    # world without the key loads with an empty history -- never a fabricated one.
-    temporal_history: TemporalHistory = field(default_factory=TemporalHistory)
-
     # Contract hierarchy (blueprint 11 sec 1, task 5.1, additive): typed Building/Floor/Space/Surface/Opening links over
     # the existing entities. Empty = not recorded; omitted from serialization so older worlds stay byte-identical.
     hierarchy: Hierarchy = field(default_factory=Hierarchy)
@@ -399,6 +396,12 @@ class WorldIR:
         found = False
         for g in self.geometries.values():
             if g.bounds_min and g.bounds_max:
+                lo = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z)
+                hi = (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
+                # A geometry with non-finite or inverted bounds is invalid (validate_world_ir reports it); letting
+                # it contribute half its corners would put a number in the world bounds that nothing measured.
+                if not all(math.isfinite(v) for v in lo + hi) or any(h < l for h, l in zip(hi, lo)):
+                    continue
                 found = True
                 min_x = min(min_x, g.bounds_min.x)
                 min_y = min(min_y, g.bounds_min.y)

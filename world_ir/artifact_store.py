@@ -144,7 +144,13 @@ class FileArtifactStore(ArtifactStore):
             tmp = path.with_name(f"{path.name}.tmp-{uuid.uuid4().hex[:8]}")
             try:
                 tmp.write_bytes(data)          # a torn write only ever damages the temp file
-                os.replace(tmp, path)          # atomic: readers see the old blob or the whole new one
+                try:
+                    os.replace(tmp, path)      # atomic: readers see the old blob or the whole new one
+                except PermissionError:
+                    # Windows refuses to replace a file another writer is replacing at the same instant. Both writers
+                    # carry the same content-addressed bytes, so the put has succeeded iff the blob is now intact.
+                    if not (path.exists() and _digest(path.read_bytes()) == digest):
+                        raise
             finally:
                 tmp.unlink(missing_ok=True)
         return self.uri_for(digest), digest

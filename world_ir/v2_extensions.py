@@ -28,9 +28,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from .entity import Entity
 from provenance import Provenance
-from .schema_v1 import TemporalEvent
+
+from .entity import Entity as EntityV1
+from .schema_v1 import Entity, TemporalEvent
 
 #: Relationship kinds interpreted as containment (parent side is the
 #: target). Extend only by ADDING a kind here -- never by redefining.
@@ -110,7 +111,7 @@ class TopologyGraph:
     known_ids: frozenset = frozenset()
 
     @staticmethod
-    def from_registry(entities: Sequence[Entity]) -> "TopologyGraph":
+    def from_registry(entities: Sequence[EntityV1 | Entity]) -> "TopologyGraph":
         ids = {e.id for e in entities}
         parents: Dict[str, str] = {}
         adjacency: Dict[str, set] = {}
@@ -246,7 +247,22 @@ class HierarchyNode:
 
     @staticmethod
     def from_dict(data: dict) -> "HierarchyNode":
-        return HierarchyNode(**{k: data.get(k) for k in HierarchyNode.__dataclass_fields__ if k in data})
+        node_id = data.get("id")
+        level = data.get("level")
+        if not isinstance(node_id, str) or not node_id:
+            raise ValueError("HierarchyNode requires a non-empty string id")
+        if not isinstance(level, str) or level not in HIERARCHY_LEVELS:
+            raise ValueError(f"HierarchyNode level must be one of {HIERARCHY_LEVELS}; got {level!r}")
+        return HierarchyNode(
+            id=node_id,
+            level=level,
+            parent_id=data.get("parent_id"),
+            entity_id=data.get("entity_id"),
+            kind=data.get("kind"),
+            evidence_state=data.get("evidence_state"),
+            confidence=data.get("confidence"),
+            coverage=data.get("coverage"),
+        )
 
 
 @dataclass

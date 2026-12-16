@@ -72,7 +72,7 @@ def assess_mesh(mesh: MeshData, degenerate_area_eps: float = 1e-12) -> dict:
             x = parent[x]
         return x
 
-    referenced = set()
+    referenced: set[int] = set()
     for a, b, c in faces:
         referenced.update((a, b, c))
         key = tuple(sorted((a, b, c)))

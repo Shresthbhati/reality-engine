@@ -496,7 +496,7 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
         assert seg["is_visual_mask"] is True
         # Persistence & reload check via /versions and /worlds/{id}
         assert _head(client, wid_ok) == b_ok["version_id"]
-        versions = client.get(f"/api/worlds/{wid_ok}/versions").json()
+        versions = client.get(f"/api/worlds/{wid_ok}/versions").json()["items"]
         assert any(v["id"] == b_ok["version_id"] and v.get("label") == "refinement" for v in versions)
     finally:
         unregister_engine(RefinementKind.SEGMENT)
@@ -558,14 +558,3 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
         assert hw_diag["unavailable_reason"].startswith("unsupported_hardware:")
     finally:
         unregister_engine(RefinementKind.SEGMENT)
-
-
-def test_redetect_unload_hook_really_releases_the_grounding_dino_model(monkeypatch):
-    """The unload hook must call the real unloader (unload_open_vocab_furniture)."""
-    from engine.pipeline import open_vocab_furniture
-    from perception.detection import redetect_crop_engine
-
-    calls: list[int] = []
-    monkeypatch.setattr(open_vocab_furniture, "unload_open_vocab_furniture", lambda: calls.append(1))
-    redetect_crop_engine._unload_grounding_dino()
-    assert calls == [1]

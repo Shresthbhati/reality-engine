@@ -7,14 +7,22 @@ layer table in docs/blueprint/10_SYSTEM_ARCHITECTURE.md).
 
 from __future__ import annotations
 
-from pathlib import Path
 import time
+from pathlib import Path
 from typing import Any
-
-import torch
 
 from reconstruction.matching.lightglue import LightGlueMatcher
 from reconstruction.matching.sift import SiftMatcher
+
+
+def _free_cuda() -> None:
+    """Release cached CUDA memory if torch is installed; torch is an optional dependency, so import it lazily."""
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def compare_local_feature_matchers(
@@ -50,7 +58,6 @@ def compare_local_feature_matchers(
         finally:
             if hasattr(matcher, "unload"):
                 matcher.unload()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            _free_cuda()
 
     return out

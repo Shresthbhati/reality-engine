@@ -13,12 +13,14 @@ WorldIR (or data already in hand) and return a value. Heavy compute
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 
+import reconstruction.capture_readiness as capture_readiness  # noqa: F401  re-exported for apps.api.jobs (submodule import: no package-wide edge)
 from perception.architecture.space_graph import InteriorSpaceGraph
 from perception.reasoning.physical_plausibility import validate_physical_plausibility
 from perception.style.analyzer import analyze_world_design_style
-import reconstruction.capture_readiness as capture_readiness  # noqa: F401  re-exported for apps.api.jobs (submodule import: no package-wide edge)
+from reconstruction.calibration.camera import PinholeCamera, camera_from_pose
 from reconstruction.capture_quality import (
     assess_capture,
     pick_keyframes,
@@ -37,7 +39,6 @@ from reconstruction.scale import (
 )
 from reconstruction.scale.base import ScaleSuggestion
 from world_ir.world_v1 import WorldIR
-from reconstruction.calibration.camera import PinholeCamera, camera_from_pose
 
 
 def create_interior_space_graph(graph_dict: dict) -> InteriorSpaceGraph:
@@ -45,7 +46,7 @@ def create_interior_space_graph(graph_dict: dict) -> InteriorSpaceGraph:
     return InteriorSpaceGraph.from_dict(graph_dict)
 
 
-def suggest_scale_for_world(world: WorldIR) -> Optional[ScaleSuggestion]:
+def suggest_scale_for_world(world: WorldIR) -> ScaleSuggestion | None:
     """Suggest a metres-per-unit scale from a RELATIVE compiled WorldIR.
 
     Returns a :class:`ScaleSuggestion` or None when the world is already
@@ -128,6 +129,8 @@ def ontology_path_for(query: str) -> str:
 
 def register_default_refinement_engines() -> None:
     """Register the real specialist engines the refinement path can run (API startup hook)."""
-    from perception.detection.redetect_crop_engine import register_default_refinement_engines as _register
+    from perception.detection.redetect_crop_engine import (
+        register_default_refinement_engines as _register,
+    )
 
     _register()

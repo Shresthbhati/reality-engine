@@ -302,3 +302,15 @@ async def test_refine_releases_model_pool_on_engine_error():
         assert unloaded == ["crash_model"]
     finally:
         unregister_engine(RefinementKind.REDETECT_CROP)
+
+
+def test_redetect_unload_hook_really_releases_the_grounding_dino_model(monkeypatch):
+    """The unload hook imported a function that does not exist and swallowed the ImportError, so the model (and its VRAM)
+    was never released after a redetect. It must call the real unloader."""
+    from engine.pipeline import open_vocab_furniture
+    from perception.detection import redetect_crop_engine
+
+    calls: list[int] = []
+    monkeypatch.setattr(open_vocab_furniture, "unload_open_vocab_furniture", lambda: calls.append(1))
+    redetect_crop_engine._unload_grounding_dino()
+    assert calls == [1]

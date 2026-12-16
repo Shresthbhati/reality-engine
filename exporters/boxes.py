@@ -32,11 +32,13 @@ class PlacedBox:
 
     @property
     def min(self) -> Tuple[float, float, float]:
-        return tuple(c - s / 2.0 for c, s in zip(self.center, self.size))
+        c, s = self.center, self.size
+        return (c[0] - s[0] / 2.0, c[1] - s[1] / 2.0, c[2] - s[2] / 2.0)
 
     @property
     def max(self) -> Tuple[float, float, float]:
-        return tuple(c + s / 2.0 for c, s in zip(self.center, self.size))
+        c, s = self.center, self.size
+        return (c[0] + s[0] / 2.0, c[1] + s[1] / 2.0, c[2] + s[2] / 2.0)
 
 
 def with_explicit_placement(world):
@@ -93,9 +95,11 @@ def collect_boxes(world, require_position: bool = True) -> Tuple[List[PlacedBox]
             skipped.append(entity.id)
             reasons.append("geometry has no real bounds_min/bounds_max")
             continue
-        size = tuple(max(MIN_DIMENSION_M, hi - lo) for lo, hi in (
-            (geom.bounds_min.x, geom.bounds_max.x), (geom.bounds_min.y, geom.bounds_max.y),
-            (geom.bounds_min.z, geom.bounds_max.z)))
+        size = (
+            max(MIN_DIMENSION_M, geom.bounds_max.x - geom.bounds_min.x),
+            max(MIN_DIMENSION_M, geom.bounds_max.y - geom.bounds_min.y),
+            max(MIN_DIMENSION_M, geom.bounds_max.z - geom.bounds_min.z),
+        )
         center = (pos["x"] + (geom.bounds_min.x + geom.bounds_max.x) / 2.0,
                   pos["y"] + (geom.bounds_min.y + geom.bounds_max.y) / 2.0,
                   pos["z"] + (geom.bounds_min.z + geom.bounds_max.z) / 2.0)

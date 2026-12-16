@@ -36,7 +36,11 @@ from typing import Any
 
 import numpy as np
 
-from engine.core.rotations import rotation_angle_deg, rotation_exp, rotation_log  # canonical home (engine.core); re-exported here
+from engine.core.rotations import (  # canonical home (engine.core); re-exported here
+    rotation_angle_deg,
+    rotation_exp,
+    rotation_log,
+)
 
 # --------------------------------------------------------------------------- rotations
 

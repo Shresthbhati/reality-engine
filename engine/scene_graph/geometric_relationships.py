@@ -270,9 +270,9 @@ def infer_geometric_relationships(
     bounds_map: Dict[str, Bounds3] = {}
     centroids: Dict[str, Point3] = {}
     for eid, ent in world.entities.items():
-        b = get_entity_bounds(world, ent)
-        if b is not None:
-            bounds_map[eid] = b
+        ent_bounds = get_entity_bounds(world, ent)
+        if ent_bounds is not None:
+            bounds_map[eid] = ent_bounds
             c = get_entity_centroid(world, ent)
             if c is not None:
                 centroids[eid] = c

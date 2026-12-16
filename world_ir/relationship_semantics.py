@@ -138,7 +138,9 @@ def derive_above(world, a_id: str, b_id: str, v_axis: int = 1, store=None, tol: 
     """Is A ABOVE B? Plan footprints must overlap and A must start at or over B's top. Exact footprints confirm;
     bounds can only reject or leave a CANDIDATE."""
     fa, fb = (footprint_of(world, world.entities[x], v_axis, store) for x in (a_id, b_id))
-    if fa is None or fb is None or None in (fa.zlo, fa.zhi, fb.zlo, fb.zhi):
+    if fa is None or fb is None:
+        return RelationVerdict(RelationEvidence.UNKNOWN, "footprint or z range unavailable")
+    if fa.zlo is None or fa.zhi is None or fb.zlo is None or fb.zhi is None:
         return RelationVerdict(RelationEvidence.UNKNOWN, "footprint or z range unavailable")
     plan = judge_overlap(fa, fb, min_fraction=1e-9, ignore_vertical=True)
     if plan.evidence in (RelationEvidence.UNKNOWN, RelationEvidence.REJECTED):
@@ -177,7 +179,7 @@ def derive_bounded_by(world, room_id: str, v_axis: int = 1, store=None, tol: flo
 _JUDGES = {K.ADJACENT_TO: "adj", K.ADJOINS: "adj", K.OVERLAPS: "ovl", K.CROSSES: "ovl", K.INSIDE: "in", K.CONTAINS: "out"}
 
 
-def _current_verdict(kind: RelationshipKind, fa: Footprint, fb: Footprint, thresholds: Optional[dict] = None) -> Optional[RelationVerdict]:
+def _current_verdict(kind: RelationshipKind, fa: Footprint, fb: Footprint, thresholds: Optional[dict] = None) -> RelationVerdict:
     j = _JUDGES.get(kind)
     if j == "adj":
         t = thresholds or {}          # re-judge with the tolerances the relation was RECORDED with, not today's defaults
@@ -188,7 +190,7 @@ def _current_verdict(kind: RelationshipKind, fa: Footprint, fb: Footprint, thres
         return judge_containment(fb, fa)     # a INSIDE b
     if j == "out":
         return judge_containment(fa, fb)     # a CONTAINS b
-    return None
+    return RelationVerdict(RelationEvidence.UNKNOWN, "no geometric judge for this relationship kind")
 
 
 def verify_relationships(world, v_axis: int = 1, store=None) -> List[dict]:

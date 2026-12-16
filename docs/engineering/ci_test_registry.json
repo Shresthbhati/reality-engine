@@ -10202,11 +10202,11 @@
   },
   {
    "area": "world_ir",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_refine_world_api.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "core",
     "full"

@@ -18,15 +18,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from engine.core.camera_pose_graph import cycle_residuals
+from engine.core.rotations import rotation_angle_deg, rotation_exp, rotation_log
 from perception.camera_pose_graph import (
     ReferencePose,
     compare_pair_rotations,
-    cycle_residuals,
     read_colmap_text_model,
     relative_rotation,
-    rotation_angle_deg,
-    rotation_exp,
-    rotation_log,
     solve_pose_graph,
 )
 

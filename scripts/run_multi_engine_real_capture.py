@@ -260,7 +260,7 @@ def _camera_graph(nodes: Sequence[str], verified_pairs: List[Dict[str, Any]],
     """Connectivity, weak cameras and triangle cycle consistency from VERIFIED pairs."""
     import numpy as np
 
-    from perception.camera_pose_graph import cycle_residuals
+    from engine.core.camera_pose_graph import cycle_residuals
 
     uf = _UnionFind(nodes)
     edges: List[Tuple[str, str]] = []

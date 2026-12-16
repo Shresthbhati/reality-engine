@@ -36,18 +36,16 @@ from typing import Any
 
 import numpy as np
 
-# --------------------------------------------------------------------------- rotations
+from engine.core.camera_pose_graph import (  # noqa: F401 -- cycle_residuals re-exported here for existing importers
+    cycle_residuals,
+)
+from engine.core.rotations import (  # canonical home (engine.core); re-exported here
+    rotation_angle_deg,
+    rotation_exp,
+    rotation_log,
+)
 
-
-def rotation_angle_deg(R: Any) -> float:
-    """Geodesic angle of a rotation matrix, in degrees."""
-    R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    return math.degrees(math.acos(cos))
-
-
-def _skew(v: np.ndarray) -> np.ndarray:
-    return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]], dtype=np.float64)
+# --------------------------------------------------------------------------- rotations (re-exported from engine.core; see engine/core/rotations.py)
 
 
 def _rotation_defect(R: np.ndarray) -> str | None:
@@ -72,77 +70,9 @@ def _rotation_defect(R: np.ndarray) -> str | None:
     return None
 
 
-def rotation_log(R: Any) -> np.ndarray:
-    """Axis-angle vector of a rotation matrix (angle in [0, pi])."""
-    R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    angle = math.acos(cos)
-    if angle < 1e-9:
-        return np.zeros(3)
-    if abs(math.pi - angle) < 1e-5:
-        # Near pi the skew part vanishes; recover the axis from R + I.
-        A = (R + np.eye(3)) / 2.0
-        axis = np.sqrt(np.clip(np.diag(A), 0.0, None))
-        i = int(np.argmax(axis))
-        if axis[i] < 1e-12:
-            return np.zeros(3)
-        axis = A[:, i] / axis[i]
-        return axis / max(float(np.linalg.norm(axis)), 1e-12) * angle
-    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2.0 * math.sin(angle))
-    return w * angle
-
-
-def rotation_exp(w: Any) -> np.ndarray:
-    """Rotation matrix of an axis-angle vector."""
-    w = np.asarray(w, dtype=np.float64).reshape(3)
-    theta = float(np.linalg.norm(w))
-    if theta < 1e-12:
-        return np.eye(3) + _skew(w)
-    k = w / theta
-    K = _skew(k)
-    return np.eye(3) + math.sin(theta) * K + (1.0 - math.cos(theta)) * (K @ K)
-
-
 def relative_rotation(R_a: Any, R_b: Any) -> np.ndarray:
     """``R_ab`` with ``x_b ~ R_ab @ x_a`` from two world->camera rotations."""
     return np.asarray(R_b, dtype=np.float64) @ np.asarray(R_a, dtype=np.float64).T
-
-
-def cycle_residuals(nodes: Sequence[str],
-                    edges: Iterable[tuple[str, str, Any]]) -> list[dict[str, Any]]:
-    """Rotation closure residual for every triangle with three measured edges.
-
-    ``edges`` yields ``(a, b, R_ab)`` with ``x_b ~ R_ab @ x_a``. The residual is
-    ``angle(R_bc @ R_ab @ R_ac.T)``: composing a->b then b->c must equal a->c.
-    Returns one row per triangle, sorted by residual, each with the three names
-    so a caller can inspect which triangle disagreed.
-    """
-    R: dict[tuple[str, str], np.ndarray] = {}
-    for a, b, Rab in edges:
-        if a == b or Rab is None:
-            continue
-        R[(a, b)] = np.asarray(Rab, dtype=np.float64)
-
-    def _get(a: str, b: str) -> np.ndarray | None:
-        if (a, b) in R:
-            return R[(a, b)]
-        if (b, a) in R:
-            return R[(b, a)].T
-        return None
-
-    rows: list[dict[str, Any]] = []
-    order = list(dict.fromkeys(nodes))
-    for i in range(len(order)):
-        for j in range(i + 1, len(order)):
-            for k in range(j + 1, len(order)):
-                a, b, c = order[i], order[j], order[k]
-                Rab, Rbc, Rac = _get(a, b), _get(b, c), _get(a, c)
-                if Rab is None or Rbc is None or Rac is None:
-                    continue
-                rows.append({"a": a, "b": b, "c": c,
-                             "residual_deg": round(rotation_angle_deg(Rbc @ Rab @ Rac.T), 4)})
-    rows.sort(key=lambda r: r["residual_deg"], reverse=True)
-    return rows
 
 
 def _percentile(values: Sequence[float], q: float) -> float | None:

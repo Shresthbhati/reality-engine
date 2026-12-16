@@ -2109,7 +2109,7 @@
    "slow": false
   },
   {
-   "area": "reconstruction",
+   "area": "perception",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -5579,7 +5579,7 @@
    "slow": false
   },
   {
-   "area": "-",
+   "area": "engine",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -9649,7 +9649,7 @@
    "slow": false
   },
   {
-   "area": "reconstruction",
+   "area": "worldstore",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -9666,6 +9666,24 @@
     "cv2",
     "fastapi",
     "sqlalchemy"
+   ],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_python_backend_multiview.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "cv2"
    ],
    "slow": false
   },

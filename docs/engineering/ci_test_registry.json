@@ -8565,6 +8565,22 @@
    "slow": false
   },
   {
+   "area": "benchmarks",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_pc_resource_benchmark.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "perception",
    "category": "unit",
    "collected_in_default_run": true,

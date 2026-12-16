@@ -18,7 +18,7 @@ from typing import Any, Optional, Sequence
 from perception.architecture.space_graph import InteriorSpaceGraph
 from perception.reasoning.physical_plausibility import validate_physical_plausibility
 from perception.style.analyzer import analyze_world_design_style
-from reconstruction import capture_readiness  # noqa: F401  re-exported for apps.api.jobs
+import reconstruction.capture_readiness as capture_readiness  # noqa: F401  re-exported for apps.api.jobs (submodule import: no package-wide edge)
 from reconstruction.capture_quality import (
     assess_capture,
     pick_keyframes,

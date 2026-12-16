@@ -1101,6 +1101,9 @@ def main() -> int:
             "multi_engine_status": me.get("status"),
             "engines_run": me.get("engines_run"),
             "engine_executions": me.get("engine_executions"),
+            #: Pre-flight PC-aware plan: why each engine ran, was deferred for
+            #: VRAM, skipped for an unmet dependency, or was unavailable.
+            "execution_plan": me.get("execution_plan"),
             "vram_peak_mb": me.get("vram_peak_mb"),
             "n_observations": me.get("n_observations"),
             "matrix_import": {k: v for k, v in (me.get("matrix_import") or {}).items()

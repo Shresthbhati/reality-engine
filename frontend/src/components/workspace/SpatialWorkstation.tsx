@@ -23,6 +23,8 @@ import NoGeometryExplanation from "@/components/reconstruct/NoGeometryExplanatio
 import QueryPanel from "@/components/workspace/QueryPanel";
 import ExportPanel from "@/components/workspace/ExportPanel";
 import EvidenceRunPanel from "@/components/workspace/EvidenceRunPanel";
+import ReconstructionQualityModal from "@/components/studio/ReconstructionQualityModal";
+import FloorPlanView from "@/components/viewport/FloorPlanView";
 import type { WorldIR } from "@/types/worldir";
 import MapPlotView from "@/components/map/MapPlotView";
 import {
@@ -42,13 +44,15 @@ import { commitWorldCorrection } from "@/lib/api/worlds";
 import { downloadArtifact } from "@/lib/api/download";
 import { isApiError } from "@/lib/api/client";
 import { parsePly, parseMeshPly } from "@/lib/viewport/loaders";
+import { validatePointCloudIntegrity, validateMeshIntegrity, validateWorldGeometries } from "@/lib/viewport/geometry-integrity";
 import { parseCaptureQuality, parseStructurePoints } from "@/lib/viewport/structure-points-model";
 import type { MeasurementResult } from "@/lib/viewport/three-scene";
 import type { PlaceRow, WorldVersionRow } from "@/lib/types";
 import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
 import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
+import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
-import { Loader2, Box, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2 } from "lucide-react";
+import { Loader2, Box, Columns2, LayoutGrid, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
 
@@ -80,9 +84,10 @@ function useLayout(): Layout {
 
 interface SpatialWorkstationProps {
   worldId?: string;
+  initialEntityId?: string | null;
 }
 
-export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWorkstationProps) {
+export default function SpatialWorkstation({ worldId: propWorldId, initialEntityId = null }: SpatialWorkstationProps) {
   const router = useRouter();
   
   // Workspace UI State
@@ -99,11 +104,13 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [selectedEntityIds, setSelectedEntityIds] = useState<string[]>([]);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"3d" | "map">("3d");
+  const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
+  const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map">("3d");
   const [diffModalOpen, setDiffModalOpen] = useState(false);
+  const [qualityModalOpen, setQualityModalOpen] = useState(false);
   const [constructionModalOpen, setConstructionModalOpen] = useState(false);
   const [constructionProgressModalOpen, setConstructionProgressModalOpen] = useState(false);
   const [buildModalOpen, setBuildModalOpen] = useState(false);
@@ -135,6 +142,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   // Version being inspected (null = the world's current version).
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
+  const [savedVersionBadge, setSavedVersionBadge] = useState<string | null>(null);
 
   // Live reconstruction status: polls while the engine works. Geometry is
   // refetched whenever a NEW current version lands (modelVersionKey below).
@@ -171,6 +179,17 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       return null;
     }
   }, [pointsBuffer]);
+
+  const pointsIntegrity = useMemo(() => validatePointCloudIntegrity(points), [points]);
+  const meshIntegrity = useMemo(() => validateMeshIntegrity(mesh), [mesh]);
+  const worldGeomIntegrity = useMemo(
+    () => validateWorldGeometries(worldIR?.id === worldId ? worldIR?.geometries : undefined),
+    [worldIR, worldId],
+  );
+  const geometryIntegrityErrors = useMemo(
+    () => [...pointsIntegrity.errors, ...meshIntegrity.errors, ...worldGeomIntegrity.errors],
+    [pointsIntegrity.errors, meshIntegrity.errors, worldGeomIntegrity.errors],
+  );
 
   const cameras = camerasPayload || null;
   const places: PlaceRow[] = [];
@@ -252,20 +271,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   const handleSelectEntity = useCallback((id: string | null) => {
     setSelectedEntityId(id);
-    setSelectedEntityIds((prev) => {
-      if (id === null) return prev.length === 0 ? prev : [];
-      if (prev.length === 1 && prev[0] === id) return prev;
-      if (prev.length > 1 && prev.includes(id)) return prev;
-      return [id];
-    });
     if (id !== null) {
-      setInspectorOpen(true);
-    }
-  }, []);
-
-  const handleSelectEntities = useCallback((ids: string[]) => {
-    setSelectedEntityIds(ids);
-    if (ids.length > 0) {
       setInspectorOpen(true);
     }
   }, []);
@@ -288,7 +294,6 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   const handleClearSelection = useCallback(() => {
     setSelectedEntityId(null);
-    setSelectedEntityIds([]);
     setSelectedEvidenceId(null);
   }, []);
 
@@ -297,23 +302,41 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     window.dispatchEvent(new CustomEvent('frame-camera', { detail: { id: evidenceId } }));
   }, []);
 
+  const handleVersionMutated = useCallback((newVersionId?: string) => {
+    refetchVersions();
+    refetchIr();
+    refreshStatus();
+    if (newVersionId) {
+      setSavedVersionBadge(newVersionId.slice(0, 8));
+    }
+  }, [refetchVersions, refetchIr, refreshStatus]);
+
+  useEffect(() => {
+    if (!savedVersionBadge) return;
+    const t = setTimeout(() => setSavedVersionBadge(null), 4500);
+    return () => clearTimeout(t);
+  }, [savedVersionBadge]);
+
   const handleCommitCorrection = useCallback(async (
     entityId: string,
     changes: Record<string, unknown>,
     commitMessage: string
   ) => {
     if (!worldId) return;
-    const parentVersionId = versions[0]?.id || "";
+    if (!viewingCurrent) {
+      throw new Error("Viewing a historical version (read-only). Return to the current version to save corrections.");
+    }
+    const parentVersionId = currentModel?.version_id || versions[0]?.id || "";
+    if (!parentVersionId) throw new Error("This world has no committed version yet, so there is nothing to correct."); // the server requires the base version
     const res = await commitWorldCorrection(worldId, {
       entity_id: entityId,
       changes,
       parent_version_id: parentVersionId,
       commit_message: commitMessage,
     });
-    refetchVersions();
-    refetchIr();
+    handleVersionMutated(res.duplicate ? undefined : res.version_id);
     return { ...res, parent_version_id: parentVersionId };
-  }, [worldId, versions, refetchVersions, refetchIr]);
+  }, [worldId, viewingCurrent, currentModel?.version_id, versions, handleVersionMutated]);
 
   const handleOpenDiff = useCallback((base?: string, head?: string) => {
     setDiffVersions({ base, head });
@@ -359,12 +382,43 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     }
   }, [worldId]);
 
+  // Restore & persist per-world workspace state (Phase 13)
+  const [restoredForWorldId, setRestoredForWorldId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!worldId || !worldIR || worldIR.id !== worldId || restoredForWorldId === worldId) return;
+    const existingIds = new Set(Object.keys(worldIR.entities ?? {}));
+    const prefs = loadWorkspacePrefs(worldId, existingIds);
+    const t = setTimeout(() => {
+      setRestoredForWorldId(worldId);
+      setViewMode(prefs.viewMode);
+      setSelectedStoreyId(prefs.selectedStoreyId);
+      setSelectedEntityId((prev) =>
+        initialEntityId && existingIds.has(initialEntityId)
+          ? initialEntityId
+          : (prev ?? prefs.selectedEntityId)
+      );
+      setNavOpen(prefs.navOpen);
+      setInspectorOpen(initialEntityId ? true : prefs.inspectorOpen);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [worldId, worldIR, restoredForWorldId]);
+
+  useEffect(() => {
+    if (!worldId || restoredForWorldId !== worldId) return;
+    saveWorkspacePrefs(worldId, {
+      viewMode,
+      selectedStoreyId,
+      selectedEntityId,
+      navOpen,
+      inspectorOpen,
+    });
+  }, [worldId, restoredForWorldId, viewMode, selectedStoreyId, selectedEntityId, navOpen, inspectorOpen]);
+
   // Reset transient workspace selection & filters whenever active world changes
   const [resetForWorldId, setResetForWorldId] = useState(worldId);
   if (resetForWorldId !== worldId) {
     setResetForWorldId(worldId);
     setSelectedEntityId(null);
-    setSelectedEntityIds([]);
     setSelectedEvidenceId(null);
     setActiveQuery(null);
     setSelectedVersionId(null);
@@ -372,26 +426,6 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     setHiddenIds(new Set());
     setBrowseOpen(false);
   }
-
-  // Deep-link support: /worlds/[id]?entity=<id> or ?evidence=<id>
-  useEffect(() => {
-    if (typeof window === "undefined" || !worldId) return;
-    const sp = new URLSearchParams(window.location.search);
-    const entParam = sp.get("entity");
-    const evParam = sp.get("evidence");
-    if (entParam) {
-      queueMicrotask(() => {
-        setSelectedEntityId(entParam);
-        setSelectedEntityIds([entParam]);
-        setInspectorOpen(true);
-      });
-    } else if (evParam) {
-      queueMicrotask(() => {
-        setSelectedEvidenceId(evParam);
-        setInspectorOpen(true);
-      });
-    }
-  }, [worldId]);
 
   // Undo/Redo studio history state
   const [canUndo, setCanUndo] = useState(false);
@@ -447,6 +481,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
         handleClearSelection();
       } else if (e.key.toLowerCase() === "f" && selectedEntityId) {
         handleFrameEntity(selectedEntityId);
+      } else if (e.key === "1") {
+        setViewMode("3d");
+      } else if (e.key === "2") {
+        setViewMode("plan");
+      } else if (e.key === "3") {
+        setViewMode("split");
+      } else if (e.key === "4") {
+        setViewMode("map");
+      } else if (e.key.toLowerCase() === "q" && !e.ctrlKey && !e.metaKey) {
+        setQualityModalOpen((v) => !v);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) {
@@ -548,9 +592,9 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   const isWorldMatching = Boolean(worldIR && worldIR.id === worldId);
   const activeWorldIR = isWorldMatching ? worldIR : null;
-  const activePoints = isWorldMatching ? points : null;
+  const activePoints = isWorldMatching && pointsIntegrity.valid ? points : null;
   const activeCameras = isWorldMatching ? cameras : null;
-  const activeMesh = isWorldMatching ? mesh : null;
+  const activeMesh = isWorldMatching && meshIntegrity.valid ? mesh : null;
   const has3DContent = Boolean(activeWorldIR && (Object.keys(activeWorldIR.entities || {}).length > 0 || activePoints));
 
   // ONE primary action: the guided flow's current step (add photos / retry / set scale), else Add evidence.
@@ -595,21 +639,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const inspectorEl = (
     <AdaptiveInspector
       world={worldIR}
+      cameras={cameras}
       worldId={worldId}
-      activeVersion={currentVersionId ?? undefined}
+      activeVersion={(selectedVersionId ?? currentModel?.version_id ?? currentVersionId) ?? undefined}
+      isHistoricalVersion={!viewingCurrent}
       selectedEntityId={selectedEntityId}
-      selectedEntityIds={selectedEntityIds}
       onSelectEntity={handleSelectEntity}
-      onSelectEntities={handleSelectEntities}
       onFrameEntity={handleFrameEntity}
       onTraceEvidence={handleTraceEvidence}
       onCommitCorrection={handleCommitCorrection}
-      onVersionMutated={() => {
-        refetchVersions();
-        refetchIr();
-        refreshStatus();
-      }}
-      isHistoricalVersion={!viewingCurrent}
+      onVersionMutated={() => handleVersionMutated()}
       onOpenDiff={handleOpenDiff}
       onOpenRoomConstruction={() => setConstructionModalOpen(true)}
       onExport={handleExport}
@@ -634,11 +673,36 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
             {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
               ?? currentVersionId ?? "no version"}
           </span>
+          {!viewingCurrent && (
+            <button
+              type="button"
+              onClick={() => setSelectedVersionId(null)}
+              data-testid="return-current-version"
+              title="Viewing a historical version (read-only). Click to return to current."
+              className="hidden shrink-0 rounded border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)] hover:opacity-90 md:inline cursor-pointer"
+            >
+              Historical · Return to current
+            </button>
+          )}
+          {savedVersionBadge && (
+            <span
+              role="status"
+              data-testid="save-status-badge"
+              className="hidden shrink-0 rounded border border-[var(--success)]/40 bg-[var(--success-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--success)] md:inline"
+            >
+              Saved {savedVersionBadge}
+            </span>
+          )}
         </div>
 
-        {/* Centre: 3D / Map */}
+        {/* Centre: 3D / 2D Plan / Split / Map */}
         <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-          {([["3d", "3D Studio", Box], ["map", "Map", MapIcon]] as const).map(([mode, label, Icon]) => (
+          {([
+            ["3d", "3D Studio", Box],
+            ["plan", "2D Plan", LayoutGrid],
+            ["split", "3D + 2D", Columns2],
+            ["map", "Map", MapIcon],
+          ] as const).map(([mode, label, Icon]) => (
             <button
               key={mode}
               type="button"
@@ -720,6 +784,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
             onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
             onConstruction={() => setConstructionModalOpen(true)}
             onConstructionProgress={() => setConstructionProgressModalOpen(true)}
+            onQuality={() => setQualityModalOpen(true)}
             onQuery={() => setQueryPanelOpen(true)}
             onExport={() => setExportPanelOpen(true)}
             onBrowse={() => setBrowseOpen(true)}
@@ -753,18 +818,70 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
               captureQuality={captureQuality}
               selectedEntityId={selectedEntityId}
               onSelectEntity={handleSelectEntity}
-              selectedEntityIds={selectedEntityIds}
-              onSelectEntities={handleSelectEntities}
               highlightedEvidenceId={selectedEvidenceId}
               onSelectEvidence={setSelectedEvidenceId}
               queryMatchingIds={queryMatchingIds}
               hiddenEntityIds={hiddenIds}
+              activeStoreyId={selectedStoreyId ?? undefined}
+              onSelectStorey={setSelectedStoreyId}
               isLoading={isIrLoading}
               hasNoWorldData={!has3DContent}
               onMeasurementChange={setMeasurement}
               worldId={worldId || null}
               onOpenRoomConstruction={() => setConstructionModalOpen(true)}
             />
+          ) : viewMode === "plan" ? (
+            <FloorPlanView
+              world={evidenceView?.world ?? activeWorldIR}
+              selectedEntityId={selectedEntityId}
+              onSelectEntity={handleSelectEntity}
+              hoveredEntityId={hoveredEntityId}
+              onHoverEntity={setHoveredEntityId}
+              storeyId={selectedStoreyId}
+              onStoreyChange={setSelectedStoreyId}
+              hiddenEntityIds={hiddenIds}
+            />
+          ) : viewMode === "split" ? (
+            <div className="grid h-full w-full grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x lg:divide-y-0" data-testid="split-3d-2d-view">
+              <div className="relative h-full min-h-0 overflow-hidden">
+                <World3DViewport
+                  world={evidenceView?.world ?? activeWorldIR}
+                  points={evidenceView ? null : activePoints}
+                  cameras={evidenceView ? null : activeCameras}
+                  mesh={evidenceView ? null : activeMesh}
+                  structurePoints={structurePoints}
+                  captureQuality={captureQuality}
+                  selectedEntityId={selectedEntityId}
+                  onSelectEntity={handleSelectEntity}
+                  highlightedEvidenceId={selectedEvidenceId}
+                  onSelectEvidence={setSelectedEvidenceId}
+                  queryMatchingIds={queryMatchingIds}
+                  hiddenEntityIds={hiddenIds}
+                  activeStoreyId={selectedStoreyId ?? undefined}
+                  onSelectStorey={setSelectedStoreyId}
+                  isLoading={isIrLoading}
+                  hasNoWorldData={!has3DContent}
+                  onMeasurementChange={setMeasurement}
+                  worldId={worldId || null}
+                  onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+                />
+              </div>
+              <div className="relative h-full min-h-0 overflow-hidden">
+                <FloorPlanView
+                  world={evidenceView?.world ?? activeWorldIR}
+                  selectedEntityId={selectedEntityId}
+                  onSelectEntity={(id) => {
+                    handleSelectEntity(id);
+                    handleFrameEntity(id);
+                  }}
+                  hoveredEntityId={hoveredEntityId}
+                  onHoverEntity={setHoveredEntityId}
+                  storeyId={selectedStoreyId}
+                  onStoreyChange={setSelectedStoreyId}
+                  hiddenEntityIds={hiddenIds}
+                />
+              </div>
+            </div>
           ) : (
             <MapPlotView
               worldId={worldId}
@@ -787,6 +904,17 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
             <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />
           )}
 
+          {geometryIntegrityErrors.length > 0 && viewMode === "3d" && (
+            <div
+              role="alert"
+              data-testid="geometry-integrity-warning"
+              className="absolute top-3 left-1/2 z-20 flex max-w-lg -translate-x-1/2 items-center gap-2 rounded-md border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-3 py-1.5 text-xs text-[var(--warning)] shadow-lg"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>Invalid geometry suppressed: {geometryIntegrityErrors[0]}</span>
+            </div>
+          )}
+
           {queryPanelOpen && (
             <QueryPanel
               worldId={worldId}
@@ -806,24 +934,6 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
               style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}>
               Viewing evidence run {evidenceView.runId}: a candidate world, not the committed version. Positions may be in SfM units, not metres.
               <button type="button" className="underline" onClick={() => setEvidenceView(null)}>Back to the committed world</button>
-            </div>
-          )}
-
-          {!viewingCurrent && !evidenceView && (
-            <div
-              role="status"
-              data-testid="stale-version-banner"
-              className="absolute top-14 left-1/2 -translate-x-1/2 z-20 text-xs rounded-md px-3 py-1.5 flex gap-3 items-center shadow-lg"
-              style={{ background: "var(--bg-surface)", border: "1px solid var(--warning)", color: "var(--warning)" }}
-            >
-              <span>Viewing historical version (read-only).</span>
-              <button
-                type="button"
-                className="underline font-semibold text-[var(--text-primary)] cursor-pointer"
-                onClick={() => setSelectedVersionId(null)}
-              >
-                Return to current version
-              </button>
             </div>
           )}
 
@@ -1015,7 +1125,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
         headVersion={diffVersions.head || versions[0]?.id || ""}
         versions={versions.map((v) => ({
           id: v.id,
-          label: v.label || v.id.slice(0, 8),
+          label: v.label,
           commitMessage: v.changeSummary ?? undefined,
           parentVersionId: v.parentVersionId,
         }))}
@@ -1052,6 +1162,21 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
           refetchIr();
           refetchVersions();
           window.dispatchEvent(new CustomEvent("frame-all"));
+        }}
+      />
+
+      {/* Reconstruction Quality & Uncertainty Dashboard */}
+      <ReconstructionQualityModal
+        isOpen={qualityModalOpen}
+        onClose={() => setQualityModalOpen(false)}
+        status={reconStatus}
+        world={activeWorldIR}
+        points={activePoints}
+        mesh={activeMesh}
+        cameras={activeCameras}
+        onSelectEntity={(eid) => {
+          handleSelectEntity(eid);
+          handleFrameEntity(eid);
         }}
       />
 

@@ -112,7 +112,8 @@ def _grounded_raw(path: Path, prompts: Sequence[str] = PROMPTS):
             out, inp.input_ids, threshold=BOX_THRESHOLD, text_threshold=TEXT_THRESHOLD, target_sizes=[img.size[::-1]] * len(chunk))
         for prompt, r in zip(chunk, res):
             for score, box in zip(r["scores"].tolist(), r["boxes"].tolist()):
-                raw.append((prompt, float(score), tuple(float(c) for c in box)))
+                x0, y0, x1, y1 = (float(c) for c in box)
+                raw.append((prompt, float(score), (x0, y0, x1, y1)))
     return raw, img.size
 
 

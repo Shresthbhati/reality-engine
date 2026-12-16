@@ -22,12 +22,15 @@ def mesh_summary(mesh: MeshData) -> dict:
     never enforced -- trimmed Poisson output is typically open."""
     (mnx, mny, mnz), (mxx, mxy, mxz) = mesh.bounds()
     extent = (mxx - mnx, mxy - mny, mxz - mnz)
+    # The extent key names the unit the mesh declares. Only a metric mesh may say "_m": an
+    # unanchored SfM-gauge mesh has no metre extents, and "extent_m" would be a false claim.
+    extent_key = "extent_m" if mesh.units.lower() in {"meter", "meters", "metre", "metres"} else "extent"
     return {
         "vertices": len(mesh.vertices),
         "faces": len(mesh.faces),
         "bounds_min": [mnx, mny, mnz],
         "bounds_max": [mxx, mxy, mxz],
-        "extent_m": [round(e, 4) for e in extent],
+        extent_key: [round(e, 4) for e in extent],
         "watertight": mesh.is_watertight_ish(),
         "has_normals": mesh.normals is not None,
         "has_uvs": mesh.uvs is not None,

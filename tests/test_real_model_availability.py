@@ -110,3 +110,38 @@ def test_hf_models_blocked_on_missing_checkpoint_when_deps_present(monkeypatch):
     got = real_models_by_name()
     for n in ("depth_anything", "owlvit"):
         assert got[n].status == "blocked" and "checkpoint" in got[n].reason
+
+
+def test_colmap_probe_distinguishes_every_failure_mode(monkeypatch):
+    """Executable missing, non-zero exit with a loader error, timeout, and not-executable are different, named failures; only a
+    clean `colmap help` is available (and reports its version line)."""
+    import subprocess
+    from types import SimpleNamespace
+
+    import perception.availability as av
+
+    def run_with(result=None, raises=None, which="/usr/bin/colmap"):
+        monkeypatch.setattr(av.shutil, "which", lambda _n: which)
+
+        def fake(*_a, **_k):
+            if raises is not None:
+                raise raises
+            return result
+
+        monkeypatch.setattr(av.subprocess, "run", fake)
+        return av._report_colmap()
+
+    missing = run_with(which=None)
+    assert missing.status == "blocked" and "not found on PATH" in missing.reason
+
+    loader = run_with(SimpleNamespace(returncode=127, stdout="", stderr="colmap: error while loading shared libraries: libPoseLib.so: cannot open shared object file\n"))
+    assert loader.status == "blocked" and "nonzero_exit(127)" in loader.reason and "libPoseLib.so" in loader.reason and loader.remediation
+
+    timeout = run_with(raises=subprocess.TimeoutExpired("colmap", 30))
+    assert timeout.status == "blocked" and "timeout(30s)" in timeout.reason
+
+    noexec = run_with(raises=PermissionError("denied"))
+    assert noexec.status == "blocked" and "os_error" in noexec.reason
+
+    ok = run_with(SimpleNamespace(returncode=0, stdout="COLMAP 3.12.6 -- Structure-from-Motion\nusage", stderr=""))
+    assert ok.status == "available" and "COLMAP 3.12.6" in ok.reason

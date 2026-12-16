@@ -124,6 +124,23 @@ def affected_closure(
     )
 
 
+def affected_by_geometry_change(
+    world: WorldIR,
+    changed_geometry_ids: Iterable[str],
+    *,
+    relationship_kinds: Optional[Collection[RelationshipKind]] = None,
+    max_hops: Optional[int] = None,
+) -> Tuple[Set[str], Set[str]]:
+    """(stale geometry ids, affected entity ids) when geometries change. `affected_closure` only follows
+    relationship edges, so a re-meshed geometry shared by two entities, or a TSDF edit that invalidates the mesh
+    and LODs derived from it, would otherwise leave those dependents silently stale. This seeds the same
+    closure with every entity that references a changed or derived geometry."""
+    from world_ir.representations import geometry_dependents
+
+    stale, seeds = geometry_dependents(world, changed_geometry_ids)
+    return stale, affected_closure(world, seeds, relationship_kinds=relationship_kinds, max_hops=max_hops)
+
+
 @dataclass(frozen=True)
 class IncrementalUpdateResult:
     """The output of `apply_incremental_update`: the new WorldIR plus a

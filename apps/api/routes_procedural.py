@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from apps.api import worldstore_service
 from apps.api.db import get_db
 from apps.api.tenancy import world_scope
-from apps.api.models import ActivityEvent, World, new_id
+from apps.api.models import ActivityEvent, World, WorldVersion, new_id
 from procedural.room_grammar import RoomGrammarSpec, WallOpening
 from procedural import building_grammar, district_grammar, layout_solver, spec_store
 from procedural.urban_grammar import CityGrammarSpec, CorridorGrammarSpec
@@ -196,13 +196,18 @@ async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="crea
         added_ids = [eid for eid in world.entities if eid not in before_ids]
 
         base_head = w.current_version_id
+        # A generated commit changes entities only: the parent version's
+        # source-session provenance (and everything already built from it)
+        # carries forward verbatim -- never dropped, never invented.
+        parent_row = await db.get(WorldVersion, base_head) if base_head else None
+        inherit_sessions = list(parent_row.source_session_ids or []) if parent_row is not None else []
         try:
             version = await worldstore_service.commit_version(
                 db,
                 world_id=world_id,
                 world=world,
                 parent=base_head,
-                source_session_ids=[],
+                source_session_ids=inherit_sessions,
                 expect_parent=base_head,
             )
             break

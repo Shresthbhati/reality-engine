@@ -233,6 +233,92 @@ WorldIR(
 
 ---
 
+## Geometry Contract (canonical)
+
+One representation, no competing schema:
+
+- `world.geometries` is `dict[str, Geometry]` keyed by `Geometry.id`; JSON carries it as an object, and the frontend
+  (`frontend/src/types/worldir.ts`, `lib/api/types.ts`) reads it as `Record<string, Geometry>`.
+- Entities, surfaces and nothing else reference geometry, always by id: `Entity.geometry_ids`, `Surface.geometry_id`.
+  An entity with no `geometry_ids` is a valid, explicit absence of geometry (never a placeholder box).
+- Geometry is stored by reference: `data_uri` (`artifact://<sha256>`) into an `ArtifactStore`, `data_hash` for integrity.
+  `bounds_min/bounds_max` are declared bounds, checked against the payload when a store is supplied.
+- One entity may carry several representations (point cloud, mesh, TSDF `tsdf`, Gaussian splat `gaussian_splat`,
+  semantic box, LODs). `Geometry.derived_from` records which geometry another was computed from; `Geometry.frame`
+  names its coordinate frame ("" = the world's own). Both are omitted from serialization while empty, so older
+  worlds stay byte-identical. See `world_ir/representations.py`.
+- `MeshData` bytes carry `units`/`frame` when they differ from `meter`/`world` (flag bit 4); default meshes keep
+  their historical bytes and hashes.
+- Quality: `validate_world_ir(world, artifact_store=store)` opens payloads (`world_ir/geometry_quality.py`: hash,
+  decode, finite coordinates, counts and bounds vs declared, degenerate/duplicate triangles, non-manifold edges,
+  winding consistency, components, surface closure). Without a store the payload checks are absent, not passed.
+- Every geometry states, when the producer knows it: `frame`, `units`, `metric_status` (`metric` | `relative` |
+  `unknown`), `evidence_ids` (source images/scans/observations), `derived_from` (lineage) and `created_in_version`.
+  All are optional and omitted while empty. Validation refuses contradictions (metric units on a relative geometry,
+  metric claims in a world whose `metadata.scale.state` is relative, payload units/frame different from the record).
+- Spatial relationships are validated on ORIENTED footprints (`world_ir/spatial_geometry.py`), not boxes. A footprint
+  is `exact` (declared `footprint_polygon_xyz_m`, or a `wall_slab` oriented rectangle) or only a bound (payload
+  convex hull, axis-aligned box). A bound can prove "too far apart"; only an exact footprint can prove "overlaps" or
+  "touches" -- otherwise the finding is `spatial_rooms_overlap_unproven`. Checks: opening not on its host (error),
+  opening past its host's plan bounds, adjacency/overlap/enclosure claims, rooms overlapping on the same floor,
+  rooms off their storey's elevation, storeys stacked on one elevation band. Thresholds are named constants in
+  `world_ir/validation.py`. The relationship PRODUCER (`engine/scene_graph/geometric_relationships.py`) follows the
+  same rule: an exact footprint decides; a bounds-only decision is emitted with `basis=*_aabb_only` and confidence
+  capped at 0.6.
+- Severity policy (`world_ir/validation_policy.py`): `blocking_issues(report, "persist")` blocks only on integrity
+  failures (dangling references, missing/mismatched/undecodable payload, broken derivation, id corruption);
+  `"export"` blocks on every ERROR; warnings (degenerate/duplicate triangles, non-manifold edges, winding,
+  disconnected pieces, orphan geometry, unproven overlaps) never block. Wiring this into the persistence and export
+  gates belongs to the persistence owner; it is a pure function over the report.
+- Relationship vocabulary (`world_ir/relationship_semantics.py`): the sixteen names in the program (CONTAINS, INSIDE,
+  ENCLOSES, ADJACENT_TO, CONNECTS/CONNECTED_TO, OVERLAPS, INTERSECTS, SUPPORTS, ATTACHED_TO, HOSTED_BY, OPENING_IN,
+  PART_OF, BOUNDED_BY, ABOVE, BELOW) resolve to a stored `RelationshipKind`, an alias with a type constraint, or a
+  DERIVED view (ABOVE/BELOW/BOUNDED_BY are computed from geometry, never stored: a stored copy would go stale). No
+  parallel enum. Inverse perspectives (HOSTED_BY / HOSTS) are separate records; symmetry is declared per spec.
+  Each spec states required geometry, required evidence, frame/unit rule, confidence semantics, validation rule and
+  what invalidates it. A stored relationship carries `metadata.evidence_class` (CONFIRMED / CANDIDATE / UNKNOWN /
+  REJECTED) + `evidence_basis`; a relationship without it is unclassified legacy and is never read as CONFIRMED. A
+  CANDIDATE is never promoted silently; a CONFIRMED one that current geometry rejects is an ERROR
+  (`relationship_confirmed_but_geometry_rejects`). Containment cycles and self references are ERRORs.
+- Spatial engine 3.0 (`world_ir/spatial_geometry.py`): polygons with holes and multipolygons (`Region`), validity
+  (`polygon_problems`: bowtie, zero area, duplicate vertices, non-finite), relative tolerances, recentred arithmetic
+  for coordinates ~1e7, frame/unit/scale guards (`comparable`), point-to-mesh distance, mesh/plane sections, PCA
+  oriented boxes with an exact SAT test, extruded overlap volume (exact footprints only) and the verdicts
+  `judge_overlap` / `judge_adjacency` / `judge_containment`. A bound can reject, never confirm.
+- Representation operations (`world_ir/representations.py`): `authoritative_representation(world, entity, operation)`
+  returns the geometry that can serve the operation or None (a box never stands in for a mesh), `can_derive` refuses
+  conversions that would invent information, `representation_conflicts` flags representations of one entity that do
+  not describe the same place, `stale_representations` (in `invalidation.py`) uses `created_in_version`.
+- Provenance (`world_ir/provenance_graph.py`): evidence -> cameras -> stage/job -> geometry -> entity -> relationship,
+  corrections and versions, from recorded links only. `evidence_for`, `cameras_for`, `jobs_for`, `corrections_for`,
+  `versions_for`, reverse lookup `dependents_of_evidence`, and `incomplete` for anything with no recorded source.
+- Quality (`world_ir/quality_summary.py`, schema `worldir.quality/1`): how each entity is known (`EvidenceKind`), what
+  kind of number its confidence is (`calibrated` / `heuristic` / `unmeasured`), stored covariance if any, relationship
+  evidence classes, provenance gaps. Covariance propagation only where exact (similarity transforms, independent sums)
+  and refused otherwise; a relative-scale covariance becomes metric only through a calibrated scale.
+- Consistency (`world_ir/consistency.py`): findings with conflict, entities, artifacts, `confirmed` vs `suspected`,
+  basis and resolution. Coverage (`building_coverage`, `element_states`): not_observed / observed_not_reconstructed /
+  reconstructed_unverified / reconstructed_validated / manually_corrected / blocked / not_applicable, counts over what
+  the world records, explicitly NOT a fraction of the physical building.
+- Validation policy (`world_ir/validation_policy.py`): `Disposition` BLOCK_PERSISTENCE / BLOCK_COMPILATION /
+  BLOCK_EXPORT / WARNING / INFORMATIONAL and categories; used by the compile gate (`world_compiler`), proposal adoption
+  (`worldstore/proposals.py`, compile-level because adoption promotes data to canonical), `WorldStore.save_version(
+  enforce_policy=True, payload_store=...)` and `sdk.reality.export(gate=True)` (both opt-in so existing callers keep
+  their behaviour).
+- Spatial index (`world_ir/spatial_index.py`): uniform-grid broadphase, derived on demand from canonical geometry,
+  `verify()` rebuilds and diffs it; used by validation, consistency and relationship inference; results are identical
+  to the all-pairs versions (tested).
+- Staged accounting (`world_ir/building_stages.py`): `building_stage_report(world)` states, for each of the ten
+  compiler stages, `derived` / `derived_unevidenced` / `not_derived`. `not_derived` is a statement that no evidence
+  was supplied, never a failure and never filled in.
+- Invalidation (`world_ir/invalidation.py`): `plan_geometry_change` is directional (recompute: referencing entities,
+  geometries derived from the change, hosted/derived entities; aggregates: containers upward; recheck_edges:
+  relationships touching the change). The legacy undirected `affected_closure` is kept for callers that want it.
+- Unknown regions: `world_ir/unknown_region.py` (`EntityType.UNKNOWN`, `region_kind=unknown_region`,
+  `evidence_state=UNOBSERVED`). They carry no evidence, never count as coverage, and show up in `unknown_gaps`.
+- Incremental: `affected_by_geometry_change` (`world_ir/incremental.py`) adds geometry-sharing and `derived_from`
+  dependents to the relationship closure.
+
 ## Serialization Format
 
 ### JSON Representation (Deterministic)

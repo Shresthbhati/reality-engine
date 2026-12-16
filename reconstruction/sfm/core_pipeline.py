@@ -99,20 +99,91 @@ class EssentialMatrixEstimator:
         n1 = (camera1.K_inv @ p1_h.T).T
         n2 = (camera2.K_inv @ p2_h.T).T
 
+        # Preferred path: OpenCV's RANSAC essential solver + recoverPose
+        # (seeded for determinism). The in-house 8-point+RANSAC fallback below
+        # measured 46-92 deg rotation errors on real South Building pairs
+        # where OpenCV measures ~2 deg on the same correspondences; the
+        # fallback is kept for environments without OpenCV and for clean
+        # synthetic inputs (where both paths agree to <0.1 deg).
+        try:
+            import cv2
+
+            cv2.setRNGSeed(0)
+            _E, _mask_e = cv2.findEssentialMat(
+                n1[:, :2].astype(np.float64), n2[:, :2].astype(np.float64), np.eye(3),
+                method=cv2.RANSAC, prob=0.999, threshold=1e-3)
+            if _E is not None and np.asarray(_E).size >= 9:
+                _E = np.asarray(_E, dtype=np.float64)[:3]
+                _nok, _R, _t, _mp = cv2.recoverPose(_E, n1[:, :2], n2[:, :2], np.eye(3))
+                if _R is not None and _t is not None and int(_nok) >= 8:
+                    _t = np.asarray(_t, dtype=np.float64).reshape(3)
+                    _t = _t / (np.linalg.norm(_t) + 1e-12)
+                    _P1 = np.hstack([np.eye(3), np.zeros((3, 1))])
+                    _P2 = np.hstack([_R, _t.reshape(3, 1)])
+                    _mask = np.zeros(len(n1), dtype=bool)
+                    if _mask_e is not None:
+                        _mask_e = np.asarray(_mask_e).ravel().astype(bool)
+                        if len(_mask_e) != len(n1):
+                            _mask_e = np.ones(len(n1), dtype=bool)
+                    else:
+                        _mask_e = np.ones(len(n1), dtype=bool)
+                    for _j in range(len(n1)):
+                        if not _mask_e[_j]:
+                            continue
+                        _X = TriangulationEngine.triangulate_dlt_point(_P1, _P2, n1[_j, :2], n2[_j, :2])
+                        if _X is not None and _X[2] > 0.01 and (_R @ _X + _t)[2] > 0.01:
+                            _mask[_j] = True
+                    if int(_mask.sum()) >= 8:
+                        return _R, _t, _mask
+        except Exception:  # noqa: BLE001 -- fall through to the in-house solver
+            pass
+
         # 8-point algorithm on normalized coordinates
-        A = np.zeros((len(pts1), 9), dtype=np.float64)
-        for i in range(len(pts1)):
-            x1, y1 = n1[i, 0], n1[i, 1]
-            x2, y2 = n2[i, 0], n2[i, 1]
-            A[i] = [x2 * x1, x2 * y1, x2, y2 * x1, y2 * y1, y2, x1, y1, 1.0]
+        def _fit_E(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+            A = np.zeros((len(a), 9), dtype=np.float64)
+            for i in range(len(a)):
+                x1, y1 = a[i, 0], a[i, 1]
+                x2, y2 = b[i, 0], b[i, 1]
+                A[i] = [x2 * x1, x2 * y1, x2, y2 * x1, y2 * y1, y2, x1, y1, 1.0]
+            _, _, Vt = np.linalg.svd(A)
+            E_raw = Vt[-1].reshape(3, 3)
+            # Enforce essential matrix internal constraints: singular values (s, s, 0)
+            U_, S_, Vt_E_ = np.linalg.svd(E_raw)
+            s_ = (S_[0] + S_[1]) / 2.0
+            return U_ @ np.diag([s_, s_, 0.0]) @ Vt_E_
 
-        _, _, Vt = np.linalg.svd(A)
-        E_raw = Vt[-1].reshape(3, 3)
+        # Deterministic RANSAC: plain least-squares 8-point breaks under the
+        # outlier fraction of ratio-test feature matches (measured 46-92 deg
+        # rotation errors on real South Building pairs; clean synthetic data
+        # is unaffected). Sampson distance in normalised units, ~1px threshold.
+        def _sampson_sq(E_: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+            Ex1 = (E_ @ a.T).T
+            Etx2 = (E_.T @ b.T).T
+            num = np.einsum("ij,ij->i", b, Ex1) ** 2
+            den = Ex1[:, 0] ** 2 + Ex1[:, 1] ** 2 + Etx2[:, 0] ** 2 + Etx2[:, 1] ** 2
+            return num / np.maximum(den, 1e-30)
 
-        # Enforce essential matrix internal constraints: singular values (s, s, 0)
-        U, S, Vt_E = np.linalg.svd(E_raw)
-        s = (S[0] + S[1]) / 2.0
-        E = U @ np.diag([s, s, 0.0]) @ Vt_E
+        _thresh = (1.0 / max(1.0, min(float(camera1.fx), float(camera2.fx)))) ** 2
+        _rng = np.random.default_rng(0)
+        _n = len(n1)
+        ransac_mask = np.ones(_n, dtype=bool)
+        E = None
+        if _n >= 8:
+            _best_mask = np.zeros(_n, dtype=bool)
+            _best_E = None
+            for _ in range(300):
+                _idx = _rng.choice(_n, size=8, replace=False)
+                _E = _fit_E(n1[_idx], n2[_idx])
+                _inl = _sampson_sq(_E, n1, n2) < _thresh
+                if int(_inl.sum()) > int(_best_mask.sum()):
+                    _best_mask, _best_E = _inl, _E
+            if _best_E is not None and int(_best_mask.sum()) >= 8:
+                E = _fit_E(n1[_best_mask], n2[_best_mask])
+                ransac_mask = _best_mask
+        if E is None:
+            E = _fit_E(n1, n2)
+            ransac_mask = np.ones(_n, dtype=bool)
+        U, S, Vt_E = np.linalg.svd(E)
 
         # Decompose E into R and t
         W = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
@@ -158,7 +229,7 @@ class EssentialMatrixEstimator:
                 best_t = t_h / (np.linalg.norm(t_h) + 1e-12)
                 best_mask = mask
 
-        return best_R, best_t, best_mask
+        return best_R, best_t, best_mask & ransac_mask
 
 
 class TriangulationEngine:
@@ -233,112 +304,75 @@ class BundleAdjustmentOptimizer:
 
     @staticmethod
     def optimize(
-        camera_poses: List[Tuple[np.ndarray, np.ndarray]],  # List of (R, t)
+        camera_poses: List[Tuple[np.ndarray, np.ndarray]],  # List of (R, t) world->camera
         points_3d: np.ndarray,                              # (N, 3)
         observations: List[Tuple[int, int, np.ndarray]],    # List of (cam_idx, pt_idx, uv)
         camera_model: CameraModel,
         max_iterations: int = 15,
         huber_delta_px: float = 2.0,
     ) -> Tuple[List[Tuple[np.ndarray, np.ndarray]], np.ndarray, BundleAdjustmentResult]:
-        """Run robust nonlinear bundle adjustment with Levenberg-Marquardt damping."""
-        num_cams = len(camera_poses)
-        num_pts = len(points_3d)
-        K = camera_model.K
+        """Joint sparse bundle adjustment over camera poses and 3D points.
 
-        # Copy data for in-place updates
-        cams = [(R.copy(), t.copy()) for R, t in camera_poses]
-        pts = points_3d.copy()
+        Delegates to the canonical implementation in
+        ``engine.core.bundle_adjustment`` (exact sparse LM, analytic
+        Jacobian, gauge camera fixed, scale anchored at the initial
+        gauge baseline, cheirality/parallax/component refusals). This
+        seam's ``CameraModel`` carries no distortion coefficients, so its
+        intrinsics enter undistorted; callers that measured distortion
+        should call the core implementation with their own intrinsics.
 
-        def compute_residuals() -> Tuple[float, np.ndarray, int]:
-            residuals = []
-            outlier_cnt = 0
-            for cam_idx, pt_idx, uv_meas in observations:
-                R, t = cams[cam_idx]
-                X = pts[pt_idx]
-                proj = BundleAdjustmentOptimizer.project_point(K, R, t, X)
-                if proj is None:
-                    res = 100.0  # Heavy penalty for points behind camera
-                    outlier_cnt += 1
-                else:
-                    err = np.linalg.norm(proj - uv_meas)
-                    # Robust Huber loss weighting
-                    if err > huber_delta_px:
-                        outlier_cnt += 1
-                        res = math.sqrt(2.0 * huber_delta_px * err - huber_delta_px**2)
-                    else:
-                        res = err
-                residuals.append(res)
-
-            res_arr = np.array(residuals, dtype=np.float64)
-            rmse = float(np.sqrt(np.mean(res_arr**2)))
-            return rmse, res_arr, outlier_cnt
-
-        init_rmse, _, init_outliers = compute_residuals()
-        curr_rmse = init_rmse
-        damping = 1e-3
-
-        for it in range(max_iterations):
-            # Gradient descent step on 3D point positions and camera translations
-            # Coordinate-wise update
-            improved = False
-            for step_scale in [1.0, 0.5, 0.1]:
-                # Update 3D points based on observation backprojection rays
-                pts_delta = np.zeros_like(pts)
-                pts_weights = np.zeros(num_pts)
-
-                for cam_idx, pt_idx, uv_meas in observations:
-                    R, t = cams[cam_idx]
-                    X = pts[pt_idx]
-                    proj = BundleAdjustmentOptimizer.project_point(K, R, t, X)
-                    if proj is not None:
-                        err = uv_meas - proj
-                        # Convert pixel delta to world delta approximation via inverse Jacobian
-                        P_cam = R @ X + t
-                        z = max(P_cam[2], 0.1)
-                        dx_cam = (err[0] / camera_model.fx) * z
-                        dy_cam = (err[1] / camera_model.fy) * z
-                        d_cam = np.array([dx_cam, dy_cam, 0.0])
-                        d_world = R.T @ d_cam
-                        pts_delta[pt_idx] += d_world
-                        pts_weights[pt_idx] += 1.0
-
-                valid_mask = pts_weights > 0
-                candidate_pts = pts.copy()
-                candidate_pts[valid_mask] += (pts_delta[valid_mask] / pts_weights[valid_mask, None]) * step_scale * 0.25
-
-                # Evaluate new RMSE
-                old_pts = pts
-                pts = candidate_pts
-                new_rmse, _, _ = compute_residuals()
-
-                if new_rmse < curr_rmse - 1e-4:
-                    curr_rmse = new_rmse
-                    improved = True
-                    break
-                else:
-                    pts = old_pts  # Revert
-
-            if not improved:
-                damping *= 2.0
-                if damping > 1e2:
-                    break
-            else:
-                damping = max(1e-5, damping * 0.8)
-
-        final_rmse, _, final_outliers = compute_residuals()
-
-        diag = BundleAdjustmentResult(
-            initial_rmse_px=round(init_rmse, 3),
-            final_rmse_px=round(final_rmse, 3),
-            iterations=it + 1,
-            converged=final_rmse < init_rmse,
-            num_cameras=num_cams,
-            num_points=num_pts,
-            num_observations=len(observations),
-            outlier_count=final_outliers,
+        The return contract is unchanged: refined ``(R, t)`` list, refined
+        points array, and diagnostics. When the core refuses (degenerate
+        baseline, no observable component, final cheirality violation) the
+        initial poses/points are returned untouched with
+        ``converged=False`` -- never a silently plausible invention.
+        """
+        from engine.core.bundle_adjustment import (
+            CoreCameraObservation,
+            CoreCameraParams,
+            CorePoint3D,
+            PinholeIntrinsics,
+            run_bundle_adjustment,
         )
 
-        return cams, pts, diag
+        cams_in = [(np.asarray(R, dtype=np.float64), np.asarray(t, dtype=np.float64).reshape(3))
+                   for R, t in camera_poses]
+        pts_in = np.asarray(points_3d, dtype=np.float64).reshape(-1, 3) if len(points_3d) else np.zeros((0, 3))
+        diag_empty = BundleAdjustmentResult(
+            initial_rmse_px=0.0, final_rmse_px=0.0, iterations=0, converged=False,
+            num_cameras=len(cams_in), num_points=int(pts_in.shape[0]),
+            num_observations=len(observations), outlier_count=0)
+        if not cams_in or pts_in.shape[0] == 0 or not observations:
+            return cams_in, pts_in, diag_empty
+
+        intr = PinholeIntrinsics(fx=float(camera_model.fx), fy=float(camera_model.fy),
+                                 cx=float(camera_model.cx), cy=float(camera_model.cy),
+                                 width=int(camera_model.width), height=int(camera_model.height))
+        core_cams = {f"c{i}": CoreCameraParams(f"c{i}", intr, R, t) for i, (R, t) in enumerate(cams_in)}
+        core_pts = {f"p{j}": CorePoint3D(f"p{j}", pts_in[j]) for j in range(pts_in.shape[0])}
+        core_obs = [CoreCameraObservation(f"c{ci}", f"p{pj}", float(uv[0]), float(uv[1]), 1.0)
+                    for ci, pj, uv in observations]
+        out = run_bundle_adjustment(
+            core_cams, core_pts, core_obs,
+            loss="cauchy", f_scale=float(huber_delta_px),
+            max_nfev=max(50, int(max_iterations) * 10),
+            inlier_px=float(huber_delta_px),
+        )
+        diag = BundleAdjustmentResult(
+            initial_rmse_px=float(out.initial_rmse_px),
+            final_rmse_px=float(out.final_rmse_px),
+            iterations=int(out.nfev),
+            converged=out.status == "optimised",
+            num_cameras=out.n_cameras,
+            num_points=out.n_points,
+            num_observations=len(observations),
+            outlier_count=int(out.outlier_count),
+        )
+        if out.status in ("refused", "unavailable"):
+            return cams_in, pts_in, diag
+        cams_out = [(out.cameras[f"c{i}"].R, out.cameras[f"c{i}"].t) for i in range(len(cams_in))]
+        pts_out = np.array([out.points[f"p{j}"].position for j in range(pts_in.shape[0])], dtype=np.float64)
+        return cams_out, pts_out, diag
 
 
 class DenseDepthFusionEngine:

@@ -7,6 +7,7 @@ VerticalSliceError, which the runner records as ``failed``; a partial registrati
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
@@ -72,7 +73,7 @@ class Pose:
                             f"{len(pose.evidence_items)} cameras registered")
         return StageResult(
             name=self.spec.name, status="degraded" if warnings else "succeeded", inputs_hash="",
-            outputs={"intrinsics_adopted": adopted} if adopted else {},
+            outputs={"intrinsics_adopted": json.dumps(adopted, sort_keys=True)} if adopted else {},
             metrics={"cameras_registered": float(len(result.camera_poses)),
                      "cameras_input": float(len(pose.evidence_items)), "points": float(len(result.points))},
             warnings=warnings, error=None, started_at=started, ended_at=datetime.now(timezone.utc),

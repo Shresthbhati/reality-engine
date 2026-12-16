@@ -1,5 +1,30 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
+
+Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).
+
+Evidence: `tests/test_bundle_adjustment.py` (10) + `tests/test_harness_bundle_adjustment_stage.py` (1) + pose-graph/two-view/sfm suites green (53 passed sweep); South Building harness `--skip-production` run `multi_engine_20261214T144720`: BA optimised pass 2 at median reprojection 0.105 px / RMSE 0.135 px (10,300 obs, 6,000 pts, 22 cams), rotation vs reference median 4.99° (tree init) → 1.80° (BA), centre median 1.135 → 0.265 model units; second sequence (10 cams) disconnected after wrong-bridge tracks filtered → named unobservable. S5-25 stays IMPL-UNVERIFIED (harness skips production stages 2–3; reference agreement is not survey accuracy; main CI currently red upstream). Next: verify a second link for the second sequence; exercise python_backend BA end-to-end on a real capture.
+
+## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
+
+Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 inventory | done | `docs/engineering/RECONSTRUCTION_ENGINE_INVENTORY.md` |
+| 1 gauge-aware meshing | PR #480 | earlier session |
+| 2 camera-registration diagnostics | PR #481 (`4e2180fc`) | `docs/engineering/CAMERA_REGISTRATION_AUDIT.md` |
+| 3 cross-view depth consistency | PR #483 (`2ea3ba2b`) | `docs/engineering/CROSS_VIEW_DEPTH_CONSISTENCY.md` |
+| 4 dense MVS + surface | PR #482 (`0bbbe508`) | `docs/engineering/DENSE_AND_SURFACE_MEASUREMENT.md` |
+| 5 accuracy vs ground truth | BLOCKED: no surveyed reference exists for South Building | — |
+| 6 performance | PR #486: a 512 px / 3-source cap costs 81 % of the fused points and 8.1 pp of sparse coverage, and did NOT save time (patch match 368.0 s -> 752.2 s); cap stays off, device recording is the next step | `docs/engineering/DENSE_CAP_MEASUREMENT.md` |
+| 7 deliverable verification | PR #484 (`e87f83db`, stacked on #483) | `docs/engineering/DELIVERABLE_VERIFICATION.md` |
+
+Known shared blockers, not caused by these PRs: `origin/main`'s `apps/api/models.py` lacks `JobLog` / `ExportRecord` / `WorldShareLink`, so test modules fail at import and every PR is red there; the CI static-analysis gate also fails on pre-existing repository-wide counts.
+
+Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_compute_app_count` / `peak_gpu_memory_mb`, sampled via nvidia-smi during patch_match_stereo). Capped run now measured on GPU (cuda, 3 apps, 1342 MiB peak, 146.641 s vs 368.019 s baseline); cap stays opt-in/off (81 % fewer points). Remaining: (a) capture baseline device on the instrumented code, (b) fix the NaN-handling in `scripts/dense_cap_experiment.py` coverage step, (c) repair shared `apps/api/models.py` with its owner so CI can go green.
+
 ## Branch / Commit
 - Branch: `feat/day4-real-geometry-measurements` (from `main`, PR #395 MERGED)
 - Commit: `4c1c38d2` — "docs(recovery): add BA consolidation analysis (§4.3) and ops stash comparison (§4.1)" (tip); session commits `8aa06d06` (report + ledger final update), `55f78109` (occlusion tests), `59ca5a39` (report + ledger update), `36050335` (occlusion module), `5a51204a` (evidence_fusion.py refactor), `79c33276` (initial recovery report); prior `290ab106`, `4dc8d258`, `c10f9a2c`, `156f3e36`
@@ -200,3 +225,15 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - WS5 Second-capture workflow: SOLVED (scripts/real_photo_second_capture.py — V1->V2 from room_capture split, WorldDiff adds struct-plane-000, both versions independently loadable, lineage preserved).
 - WS6 Confidence audit: SOLVED — docs/audits/CONFIDENCE_AUDIT.md (perception/multi_engine_stage.py reports failed/timeout/skipped/cancelled engines with status+reason, never substitutes; perception/detection_adapter.py leaves calibrated_probability=None and is_calibrated=False — honest, no invented confidence; detection_adapter.py grounded via ontology_grounding.ground_label with honest resolved=False fallback).
 - WS7 Product acceptance: acceptance suite in tests/integration/ (test_export_acceptance.py 11 passed, test_acceptance_failure_injection.py 11 passed, test_golden_e2e_workflow.py 5 passed, test_real_photo_acceptance.py 1 skipped honestly).
+
+
+## 2026-12-11: PR recovery + P0 regression repair (OpenCode)
+
+- Baseline: origin/main a70c1490. 34 open PRs (#439-#472), all preservation snapshots.
+- Baseline focused suite: 72 passed, 1 deselected.
+- Closed 15 D-category PRs (#439/#441/#446/#447/#449/#450/#455/#456/#457/#458/#459/#460/#461/#463/#464) with documented reasons (pure duplicates / generated artifacts / catastrophic 268K-line deletion).
+- P0 #467 (pipeline cache): repaired on branch; 10 new cache-integrity tests pass, 41 combined pass. Comment added.
+- P0 #471 (tenant isolation): repaired in PR branch (0 -> 4 guards); 137 room-geometry + 4 adversarial tests pass. Comment added.
+- P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
+- Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
+- Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.

@@ -137,7 +137,8 @@ def scale_from_depth(result, estimate: DepthScaleEstimate) -> ScaledReconstructi
                                         color=p.color)
                      for p in sorted(result.points, key=lambda p: p.track_id)]
     scaled = ReconstructionResult(points=scaled_points, camera_poses=scaled_poses,
-                                  registration_status=result.registration_status)
+                                  registration_status=result.registration_status,
+                                  registration_stats=result.registration_stats)
     note = (f"metric scale from {DEVICE_DEPTH}: median metric depth / model z over {estimate.samples} samples in "
             f"{len(estimate.used_views)} frames = {mpu:.6f} m/unit (spread {estimate.ratio_spread:.3f})")
     diag = ScaleDiagnostics(state=ScaleState.METRIC, meters_per_unit=mpu, ratio_count=estimate.samples,

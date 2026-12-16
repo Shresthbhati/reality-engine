@@ -33,6 +33,7 @@ from apps.api.models import (
     ActivityEvent,
     CaptureRequest,
     Evidence,
+    ExportRecord,
     Location,
     Session,
     World,
@@ -817,6 +818,9 @@ async def entity_provenance(
         }
 
     session_ids = row.source_session_ids or []
+    # A generated entity was never built from the capture, however many sessions the version records.
+    if entity.provenance is Provenance.GENERATED:
+        session_ids = []
     if session_ids:
         res = await db.execute(select(Evidence).where(Evidence.session_id.in_(session_ids)))
         session_evidence = [
@@ -1390,6 +1394,37 @@ def _validate_commit_changes(changes: dict) -> dict:
     return validated
 
 
+@worlds.get("/{world_id}/derived-artifacts")
+async def list_derived_artifacts(
+    world_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+) -> dict:
+    """List world exports and identify those built from a version older than HEAD."""
+    w = await db.get(World, world_id)
+    if w is None:
+        raise HTTPException(404, "World not found")
+    enforce_project_isolation(w, auth)
+    stmt = select(ExportRecord).where(ExportRecord.world_id == world_id)
+    stmt = stmt.where((ExportRecord.tenant_id == w.team_id) | (ExportRecord.tenant_id.is_(None)))
+    records = (await db.execute(stmt.order_by(ExportRecord.created_at.desc()))).scalars().all()
+    artifacts = [
+        {
+            "artifact_id": record.id,
+            "kind": f"export:{record.format}",
+            "built_from_version_id": record.version_id,
+        }
+        for record in records
+    ]
+    from world_ir.correction_log import classify_artifacts
+
+    classified = classify_artifacts(artifacts, w.current_version_id or "")
+    return {
+        "world_id": world_id,
+        "current_version_id": w.current_version_id,
+        "artifacts": classified,
+        "stale_count": sum(1 for artifact in classified if artifact["stale"]),
+    }
+
+
 @worlds.post("/{world_id}/commit")
 async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)):
     """Apply a correction to a world entity and persist as new WorldStore version.
@@ -1404,6 +1439,19 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     if w is None:
         raise HTTPException(404, "World not found")
     enforce_project_isolation(w, auth)
+    # Validate the payload BEFORE the version preconditions: a malformed body is a 422 whatever
+    # base version it names (a raw NaN used to surface as a 428 "base version required").
+    validated = _validate_commit_changes(body.changes)
+    if body.commit_message is not None and len(body.commit_message) > 500:
+        raise HTTPException(422, "commit_message must be at most 500 chars")
+    if not body.parent_version_id or not body.parent_version_id.strip():
+        current = w.current_version_id or "unknown"
+        raise HTTPException(428, f"base version is required; current HEAD is '{current}'")
+    if body.parent_version_id != w.current_version_id:
+        raise HTTPException(
+            409,
+            f"parent version '{body.parent_version_id}' is stale; current HEAD is '{w.current_version_id}' -- reload and reapply",
+        )
 
     # Load current WorldIR
     worldir = await _load_worldir_from_store(w)
@@ -1415,9 +1463,6 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     if entity is None:
         raise HTTPException(404, f"Entity {body.entity_id} not found in world")
 
-    validated = _validate_commit_changes(body.changes)
-    if body.commit_message is not None and len(body.commit_message) > 500:
-        raise HTTPException(422, "commit_message must be at most 500 chars")
     # Unify identifiers (same invariant worldstore_service.commit_version
     # enforces): the WorldIR's own id is the application world id, so
     # on-disk versions filter by world and the DB mirror stays truthful.
@@ -1682,6 +1727,33 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     inherit_sessions = list(parent_row.source_session_ids or []) if parent_row is not None else []
 
     adoption_id = _wss.begin_adoption(w.id, effective_parent)
+    from world_ir.correction_log import stamp_correction
+
+    export_rows = (await db.execute(
+        select(ExportRecord).where(
+            ExportRecord.world_id == w.id,
+            (ExportRecord.tenant_id == w.team_id) | (ExportRecord.tenant_id.is_(None)),
+        )
+    )).scalars().all()
+    stamp_correction(
+        WorldIR.from_dict(base_snapshot),
+        worldir,
+        operation="commit",
+        actor_id=auth.user_id or "unknown",
+        actor_kind="user",
+        base_version_id=effective_parent,
+        new_version_id=adoption_id,
+        entity_ids=[body.entity_id],
+        note=body.commit_message,
+        artifacts=[
+            {
+                "artifact_id": record.id,
+                "kind": f"export:{record.format}",
+                "built_from_version_id": record.version_id,
+            }
+            for record in export_rows
+        ],
+    )
     try:
         stored = store.save_version(
             worldir, parent=effective_parent, version_id=adoption_id,

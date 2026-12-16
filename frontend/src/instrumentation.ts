@@ -13,29 +13,29 @@ export async function register(): Promise<void> {
 
   const origEmit = proto.emit;
   proto.emit = function patchedEmit(this: unknown, event: string | symbol, ...args: unknown[]): boolean {
-    if (event === "request" && args[0] && typeof args[0] === "object") {
-      const req = args[0] as {
-        socket?: { remoteAddress?: string };
-        headers?: Record<string, string | string[] | undefined>;
-      };
-      const hdr = (name: string): string | null => {
-        const val = req.headers?.[name];
-        if (Array.isArray(val)) return val.join(", ");
-        return typeof val === "string" ? val : null;
-      };
-      return runWithRequestPeer(
-        {
-          peerIp: req.socket?.remoteAddress ?? null,
-          rawForwardedFor: hdr("x-forwarded-for"),
-          rawRealIp: hdr("x-real-ip"),
-          rawForwarded: hdr("forwarded"),
-          rawForwardedHost: hdr("x-forwarded-host"),
-          rawCfConnectingIp: hdr("cf-connecting-ip"),
-          rawTrueClientIp: hdr("true-client-ip"),
-        },
-        () => origEmit.apply(this, [event, ...args]),
-      );
+    if (event !== "request" || !args[0] || typeof args[0] !== "object") {
+      return origEmit.call(this, event, ...args);
     }
-    return origEmit.apply(this, [event, ...args]);
+    const req = args[0] as {
+      socket?: { remoteAddress?: string };
+      headers?: Record<string, string | string[] | undefined>;
+    };
+    const hdr = (name: string): string | null => {
+      const val = req.headers?.[name];
+      if (Array.isArray(val)) return val.join(", ");
+      return typeof val === "string" ? val : null;
+    };
+    return runWithRequestPeer(
+      {
+        peerIp: req.socket?.remoteAddress ?? null,
+        rawForwardedFor: hdr("x-forwarded-for"),
+        rawRealIp: hdr("x-real-ip"),
+        rawForwarded: hdr("forwarded"),
+        rawForwardedHost: hdr("x-forwarded-host"),
+        rawCfConnectingIp: hdr("cf-connecting-ip"),
+        rawTrueClientIp: hdr("true-client-ip"),
+      },
+      () => origEmit.call(this, event, ...args),
+    );
   };
 }

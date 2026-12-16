@@ -58,10 +58,17 @@ export function normalizeIp(raw: string | null | undefined): string {
   return ip;
 }
 
-export function isLoopbackIp(raw: string | null | undefined): boolean {
+export function isLoopbackAddress(raw: string | null | undefined): boolean {
   const ip = normalizeIp(raw);
-  return ip === "127.0.0.1" || ip === "::1" || ip === "localhost";
+  return ip === "127.0.0.1" || ip === "::1";
 }
+
+export function isLoopbackHostname(raw: string | null | undefined): boolean {
+  const host = normalizeIp(raw);
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
+}
+
+export const isLoopbackIp = isLoopbackAddress;
 
 function hostnameFromHostHeader(hostHeader: string | null): string {
   if (!hostHeader) return "";
@@ -123,14 +130,14 @@ export function checkLocalMachineRequest(request: NextRequest): LocalMachineChec
   }
 
   const hostName = hostnameFromHostHeader(request.headers.get("host"));
-  if (hostName && !isLoopbackIp(hostName)) {
+  if (hostName && !isLoopbackHostname(hostName)) {
     return { allowed: false, reason: `non-loopback Host header (${hostName})` };
   }
 
   const originHeader = request.headers.get("origin");
   if (originHeader) {
     const originHost = hostnameFromOrigin(originHeader);
-    if (!isLoopbackIp(originHost)) {
+    if (!isLoopbackHostname(originHost)) {
       return { allowed: false, reason: `non-loopback Origin header (${originHost})` };
     }
   }
@@ -149,32 +156,54 @@ export function checkLocalMachineRequest(request: NextRequest): LocalMachineChec
 
   if (isTrustedProxyPeer) {
     // Only when the immediate TCP peer is an explicitly trusted (and secret-authenticated, if configured) proxy
-    // do we inspect forwarding headers, and even then the client IP must be loopback.
-    const xff = parseForwardedForList(peer.rawForwardedFor ?? request.headers.get("x-forwarded-for"));
-    const xRealIp = peer.rawRealIp ?? request.headers.get("x-real-ip");
-    const clientIp = xff[0] ?? (xRealIp ? normalizeIp(xRealIp) : "");
-    if (!clientIp || !isLoopbackIp(clientIp)) {
+    // do we inspect raw forwarding headers captured before Next.js base-server mutates them.
+    if (peer.rawForwarded !== null) {
+      return { allowed: false, reason: "unsupported Forwarded header on trusted proxy request" };
+    }
+    if (peer.rawCfConnectingIp !== null && !isLoopbackAddress(peer.rawCfConnectingIp)) {
+      return { allowed: false, reason: "cf-connecting-ip is not loopback" };
+    }
+    if (peer.rawTrueClientIp !== null && !isLoopbackAddress(peer.rawTrueClientIp)) {
+      return { allowed: false, reason: "true-client-ip is not loopback" };
+    }
+    const xff = parseForwardedForList(peer.rawForwardedFor);
+    // Walk right-to-left past any trusted proxies to find the true client IP (prevents leftmost XFF spoofing).
+    let xffClientIp = "";
+    for (let i = xff.length - 1; i >= 0; i--) {
+      if (!trustedProxies.has(xff[i])) {
+        xffClientIp = xff[i];
+        break;
+      }
+    }
+    const xRealIp = peer.rawRealIp !== null ? normalizeIp(peer.rawRealIp) : "";
+    if (peer.rawRealIp !== null && !isLoopbackAddress(xRealIp)) {
+      return { allowed: false, reason: "forwarded x-real-ip is not loopback" };
+    }
+    if (peer.rawForwardedFor !== null && (!xffClientIp || !isLoopbackAddress(xffClientIp))) {
       return { allowed: false, reason: "forwarded client is not loopback" };
     }
-    if (peer.rawForwardedHost && !isLoopbackIp(hostnameFromHostHeader(peer.rawForwardedHost))) {
+    const clientIp = xffClientIp || xRealIp;
+    if (!clientIp || !isLoopbackAddress(clientIp)) {
+      return { allowed: false, reason: "forwarded client is not loopback" };
+    }
+    if (peer.rawForwardedHost !== null && !isLoopbackHostname(hostnameFromHostHeader(peer.rawForwardedHost))) {
       return { allowed: false, reason: "forwarded host is not loopback" };
     }
     return { allowed: true, reason: "trusted proxy loopback client" };
   }
 
   // No validated trusted proxy: require direct loopback TCP peer AND zero client-supplied forwarding headers.
-  if (!isLoopbackIp(peer.peerIp)) {
+  if (!isLoopbackAddress(peer.peerIp)) {
     return { allowed: false, reason: `non-loopback peer (${normalizeIp(peer.peerIp)})` };
   }
 
-  const hasUntrustedForwarding = Boolean(
-    peer.rawForwardedFor ||
-      peer.rawRealIp ||
-      peer.rawForwarded ||
-      peer.rawForwardedHost ||
-      peer.rawCfConnectingIp ||
-      peer.rawTrueClientIp,
-  );
+  const hasUntrustedForwarding =
+    peer.rawForwardedFor !== null ||
+    peer.rawRealIp !== null ||
+    peer.rawForwarded !== null ||
+    peer.rawForwardedHost !== null ||
+    peer.rawCfConnectingIp !== null ||
+    peer.rawTrueClientIp !== null;
   if (hasUntrustedForwarding) {
     return { allowed: false, reason: "untrusted forwarding headers present on local-only request" };
   }

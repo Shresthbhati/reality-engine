@@ -1,7 +1,6 @@
 """Backend authorization tests for local-only endpoints (/from-path, /system/tools*)."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import cv2

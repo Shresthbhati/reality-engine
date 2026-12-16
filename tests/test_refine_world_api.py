@@ -276,6 +276,7 @@ async def test_startup_registers_redetect_crop_and_refuses_without_real_image(tm
         assert stored["entities"]["almirah"]["custom_properties"]["attributes"]["lock_type"]["value"] == "numpad"
     finally:
         unregister_engine(RefinementKind.REDETECT_CROP)
+        unregister_engine(RefinementKind.SEGMENT)
 
 
 @pytest.mark.asyncio
@@ -314,3 +315,199 @@ def test_redetect_unload_hook_really_releases_the_grounding_dino_model(monkeypat
     monkeypatch.setattr(open_vocab_furniture, "unload_open_vocab_furniture", lambda: calls.append(1))
     redetect_crop_engine._unload_grounding_dino()
     assert calls == [1]
+
+
+@pytest.mark.asyncio
+async def test_refine_releases_model_pool_on_asyncio_cancellation():
+    import asyncio
+    import threading
+    from unittest.mock import MagicMock
+
+    from apps.api.db import get_sessionmaker
+    from apps.api.routes_worlds_refine import RefineIn, refine_world
+
+    started = threading.Event()
+    unloaded: list[str] = []
+
+    def slow_engine(task, world):
+        started.set()
+        threading.Event().wait(0.2)
+        return False
+
+    register_engine(
+        RefinementKind.REDETECT_CROP,
+        slow_engine,
+        model_name="slow_model",
+        vram_mb=1500.0,
+        unload=lambda: unloaded.append("slow_model"),
+    )
+    try:
+        wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
+        auth = MagicMock(tenant_id="default", user_id="u1")
+        async with get_sessionmaker()() as db:
+            coro = refine_world(wid, RefineIn(vram_budget_mb=2000.0), db=db, auth=auth)
+            task = asyncio.create_task(coro)
+            while not started.is_set():
+                await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        # Wait briefly for the worker thread's ModelPool.acquire except-block to run unload.
+        for _ in range(30):
+            if unloaded:
+                break
+            await asyncio.sleep(0.02)
+        assert unloaded == ["slow_model"]
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+
+
+@pytest.mark.asyncio
+async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
+    import numpy as np
+    from PIL import Image
+
+    from apps.api.main import app
+    from perception.segmentation.sam2_box_prompter import Sam2Unavailable
+    from perception.segmentation.sam2_segment_engine import sam2_segment_engine
+
+    img_path = tmp_path / "room.png"
+    Image.new("RGB", (120, 120), (80, 90, 100)).save(img_path)
+
+    # 1. Unavailable when Sam2Unavailable is raised or no image/bbox exists -> tasks_unavailable == 1, committed == False
+    def _unavail_prompter():
+        class _P:
+            def masks_for_boxes(self, _im, _boxes):
+                raise Sam2Unavailable("missing sam2")
+        return _P()
+
+    register_engine(
+        RefinementKind.SEGMENT,
+        lambda t, w: sam2_segment_engine(t, w, prompter_factory=_unavail_prompter),
+        model_name="sam2_1_hiera_small_fp32",
+    )
+    try:
+        client = TestClient(app)
+        wid_missing = await _make_world({"sofa": {"eligible_for_mask": True}})
+        r_missing = client.post(f"/api/worlds/{wid_missing}/refine", json={"vram_budget_mb": 1000.0})
+        assert r_missing.status_code == 200
+        b_missing = r_missing.json()
+        assert b_missing["committed"] is False
+        assert b_missing["report"]["tasks_unavailable"] == 1
+        assert b_missing["report"]["stop_reason"] == "no_executor_available"
+    finally:
+        unregister_engine(RefinementKind.SEGMENT)
+
+    # 2. Empty mask from prompter -> no-change (committed == False, tasks_succeeded == 0)
+    def _empty_prompter():
+        class _P:
+            def masks_for_boxes(self, _im, _boxes):
+                return [np.zeros((120, 120), dtype=bool)]
+        return _P()
+
+    register_engine(
+        RefinementKind.SEGMENT,
+        lambda t, w: sam2_segment_engine(t, w, prompter_factory=_empty_prompter),
+        model_name="sam2_1_hiera_small_fp32",
+    )
+    try:
+        client = TestClient(app)
+        wid_empty = await _make_world({
+            "sofa": {
+                "eligible_for_mask": True,
+                "crop_image_path": str(img_path),
+                "crop_bbox_px": [10, 10, 90, 90],
+            }
+        })
+        r_empty = client.post(f"/api/worlds/{wid_empty}/refine", json={"vram_budget_mb": 1000.0, "max_iterations": 2})
+        assert r_empty.status_code == 200
+        b_empty = r_empty.json()
+        assert b_empty["committed"] is False
+        assert b_empty["report"]["tasks_succeeded"] == 0
+        assert b_empty["report"]["vram_used_mb"] == 538.0
+    finally:
+        unregister_engine(RefinementKind.SEGMENT)
+
+    # 3. Valid mask -> commits VISUAL_MASK + topology + 538 MB ModelPool tracking + license/weight diagnostics
+    def _valid_prompter():
+        class _P:
+            def masks_for_boxes(self, _im, _boxes):
+                m = np.zeros((120, 120), dtype=bool)
+                m[20:80, 20:80] = True
+                return [m]
+        return _P()
+
+    register_engine(
+        RefinementKind.SEGMENT,
+        lambda t, w: sam2_segment_engine(t, w, prompter_factory=_valid_prompter),
+        model_name="sam2_1_hiera_small_fp32",
+        license="Apache-2.0",
+        weight_available=True,
+    )
+    try:
+        client = TestClient(app)
+        wid_ok = await _make_world({
+            "sofa": {
+                "eligible_for_mask": True,
+                "crop_image_path": str(img_path),
+                "crop_bbox_px": [10, 10, 90, 90],
+            }
+        })
+        # 3a. VRAM budget refusal (< 538 MB)
+        r_refused = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 100.0})
+        assert r_refused.status_code == 200
+        b_refused = r_refused.json()
+        assert b_refused["committed"] is False
+        assert b_refused["report"]["tasks_unavailable"] == 1
+        assert b_refused["report"]["stop_reason"] == "no_executor_available"
+
+        # 3b. Success within budget
+        r_ok = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 1000.0})
+        assert r_ok.status_code == 200
+        b_ok = r_ok.json()
+        assert b_ok["committed"] is True
+        assert b_ok["report"]["tasks_succeeded"] == 1
+        assert b_ok["report"]["vram_used_mb"] == 538.0
+        assert b_ok["report"]["loaded_models"] == ["sam2_1_hiera_small_fp32"]
+        diag = b_ok["report"]["engine_diagnostics"]["segment"]
+        assert diag["license"] == "Apache-2.0"
+        assert diag["weight_available"] is True
+        assert diag["vram_mb"] == 538.0
+        stored = client.get(f"/api/worlds/{wid_ok}/worldir").json()
+        seg = stored["entities"]["sofa"]["custom_properties"]["segmentation"]
+        assert seg["mask_state"] == "visual_mask"
+        assert seg["backend"] == "sam2.1-hiera-small"
+        assert seg["is_visual_mask"] is True
+        # Persistence & reload check via /versions and /worlds/{id}
+        assert _head(client, wid_ok) == b_ok["version_id"]
+        versions = client.get(f"/api/worlds/{wid_ok}/versions").json()
+        assert any(v["id"] == b_ok["version_id"] and v.get("label") == "refinement" for v in versions)
+    finally:
+        unregister_engine(RefinementKind.SEGMENT)
+
+    # 4. Missing weights via availability_probe=False -> unavailable (None)
+    register_engine(
+        RefinementKind.SEGMENT,
+        lambda t, w: sam2_segment_engine(t, w, availability_probe=lambda: False),
+        model_name="sam2_1_hiera_small_fp32",
+        license="Apache-2.0",
+        weight_available=False,
+        unavailable_reason="sam2.1-hiera-small weights not cached",
+    )
+    try:
+        client = TestClient(app)
+        wid_nowt = await _make_world({
+            "sofa": {
+                "eligible_for_mask": True,
+                "crop_image_path": str(img_path),
+                "crop_bbox_px": [10, 10, 90, 90],
+            }
+        })
+        r_nowt = client.post(f"/api/worlds/{wid_nowt}/refine", json={"vram_budget_mb": 1000.0})
+        assert r_nowt.status_code == 200
+        b_nowt = r_nowt.json()
+        assert b_nowt["committed"] is False
+        assert b_nowt["report"]["tasks_unavailable"] == 1
+        assert b_nowt["report"]["engine_diagnostics"]["segment"]["weight_available"] is False
+    finally:
+        unregister_engine(RefinementKind.SEGMENT)

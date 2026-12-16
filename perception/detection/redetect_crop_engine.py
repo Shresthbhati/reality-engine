@@ -145,15 +145,33 @@ def grounded_redetect_crop_engine(
 
 
 def register_default_refinement_engines() -> list[str]:
-    """Register available real specialist engines (currently ``redetect_crop`` via Grounding DINO)."""
-    if RefinementKind.REDETECT_CROP.value in registered_kinds():
-        return registered_kinds()
-    gd = real_models_by_name().get("grounding_dino")
-    if gd is not None and gd.status == "available":
-        register_engine(
-            RefinementKind.REDETECT_CROP,
-            grounded_redetect_crop_engine,
-            model_name="grounding_dino_tiny_fp16",
-            unload=_unload_grounding_dino,
-        )
+    """Register available real specialist engines (``redetect_crop`` via Grounding DINO, ``segment`` via SAM 2)."""
+    models = real_models_by_name()
+    if RefinementKind.REDETECT_CROP.value not in registered_kinds():
+        gd = models.get("grounding_dino")
+        if gd is not None and gd.status == "available":
+            register_engine(
+                RefinementKind.REDETECT_CROP,
+                grounded_redetect_crop_engine,
+                model_name="grounding_dino_tiny_fp16",
+                unload=_unload_grounding_dino,
+                license="Apache-2.0",
+                weight_available=True,
+            )
+    if RefinementKind.SEGMENT.value not in registered_kinds():
+        sam2 = models.get("sam2_hf")
+        if sam2 is not None and sam2.status == "available":
+            from perception.segmentation.sam2_segment_engine import (
+                sam2_segment_engine,
+                unload_shared_sam2_prompter,
+            )
+
+            register_engine(
+                RefinementKind.SEGMENT,
+                sam2_segment_engine,
+                model_name="sam2_1_hiera_small_fp32",
+                unload=unload_shared_sam2_prompter,
+                license="Apache-2.0",
+                weight_available=True,
+            )
     return registered_kinds()

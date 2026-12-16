@@ -10,7 +10,13 @@ from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional
 
 #: measured on the 6 GB RTX 4050 (BUILD_SPEC B13)
-MEASURED_VRAM_MB = {"grounding_dino_tiny_fp16": 1700.0, "dpt_hybrid": 680.0, "depth_anything_v2_small_fp16": 420.0, "mask_rcnn": 1550.0}
+MEASURED_VRAM_MB = {
+    "grounding_dino_tiny_fp16": 1700.0,
+    "dpt_hybrid": 680.0,
+    "depth_anything_v2_small_fp16": 420.0,
+    "mask_rcnn": 1550.0,
+    "sam2_1_hiera_small_fp32": 538.0,
+}
 
 
 class ResourceUnavailable(RuntimeError):

@@ -5,6 +5,72 @@ from __future__ import annotations
 import numpy as np
 
 
+def _diagnostics(corro, track, *, groups=None, unobs=None, reference=True):
+    from scripts.run_multi_engine_real_capture import _bridge_diagnostics
+
+    return _bridge_diagnostics(corro, track, groups or [["a.jpg", "b.jpg"]], unobs or [],
+                               reference_available=reference)
+
+
+def _corro(status, bridge_ref, cross_ref):
+    return {"bridges": [{
+        "a": "a.jpg", "b": "b.jpg", "status": status, "side": ["a.jpg"],
+        "bridge_ref_residual_deg": bridge_ref,
+        "corroborators": [] if status == "contradicted" else [{"pair": ["a.jpg", "c.jpg"], "inliers": 50,
+                                                               "ref_residual_deg": cross_ref}],
+        "contradictors": [{"pair": ["a.jpg", "c.jpg"], "inliers": 50, "ref_residual_deg": cross_ref}]
+        if status == "contradicted" else []}]}
+
+
+def test_bridge_diagnostics_call_out_a_bad_candidate_pair():
+    """Bridge far from the reference while cross pairs agree with it -> the
+    candidate pair itself is the bad one, and the guidance says retake."""
+    track = [{"a": "a.jpg", "b": "b.jpg", "track_status": "track_contradicted",
+              "pairs": [{"pair": ["a.jpg", "c.jpg"], "role": "cross", "median_reprojection_px": 30.0}]}]
+    out = _diagnostics(_corro("contradicted", 176.0, 2.0), track)
+    entry = out["bridges"][0]
+    assert entry["classification"] == "bad_bridge_pair"
+    assert "retake/add overlapping views" in entry["guidance"]
+    assert "link evidence contradicts" in entry["guidance"]
+    # The bridge pair is scored for the report but never used as corroboration.
+    assert all(p["pair"] != ["a.jpg", "b.jpg"] for p in entry["cross_pairs"])
+
+
+def test_bridge_diagnostics_suspects_repeated_texture():
+    """Bridge agrees with the reference but the cross pairs scatter -> the
+    cross evidence is self-inconsistent, so no link is claimed either."""
+    track = [{"a": "a.jpg", "b": "b.jpg", "track_status": "track_contradicted",
+              "pairs": [{"pair": ["a.jpg", "c.jpg"], "role": "cross", "median_reprojection_px": 90.0}]}]
+    out = _diagnostics(_corro("contradicted", 2.0, 60.0), track)
+    assert out["bridges"][0]["classification"] == "repeated_texture_suspected"
+
+
+def test_bridge_diagnostics_without_a_reference_stays_generic():
+    out = _diagnostics(_corro("contradicted", None, None), [], reference=False)
+    assert out["bridges"][0]["classification"] == "link_evidence_contradicts"
+    assert out["reference_scored"] is False
+
+
+def test_bridge_diagnostics_verified_and_insufficient():
+    verified = _diagnostics(_corro("corroborated", 1.0, 1.0),
+                            [{"a": "a.jpg", "b": "b.jpg", "track_status": "track_corroborated", "pairs": []}])
+    assert verified["bridges"][0]["classification"] == "bridge_verified_by_measured_evidence"
+    insufficient = _diagnostics(_corro("sole_bridge_unverified", None, None), [])
+    assert insufficient["bridges"][0]["classification"] == "insufficient_evidence"
+    assert "not enough evidence" in insufficient["bridges"][0]["guidance"]
+
+
+def test_bridge_diagnostics_names_disconnected_groups_and_unobservable_cameras():
+    out = _diagnostics(_corro("contradicted", 176.0, 2.0), [],
+                       groups=[["a.jpg", "b.jpg"], ["c.jpg"]],
+                       unobs=[{"camera": "c.jpg", "reason": "in disconnected component 1"}])
+    groups = out["groups"]
+    assert groups[0]["reason"].startswith("largest component")
+    assert groups[1]["reason"].startswith("no accepted pair links")
+    assert groups[1]["unobservable"] == [{"camera": "c.jpg", "reason": "in disconnected component 1"}]
+    assert out["summary"]["n_bridges"] == 1
+
+
 def test_harness_machine_metadata_is_measured_not_estimated():
     """The harness report carries the machine/model metadata and the process
     memory it actually measured; an unmeasurable value is None, never a guess."""
@@ -98,8 +164,18 @@ def test_harness_ba_excludes_pairs_crossing_contradicted_bridge_cut():
     out = _bundle_adjustment_stage(images, rows, intrinsics, pose_graph, None, bc)
     assert out["status"] == "optimised", out.get("message") or out.get("reason")
     assert out["bridge_cuts_excluded"] == [
-        {"a": "img0.jpg", "b": "img1.jpg", "status": "contradicted", "side": ["img0.jpg"]}]
+        {"a": "img0.jpg", "b": "img1.jpg", "status": "contradicted", "side": ["img0.jpg"],
+         "exclusion_source": "rotation"}]
     assert out["bridge_excluded_pairs"] == [["img0.jpg", "img1.jpg"], ["img0.jpg", "img2.jpg"]]
+
+    # A cut contradicted only at track level is excluded too (a placement that
+    # does not reproject must not form tracks), with its own source recorded.
+    out2 = _bundle_adjustment_stage(
+        images, rows, intrinsics, pose_graph, None, bc,
+        extra_bridge_cuts=[{"a": "img1.jpg", "b": "img2.jpg", "status": "track_contradicted",
+                            "side": ["img1.jpg", "img2.jpg"], "exclusion_source": "track"}])
+    sources = {c["exclusion_source"] for c in out2["bridge_cuts_excluded"]}
+    assert sources == {"rotation", "track"}, out2["bridge_cuts_excluded"]
     # Track-level evidence is reported alongside: only 6 cross correspondences
     # here, below the corroboration floor, so the verdict stays insufficient.
     assert out["bridge_track_evidence"][0]["track_status"] == "insufficient_evidence"

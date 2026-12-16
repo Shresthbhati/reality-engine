@@ -126,8 +126,9 @@ def export_to_obj(
             if m.color_rgb:
                 rgb = m.color_rgb
                 if any(c > 1.0 for c in rgb):
-                    rgb = [c / 255.0 for c in rgb]
-                color = tuple(rgb[:3])
+                    color = (rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0)
+                else:
+                    color = (float(rgb[0]), float(rgb[1]), float(rgb[2]))
         elif isinstance(entity.custom_properties, dict):
             app = entity.custom_properties.get("appearance")
             if isinstance(app, dict) and "color_rgb" in app:
@@ -137,14 +138,16 @@ def export_to_obj(
                     c_rgb = [float(c) for c in rgb[:3]]
                     if any(c > 1.0 for c in c_rgb):
                         c_rgb = [c / 255.0 for c in c_rgb]
-                    color = tuple(c_rgb)
+                    color = (c_rgb[0], c_rgb[1], c_rgb[2])
 
         if mat_name == "default_material":  # no authored material: name it by surface type (same defaults as the glTF export)
             from exporters.gltf.exporter import _SURFACE_DEFAULTS
 
             kind = getattr(entity.type, "value", None)
             if kind in _SURFACE_DEFAULTS:
-                mat_name, color = f"surface_{kind}", tuple(_SURFACE_DEFAULTS[kind][0])
+                _surface_color = _SURFACE_DEFAULTS[kind][0]
+                mat_name = f"surface_{kind}"
+                color = (_surface_color[0], _surface_color[1], _surface_color[2])
 
         if mat_name not in materials_defined:
             materials_defined.add(mat_name)

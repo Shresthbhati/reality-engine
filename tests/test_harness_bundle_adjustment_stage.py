@@ -100,6 +100,10 @@ def test_harness_ba_excludes_pairs_crossing_contradicted_bridge_cut():
     assert out["bridge_cuts_excluded"] == [
         {"a": "img0.jpg", "b": "img1.jpg", "status": "contradicted", "side": ["img0.jpg"]}]
     assert out["bridge_excluded_pairs"] == [["img0.jpg", "img1.jpg"], ["img0.jpg", "img2.jpg"]]
+    # Track-level evidence is reported alongside: only 6 cross correspondences
+    # here, below the corroboration floor, so the verdict stays insufficient.
+    assert out["bridge_track_evidence"][0]["track_status"] == "insufficient_evidence"
+    assert out["bridge_track_evidence"][0]["rotation_status"] == "contradicted"
 
 
 def _bridge_scene(candidate_angle_deg):
@@ -158,3 +162,67 @@ def test_bridge_corroboration_disagreeing_candidate_contradicts():
     out = _bridge_scene(math.radians(120.0))
     assert out["status"] == "contradicted_bridges"
     assert out["bridges"][0]["status"] == "contradicted"
+
+
+# --- track-level bridge evidence (_bridge_track_scores) --------------------
+#
+# Rotation residuals say whether cross pairs agree with the bridge-implied
+# placement rotationally; track-level scoring triangulates independent
+# cross-pair correspondences under that placement and checks cheirality +
+# reprojection. The bridge pair itself never counts as its own evidence.
+
+def _track_scene(cross_mode):
+    """Cameras img0|img1,img2 with cut side={img0}; bridge pair img0-img1 and
+    one independent cross pair img0-img2 (36 correspondences unless trimmed).
+    cross_mode: 'consistent' | 'shuffled' | 'sparse' | 'absent'."""
+    from scripts.run_multi_engine_real_capture import _bridge_track_scores
+
+    centres_w = {"img0.jpg": np.array([-1.0, 0, 0]), "img1.jpg": np.array([0.0, 0, 0]),
+                 "img2.jpg": np.array([1.0, 0, 0])}
+    intr = {n: {"fx": 800.0, "fy": 800.0, "cx": 320.0, "cy": 240.0, "width": 640, "height": 480}
+            for n in centres_w}
+    poses = {n: (np.eye(3), -centres_w[n]) for n in centres_w}
+    pts3d = [np.array([x, y, 4.0]) for x in np.linspace(-1.5, 1.5, 6)
+             for y in np.linspace(-1, 1, 6)]
+
+    def proj(img, X):
+        rel = X - centres_w[img]
+        return [800.0 * rel[0] / rel[2] + 320.0, 800.0 * rel[1] / rel[2] + 240.0]
+
+    def row(a, b, pb=None, limit=None):
+        pa = [proj(a, X) for X in pts3d]
+        pb = [proj(b, X) for X in pts3d] if pb is None else pb
+        if limit:
+            pa, pb = pa[:limit], pb[:limit]
+        return {"a": a, "b": b, "inlier_points_a": pa, "inlier_points_b": pb}
+
+    rows = [row("img0.jpg", "img1.jpg")]  # the bridge pair itself
+    if cross_mode == "consistent":
+        rows.append(row("img0.jpg", "img2.jpg"))
+    elif cross_mode == "shuffled":
+        rows.append(row("img0.jpg", "img2.jpg",
+                        pb=[proj("img2.jpg", X) for X in reversed(pts3d)]))
+    elif cross_mode == "sparse":
+        rows.append(row("img0.jpg", "img2.jpg", limit=5))
+    cuts = [{"a": "img0.jpg", "b": "img1.jpg", "status": "contradicted", "side": ["img0.jpg"]}]
+    return _bridge_track_scores(cuts, rows, poses, intr)[0]
+
+
+def test_bridge_track_evidence_consistent_cross_pair_corroborates():
+    out = _track_scene("consistent")
+    assert out["track_status"] == "track_corroborated"
+    cross = [p for p in out["pairs"] if p["role"] == "cross"]
+    assert cross and cross[0]["n_triangulated"] >= 30
+    assert cross[0]["median_reprojection_px"] <= 2.0
+
+
+def test_bridge_track_evidence_shuffled_cross_pair_contradicts():
+    out = _track_scene("shuffled")
+    assert out["track_status"] == "track_contradicted"
+    cross = [p for p in out["pairs"] if p["role"] == "cross"]
+    assert cross and cross[0]["median_reprojection_px"] > 5.0
+
+
+def test_bridge_track_evidence_sparse_or_absent_is_insufficient():
+    assert _track_scene("sparse")["track_status"] == "insufficient_evidence"
+    assert _track_scene("absent")["track_status"] == "insufficient_evidence"

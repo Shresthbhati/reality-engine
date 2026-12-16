@@ -572,6 +572,101 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
     return {"status": overall, "n_bridges": len(report), "bridges": report}
 
 
+def _bridge_track_scores(excluded_cuts, pair_rows, global_poses, intrinsics_by_name,
+                         *, max_points_per_pair: int = 256):
+    """Track-level verdict per excluded bridge cut, from independent pairs.
+
+    For every measured pair crossing a contradicted/sole-unverified bridge
+    cut (other than the bridge pair itself -- a pair never corroborates its
+    own placement), triangulate its inlier correspondences under the
+    bridge-implied GLOBAL poses (pose-graph rotations + tree-propagated
+    centres over the full accepted graph) and measure cheirality and
+    reprojection error. Independent cross tracks that triangulate in front
+    of both cameras at low reprojection error corroborate the placement in
+    3D, which rotation residuals alone cannot show; cross tracks that fail
+    cheirality or reproject badly contradict it. Small or ambiguous samples
+    are reported as insufficient evidence -- never rounded up to a verdict.
+
+    Returns one dict per cut: rotation_status (from _bridge_corroboration),
+    track_status in {track_corroborated, track_contradicted,
+    insufficient_evidence}, and per-pair measurements.
+    """
+    import numpy as np
+
+    def _name(x):
+        return Path(str(x)).name
+
+    def _score_pair(row):
+        pa = row.get("inlier_points_a") or []
+        pb = row.get("inlier_points_b") or []
+        n = min(len(pa), len(pb))
+        if n == 0:
+            return {"n_points": 0, "n_triangulated": 0, "cheirality_fraction": 0.0,
+                    "median_reprojection_px": None}
+        stride = max(1, n // max_points_per_pair)
+        idx = range(0, n, stride)
+        na, nb = _name(row["a"]), _name(row["b"])
+        ia, ib = intrinsics_by_name.get(na), intrinsics_by_name.get(nb)
+        # intrinsics_by_name may be keyed by full path; resolve by basename.
+        if ia is None:
+            ia = next((v for k, v in intrinsics_by_name.items() if _name(k) == na), None)
+        if ib is None:
+            ib = next((v for k, v in intrinsics_by_name.items() if _name(k) == nb), None)
+        if ia is None or ib is None or na not in global_poses or nb not in global_poses:
+            return {"n_points": int(n), "n_triangulated": 0, "cheirality_fraction": 0.0,
+                    "median_reprojection_px": None, "reason": "camera pose/intrinsics unavailable"}
+        Ra, ta = global_poses[na]
+        Rb, tb = global_poses[nb]
+        errs: list[float] = []
+        n_tri = 0
+        n_sampled = 0
+        for i in idx:
+            n_sampled += 1
+            xa, ya = _undistort_normalised(float(pa[i][0]), float(pa[i][1]), ia)
+            xb, yb = _undistort_normalised(float(pb[i][0]), float(pb[i][1]), ib)
+            X = _triangulate_dlt([(Ra, ta, xa, ya), (Rb, tb, xb, yb)])
+            if X is None:
+                continue
+            n_tri += 1
+            for (R, t, xn, yn, intr) in ((Ra, ta, xa, ya, ia), (Rb, tb, xb, yb, ib)):
+                Xc = R @ X + t
+                errs.append(float(np.hypot(Xc[0] / Xc[2] - xn, Xc[1] / Xc[2] - yn)) * float(intr["fx"]))
+        return {"n_points": int(n), "n_sampled": int(n_sampled), "n_triangulated": int(n_tri),
+                "cheirality_fraction": round(n_tri / n_sampled, 4) if n_sampled else 0.0,
+                "median_reprojection_px": round(float(np.median(errs)), 4) if errs else None}
+
+    report = []
+    for cut in excluded_cuts:
+        side = {_name(s) for s in cut.get("side") or []}
+        bridge_pair = frozenset((_name(cut.get("a", "")), _name(cut.get("b", ""))))
+        pair_entries = []
+        verdict = "insufficient_evidence"
+        saw_contradiction = False
+        for row in pair_rows:
+            na, nb = _name(row.get("a", "")), _name(row.get("b", ""))
+            if (na in side) == (nb in side):
+                continue
+            role = "bridge" if frozenset((na, nb)) == bridge_pair else "cross"
+            m = _score_pair(row)
+            entry = {"pair": [na, nb], "role": role, **m}
+            pair_entries.append(entry)
+            if role != "cross":
+                continue
+            med = m["median_reprojection_px"]
+            if (m["n_triangulated"] >= 30 and med is not None and med <= 2.0
+                    and m["cheirality_fraction"] >= 0.8):
+                verdict = "track_corroborated"
+            elif m["n_points"] >= 10 and (m["cheirality_fraction"] < 0.5
+                    or (m["n_triangulated"] >= 10 and med is not None and med > 5.0)):
+                saw_contradiction = True
+        if verdict != "track_corroborated" and saw_contradiction:
+            verdict = "track_contradicted"
+        report.append({"a": _name(cut.get("a", "")), "b": _name(cut.get("b", "")),
+                       "rotation_status": cut.get("status"), "track_status": verdict,
+                       "side_size": len(side), "pairs": pair_entries})
+    return report
+
+
 def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, reference,
                              bridge_corroboration=None):
     """True bundle adjustment over measured tracks, scored vs the reference model.
@@ -724,6 +819,43 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             if s in rotations and s in centres and s in intr_by_image:
                 R = rotations[s]
                 cams_init[s] = (R, -R @ centres[s])
+
+        # --- track-level bridge evidence: global poses over the FULL graph
+        # (bridge-implied placement), then independent cross pairs crossing
+        # each excluded cut are triangulated and scored. This never feeds
+        # back into exclusion for this run; it is reported evidence about
+        # whether the rotation-level verdict holds in 3D.
+        bridge_track_evidence: list[dict[str, Any]] = []
+        if excluded_cuts:
+            adj_global: dict[str, list] = {}
+            for r in best_rows:
+                rp = r.get("relative_pose") or {}
+                if not rp.get("t_unit"):
+                    continue
+                a, b = str(r["a"]), str(r["b"])
+                if a not in rotations or b not in rotations:
+                    continue
+                if frozenset((Path(a).name, Path(b).name)) in rejected:
+                    continue
+                d = -rotations[b].T @ np.asarray(rp["t_unit"], dtype=float)
+                adj_global.setdefault(a, []).append((b, d, r["inliers"] or 0))
+                adj_global.setdefault(b, []).append((a, -d, r["inliers"] or 0))
+            centres_global: dict[str, np.ndarray] = {}
+            for start in sorted(rotations):
+                if start in centres_global or start not in adj_global:
+                    continue
+                centres_global[start] = np.zeros(3)
+                queue = [start]
+                while queue:
+                    cur = queue.pop(0)
+                    for nb, d, _w in sorted(adj_global.get(cur, []), key=lambda x: -x[2]):
+                        if nb not in centres_global:
+                            centres_global[nb] = centres_global[cur] + d
+                            queue.append(nb)
+            global_poses = {Path(s).name: (rotations[s], -rotations[s] @ centres_global[s])
+                            for s in centres_global if s in intr_by_image}
+            bridge_track_evidence = _bridge_track_scores(
+                excluded_cuts, best_rows, global_poses, intr_by_image)
 
         # --- triangulate track points from the initial poses (cheirality-checked)
         points_init: dict[str, np.ndarray] = {}
@@ -899,6 +1031,7 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             "score_vs_reference_before_ba": before,
             "score_vs_reference_after_ba": after,
             "bridge_cuts_excluded": excluded_cuts,
+            "bridge_track_evidence": bridge_track_evidence,
             "bridge_excluded_pairs": excluded_pair_names,
             "translation_solve_with_triangulated_points": translation_with_points,
             "seconds": round(_time.perf_counter() - t0, 2),

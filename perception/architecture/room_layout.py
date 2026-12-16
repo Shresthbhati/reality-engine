@@ -178,7 +178,7 @@ def solve_room_layout(
     theta, strength = dominant_angle(poly)
 
     # ---- one record per measured edge: line (point + unit direction), start vertex, snapped flag ----
-    edges = []
+    edges: List[Dict[str, Any]] = []
     for i in range(n):
         p, q = poly[i], poly[(i + 1) % n]
         length = math.hypot(q[0] - p[0], q[1] - p[1])
@@ -242,11 +242,11 @@ def solve_room_layout(
 
     # ---- corners = intersections of consecutive lines; keep the measured vertex when ill-conditioned or far ----
     m = len(edges)
-    verts = []
+    verts: List[Tuple[float, float]] = []
     for i in range(m):
         prev, cur = edges[i - 1], edges[i]
         x = _intersect(prev["mid"], prev["dir"], cur["mid"], cur["dir"])
-        v0 = cur["start"]
+        v0: Tuple[float, float] = cur["start"]
         if x is None or math.hypot(x[0] - v0[0], x[1] - v0[1]) > MAX_CORNER_SHIFT_M:
             x = v0
             warnings.append(f"corner {i}: kept the measured vertex (regularised corner ill-conditioned or too far)")

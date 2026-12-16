@@ -13,8 +13,13 @@ from provenance import Provenance
 from world_ir.constraints import check_architectural_constraints
 from world_ir.observations import AssociationState, ledger_of
 from world_ir.schema_v1 import EntityType
+from world_ir.unknown_region import is_unknown_region
 from world_ir.world_v1 import WorldIR
 from world_ir.uncertainty_model import EpistemicState, propagate_entity_uncertainty
+
+
+def _gap(region) -> str:
+    return f"{region.id}: unobserved region ({(region.custom_properties or {}).get('reason', 'reason not recorded')})"
 
 
 @dataclass(frozen=True)
@@ -36,7 +41,11 @@ class WorldCompletenessReport:
 
 def assess_world_completeness(world: WorldIR) -> WorldCompletenessReport:
     """Assess multi-dimensional completeness and surface what remains unknown."""
-    entities = list((world.entities or {}).values())
+    all_entities = list((world.entities or {}).values())
+    # A region nobody observed is a statement about what is MISSING: it must neither count as reconstructed
+    # coverage (its bounds-only box would read as geometry) nor vanish -- it is reported as a gap below.
+    unknown_regions = [e for e in all_entities if is_unknown_region(e)]
+    entities = [e for e in all_entities if not is_unknown_region(e)]
     n = len(entities)
     if n == 0:
         return WorldCompletenessReport(
@@ -49,7 +58,8 @@ def assess_world_completeness(world: WorldIR) -> WorldCompletenessReport:
             evidence_coverage=0.0,
             uncertainty_breakdown={s.value: 0 for s in EpistemicState},
             unresolved_contradictions=[],
-            unknown_gaps=["No entities have been compiled into this world yet."],
+            unknown_gaps=["No entities have been compiled into this world yet."]
+            + [_gap(e) for e in unknown_regions],
         )
 
     with_geom = sum(
@@ -87,14 +97,16 @@ def assess_world_completeness(world: WorldIR) -> WorldCompletenessReport:
             contradictions.append(f"ambiguous_association ({dec.observation_id}): {dec.reason}")
 
     breakdown: Dict[str, int] = {s.value: 0 for s in EpistemicState}
-    unknown_gaps: List[str] = []
+    unknown_gaps: List[str] = [_gap(e) for e in unknown_regions]
     for e in entities:
         prof = propagate_entity_uncertainty(world, e.id)
         breakdown[prof.existence.state.value] += 1
         if prof.existence.state is EpistemicState.UNKNOWN:
             unknown_gaps.append(f"{e.id}: existence provenance/confidence is unknown")
         elif prof.geometry.state is EpistemicState.UNKNOWN:
-            unknown_gaps.append(f"{e.id}: missing 3D geometry")
+            present = any(gid in world.geometries for gid in (e.geometry_ids or ()))
+            unknown_gaps.append(f"{e.id}: 3D geometry present but its confidence was never measured" if present
+                                else f"{e.id}: missing 3D geometry")
 
     for v in constraints:
         if v.severity == "warning":

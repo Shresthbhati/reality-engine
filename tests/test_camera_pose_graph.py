@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from engine.core.camera_pose_graph import cycle_residuals
 from perception.camera_pose_graph import (
     ReferencePose,
     compare_pair_rotations,
@@ -28,7 +29,6 @@ from perception.camera_pose_graph import (
     rotation_log,
     solve_pose_graph,
 )
-from reconstruction.camera_pose_graph import cycle_residuals
 
 
 def _rand_R(seed: int) -> np.ndarray:

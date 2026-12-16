@@ -36,6 +36,9 @@ from typing import Any
 
 import numpy as np
 
+from engine.core.camera_pose_graph import (  # noqa: F401 -- cycle_residuals re-exported here for existing importers
+    cycle_residuals,
+)
 from engine.core.rotations import (  # canonical home (engine.core); re-exported here
     rotation_angle_deg,
     rotation_exp,

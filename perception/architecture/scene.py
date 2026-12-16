@@ -203,6 +203,12 @@ def assemble_interior_scene(
         main_branch_id="branch-main-world-interior",
     )
     res = InteriorSceneResult(world=world)
+    # Record the up axis the planes were classified with: world_ir.validation (spatial relationship checks) reads it from
+    # metadata.compiled_from.up and otherwise assumes Y-up, which mis-measures every vertical gap in a Z-up scene.
+    if isinstance(world.metadata, dict):
+        cf = world.metadata.setdefault("compiled_from", {})
+        if isinstance(cf, dict):
+            cf.setdefault("up", [float(c) for c in up])
 
     # Furniture-scale horizontal planes: the role assignment is purely
     # per-plane tilt, so a table top or worktop with cameras above it

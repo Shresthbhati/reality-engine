@@ -128,3 +128,8 @@ def test_without_ceiling_points_ceiling_evidence_is_missing_not_invented():
 
 def test_validation_is_clean(scene):
     assert scene.validation_issues == []
+
+
+def test_scene_records_the_up_axis_it_was_assembled_with(scene):
+    # validation reads metadata.compiled_from.up; without it a Z-up scene was measured as Y-up (ceiling 2.5 m "outside" its room)
+    assert scene.world.metadata["compiled_from"]["up"] == [0.0, 0.0, 1.0]

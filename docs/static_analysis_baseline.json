@@ -46,9 +46,7 @@
   "exporters/boxes.py": 2,
   "exporters/cityjson/exporter.py": 4,
   "exporters/floorplan.py": 1,
-  "exporters/gltf/exporter.py": 7,
   "exporters/ifc_bridge.py": 1,
-  "exporters/usd/exporter.py": 8,
   "geometry/halfedge_mesh.py": 2,
   "geometry/kernels/manifold_kernel.py": 3,
   "perception/architecture/adapters.py": 3,
@@ -139,7 +137,7 @@
   "uncertainty/propagation.py": 15,
   "worldstore/tiles.py": 1
  },
- "mypy_total": 431,
+ "mypy_total": 416,
  "ruff_by_code": {
   "E402": 38,
   "E701": 1,
@@ -151,14 +149,14 @@
   "F811": 23,
   "F821": 47,
   "F841": 72,
-  "I001": 266,
+  "I001": 265,
   "UP012": 3,
   "UP015": 10,
   "UP024": 2,
   "UP034": 1,
-  "UP035": 1138,
+  "UP035": 1137,
   "UP037": 251,
-  "UP045": 1606,
+  "UP045": 1605,
   "W291": 2,
   "W292": 12,
   "W293": 110
@@ -310,7 +308,6 @@
   "engine/pipeline/dataset.py": 4,
   "engine/pipeline/dense_gate.py": 5,
   "engine/pipeline/dense_judge.py": 2,
-  "engine/pipeline/facade.py": 3,
   "engine/pipeline/gaussian_splats.py": 6,
   "engine/pipeline/guidance.py": 9,
   "engine/pipeline/incremental_ingest.py": 11,
@@ -727,5 +724,5 @@
   "worldstore/store.py": 1,
   "worldstore/tiles.py": 39
  },
- "ruff_total": 4378
+ "ruff_total": 4375
 }

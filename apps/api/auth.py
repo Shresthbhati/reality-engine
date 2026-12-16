@@ -520,7 +520,9 @@ async def auth_middleware(request: Request, call_next):
         else:
             # No REALITY_API_TOKEN set: allow loopback clients only
             if client_host not in _LOOPBACK:
-                return _forbidden("REALITY_API_TOKEN is not set; only loopback clients are allowed")
+                # 401, not 403: the caller presented no usable credentials. 403 is reserved for an authenticated
+                # caller lacking permission, and for LOCAL_ONLY_PATHS (refused earlier, before any credential check).
+                return _unauthorized("REALITY_API_TOKEN is not set; only loopback clients are allowed")
             if not _warned:
                 _warned = True
                 log.warning("REALITY_API_TOKEN is not set: API is unauthenticated (loopback clients only). "

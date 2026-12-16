@@ -6607,6 +6607,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_machine_preflight.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "worldstore",
    "category": "unit",
    "collected_in_default_run": true,

@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Optional, Sequence, Tuple
 
 import numpy as np
 
 from engine.math import Quat, Vec3
 from uncertainty.quantity import UNKNOWN, Uncertain
+
+if TYPE_CHECKING:
+    from provenance.provenance import Provenance, Uncertainty
 
 from engine.core.rigid_transform import RigidTransform
 
@@ -38,7 +41,7 @@ def sum(a: Uncertain, b: Uncertain, covariance: float = 0.0) -> Uncertain:
     """a + b with standard error propagation: var = va + vb + 2cov.
     UNKNOWN/None-sigma inputs propagate to an UNKNOWN output."""
     value = a.value + b.value
-    if a.is_unknown() or b.is_unknown():
+    if a.is_unknown() or b.is_unknown() or a.sigma is None or b.sigma is None:
         return Uncertain(value=value, sigma=None, basis=UNKNOWN)
     var = a.sigma ** 2 + b.sigma ** 2 + 2.0 * covariance
     return _derived(value, math.sqrt(max(0.0, var)))
@@ -48,7 +51,7 @@ def difference(a: Uncertain, b: Uncertain) -> Uncertain:
     """a - b: variances add (independence approximation documented in
     the module docstring)."""
     value = a.value - b.value
-    if a.is_unknown() or b.is_unknown():
+    if a.is_unknown() or b.is_unknown() or a.sigma is None or b.sigma is None:
         return Uncertain(value=value, sigma=None, basis=UNKNOWN)
     return _derived(value, math.hypot(a.sigma, b.sigma))
 
@@ -58,7 +61,7 @@ def scale(a: Uncertain, k: float) -> Uncertain:
     (sigma/value) is invariant — the property the spec names. k = 0
     annihilates the uncertainty (0*a is exactly 0)."""
     value = k * a.value
-    if a.is_unknown():
+    if a.is_unknown() or a.sigma is None:
         return Uncertain(value=value, sigma=None, basis=UNKNOWN)
     return _derived(value, abs(k) * a.sigma)
 
@@ -288,12 +291,12 @@ class Covariance3:
     def to_dict(self) -> dict:
         if self.is_unknown:
             return {"is_unknown": True, "reason": self.reason}
-        return {"is_unknown": False, "sigma": list(self.sigma)}
+        return {"is_unknown": False, "sigma": list(self.sigma) if self.sigma is not None else None}
 
     def to_provenanced(
         self,
         provenance: Provenance,
-        confidence: ConfidenceUncertainty,
+        confidence: Uncertainty,
     ) -> "object":
         """Bridge onto the WorldIR Provenanced record WITHOUT merging
         the two concepts: the covariance rides in `value`, the
@@ -330,7 +333,7 @@ def _sigma_rotate_into_world(
         for j in range(3):
             var += R[i][j] ** 2 * cam_axis_sigmas[j] ** 2
         out.append(math.sqrt(var))
-    return tuple(out)
+    return (out[0], out[1], out[2])
 
 
 def depth_to_world_covariance(
@@ -373,7 +376,8 @@ def depth_to_world_covariance(
         missing.append("sigma_pose_rotation_rad (pose covariance)")
     if sigma_pose_translation_m is None:
         missing.append("sigma_pose_translation_m (pose covariance)")
-    if missing:
+    if (missing or sigma_depth_m is None or sigma_pixel is None
+            or sigma_pose_rotation_rad is None or sigma_pose_translation_m is None):
         return Covariance3.unknown(
             "no measured calibration for: " + "; ".join(missing)
         )
@@ -482,7 +486,7 @@ def propagate_chain(
         unknowns.append(f"pose ({pose.reason})")
     if registration is not None and registration.is_unknown:
         unknowns.append(f"registration ({registration.reason})")
-    if unknowns:
+    if unknowns or depth_sigma_m is None:
         return Covariance3.unknown(
             "chain stage(s) without covariance: " + "; ".join(unknowns)
         )

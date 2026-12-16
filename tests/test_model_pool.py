@@ -29,3 +29,40 @@ def test_model_larger_than_budget_is_resource_unavailable():
 def test_unknown_vram_is_refused_not_guessed():
     with pytest.raises(ResourceUnavailable):
         with ModelPool().acquire("mystery", lambda n: _M(n)): pass
+
+
+def test_error_or_cancellation_releases_and_unloads_model():
+    import asyncio
+
+    p = ModelPool(budget_mb=100)
+    made = {}
+
+    def load(n):
+        made[n] = _M(n)
+        return made[n]
+
+    with pytest.raises(RuntimeError):
+        with p.acquire("a", load, 50):
+            raise RuntimeError("boom")
+    assert p.loaded() == [] and p.used_mb == 0.0 and made["a"].unloaded
+
+    with pytest.raises(asyncio.CancelledError):
+        with p.acquire("b", load, 50):
+            raise asyncio.CancelledError()
+    assert p.loaded() == [] and p.used_mb == 0.0 and made["b"].unloaded
+
+
+def test_clear_unloads_all_resident_models():
+    p = ModelPool(budget_mb=150)
+    made = {}
+
+    def load(n):
+        made[n] = _M(n)
+        return made[n]
+
+    with p.acquire("a", load, 50):
+        pass
+    with p.acquire("b", load, 50):
+        pass
+    p.clear()
+    assert p.loaded() == [] and p.used_mb == 0.0 and made["a"].unloaded and made["b"].unloaded

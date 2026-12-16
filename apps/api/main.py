@@ -170,6 +170,14 @@ async def _startup() -> None:
     else:
         app.state.worker = None
 
+    try:
+        from perception.detection.redetect_crop_engine import register_default_refinement_engines
+
+        register_default_refinement_engines()
+    except Exception:
+        import logging
+        logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
+
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:

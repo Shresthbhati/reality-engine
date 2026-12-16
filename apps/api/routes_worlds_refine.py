@@ -65,13 +65,16 @@ async def refine_world(
     before = _fingerprint(worldir)
     pool = ModelPool(budget_mb=body.vram_budget_mb) if body.vram_budget_mb is not None else ModelPool()
     executor = make_pool_aware_executor(pool)
-    report = await asyncio.to_thread(
-        AutonomousCorrectionLoop.run_refinement_loop, worldir, body.max_iterations, body.time_budget_s, executor)
-    summary = report.to_dict()
-    summary["engines_registered"] = registered_kinds()
-    summary["vram_budget_mb"] = pool.budget_mb
-    summary["vram_used_mb"] = pool.used_mb
-    summary["loaded_models"] = pool.loaded()
+    try:
+        report = await asyncio.to_thread(
+            AutonomousCorrectionLoop.run_refinement_loop, worldir, body.max_iterations, body.time_budget_s, executor)
+        summary = report.to_dict()
+        summary["engines_registered"] = registered_kinds()
+        summary["vram_budget_mb"] = pool.budget_mb
+        summary["vram_used_mb"] = pool.used_mb
+        summary["loaded_models"] = pool.loaded()
+    finally:
+        pool.clear()
 
     if _fingerprint(worldir) == before:
         return {"committed": False, "version_id": parent, "report": summary,

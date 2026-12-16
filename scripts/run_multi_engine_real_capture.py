@@ -4,7 +4,7 @@
 What this script does, in order, on a REAL photograph capture only:
 
   Stage 1  (Day 4 geometry)
-      Builds a reproducible pair set (sequential + skip-2: overlap falls with stride,
+      Builds a reproducible pair set (strides 1-4 by default: overlap falls with stride,
       no ground truth is used to choose pairs), then runs the matching engines
       (SIFT, LightGlue-ALIKED) through the MultiEngineOrchestrator with the camera
       intrinsics. Every pair is geometrically verified (fundamental matrix -> RANSAC
@@ -30,8 +30,9 @@ engine that failed, and no synthetic dataset is accepted as real evidence.
 
 Usage:
   python scripts/run_multi_engine_real_capture.py [--out DIR] [--max-images N]
-                                                 [--pairs sequential_skip2|sequential]
+                                                 [--pairs sequential_skip234|...]
                                                  [--min-inliers 15] [--allow-synthetic]
+                                                 [--skip-production]
 """
 
 from __future__ import annotations
@@ -424,7 +425,84 @@ def _similarity_align(src: dict, dst: dict):
     return s, R, my - s * (R @ mx)
 
 
-def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, reference):
+def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
+    """Are the pose graph's bridges corroborated by other measured pairs?
+
+    A bridge is the sole accepted link between two parts of the graph; by
+    construction nothing in the accepted graph verifies it (measured on this
+    dataset: the sole first/second-sequence bridge pair is 176 deg wrong
+    against the reference model). Other measured pairs crossing the same cut
+    either agree with the bridge-implied placement (corroboration), disagree
+    (contradiction -- the bridge placement itself is suspect), or do not
+    exist (sole unverified bridge: the far side's placement is unverified
+    and downstream stages must say so, never silently place it).
+    """
+    import numpy as np
+
+    from perception.camera_pose_graph import rotation_angle_deg
+
+    def _name(x):
+        return Path(str(x)).name
+
+    rotations = {_name(k): np.asarray(v, dtype=float) for k, v in (pose_graph.get("rotations") or {}).items()}
+    rejected = {frozenset((_name(r["a"]), _name(r["b"]))) for r in (pose_graph.get("rejected_edges") or [])}
+    bridges = pose_graph.get("bridges") or []
+    if not bridges:
+        return {"status": "no_bridges", "n_bridges": 0, "bridges": []}
+    accepted = [p for p in measured_pairs
+                if frozenset((_name(p["a"]), _name(p["b"]))) not in rejected]
+    report = []
+    overall = "verified"
+    for br in bridges:
+        a, b = _name(br["a"]), _name(br["b"])
+        # Sides of the cut: BFS from a over accepted edges without this bridge.
+        adj: dict[str, list[str]] = {}
+        for p in accepted:
+            x, y = _name(p["a"]), _name(p["b"])
+            if frozenset((x, y)) == frozenset((a, b)):
+                continue
+            adj.setdefault(x, []).append(y)
+            adj.setdefault(y, []).append(x)
+        side, queue = {a}, [a]
+        while queue:
+            cur = queue.pop(0)
+            for nb in adj.get(cur, []):
+                if nb not in side:
+                    side.add(nb)
+                    queue.append(nb)
+        if b in side:
+            report.append({"a": a, "b": b, "status": "kept_not_a_cut_edge", "side": sorted(side),
+                           "corroborators": [], "contradictors": []})
+            continue
+        corroborators, contradictors = [], []
+        for p in measured_pairs:
+            x, y = _name(p["a"]), _name(p["b"])
+            if frozenset((x, y)) == frozenset((a, b)):
+                continue
+            if (x in side) == (y in side):
+                continue
+            if x not in rotations or y not in rotations:
+                continue
+            pred = rotations[y] @ rotations[x].T
+            resid = float(rotation_angle_deg(np.asarray(p["R"], dtype=float) @ pred.T))
+            entry = {"pair": [x, y], "inliers": p.get("inliers"), "residual_deg": round(resid, 3)}
+            (corroborators if resid <= tol_deg else contradictors).append(entry)
+        if corroborators:
+            status = "corroborated"
+        elif contradictors:
+            status = "contradicted"
+            overall = "contradicted_bridges"
+        else:
+            status = "sole_bridge_unverified"
+            if overall == "verified":
+                overall = "unverified_bridges"
+        report.append({"a": a, "b": b, "status": status, "side": sorted(side),
+                       "corroborators": corroborators, "contradictors": contradictors})
+    return {"status": overall, "n_bridges": len(report), "bridges": report}
+
+
+def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, reference,
+                             bridge_corroboration=None):
     """True bundle adjustment over measured tracks, scored vs the reference model.
 
     Tracks are built only from measured pair inliers (union-find over
@@ -466,6 +544,25 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             d = intrinsics.get(str(p)) or intrinsics.get(Path(str(p)).name)
             if d:
                 intr_by_image[str(p)] = d
+        # --- bridge cuts: pairs crossing a sole/contradicted bridge are
+        # excluded from tracks, centre propagation and the translation
+        # re-solve. Without this the wider pair set lets BA optimise over
+        # bogus cross-sequence tracks and name the first sequence
+        # disconnected (measured 2026-12-16). Corroborated bridges stay.
+        excluded_cuts: list[dict[str, Any]] = []
+        for _br in ((bridge_corroboration or {}).get("bridges") or []):
+            if _br.get("status") in ("contradicted", "sole_bridge_unverified") and _br.get("side"):
+                _side = {Path(str(s)).name for s in _br["side"]}
+                if Path(str(_br.get("b", ""))).name not in _side:
+                    excluded_cuts.append({"a": Path(str(_br.get("a", ""))).name,
+                                          "b": Path(str(_br.get("b", ""))).name,
+                                          "status": _br["status"], "side": sorted(_side)})
+
+        def _crosses_excluded_cut(a, b) -> bool:
+            na, nb = Path(str(a)).name, Path(str(b)).name
+            return any((na in c["side"]) != (nb in c["side"]) for c in excluded_cuts)
+
+        excluded_pair_names: list[list[str]] = []
         # --- tracks from measured inliers (best engine per pair only)
         uf = _UnionFind([])
 
@@ -475,6 +572,9 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
         seen_keys: set[str] = set()
         pair_points: list[tuple] = []
         for r in best_rows:
+            if _crosses_excluded_cut(r["a"], r["b"]):
+                excluded_pair_names.append([Path(str(r["a"])).name, Path(str(r["b"])).name])
+                continue
             pa, pb = r.get("inlier_points_a"), r.get("inlier_points_b")
             if not pa or not pb or len(pa) != len(pb):
                 continue
@@ -489,6 +589,8 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
         # representative (mean) pixel per key: use first-seen coordinates
         rep: dict[str, tuple] = {}
         for r in best_rows:
+            if _crosses_excluded_cut(r["a"], r["b"]):
+                continue
             for side, img_key in (("inlier_points_a", "a"), ("inlier_points_b", "b")):
                 for pt in r.get(side) or []:
                     k = _key(r[img_key], pt)
@@ -527,6 +629,8 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             if a not in rotations or b not in rotations:
                 continue
             if frozenset((Path(a).name, Path(b).name)) in rejected:
+                continue
+            if _crosses_excluded_cut(a, b):
                 continue
             d = -rotations[b].T @ np.asarray(rp["t_unit"], dtype=float)  # world direction a->b
             adj.setdefault(a, []).append((b, d, r["inliers"] or 0))
@@ -685,7 +789,8 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             from perception.camera_pose_graph import solve_pose_graph as _spg
             edges = [{"a": r["a"], "b": r["b"], "R": r["relative_pose"]["R"],
                       "t_unit": r["relative_pose"].get("t_unit"), "inliers": r["inliers"]}
-                     for r in best_rows if r.get("relative_pose")]
+                     for r in best_rows if r.get("relative_pose")
+                     and not _crosses_excluded_cut(r["a"], r["b"])]
             pg2 = _spg(images, edges, points3d=by_camera_points)
             translation_with_points = pg2.get("translation")
         except Exception as exc:  # recorded, not fatal to the BA verdict
@@ -722,6 +827,8 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
                                       "these centres are not optimised or resolved positions)"),
             "score_vs_reference_before_ba": before,
             "score_vs_reference_after_ba": after,
+            "bridge_cuts_excluded": excluded_cuts,
+            "bridge_excluded_pairs": excluded_pair_names,
             "translation_solve_with_triangulated_points": translation_with_points,
             "seconds": round(_time.perf_counter() - t0, 2),
             "peak_memory_mb": round(peak / (1024 * 1024), 1),
@@ -833,7 +940,7 @@ def main() -> int:
     ap.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--max-images", type=int, default=None)
-    ap.add_argument("--pairs", choices=["sequential", "sequential_skip2", "sequential_skip23", "sequential_skip234", "all"], default="sequential_skip23",
+    ap.add_argument("--pairs", choices=["sequential", "sequential_skip2", "sequential_skip23", "sequential_skip234", "all"], default="sequential_skip234",
                     help="pair strategy: sequential (stride 1), sequential_skip2 (strides 1-2), "
                          "sequential_skip23 (strides 1-3), sequential_skip234 (strides 1-4), all (every pair)")
     ap.add_argument("--min-inliers", type=int, default=DEFAULT_MIN_INLIERS)
@@ -920,9 +1027,14 @@ def main() -> int:
                    "t_unit": r["relative_pose"].get("t_unit"), "inliers": r["inliers"]}
                   for r in best.values() if r.get("relative_pose")]
     pose_graph = solve_pose_graph(images, pose_edges, reference=ref_poses or None)
+    bridge_corroboration = _bridge_corroboration(
+        pose_graph,
+        [{"a": r["a"], "b": r["b"], "R": r["relative_pose"]["R"], "inliers": r["inliers"]}
+         for r in best.values() if r.get("relative_pose")])
     try:
         bundle_adjustment = _bundle_adjustment_stage(images, list(best.values()), intrinsics,
-                                                     pose_graph, ref_poses or None)
+                                                     pose_graph, ref_poses or None,
+                                                     bridge_corroboration)
     except Exception as exc:  # recorded honestly; the pose-graph verdict stands alone
         bundle_adjustment = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
     for _r in rows:  # coordinates served their purpose; do not bloat the report with them
@@ -949,6 +1061,7 @@ def main() -> int:
         "reference_model": ref_provenance,
         "reference_pose_comparison": ref_compare,
         "pose_graph": pose_graph,
+        "bridge_corroboration": bridge_corroboration,
         "bundle_adjustment": bundle_adjustment,
     }
     print(f"[stage 1] verified {len(best)}/{len(pairs)} pairs; components={graph['n_components']}", flush=True)
@@ -1036,6 +1149,7 @@ def main() -> int:
         "pose_graph_camera_error_measured": ((acc["pose_graph"].get("reference_comparison") or {})
                                              .get("status") == "measured"),
         "bundle_adjustment_measured": (acc.get("bundle_adjustment") or {}).get("status") == "optimised",
+        "bridges_corroborated": (acc.get("bridge_corroboration") or {}).get("status") in ("verified", "no_bridges"),
         "world_lineage_reload": (report.get("stage3_reload") or {}).get("status") == "verified",
         "not_claimed": ["metric scale", "survey accuracy", "depth accuracy (no ground-truth depth)",
                         "architectural entity accuracy (no surveyed ground truth)"],

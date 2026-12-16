@@ -161,7 +161,7 @@ def build() -> dict:
         eid = f"camera-{Path(im['name']).stem}"
         w.entities[eid] = Entity(
             id=eid, type=EntityType.SENSOR, name=im["name"], provenance=Provenance.RECONSTRUCTED, confidence=None,
-            observations=[Observation(id=f"obs-{im['name']}", sensor_type="camera_image", frame_id=MODEL_FRAME,
+            observations=[Observation(id=f"obs-{im['name']}", sensor_type="camera_image", confidence=None, frame_id=MODEL_FRAME,
                                       data_uri=f"file://datasets/south_building/images/{im['name']}", data_hash=committed[im["name"]]["sha256"],
                                       metadata={"width": committed[im["name"]]["width"], "height": committed[im["name"]]["height"]})],
             custom_properties={

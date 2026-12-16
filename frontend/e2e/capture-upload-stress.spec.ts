@@ -419,6 +419,21 @@ test.describe("opt-in real-backend upload stress", () => {
         (r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
       );
 
+      let peakRssMb: number | null = null;
+      let peakVramMb: number | null = null;
+      const metricsTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`${API_URL}/api/system/process-metrics`);
+          if (res.ok) {
+            const m = (await res.json()) as { rss_mb?: number | null; vram_mb?: number | null };
+            if (typeof m.rss_mb === "number") peakRssMb = Math.max(peakRssMb ?? 0, m.rss_mb);
+            if (typeof m.vram_mb === "number") peakVramMb = Math.max(peakVramMb ?? 0, m.vram_mb);
+          }
+        } catch {
+          // ignore sampling errors
+        }
+      }, 1000);
+
       const t0 = Date.now();
       await page.getByTestId("capture-photo-input").setInputFiles(candidatePaths);
 
@@ -492,6 +507,7 @@ test.describe("opt-in real-backend upload stress", () => {
         return mem ? Number((mem.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null;
       });
 
+      clearInterval(metricsTimer);
       const elapsedSec = Math.max(0.001, elapsedMs / 1000);
       const report = {
         profile: customDir ? "user-dir" : "realistic-synthetic",
@@ -519,6 +535,8 @@ test.describe("opt-in real-backend upload stress", () => {
         peakInFlight,
         failuresByStatus,
         usedJSHeapSizeMB: memoryMb ?? "unavailable",
+        peakBackendRssMb: peakRssMb ?? "unavailable",
+        peakBackendVramMb: peakVramMb ?? "unavailable",
         backendPersisted: {
           rowCount: verifiedRows.size,
           listEvidenceReturned: evBody.items.length,

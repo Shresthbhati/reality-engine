@@ -19,18 +19,21 @@ from apps.api import worldstore_service as wss
 from apps.api.auth import AuthContext, enforce_project_isolation, get_auth_context
 from apps.api.db import get_db
 from apps.api.models import World
+from engine.hardware.model_pool import ModelPool
 from engine.quality.autonomous_correction_loop import AutonomousCorrectionLoop
-from engine.quality.refinement_engines import registered_executor, registered_kinds
+from engine.quality.refinement_engines import make_pool_aware_executor, registered_kinds
 
 refine_router = APIRouter(tags=["refine"])
 
 MAX_ITERATIONS = 10
 MAX_TIME_BUDGET_S = 120.0
+MAX_VRAM_BUDGET_MB = 24576.0
 
 
 class RefineIn(BaseModel):
     max_iterations: int = Field(5, ge=1, le=MAX_ITERATIONS)
     time_budget_s: float = Field(30.0, gt=0.0, le=MAX_TIME_BUDGET_S)
+    vram_budget_mb: float | None = Field(None, gt=0.0, le=MAX_VRAM_BUDGET_MB)
 
 
 def _fingerprint(world) -> str:
@@ -60,10 +63,15 @@ async def refine_world(
     parent = w.current_version_id
 
     before = _fingerprint(worldir)
+    pool = ModelPool(budget_mb=body.vram_budget_mb) if body.vram_budget_mb is not None else ModelPool()
+    executor = make_pool_aware_executor(pool)
     report = await asyncio.to_thread(
-        AutonomousCorrectionLoop.run_refinement_loop, worldir, body.max_iterations, body.time_budget_s, registered_executor)
+        AutonomousCorrectionLoop.run_refinement_loop, worldir, body.max_iterations, body.time_budget_s, executor)
     summary = report.to_dict()
     summary["engines_registered"] = registered_kinds()
+    summary["vram_budget_mb"] = pool.budget_mb
+    summary["vram_used_mb"] = pool.used_mb
+    summary["loaded_models"] = pool.loaded()
 
     if _fingerprint(worldir) == before:
         return {"committed": False, "version_id": parent, "report": summary,

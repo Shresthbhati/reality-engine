@@ -87,6 +87,16 @@ class EngineSpec:
     drain_after_timeout_s: float = 60.0
     #: How many attempts a TRANSIENT failure (I/O, connection, timeout) gets.
     max_attempts: int = 2
+    #: Optional unload hook, called after this engine's call returns so the
+    #: model it loaded can be freed before the next engine starts. Never
+    #: called while an abandoned (timed-out) call of this engine may still
+    #: hold the device.
+    unload: Callable[[], None] | None = None
+    #: Engines sharing a non-empty group are ALTERNATIVES (e.g. two monocular
+    #: depth models), not complements: only the highest-priority member runs
+    #: by default. The others run only when it did not succeed, or when the
+    #: caller passes a measured reason (context ``allow_alternative_engines``).
+    alternative_group: str = ""
 
 
 @dataclass(frozen=True)
@@ -153,6 +163,7 @@ class PlannedEngine:
     status: str
     reason: str = ""
     depends_on: tuple[str, ...] = ()
+    eligibility: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -162,6 +173,7 @@ class PlannedEngine:
             "status": self.status,
             "reason": self.reason,
             "depends_on": list(self.depends_on),
+            "eligibility": self.eligibility,
         }
 
 
@@ -598,16 +610,48 @@ class MultiEngineOrchestrator:
             specs = [s for s in specs if s.engine_id in wanted]
         return specs
 
+    @staticmethod
+    def _alternative_primaries(ordered: Sequence[EngineSpec]) -> dict[str, str]:
+        """group -> the engine that runs by default (highest priority, then id)."""
+        groups: dict[str, list[EngineSpec]] = {}
+        for spec in ordered:
+            if spec.alternative_group:
+                groups.setdefault(spec.alternative_group, []).append(spec)
+        return {g: sorted(m, key=lambda s: (-s.priority, s.engine_id))[0].engine_id
+                for g, m in groups.items()}
+
     def _plan_from(self, specs: Sequence[EngineSpec], reasons: dict[str, str],
                    ordered: Sequence[EngineSpec], unmet_by_engine: dict[str, list[str]],
-                   *, budget: float | None, budget_source: str) -> dict[str, Any]:
-        """Assemble the PC-aware plan from decisions already made (no probes re-run)."""
+                   *, budget: float | None, budget_source: str,
+                   eligibility: dict[str, dict[str, str]] | None = None,
+                   require_eligible: bool = False,
+                   allow_alternative_engines: bool = False) -> dict[str, Any]:
+        """Assemble the PC-aware plan from decisions already made (no probes re-run).
+
+        ``eligibility`` is the per-engine judgement from
+        ``engine.hardware.preflight`` (keyed by engine_id), supplied by the
+        caller -- this module never re-probes it and never creates a second
+        eligibility registry. It is reported for every engine; it only SKIPS an
+        engine when ``require_eligible`` is set (a release gate is the owner's
+        decision, not a silent default).
+        """
         by_id = {s.engine_id: s for s in specs}
+        primaries = self._alternative_primaries(ordered)
         entries: list[PlannedEngine] = []
         for spec in ordered:
+            elig = (eligibility or {}).get(spec.engine_id)
             unmet = sorted(set(unmet_by_engine.get(spec.engine_id, [])))
             if unmet:
                 status, reason = "skip_dependency_unmet", f"dependency_unmet: {', '.join(unmet)} is not in this run"
+            elif require_eligible and elig is not None and elig.get("state") != "eligible":
+                status = "skip_ineligible"
+                reason = f"preflight {elig.get('state')}: {elig.get('reason', '')}"
+            elif (spec.alternative_group and spec.engine_id != primaries[spec.alternative_group]
+                  and not allow_alternative_engines):
+                primary = primaries[spec.alternative_group]
+                status = "skip_duplicate_alternative"
+                reason = (f"alternative to {primary} in group {spec.alternative_group!r}; runs only if it "
+                          "does not succeed or the caller allows alternatives")
             elif budget is not None and spec.vram_mb > 0 and spec.vram_mb > budget:
                 status = "deferred_vram"
                 reason = (f"needs ~{spec.vram_mb} MB, {budget:.0f} MB available now; "
@@ -615,14 +659,15 @@ class MultiEngineOrchestrator:
             else:
                 status, reason = "run", ""
             entries.append(PlannedEngine(spec.engine_id, spec.priority, spec.vram_mb, status, reason,
-                                         spec.dependencies))
+                                         spec.dependencies, elig))
         for engine_id, reason in reasons.items():
             spec = by_id[engine_id]
             entries.append(PlannedEngine(engine_id, spec.priority, spec.vram_mb, "unavailable", reason,
-                                         spec.dependencies))
+                                         spec.dependencies, (eligibility or {}).get(engine_id)))
         entries.sort(key=lambda e: (-e.priority, e.engine_id))
         counts = {k: sum(1 for e in entries if e.status == k)
-                  for k in ("run", "deferred_vram", "skip_dependency_unmet", "unavailable")}
+                  for k in ("run", "deferred_vram", "skip_dependency_unmet", "skip_ineligible",
+                            "skip_duplicate_alternative", "unavailable")}
         planned_vram = [e.vram_mb for e in entries if e.status in ("run", "deferred_vram") and e.vram_mb > 0]
         return {
             "device": _active_device(),
@@ -638,20 +683,38 @@ class MultiEngineOrchestrator:
             "n_run": counts["run"],
             "n_deferred_vram": counts["deferred_vram"],
             "n_skip_dependency_unmet": counts["skip_dependency_unmet"],
+            "n_skip_ineligible": counts["skip_ineligible"],
+            "n_skip_duplicate_alternative": counts["skip_duplicate_alternative"],
             "n_unavailable": counts["unavailable"],
+            "eligibility_source": ("engine.hardware.preflight (supplied by the caller)"
+                                   if eligibility is not None else "not supplied"),
+            "require_eligible": bool(require_eligible),
+            "allow_alternative_engines": bool(allow_alternative_engines),
+            "alternative_groups": [{"group": g, "primary": p,
+                                    "members": sorted(s.engine_id for s in ordered
+                                                      if s.alternative_group == g)}
+                                   for g, p in sorted(primaries.items())],
             "engines": [e.to_dict() for e in entries],
         }
 
     def plan_wave(self, engine_ids: Sequence[str] | None = None, *,
-                  vram_budget_mb: float | None = None) -> dict[str, Any]:
+                  vram_budget_mb: float | None = None,
+                  eligibility: dict[str, dict[str, str]] | None = None,
+                  require_eligible: bool = False,
+                  allow_alternative_engines: bool = False) -> dict[str, Any]:
         """The PC-aware execution plan for one wave, WITHOUT running anything.
 
         For every selected engine it records whether it would run, be deferred
-        for VRAM, be skipped for an unmet dependency, or is unavailable (with
-        the probe's own reason), plus the device, the VRAM budget and its
-        source, and the concurrency invariant: engines run one at a time, so
-        the peak is the largest single engine, never the sum. ``vram_budget_mb``
-        overrides the measured free-VRAM budget (tests / dry runs).
+        for VRAM, be skipped for an unmet dependency, be skipped as a duplicate
+        alternative, be skipped as ineligible, or is unavailable (with the
+        probe's own reason), plus the device, the VRAM budget and its source,
+        and the concurrency invariant: engines run one at a time, so the peak is
+        the largest single engine, never the sum. ``vram_budget_mb`` overrides
+        the measured free-VRAM budget (tests / dry runs). ``eligibility`` is the
+        caller's preflight judgement (``engine.hardware.preflight``); it is
+        reported per engine and only refuses engines when ``require_eligible``
+        is explicitly set. ``allow_alternative_engines`` is the measured-reason
+        opt-in that lets engines in one alternative group all run.
         """
         specs = self._selected_specs(engine_ids)
         reasons: dict[str, str] = {}
@@ -671,7 +734,9 @@ class MultiEngineOrchestrator:
         else:
             budget = self._compute_vram_budget()
             source = ("free VRAM minus headroom" if budget is not None else "no CUDA: VRAM is not gated")
-        return self._plan_from(specs, reasons, ordered, unmet_by_engine, budget=budget, budget_source=source)
+        return self._plan_from(specs, reasons, ordered, unmet_by_engine, budget=budget, budget_source=source,
+                               eligibility=eligibility, require_eligible=require_eligible,
+                               allow_alternative_engines=allow_alternative_engines)
 
     def last_plan(self) -> dict[str, Any]:
         """The plan recorded at the start of the last wave (empty before any run)."""
@@ -712,6 +777,27 @@ class MultiEngineOrchestrator:
                         [s.engine_id for s in remaining])
             out.extend(sorted(remaining, key=lambda s: -s.priority))
         return out, unmet
+
+    def _release_engine(self, spec: EngineSpec, execution: EngineExecution) -> None:
+        """Free the model this engine loaded, and record what happened.
+
+        The unload hook is never called while an abandoned (timed-out) call of
+        this engine may still be using the device: unloading under a live call
+        would race it. The outcome is provenance, not a silent action.
+        """
+        if spec.unload is None:
+            execution.provenance["model_unloaded"] = "no unload hook declared"
+            return
+        with self._lock:
+            holder = self._gpu_holders.get(spec.engine_id)
+        if holder is not None and holder.is_alive():
+            execution.provenance["model_unloaded"] = "deferred: an abandoned call still holds the device"
+            return
+        try:
+            spec.unload()
+            execution.provenance["model_unloaded"] = "unloaded"
+        except Exception as exc:  # a failing unload is recorded, never sinks the run
+            execution.provenance["model_unloaded"] = f"unload failed: {type(exc).__name__}: {exc}"
 
     @staticmethod
     def _should_cancel(context: dict[str, Any]) -> bool:
@@ -861,14 +947,20 @@ class MultiEngineOrchestrator:
             # dynamic VRAM check below stays the authority; the plan says why
             # each engine was chosen, deferred, skipped or unavailable.
             _budget_at_start = self._compute_vram_budget()
+            _allow_alts = bool(caller_context.get("allow_alternative_engines"))
             self._plan = self._plan_from(
                 specs, plan_reasons, ordered, unmet_by_engine,
                 budget=_budget_at_start,
                 budget_source=("free VRAM minus headroom" if _budget_at_start is not None
-                               else "no CUDA: VRAM is not gated"))
+                               else "no CUDA: VRAM is not gated"),
+                eligibility=caller_context.get("eligibility"),
+                require_eligible=bool(caller_context.get("require_eligible")),
+                allow_alternative_engines=_allow_alts)
 
             statuses: dict[str, str] = {s.engine_id: s.status for s in executions}
             deferred: list[EngineSpec] = []
+            primaries = self._alternative_primaries(ordered)
+            held_alternatives: list[EngineSpec] = []
             cancelled = False
             _torch_empty_cache()
 
@@ -899,6 +991,12 @@ class MultiEngineOrchestrator:
                         device=_active_device(), reason="dependency_unmet"))
                     statuses[spec.engine_id] = "skipped"
                     continue
+                if (spec.alternative_group and not _allow_alts
+                        and spec.engine_id != primaries.get(spec.alternative_group)):
+                    # Alternative engine: held until the group's primary has run,
+                    # so a duplicate model never loads alongside its primary.
+                    held_alternatives.append(spec)
+                    continue
                 blocked = self._gpu_blocked_reason(spec)
                 if blocked:
                     log.warning("not starting engine %s: %s", spec.engine_id, blocked)
@@ -925,9 +1023,23 @@ class MultiEngineOrchestrator:
                 statuses[spec.engine_id] = execution.status
                 if execution.status in ("succeeded", "partial") and out.observations:
                     caller_context.update(_downstream_context(out, caller_context))
+                self._release_engine(spec, execution)
                 _torch_empty_cache()
 
             for spec in deferred:  # one retry now that the cache has been released
+                if cancelled or self._should_cancel(caller_context):
+                    cancelled = True
+                    results.append(UnifiedEngineOutput(engine_id=spec.engine_id,
+                                                       run_id=str(caller_context.get("run_id", "")),
+                                                       observations=(), status="cancelled",
+                                                       error_message="run cancelled by the caller before the deferred retry"))
+                    executions.append(EngineExecution(
+                        engine_id=spec.engine_id, architecture_id=spec.architecture_id,
+                        checkpoint_id=spec.checkpoint_id, version=spec.version, license=spec.license,
+                        non_commercial=spec.non_commercial, status="cancelled", device=_active_device(),
+                        reason="cancelled"))
+                    statuses[spec.engine_id] = "cancelled"
+                    continue
                 blocked = self._gpu_blocked_reason(spec)
                 if blocked:
                     unavailable.append({"engine_id": spec.engine_id, "reason": blocked})
@@ -954,6 +1066,43 @@ class MultiEngineOrchestrator:
                 out, execution = self._execute_one(spec, image_paths, dict(caller_context))
                 results.append(out)
                 executions.append(execution)
+                self._release_engine(spec, execution)
+                _torch_empty_cache()
+
+            for spec in held_alternatives:  # run only if no group member succeeded
+                group = spec.alternative_group
+                primary = primaries.get(group, "")
+                if cancelled or self._should_cancel(caller_context):
+                    cancelled = True
+                    results.append(UnifiedEngineOutput(engine_id=spec.engine_id,
+                                                       run_id=str(caller_context.get("run_id", "")),
+                                                       observations=(), status="cancelled",
+                                                       error_message="run cancelled by the caller before the alternative engine started"))
+                    executions.append(EngineExecution(
+                        engine_id=spec.engine_id, architecture_id=spec.architecture_id,
+                        checkpoint_id=spec.checkpoint_id, version=spec.version, license=spec.license,
+                        non_commercial=spec.non_commercial, status="cancelled", device=_active_device(),
+                        reason="cancelled"))
+                    statuses[spec.engine_id] = "cancelled"
+                    continue
+                if statuses.get(primary) in ("succeeded", "partial"):
+                    reason = f"duplicate_alternative: {primary} succeeded in group {group!r}"
+                    results.append(UnifiedEngineOutput(engine_id=spec.engine_id,
+                                                       run_id=str(caller_context.get("run_id", "")),
+                                                       observations=(), status="skipped", error_message=reason))
+                    executions.append(EngineExecution(
+                        engine_id=spec.engine_id, architecture_id=spec.architecture_id,
+                        checkpoint_id=spec.checkpoint_id, version=spec.version, license=spec.license,
+                        non_commercial=spec.non_commercial, status="skipped", error=reason,
+                        device=_active_device(), reason="duplicate_alternative"))
+                    statuses[spec.engine_id] = "skipped"
+                    continue
+                out, execution = self._execute_one(spec, image_paths, dict(caller_context))
+                execution.provenance["alternative_ran_because"] = (
+                    f"primary {primary} status {statuses.get(primary)!r}")
+                results.append(out)
+                executions.append(execution)
+                self._release_engine(spec, execution)
                 _torch_empty_cache()
 
             self._deferred = deferred

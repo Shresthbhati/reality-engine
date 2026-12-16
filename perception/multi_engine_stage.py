@@ -56,6 +56,7 @@ def run_multi_engine_for_job(
     pairs: Sequence[tuple] | None = None,
     matrix_root: Path | str | None = None,
     detection: dict[str, Any] | None = None,
+    should_cancel: Any = None,
 ) -> dict[str, Any]:
     """Run all registered engines on the job's evidence and return facts.
 
@@ -88,6 +89,11 @@ def run_multi_engine_for_job(
             context["pairs"] = list(pairs)
         if cameras:
             context["cameras"] = cameras
+        if should_cancel is not None:
+            # The orchestrator checks this before every engine start, so a
+            # cancelled job stops between engines (a running call is abandoned
+            # only through its timeout contract, never silently).
+            context["should_cancel"] = should_cancel
         # Detection tuning (domain, query budget, tiling, threshold) is threaded
         # through the shared engine context. Engines never read a key they own
         # no meaning for, so this stays additive and cannot change another

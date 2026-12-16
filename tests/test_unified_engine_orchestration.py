@@ -549,6 +549,135 @@ def test_plan_wave_honours_an_explicit_engine_subset_and_budget():
     assert plan["vram_budget_source"] == "caller"
 
 
+def test_unload_hook_is_called_and_recorded():
+    unloaded = []
+    register_engine(EngineSpec(engine_id="with_unload", architecture_id="u",
+                               unload=lambda: unloaded.append(1)),
+                    lambda *a, **k: _ok("with_unload"))
+    register_engine(EngineSpec(engine_id="without_unload", architecture_id="n"),
+                    lambda *a, **k: _ok("without_unload"))
+    report = MultiEngineOrchestrator().run_all(["a.png"])
+    by = {e.engine_id: e for e in report.engine_executions}
+    assert unloaded == [1]
+    assert by["with_unload"].provenance["model_unloaded"] == "unloaded"
+    assert by["without_unload"].provenance["model_unloaded"] == "no unload hook declared"
+
+
+def test_alternative_group_skips_duplicate_when_primary_succeeds():
+    ran = []
+
+    def runner(name):
+        def _run(image_paths, **ctx):
+            ran.append(name)
+            return _ok(name, [_obs("wall", arch=name)])
+        return _run
+
+    register_engine(EngineSpec(engine_id="depth_a", architecture_id="da", priority=60,
+                               alternative_group="depth"), runner("depth_a"))
+    register_engine(EngineSpec(engine_id="depth_b", architecture_id="db", priority=50,
+                               alternative_group="depth"), runner("depth_b"))
+    orch = MultiEngineOrchestrator()
+    report = orch.run_all(["a.png"])
+    assert ran == ["depth_a"], "a duplicate alternative must not run beside its primary"
+    assert report.engines_run == {"depth_a": "succeeded", "depth_b": "skipped"}
+    assert orch.last_plan()["n_skip_duplicate_alternative"] == 1
+    assert orch.last_plan()["alternative_groups"] == [
+        {"group": "depth", "primary": "depth_a", "members": ["depth_a", "depth_b"]}]
+    alt = [e for e in report.engine_executions if e.engine_id == "depth_b"][0]
+    assert alt.reason == "duplicate_alternative" and "depth_a" in alt.error
+
+
+def test_alternative_group_runs_when_primary_fails():
+    def failing(image_paths, **ctx):
+        raise RuntimeError("boom")
+
+    ran = []
+
+    def alt(image_paths, **ctx):
+        ran.append(1)
+        return _ok("depth_b", [_obs("wall", arch="depth_b")])
+
+    register_engine(EngineSpec(engine_id="depth_a", architecture_id="da", priority=60,
+                               alternative_group="depth", max_attempts=1), failing)
+    register_engine(EngineSpec(engine_id="depth_b", architecture_id="db", priority=50,
+                               alternative_group="depth"), alt)
+    report = MultiEngineOrchestrator().run_all(["a.png"])
+    assert ran == [1], "the alternative must run when the primary did not succeed"
+    assert report.engines_run["depth_a"] == "failed"
+    assert report.engines_run["depth_b"] == "succeeded"
+    exec_b = [e for e in report.engine_executions if e.engine_id == "depth_b"][0]
+    assert "primary depth_a status 'failed'" in exec_b.provenance["alternative_ran_because"]
+
+
+def test_alternative_group_all_run_when_the_caller_allows_it():
+    ran = []
+
+    def runner(name):
+        def _run(image_paths, **ctx):
+            ran.append(name)
+            return _ok(name, [_obs("wall", arch=name)])
+        return _run
+
+    register_engine(EngineSpec(engine_id="depth_a", architecture_id="da", priority=60,
+                               alternative_group="depth"), runner("depth_a"))
+    register_engine(EngineSpec(engine_id="depth_b", architecture_id="db", priority=50,
+                               alternative_group="depth"), runner("depth_b"))
+    orch = MultiEngineOrchestrator()
+    report = orch.run_all(["a.png"], context={"allow_alternative_engines": True})
+    assert sorted(ran) == ["depth_a", "depth_b"]
+    assert report.engines_run == {"depth_a": "succeeded", "depth_b": "succeeded"}
+    assert orch.last_plan()["n_skip_duplicate_alternative"] == 0
+    assert orch.last_plan()["allow_alternative_engines"] is True
+
+
+def test_cancellation_before_a_deferred_retry_is_recorded(monkeypatch):
+    monkeypatch.setattr(eo, "_cuda_available", lambda: True)
+    monkeypatch.setattr(eo, "_get_free_vram_mb", lambda: 700.0)
+    monkeypatch.setattr(eo, "_get_vram_peak_mb", lambda: 1.0)
+    monkeypatch.setattr(eo, "_torch_empty_cache", lambda: None)
+    flag = {"cancel": False}
+
+    def small_first(image_paths, **ctx):
+        return _ok("small_first", [_obs("wall")])
+
+    def small_second(image_paths, **ctx):
+        flag["cancel"] = True  # the caller cancels while the big engine is deferred
+        return _ok("small_second", [_obs("wall")])
+
+    register_engine(EngineSpec(engine_id="small_first", architecture_id="s1", priority=60, vram_mb=100),
+                    small_first)
+    register_engine(EngineSpec(engine_id="big", architecture_id="b", priority=50, vram_mb=6000),
+                    lambda *a, **k: _ok("big"))
+    register_engine(EngineSpec(engine_id="small_second", architecture_id="s2", priority=40, vram_mb=100),
+                    small_second)
+    report = MultiEngineOrchestrator(vram_headroom_mb=50).run_all(
+        ["a.png"], context={"should_cancel": lambda: flag["cancel"]})
+    assert report.engines_run == {"small_first": "succeeded", "big": "cancelled", "small_second": "succeeded"}
+    big = [e for e in report.engine_executions if e.engine_id == "big"][0]
+    assert big.reason == "cancelled"
+
+
+def test_plan_reports_preflight_eligibility_and_refuses_only_when_required(monkeypatch):
+    monkeypatch.setattr(eo, "_cuda_available", lambda: False)
+    register_engine(EngineSpec(engine_id="e1", architecture_id="a"), lambda *a, **k: _ok("e1"))
+    register_engine(EngineSpec(engine_id="e2", architecture_id="b"), lambda *a, **k: _ok("e2"))
+    eligibility = {"e1": {"state": "eligible", "reason": "probe ok"},
+                   "e2": {"state": "license_unverified", "reason": "licence unstated"}}
+    plan = MultiEngineOrchestrator().plan_wave(eligibility=eligibility)
+    by = {e["engine_id"]: e for e in plan["engines"]}
+    assert by["e1"]["eligibility"]["state"] == "eligible"
+    assert by["e2"]["status"] == "run", "eligibility is reported, not silently enforced"
+    assert plan["eligibility_source"].startswith("engine.hardware.preflight")
+    assert plan["require_eligible"] is False
+
+    strict = MultiEngineOrchestrator().plan_wave(eligibility=eligibility, require_eligible=True)
+    by2 = {e["engine_id"]: e for e in strict["engines"]}
+    assert by2["e1"]["status"] == "run"
+    assert by2["e2"]["status"] == "skip_ineligible"
+    assert "license_unverified" in by2["e2"]["reason"]
+    assert strict["n_skip_ineligible"] == 1
+
+
 def test_run_all_records_the_plan_it_executed():
     register_engine(EngineSpec(engine_id="solo", architecture_id="solo"), lambda *a, **k: _ok("solo", [_obs("wall")]))
     orch = MultiEngineOrchestrator()

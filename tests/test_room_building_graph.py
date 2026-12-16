@@ -34,6 +34,8 @@ Y_MIN, Y_MAX = 0.0, 2.5
 Z_MIN, Z_MAX = 0.0, 2.4
 DOOR_X = (1.0, 1.6)
 DOOR_TOP_Z = 2.0
+WINDOW_X = (1.0, 2.0)
+WINDOW_Z = (0.9, 1.9)
 STEP = 0.1
 WALL_STEP = 0.02
 
@@ -97,6 +99,19 @@ def _back_wall():
     )
 
 
+def _back_wall_with_window():
+    pts = []
+    for x, z in _grid((X_MIN, X_MAX), (Z_MIN, Z_MAX), step=WALL_STEP):
+        if WINDOW_X[0] <= x <= WINDOW_X[1] and WINDOW_Z[0] <= z <= WINDOW_Z[1]:
+            continue
+        pts.append((x, Y_MAX, z))
+    return PlaneInput(
+        plane_id="wall-back", normal=(0.0, 1.0, 0.0), centroid=(1.5, Y_MAX, 1.2),
+        bounds_min=(X_MIN, Y_MAX, Z_MIN), bounds_max=(X_MAX, Y_MAX, Z_MAX),
+        inlier_positions=tuple(pts),
+    )
+
+
 def _other_side_wall():
     pts = [(X_MAX, y, z) for y, z in _grid((Y_MIN, Y_MAX), (Z_MIN, Z_MAX))]
     return PlaneInput(
@@ -139,6 +154,31 @@ class TestRoomGraph:
         assert opening.kind == "doorway"
         assert opening.width_m == pytest.approx(DOOR_X[1] - DOOR_X[0], abs=0.05)
         assert opening.height_m == pytest.approx(DOOR_TOP_Z - Z_MIN, abs=0.05)
+
+    def test_window_opening_measured_on_wall(self):
+        planes = [
+            _floor_plane(), _ceiling_plane(), _front_wall_with_doorway(),
+            _back_wall_with_window(), _solid_side_wall(), _other_side_wall(),
+        ]
+        elements = classify_planes(planes, UP)
+        rooms = build_room_graph(elements, up=UP, planes=planes)
+        assert len(rooms) == 1
+        openings = rooms[0].openings
+        assert any(o.kind == "doorway" for o in openings)
+        windows = [o for o in openings if o.kind == "window"]
+        assert len(windows) == 1
+        window = windows[0]
+        assert window.wall_element_id == "wall-wall-back"
+        assert window.width_m == pytest.approx(
+            WINDOW_X[1] - WINDOW_X[0], abs=0.15
+        )
+        assert window.height_m == pytest.approx(
+            WINDOW_Z[1] - WINDOW_Z[0], abs=0.15
+        )
+        assert window.sill_height_m == pytest.approx(
+            WINDOW_Z[0] - Z_MIN, abs=0.15
+        )
+        assert window.confidence > 0.0
 
     def test_room_dimensions_measured_from_planes(self):
         elements = classify_planes(_room_planes(), UP)

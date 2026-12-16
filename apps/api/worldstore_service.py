@@ -230,21 +230,37 @@ async def commit_version(
     only if it still holds the claimed base (one atomic conditional
     UPDATE, including an IS NULL claim for first versions); a concurrent
     mover wins and this call raises ConcurrentModificationError -- never
-    a silent last-writer-wins overwrite. When `expect_parent` is omitted
-    the current HEAD is claimed, so concurrent first-writers converge
-    through retry (dedup if identical, chain otherwise) instead of
-    racing blind adopts.
+    a silent last-writer-wins overwrite. When `expect_parent` is omitted an
+    explicit `parent` is claimed as the expected HEAD (a stale parent
+    conflicts instead of rebasing); when `parent` is omitted too, the
+    current HEAD is claimed, so concurrent first-writers converge through
+    retry (dedup if identical, chain otherwise) instead of racing blind
+    adopts.
     """
     world.id = world_id
     store = get_store()
     new_bytes = _canonical_bytes(world)
     if expect_parent is None:
-        head_row = await db.get(World, world_id)
-        head_now = head_row.current_version_id if head_row is not None else None
-        if head_now is not None:
-            if parent is None:
+        if parent is not None:
+            # The caller's `parent` is the HEAD they based their work on. A
+            # concurrent mover may have advanced HEAD since then; the predicate
+            # below rejects the write unless HEAD still equals what the caller
+            # expected, preventing a silent last-writer-wins overwrite (and
+            # never silently rebasing onto the newer HEAD).
+            expect_parent = parent
+        else:
+            # No base claimed by the caller: claim the current HEAD (the
+            # documented contract), atomically, via the same conditional
+            # UPDATE below. Two concurrent parent=None writers that both
+            # read HEAD=H race on `current_version_id == H`; exactly one
+            # moves HEAD, the loser raises ConcurrentModificationError
+            # instead of overwriting. With no HEAD yet, expect_parent stays
+            # None and the IS NULL claim below arbitrates first writers.
+            head_row = await db.get(World, world_id)
+            head_now = head_row.current_version_id if head_row is not None else None
+            if head_now is not None:
                 parent = head_now
-            expect_parent = head_now
+                expect_parent = head_now
     if parent is not None:
         try:
             parent_world = store.load_version(parent)
@@ -298,6 +314,12 @@ async def commit_version(
         )
         if adopted.rowcount == 0:
             current = await db.get(World, world_id)
+            if current is not None:
+                # The identity map may hold this World's row from an earlier
+                # read in this session (and the failed UPDATE's session sync
+                # may have mutated it): refresh so current_head names the
+                # winner's HEAD, not a stale or self-referential value.
+                await db.refresh(current)
             raise ConcurrentModificationError(
                 expected_parent=expect_parent,
                 current_head=current.current_version_id if current else None,

@@ -1,15 +1,15 @@
 """named design options (plan T-4b.3)
 
-Revision ID: 0006
-Revises: 0005
+Revision ID: 0008
+Revises: 0007
 
 Checks before it creates, like the earlier revisions, because init_db's create_all makes the same table on dev databases.
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
-revision = '0006'
-down_revision = '0005'
+revision = '0008'
+down_revision = '0007'
 branch_labels = None
 depends_on = None
 

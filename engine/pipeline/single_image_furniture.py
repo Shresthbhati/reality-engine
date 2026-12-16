@@ -110,7 +110,8 @@ def place_furniture(world, obs, item, detections: Sequence, *, floor_op, pts, f:
         fx=f, fy=f, cx=cx, cy=cy, width=w, height=h,
     )
     res = furniture_from_detections(list(detections), [cam], room, scale_state="unknown")
-    facts["rejected"] = res.rejected
+    rejected: list = list(res.rejected)
+    facts["rejected"] = rejected
     facts["scale_assumption"] = {
         "assumed_camera_height_m": ASSUMED_CAMERA_HEIGHT_M, "camera_height_relative_units": round(cam_h_rel, 4),
         "meters_per_unit_assumed": round(s, 4),
@@ -130,8 +131,8 @@ def place_furniture(world, obs, item, detections: Sequence, *, floor_op, pts, f:
         # mirror of the world validator's duplicate rule (same type, bounds IoU > 0.5), with margin: two detectors can
         # place one object twice, and the validator would then fail the whole job
         if any(_box_overlap(box, kb) > DUPLICATE_OVERLAP for kb in kept_boxes):
-            facts["rejected"].append({"label": cp["category"], "view_id": item.id,
-                                      "reason": "duplicate: overlaps an already placed item of higher confidence"})
+            rejected.append({"label": cp["category"], "view_id": item.id,
+                             "reason": "duplicate: overlaps an already placed item of higher confidence"})
             continue
         kept_boxes.append(box)
         k += 1

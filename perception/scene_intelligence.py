@@ -796,7 +796,7 @@ def run_sequential_perception_pipeline(
     from pathlib import Path
     import torch
     from PIL import Image
-    from evidence.session import EvidenceItem, EvidenceKind
+    from world_ir.evidence_capture import EvidenceItem, EvidenceKind
     from perception.availability import real_models_by_name
     from perception.depth.depth_anything_backend import DepthAnythingV2Backend
     from perception.detection.backends import OwlVitDetector

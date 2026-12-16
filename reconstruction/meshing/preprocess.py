@@ -69,7 +69,7 @@ def statistical_outlier_filter(
     points: Sequence[Vert],
     k_neighbors: int = 16,
     stddev_ratio: float = 2.0,
-) -> Tuple[List[Vert], Dict[str, float]]:
+) -> Tuple[List[Vert], Dict[str, object]]:
     """Keep points whose mean distance to their `k_neighbors` nearest
     neighbours is within `mean + stddev_ratio * std` of that statistic
     across the cloud. Deterministic: cKDTree with stable worker count and

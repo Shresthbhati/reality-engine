@@ -155,7 +155,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/rejected`**: List Rejected
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/rows`**: List Rows
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/runs`**: List Engine Runs
-- **`GET /api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs`**: Get Spatial Inputs V1
+- **`GET /api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs`**: Get Spatial Inputs
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/world`**: Get Persisted World
 
 ### export
@@ -283,6 +283,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 ### reconstructions
 
 - **`POST /api/reconstructions`**: Create Reconstruction
+- **`POST /api/reconstructions/from-path`**: Import From Path
 - **`GET /api/worlds/{world_id}/capture-coverage`**: Get Capture Coverage
 - **`GET /api/worlds/{world_id}/status`**: Get World Status
 
@@ -343,7 +344,10 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 ### system
 
+- **`GET /api/system/tools`**: Get Tools
+- **`PUT /api/system/tools/colmap`**: Set Colmap Path
 - **`GET /api/system/verification`**: Get Verification
+- **`GET /api/system/workers`**: Get Worker Health
 
 ### takeoff
 
@@ -406,6 +410,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`POST /api/worlds/{world_id}/corrections/reclassify`**: Api Reclassify Entity
 - **`POST /api/worlds/{world_id}/corrections/split`**: Api Split Entity
 - **`GET /api/worlds/{world_id}/coverage`**: World Coverage
+- **`GET /api/worlds/{world_id}/derived-artifacts`**: List Derived Artifacts
 - **`GET /api/worlds/{world_id}/diff`**: Get World Diff
 - **`POST /api/worlds/{world_id}/duplicate`**: Duplicate World
 - **`GET /api/worlds/{world_id}/entities/{entity_id}/confidence`**: Entity Confidence

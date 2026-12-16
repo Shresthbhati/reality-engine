@@ -18,6 +18,10 @@ import numpy as np
 
 from provenance import Provenance
 from world_ir.schema_v1 import Entity, EntityType, Relationship, RelationshipKind
+from world_ir.spatial_index import GridIndex
+from world_ir.spatial_geometry import (
+    footprint_of, intersection_area, point_polygon_distance, polygon_area, polygon_distance,
+)
 from world_ir.world_v1 import WorldIR
 
 Point3 = Tuple[float, float, float]
@@ -34,6 +38,9 @@ class GeometricRelationshipOptions:
     containment_threshold: float = 0.85
     infer_reciprocals: bool = True
     default_confidence: float = 0.85
+    # A box only BOUNDS a rotated/L-shaped room or a diagonal wall, so a relationship decided from boxes alone is
+    # a candidate, not a measurement: it is still emitted (older consumers rely on it) but capped and labelled.
+    aabb_only_confidence_cap: float = 0.6
 
 
 @dataclass(frozen=True)
@@ -45,14 +52,20 @@ class InferredRelationship:
     confidence: float
     basis: str = "geometric"
     reason: str = ""
+    # CONFIRMED only when every footprint that decided it was exact (or the relation was declared structurally);
+    # a decision made on bounds is a CANDIDATE and stays one until exact geometry confirms it.
+    evidence_class: str = ""
 
     def to_relationship(self) -> Relationship:
+        meta = {"basis": self.basis, "reason": self.reason}
+        if self.evidence_class:
+            meta.update({"evidence_class": self.evidence_class, "evidence_basis": self.basis})
         return Relationship(
             kind=self.kind,
             target_id=self.target_id,
             confidence=self.confidence,
             provenance=Provenance.INFERRED,
-            metadata={"basis": self.basis, "reason": self.reason},
+            metadata=meta,
         )
 
 
@@ -265,6 +278,23 @@ def infer_geometric_relationships(
                 centroids[eid] = c
 
     entities = list(world.entities.values())
+    # Oriented plan footprints (z-up here, like every bound in this module). `exact` footprints decide; bounds-only
+    # ones can only reject (a box that excludes the point excludes the room) and cap the confidence of acceptances.
+    fps = {eid: footprint_of(world, world.entities[eid], 2) for eid in bounds_map}
+
+    def _conf(base: float, fp) -> float:
+        return base if fp is None or fp.exact else min(base, opts.aabb_only_confidence_cap)
+
+    def _basis(base: str, fp) -> str:
+        return base if fp is None or fp.exact else f"{base}_aabb_only"
+
+    def _host_distance(a_id: str, w_id: str, a_bounds: Bounds3, w_bounds: Bounds3) -> float:
+        """Plan distance from a thing to a wall: against the wall's oriented slab when it is exact (a diagonal
+        wall's box also covers the empty corners around it), else against its box (a lower bound)."""
+        fa, fw = fps.get(a_id), fps.get(w_id)
+        if fa is not None and fw is not None and fw.exact:
+            return polygon_distance(fa.polygon, fw.polygon)
+        return _horizontal_distance_boxes(a_bounds, w_bounds)
 
     # 1. part_of from explicit component_ids
     for ent in entities:
@@ -289,13 +319,24 @@ def infer_geometric_relationships(
                     ))
 
     # 2. Geometric pairwise checks
+    # Every relation below needs the two boxes to overlap or sit within a few centimetres of each other, so a grid
+    # broadphase (margin = the largest tolerance in play) gives the same candidates as testing all n^2 pairs, in the
+    # same order. Entities without bounds never relate geometrically, exactly as before.
+    margin = max(opts.wall_mount_tolerance_m, opts.vertical_support_tolerance_m, opts.vertical_support_penetration_m, 0.15, 0.1) + 1e-6
+    near: Dict[str, Set[str]] = {}
+    for x, y in GridIndex(bounds_map).candidate_pairs(margin):
+        near.setdefault(x, set()).add(y)
+        near.setdefault(y, set()).add(x)
+    order = {e.id: k for k, e in enumerate(entities)}
+
     for i, a in enumerate(entities):
         if a.id not in bounds_map:
             continue
         a_bounds = bounds_map[a.id]
         a_cent = centroids[a.id]
 
-        for j, b in enumerate(entities):
+        for b in sorted((world.entities[o] for o in near.get(a.id, ())), key=lambda e: order[e.id]):
+            j = order[b.id]
             if i == j or b.id not in bounds_map:
                 continue
             b_bounds = bounds_map[b.id]
@@ -305,15 +346,21 @@ def infer_geometric_relationships(
             if _is_space(b) and not _is_space(a):
                 # Check if A's centroid is inside B's bounding volume
                 (b_min, b_max) = b_bounds
-                if (b_min[0] <= a_cent[0] <= b_max[0] and
-                    b_min[1] <= a_cent[1] <= b_max[1] and
-                    b_min[2] - 0.1 <= a_cent[2] <= b_max[2] + 0.1):
+                fp_b = fps.get(b.id)
+                in_box = (b_min[0] <= a_cent[0] <= b_max[0] and
+                          b_min[1] <= a_cent[1] <= b_max[1] and
+                          b_min[2] - 0.1 <= a_cent[2] <= b_max[2] + 0.1)
+                # An exact room footprint decides: a point in the notch of an L, or in the corner a rotated room's
+                # box adds, is in the box but NOT in the room.
+                if in_box and fp_b is not None and fp_b.exact:
+                    in_box = point_polygon_distance((a_cent[0], a_cent[1]), fp_b.polygon) == 0.0
+                if in_box:
                     results.append(InferredRelationship(
                         source_id=a.id,
                         target_id=b.id,
                         kind=RelationshipKind.INSIDE,
-                        confidence=0.95,
-                        basis="geometric_containment",
+                        confidence=_conf(0.95, fp_b),
+                        basis=_basis("geometric_containment", fp_b),
                         reason=f"{a.id} centroid inside space {b.id}",
                     ))
                     if opts.infer_reciprocals:
@@ -321,8 +368,8 @@ def infer_geometric_relationships(
                             source_id=b.id,
                             target_id=a.id,
                             kind=RelationshipKind.CONTAINS,
-                            confidence=0.95,
-                            basis="geometric_containment",
+                            confidence=_conf(0.95, fp_b),
+                            basis=_basis("geometric_containment", fp_b),
                             reason=f"Space {b.id} contains {a.id}",
                         ))
                     continue
@@ -330,7 +377,8 @@ def infer_geometric_relationships(
             # ---- B: part_of (Openings in Walls or Strong 3D Containment) ----
             if _is_opening(a) and _is_wall(b):
                 # Opening inside wall
-                h_dist = _horizontal_distance_boxes(a_bounds, b_bounds)
+                fp_w = fps.get(b.id)
+                h_dist = _host_distance(a.id, b.id, a_bounds, b_bounds)
                 if h_dist <= 0.15:
                     # Check vertical overlap
                     if max(a_bounds[0][2], b_bounds[0][2]) < min(a_bounds[1][2], b_bounds[1][2]):
@@ -338,8 +386,8 @@ def infer_geometric_relationships(
                             source_id=a.id,
                             target_id=b.id,
                             kind=RelationshipKind.PART_OF,
-                            confidence=0.90,
-                            basis="geometric_opening_host",
+                            confidence=_conf(0.90, fp_w),
+                            basis=_basis("geometric_opening_host", fp_w),
                             reason=f"Opening {a.id} embedded in wall {b.id}",
                         ))
                         if opts.infer_reciprocals:
@@ -347,20 +395,25 @@ def infer_geometric_relationships(
                                 source_id=b.id,
                                 target_id=a.id,
                                 kind=RelationshipKind.CONTAINS,
-                                confidence=0.90,
-                                basis="geometric_opening_host",
+                                confidence=_conf(0.90, fp_w),
+                                basis=_basis("geometric_opening_host", fp_w),
                                 reason=f"Wall {b.id} contains opening {a.id}",
                             ))
                         continue
 
             cont_ratio = _containment_ratio(a_bounds, b_bounds)
+            fp_a, fp_c = fps.get(a.id), fps.get(b.id)
+            if (cont_ratio >= opts.containment_threshold and fp_c is not None and fp_c.exact
+                    and fp_a is not None and polygon_area(fp_a.polygon) > 0):
+                # a box inside a rotated container's box need not be inside the container: use the plan overlap
+                cont_ratio = min(cont_ratio, intersection_area(fp_a.polygon, fp_c.polygon) / polygon_area(fp_a.polygon))
             if cont_ratio >= opts.containment_threshold and not _is_space(b):
                 results.append(InferredRelationship(
                     source_id=a.id,
                     target_id=b.id,
                     kind=RelationshipKind.PART_OF,
-                    confidence=float(min(0.99, cont_ratio)),
-                    basis="geometric_box_containment",
+                    confidence=float(_conf(min(0.99, cont_ratio), fp_c)),
+                    basis=_basis("geometric_box_containment", fp_c),
                     reason=f"{a.id} volume is {cont_ratio:.2f} contained within {b.id}",
                 ))
                 if opts.infer_reciprocals:
@@ -368,26 +421,26 @@ def infer_geometric_relationships(
                         source_id=b.id,
                         target_id=a.id,
                         kind=RelationshipKind.CONTAINS,
-                        confidence=float(min(0.99, cont_ratio)),
-                        basis="geometric_box_containment",
+                        confidence=float(_conf(min(0.99, cont_ratio), fp_c)),
+                        basis=_basis("geometric_box_containment", fp_c),
                         reason=f"{b.id} contains {a.id} ({cont_ratio:.2f})",
                     ))
                 continue
 
             # ---- C: mounted_on / attached_to (Wall Mounting) ----
             if _is_wall(b) and not _is_wall(a) and not _is_space(a) and not _is_floor(a):
-                h_dist = _horizontal_distance_boxes(a_bounds, b_bounds)
+                h_dist = _host_distance(a.id, b.id, a_bounds, b_bounds)
                 if h_dist <= opts.wall_mount_tolerance_m:
                     # Check vertical overlap with wall
                     z_ov = min(a_bounds[1][2], b_bounds[1][2]) - max(a_bounds[0][2], b_bounds[0][2])
                     if z_ov > 0.05 and b_bounds[0][2] <= a_cent[2] <= b_bounds[1][2]:
-                        conf = max(0.5, 1.0 - (h_dist / opts.wall_mount_tolerance_m) * 0.4)
+                        conf = _conf(max(0.5, 1.0 - (h_dist / opts.wall_mount_tolerance_m) * 0.4), fps.get(b.id))
                         results.append(InferredRelationship(
                             source_id=a.id,
                             target_id=b.id,
                             kind=RelationshipKind.MOUNTED_ON,
                             confidence=float(conf),
-                            basis="geometric_wall_proximity",
+                            basis=_basis("geometric_wall_proximity", fps.get(b.id)),
                             reason=f"{a.id} within {h_dist:.3f}m of wall {b.id}",
                         ))
                         if opts.infer_reciprocals:
@@ -428,7 +481,21 @@ def infer_geometric_relationships(
                                 reason=f"{b.id} supports {a.id}",
                             ))
 
-    return results
+    return [_with_evidence(r, fps) for r in results]
+
+
+def _with_evidence(r: InferredRelationship, fps) -> InferredRelationship:
+    """Stamp the evidence class: structural declarations are CONFIRMED; everything else is CONFIRMED only if BOTH
+    footprints that decided it are exact, and gravity support (decided on boxes alone) is a CANDIDATE."""
+    from dataclasses import replace
+
+    if r.basis == "structural_component":
+        cls = "CONFIRMED"
+    else:
+        fa, fb = fps.get(r.source_id), fps.get(r.target_id)
+        exact = fa is not None and fb is not None and fa.exact and fb.exact
+        cls = "CONFIRMED" if exact and r.basis != "geometric_gravity_support" and not r.basis.endswith("_aabb_only") else "CANDIDATE"
+    return replace(r, evidence_class=cls)
 
 
 def apply_geometric_relationships(

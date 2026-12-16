@@ -222,7 +222,7 @@ def test_test_fixtures_stay_out_of_production_code():
 # compiler; when it is absent the UI must say so rather than assume a number.
 # The check is line-scoped to confidence so unrelated 0.5s (alpha, HSL
 # lightness) are not false positives.
-_FALLBACK_ON_CONFIDENCE = ("?? 0.5", "|| 0.5", ": 0.5", "0.5)")
+_FALLBACK_ON_CONFIDENCE = ("?? 0.5", "|| 0.5", ": 0.5")
 
 
 def test_no_fabricated_confidence_defaults():

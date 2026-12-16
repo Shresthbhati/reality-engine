@@ -88,7 +88,7 @@ def reprojection_error(errors_px: Iterable[float]) -> dict[str, Any]:
 
 # 3 ------------------------------------------------------------------------------------------------------------
 def pose_graph_cycle_error(nodes: Sequence[str], edges: Iterable[tuple[str, str, Any]]) -> dict[str, Any]:
-    from perception.camera_pose_graph import cycle_residuals
+    from engine.core.camera_pose_graph import cycle_residuals
 
     rows = cycle_residuals(nodes, edges)
     if not rows:

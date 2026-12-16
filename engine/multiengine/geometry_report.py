@@ -29,12 +29,6 @@ from typing import Any
 
 import numpy as np
 
-from benchmarks.metrics.geometry import (
-    camera_registration,
-    chamfer,
-    fscore,
-    mesh_accuracy_completeness,
-)
 from reconstruction.quality_metrics import mesh_integrity
 
 
@@ -218,6 +212,8 @@ class MeasurementInput:
     pair_rotations: list[dict[str, Any]] | None = None  # rows with a,b,R (relative_pose.R) + engine
     runtime_by_stage: dict[str, float] | None = None
     vram_tracker: VramTracker | None = None
+    #: The stage's measured cross-view depth consistency record, when it produced one.
+    depth_consistency_report: dict[str, Any] | None = None
 
 
 @dataclass
@@ -307,6 +303,8 @@ def _measure_registered_cameras(inp: MeasurementInput) -> dict[str, Any]:
         est_poses = {}
         for k, p in est.items():
             est_poses[k] = p
+        from benchmarks.metrics.geometry import camera_registration
+
         res = camera_registration(est_poses, ref_poses)
 
         out["reference_model"] = {"kind": "colmap_text_model",
@@ -394,14 +392,17 @@ def _measure_aligned_depth(inp: MeasurementInput) -> dict[str, Any]:
         out["units"] = inp.sparse_scale_units
         out["held_out_relative_rmse"] = None
         out["reason"] = "no depth record aligned successfully"
-    # cross-view depth consistency, when a pair of aligned depth maps + their cameras + relative pose are present
-    if inp.fusion_report and inp.registered_cameras and n_aligned:
-        try:
-            out["depth_consistency"] = {"status": "unavailable", "reason": "depth consistency requires paired aligned depth maps + relative pose in the same frame; not propagated to the stage yet"}
-        except Exception:
-            out["depth_consistency"] = {"status": "unavailable", "reason": "depth consistency not computed"}
+    # cross-view depth consistency: the stage's own measured record, when the run produced one
+    measured = inp.depth_consistency_report
+    if measured is None and inp.fusion_report:
+        measured = inp.fusion_report.get("depth_consistency")
+    if measured:
+        out["depth_consistency"] = measured
     else:
-        out["depth_consistency"] = {"status": "unavailable", "reason": "no fusion report or no aligned depth pairs"}
+        out["depth_consistency"] = {
+            "status": "unavailable",
+            "reason": "the run produced no cross-view depth consistency record (no aligned depth for at least two views)",
+        }
     return out
 
 
@@ -465,6 +466,8 @@ def _measure_accuracy_vs_reference(inp: MeasurementInput, ref: AccuracyReference
     # mesh accuracy/completeness requires a reference MESH
     if ref.mesh is not None and inp.mesh_vertices is not None and inp.mesh_faces is not None:
         try:
+            from benchmarks.metrics.geometry import mesh_accuracy_completeness
+
             m = mesh_accuracy_completeness((inp.mesh_vertices, inp.mesh_faces), ref.mesh,
                                            n_samples=min(4000, int((inp.mesh_faces.size or 0) * 0.1) or 2000))
             out["mesh"] = {"status": "measured", **m, "note": "accuracy and completeness are measured against the reference's surface; they describe agreement with THAT reference, not absolute metric truth"}
@@ -477,6 +480,8 @@ def _measure_accuracy_vs_reference(inp: MeasurementInput, ref: AccuracyReference
         pred_pts = np.asarray(inp.mesh_vertices, float)
         ref_pts = np.asarray(ref.points, float)
         try:
+            from benchmarks.metrics.geometry import chamfer, fscore
+
             ch = chamfer(pred_pts, ref_pts)
             fs = fscore(pred_pts, ref_pts)
             out["chamfer_and_fscore"] = {"status": "measured", "chamfer_m": ch["chamfer_m"], "accuracy_m": ch["accuracy_m"],

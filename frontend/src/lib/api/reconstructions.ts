@@ -235,6 +235,18 @@ export function createReconstruction(
   return apiPostFiles<CreateReconstructionResult>("/api/reconstructions", "files", files, fields);
 }
 
+/** Import photos or video from a local folder or file path on this machine. */
+export function createReconstructionFromPath(
+  localPath: string,
+  opts: { worldId?: string | null; name?: string | null; evidenceClass?: string | null } = {},
+): Promise<CreateReconstructionResult> {
+  const body: Record<string, string> = { path: localPath };
+  if (opts.worldId) body.world_id = opts.worldId;
+  if (opts.name) body.name = opts.name;
+  if (opts.evidenceClass) body.evidence_class = opts.evidenceClass;
+  return apiPost<CreateReconstructionResult>("/api/reconstructions/from-path", body, { timeoutMs: 120_000 });
+}
+
 /** Ask the engine to stop a running reconstruction (takes effect at the next stage boundary). */
 export function cancelReconstruction(jobId: string): Promise<{ id: string; status: string }> {
   return apiPost<{ id: string; status: string }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`);

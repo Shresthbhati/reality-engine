@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -36,11 +36,41 @@ from .interface import (
     ReconstructionResult,
 )
 
+if TYPE_CHECKING:
+    from engine.pipeline.candidate_selection import WorldArbiter
+
 
 class ReconstructionBackendUnavailableError(RuntimeError):
     """Raised when the `colmap` binary isn't on PATH -- never silently skipped."""
     pass
 
+
+
+#: Options COLMAP renamed/moved between releases. This backend is written against the current names (FeatureExtraction.* /
+#: FeatureMatching.*, COLMAP >= 3.13 / 4.x); older releases (e.g. Ubuntu's 3.12.x) call the same options SiftExtraction.* /
+#: SiftMatching.* and reject the new names outright ("unrecognised option"), which made every reconstruction on such a binary
+#: fail at its first step and silently degrade to the single-image hypothesis.
+_LEGACY_OPTION_NAMES: Dict[str, str] = {
+    "--FeatureExtraction.use_gpu": "--SiftExtraction.use_gpu",
+    "--FeatureExtraction.max_image_size": "--SiftExtraction.max_image_size",
+    "--FeatureMatching.use_gpu": "--SiftMatching.use_gpu",
+    "--FeatureMatching.num_threads": "--SiftMatching.num_threads",
+    "--FeatureMatching.guided_matching": "--SiftMatching.guided_matching",
+    # COLMAP 3.12.x has no Mapper.random_seed: the seed is the top-level --random_seed (measured on the 3.12.6 binary's own
+    # `colmap mapper -h`, hosted run 49301898194); 4.x scopes it as --Mapper.random_seed (default -1).
+    "--Mapper.random_seed": "--random_seed",
+}
+
+
+def uses_legacy_option_names(feature_extractor_help: str) -> bool:
+    """True when ``colmap feature_extractor -h`` documents the old SiftExtraction.use_gpu spelling and not the new one.
+    Unknown/empty help is NOT legacy: the current names are used, and a real mismatch still fails loudly with COLMAP's own error."""
+    return "--SiftExtraction.use_gpu" in feature_extractor_help and "--FeatureExtraction.use_gpu" not in feature_extractor_help
+
+
+def translate_options(args: List[str], legacy: bool) -> List[str]:
+    """Rewrite the renamed option names for an older COLMAP; values and every other argument are untouched."""
+    return [_LEGACY_OPTION_NAMES.get(a, a) for a in args] if legacy else list(args)
 
 class ReconstructionStepError(RuntimeError):
     """A COLMAP pipeline step failed; carries the step's real stderr/stdout.
@@ -105,6 +135,40 @@ def _uniform_image_size(paths: List[Path]) -> bool:
     except Exception:  # noqa: BLE001 -- unreadable image: keep the default
         return False
     return len(paths) >= 2 and len(sizes) == 1
+
+
+def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
+    """Map each image to its per-pixel-size folder name, or None when there is nothing to split.
+
+    Mixed image sizes cannot share one COLMAP camera (the focal is in pixels), so tests and callers
+    group them as ``size_<w>x<h>`` and use ``--ImageReader.single_camera_per_folder``. Uniform sets
+    return None (the ``single_camera`` path covers them); any unreadable image returns None so the
+    default per-image behaviour is kept rather than guessed. Header reads only; nothing is decoded.
+    """
+    from PIL import Image
+
+    sizes: Dict[Path, tuple[int, int]] = {}
+    try:
+        for p in paths:
+            with Image.open(p) as im:
+                sizes[p] = im.size
+    except Exception:  # noqa: BLE001 -- unreadable image: keep the default
+        return None
+    if len(set(sizes.values())) <= 1:
+        return None
+    return {p: f"size_{w}x{h}" for p, (w, h) in sizes.items()}
+
+
+def _grouped_image_names(names: Dict[str, Path], folders: Dict[Path, str] | None) -> Dict[str, str]:
+    """Map each flat workspace name to the relative name COLMAP must see.
+
+    With ``folders`` (mixed pixel sizes) an image becomes ``size_<w>x<h>/<name>`` so
+    ``--ImageReader.single_camera_per_folder`` gives each size its own camera. Uniform sets
+    and trusted-intrinsics runs return the flat names unchanged.
+    """
+    if folders is None:
+        return {name: name for name in names}
+    return {name: (f"{folders[src]}/{name}" if src in folders else name) for name, src in names.items()}
 
 
 def _trusted_intrinsics(evidence: List[EvidenceItem]):
@@ -238,8 +302,10 @@ DEFAULT_GUIDED_MATCHING = False
 #: Mapper attempts, in order. COLMAP's own default seed is -1 (random every run); a fixed first seed makes a run
 #: reproducible, and the later attempts only run when registration is weak: another seed, then relaxed initialisation
 #: and absolute-pose thresholds (weak-texture or low-parallax captures).
+COLMAP_SEED = 0
+
 MAPPER_ATTEMPTS: Tuple[Tuple[str, ...], ...] = (
-    ("--Mapper.random_seed", "0"),
+    ("--Mapper.random_seed", str(COLMAP_SEED)),
     ("--Mapper.random_seed", "1"),
     ("--Mapper.random_seed", "2", "--Mapper.init_min_tri_angle", "8", "--Mapper.abs_pose_min_num_inliers", "20",
      "--Mapper.abs_pose_min_inlier_ratio", "0.15"),
@@ -345,7 +411,17 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                                        ("deterministic", deterministic))
                      if v is not None}
         self._config = dataclasses.replace(base, **overrides)
-        self._colmap_binary = colmap_binary
+        if colmap_binary == "colmap":
+            # Resolve through the single COLMAP locator (env > settings > PATH >
+            # common dirs). An explicitly passed path keeps caller precedence.
+            try:
+                from reconstruction.backend.locate import locate_colmap
+                _located = locate_colmap()
+                self._colmap_binary = _located.path or colmap_binary
+            except Exception:
+                self._colmap_binary = colmap_binary
+        else:
+            self._colmap_binary = colmap_binary
         self.deterministic = self._config.deterministic
         #: Optional reconstruction.colmap_session.ColmapSession. When set, the workspace
         #: PERSISTS between runs and new photographs are registered into the previous sparse
@@ -358,7 +434,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         #: Optional engine.pipeline.candidate_selection.WorldArbiter (assess(result, tag) / choose(a, b)).
         #: When set, incremental-vs-full is decided by how each candidate evolves the WORLD, not by how
         #: many photographs it registered. None keeps the registration-count rule.
-        self.candidate_arbiter = None
+        self.candidate_arbiter: WorldArbiter | None = None
         # Default False: the official Windows release used here is a
         # no-GPU build ("without GPU support" per its own version banner);
         # passing use_gpu=1 against it fails every step. A CUDA build
@@ -420,13 +496,21 @@ class ColmapReconstructionBackend(IReconstructionBackend):
     # it via a caught ReconstructionBackendUnavailableError. Same check the
     # reconstruct() path performs, factored so both use one truth.
     def _colmap_available(self):
-        colmap_path = shutil.which(self._colmap_binary)
+        colmap_path = None
+        if os.path.isfile(self._colmap_binary):
+            colmap_path = self._colmap_binary
+        else:
+            colmap_path = shutil.which(self._colmap_binary)
         if colmap_path is None:
-            return False, (
-                f"'{self._colmap_binary}' not found on PATH -- COLMAP must be "
-                "installed to run real reconstruction "
-                "(see docs/RECONSTRUCTION_BACKEND_DECISION.md)"
-            )
+            try:
+                from reconstruction.backend.locate import not_found_message
+                detail = not_found_message()
+            except Exception:
+                detail = (
+                    f"COLMAP was not found: '{self._colmap_binary}' not on PATH; "
+                    "install COLMAP and set REALITY_COLMAP_PATH."
+                )
+            return False, detail
         return True, f"colmap binary found: {colmap_path}"
 
     availability_probe = _colmap_available
@@ -482,8 +566,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if self.session is not None:
             return self._reconstruct_in_session(image_evidence, env, gpu_flag)
 
-        with tempfile.TemporaryDirectory(prefix="colmap_") as workspace:
-            workspace = Path(workspace)
+        with tempfile.TemporaryDirectory(prefix="colmap_") as tmp_workspace:
+            workspace = Path(tmp_workspace)
             image_dir = workspace / "images"
             image_dir.mkdir()
             evidence_id_by_name = {}
@@ -498,11 +582,18 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             extractor_args += _sift_extraction_args(robust=self.robust_sift)
             is_det = self.is_deterministic(len(image_evidence))
             items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-            for item in items:
-                src = _uri_to_path(item.source_uri)
-                dest_name = f"{item.id}{src.suffix or '.jpg'}"
-                shutil.copy(src, image_dir / dest_name)
-                evidence_id_by_name[dest_name] = item.id
+            sources = {f"{item.id}{_uri_to_path(item.source_uri).suffix or '.jpg'}": _uri_to_path(item.source_uri)
+                       for item in items}
+            # Mixed pixel sizes cannot share one camera: give each size its own folder, and COLMAP
+            # gives each folder its own camera. Trusted intrinsics already pin one shared camera.
+            folders = _size_folders(list(sources.values())) if trusted_intrinsics is None else None
+            if folders is not None:
+                extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
+            for dest_name, rel_name in _grouped_image_names(sources, folders).items():
+                src = sources[dest_name]
+                (image_dir / rel_name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, image_dir / rel_name)
+                evidence_id_by_name[rel_name] = dest_name.split(".", 1)[0]
 
             def _run(step: str, args: List[str]) -> None:
                 self._run_step(step, args, env)
@@ -564,6 +655,19 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             )
 
     # ------------------------------------------------------------------ shared steps
+    def _legacy_option_names(self, env: Dict[str, str]) -> bool:
+        """Does this COLMAP binary spell the renamed options the old way? Probed once per backend from its own ``-h`` output."""
+        cached = getattr(self, "_legacy_names", None)
+        if cached is None:
+            try:
+                probe = subprocess.run([self._colmap_binary, "feature_extractor", "-h"], capture_output=True, text=True,
+                                       env=env, timeout=60)
+                cached = uses_legacy_option_names((probe.stdout or "") + (probe.stderr or ""))
+            except (OSError, subprocess.SubprocessError):
+                cached = False
+            self._legacy_names = cached
+        return cached
+
     def _run_step(self, step: str, args: List[str], env: Dict[str, str]) -> None:
         # Bounded, OWNED subprocess lifecycle: a hung COLMAP step
         # must fail explicitly instead of outliving its job, and a
@@ -574,6 +678,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # the command is constructed.
         from reconstruction.proc import run_owned
 
+        args = translate_options(args, self._legacy_option_names(env))
         try:
             timeout_s = float(os.environ.get("COLMAP_SUBPROCESS_TIMEOUT_SECONDS", "3600"))
         except ValueError:
@@ -584,12 +689,16 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 capture_output=True, env=env, text=True, timeout=timeout_s,
             )
         except subprocess.TimeoutExpired as exc:
+            timeout_stdout = (exc.stdout if isinstance(exc.stdout, str)
+                              else exc.stdout.decode("utf-8", "replace") if exc.stdout else "")
+            timeout_stderr = (exc.stderr if isinstance(exc.stderr, str)
+                              else exc.stderr.decode("utf-8", "replace") if exc.stderr else "")
             raise ReconstructionStepError(
                 step,
                 subprocess.CompletedProcess(
                     args=[self._colmap_binary, step, *args], returncode=-1,
-                    stdout=exc.stdout or "",
-                    stderr=(exc.stderr or "") + f"\n[TIMEOUT after {timeout_s:.0f}s]",
+                    stdout=timeout_stdout,
+                    stderr=timeout_stderr + f"\n[TIMEOUT after {timeout_s:.0f}s]",
                 ),
                 [self._colmap_binary, step, *args],
             ) from exc
@@ -675,7 +784,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         from reconstruction.merge import merge_submodel_results
 
         merged, _merge_report = merge_submodel_results(model_results, reference=reference)
-        comps = [model_results[n].registration_stats for n in sorted(model_results)]
+        comps = [s for n in sorted(model_results)
+                 if (s := model_results[n].registration_stats) is not None]
         merged_ids = {p.evidence_id for p in merged.camera_poses}
         errs = [(c["mean_reprojection_error_px"], c["points"]) for c in comps
                 if c["mean_reprojection_error_px"] is not None]
@@ -732,10 +842,15 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # Per-image cameras let COLMAP fit a different focal to every photo (observed spread 694-1109 px plus a
         # diverged 150,712 px camera on a ten-photo room), which no downstream stage can use.
         single_camera = trusted is None and _uniform_image_size([p for _, p in by_name.values()])
+        folders = _size_folders([p for _, p in by_name.values()]) if trusted is None else None
         signature = {"robust_sift": bool(self.robust_sift), "guided_matching": bool(self.guided_matching),
                      "trusted_intrinsics": list(trusted) if trusted is not None else None}
         if single_camera:
             signature["single_camera"] = True   # only when on: states committed before this keep their signature
+        if folders is not None:
+            signature["size_folders"] = True    # a layout change must invalidate a flat-name prior state
+            grouped = _grouped_image_names({n: src for n, (_, src) in by_name.items()}, folders)
+            by_name = {grouped[n]: value for n, value in by_name.items()}
         evidence_id_by_name = {n: it.id for n, (it, _) in by_name.items()}
 
         ws, prior = self.session.begin(signature, by_name)
@@ -747,6 +862,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         known = set(prior["images"]) if prior else set()
         new_names = [n for n in by_name if n not in known]
         for n in new_names:
+            (image_dir / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(by_name[n][1], image_dir / n)
         db_path = ws / "database.db"
         extractor_args: List[str] = []
@@ -756,6 +872,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                               "--ImageReader.camera_params", f"{fx},{fy},{cx},{cy}"]
         if single_camera:
             extractor_args += ["--ImageReader.single_camera", "1"]
+        if folders is not None:
+            extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
         extractor_args += _sift_extraction_args(robust=self.robust_sift)
         # Affine-shape SIFT is CPU-only in COLMAP (see reconstruct()).
         cpu_or_gpu = "0" if self.robust_sift else gpu_flag
@@ -877,7 +995,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                         arbiter = None
                 # A full rebuild is worth its cost when photographs remain unplaced OR the incremental
                 # candidate is not a clean evolution of the world (a drifted / lossy model can place every photo).
-                need_full = (inc_result is None or n_inc < n_input
+                need_full = (inc_result is None or n_inc is None or n_inc < n_input
                              or (inc_assess is not None and inc_assess["verdict"] != "ACCEPT"))
                 full = None
                 if need_full:
@@ -896,14 +1014,17 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 if verdict is not None:
                     use_incremental = verdict["choice"] == "incremental"
                 else:  # no world-level evaluation available: the historical registration-count rule
-                    use_incremental = inc_result is not None and (full is None or len(full[0].camera_poses) <= n_inc)
+                    use_incremental = (inc_result is not None and n_inc is not None
+                                       and (full is None or len(full[0].camera_poses) <= n_inc))
                 if use_incremental:
+                    assert inc_result is not None
                     result, chosen_dir = inc_result, ws / "inc" / "adjusted"
                     info.update(mode="incremental", reason=(
                         "every photograph registered" if full is None else
                         verdict["why"] if verdict is not None else
                         "a full rebuild registered no more photographs, so the established model was kept"))
                 else:
+                    assert full is not None
                     result, dirs, ref = full
                     chosen_dir = ws / "sparse_full" / ref
                     incremental_ok = len(dirs) == 1
@@ -970,7 +1091,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
         # Capability was already probed at the top of reconstruct()
         # (before any compute); this continuation assumes it.
-        from reconstruction.dense_pipeline import run_dense_mvs
+        from reconstruction.dense_pipeline import DenseMVSUnavailableError, run_dense_mvs
 
         # The sub-model to continue: the mapper's most complete model.
         # The workspace layout is <ws>/sparse/<n> after model_converter

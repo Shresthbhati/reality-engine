@@ -35,6 +35,8 @@ import type {
   WorldVersionRow,
 } from "@/lib/types";
 import { TYPE_COLORS } from "@/lib/viewport/three-scene";
+import type { RefineWorldResponse } from "@/lib/api/refine";
+import RefineWorldCard from "./RefineWorldCard";
 
 export interface SpatialQueryFilter {
   type?: string;
@@ -58,6 +60,7 @@ interface WorldNavPanelProps {
   selectedEvidenceId?: string | null;
   onSelectEvidence?: (id: string | null) => void;
   onCompareVersions?: (base?: string, head?: string) => void;
+  onRefineWorld?: () => Promise<RefineWorldResponse>;
   onSelectPlace?: (place: { name: string; position: [number, number, number] }) => void;
   activeQuery?: SpatialQueryFilter | null;
   onUpdateQuery?: (query: SpatialQueryFilter | null) => void;
@@ -131,6 +134,7 @@ export default function WorldNavPanel({
   selectedEvidenceId,
   onSelectEvidence,
   onCompareVersions,
+  onRefineWorld,
   onSelectPlace,
   activeQuery = null,
   onUpdateQuery,
@@ -1424,6 +1428,8 @@ interface SpatialAnchor {
               <GitMerge className="w-3.5 h-3.5" />
               <span>Adopt capture session</span>
             </Link>
+
+            {onRefineWorld && <RefineWorldCard worldId={activeWorldId} onRefineWorld={onRefineWorld} />}
 
             {onCompareVersions && versions.length > 0 && versions[0]?.parentVersionId && (
               <button

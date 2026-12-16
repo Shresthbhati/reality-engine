@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import BillingSection from "@/components/billing/BillingSection";
+import { getSystemTools, setColmapPath, type SystemTools } from "@/lib/api/system-tools";
 import {
   DensityPref,
   setDensity,
@@ -34,9 +35,46 @@ function readReduceMotion(): boolean {
 export default function SettingsPage() {
   const [reduceMotion, setReduceMotion] = useState(readReduceMotion);
   const [purgedMessage, setPurgedMessage] = useState<string | null>(null);
+  const [tools, setTools] = useState<SystemTools | null>(null);
+  const [toolsError, setToolsError] = useState<string | null>(null);
+  const [colmapInput, setColmapInput] = useState("");
+  const [colmapSaving, setColmapSaving] = useState(false);
+  const [colmapSaveError, setColmapSaveError] = useState<string | null>(null);
   const theme = useTheme();
   const density = useDensity();
   const processing = useProcessingPref();
+
+  useEffect(() => {
+    let active = true;
+    getSystemTools()
+      .then((data) => {
+        if (!active) return;
+        setTools(data);
+        setColmapInput(data.colmap.saved_path ?? data.colmap.path ?? "");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setToolsError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveColmapPath = async (nextPath: string | null) => {
+    setColmapSaving(true);
+    setColmapSaveError(null);
+    try {
+      const updated = await setColmapPath(nextPath);
+      // PUT /api/system/tools/colmap returns { colmap }; merge into existing tools state.
+      setTools((prev) => (prev ? { ...prev, colmap: updated.colmap } : updated));
+      setColmapInput(updated.colmap.saved_path ?? updated.colmap.path ?? "");
+    } catch (err) {
+      setColmapSaveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setColmapSaving(false);
+    }
+  };
 
   const toggleReduceMotion = () => {
     const next = !reduceMotion;
@@ -181,6 +219,103 @@ export default function SettingsPage() {
                 <option value={3840}>3840 px (4K UHD)</option>
               </select>
             </div>
+          </div>
+        </Section>
+
+        {/* Reconstruction Tools Section */}
+        <Section title="Reconstruction Tools">
+          <div
+            data-testid="reconstruction-tools"
+            className="p-3 rounded-lg border text-xs flex flex-col gap-2.5"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border)" }}
+          >
+            {toolsError ? (
+              <p role="alert" className="text-error">
+                Unable to probe local reconstruction tools: {toolsError}
+              </p>
+            ) : !tools ? (
+              <p role="status" style={{ color: "var(--text-tertiary)" }}>
+                Checking local reconstruction tools…
+              </p>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium" style={{ color: "var(--text-primary)" }}>
+                    COLMAP
+                  </span>
+                  <span
+                    data-testid="colmap-status"
+                    className="font-mono text-[11px] font-semibold"
+                    style={{ color: tools.colmap.found ? "var(--accent)" : "var(--text-secondary)" }}
+                  >
+                    {tools.colmap.found ? "found" : "not found"}
+                  </span>
+                </div>
+
+                {tools.colmap.found ? (
+                  <p className="font-mono text-[11px] break-all" style={{ color: "var(--text-secondary)" }}>
+                    {tools.colmap.path} (via {tools.colmap.source})
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-1" style={{ color: "var(--text-secondary)" }}>
+                    <span>Looked in:</span>
+                    <ul className="list-disc pl-4 space-y-0.5 font-mono text-[11px]">
+                      {tools.colmap.tried.map((entry) => (
+                        <li key={entry} className="break-all">
+                          {entry}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5 pt-1 border-t" style={{ borderColor: "var(--border)" }}>
+                  <label className="text-[11px]" style={{ color: "var(--text-tertiary)" }}>
+                    Custom COLMAP binary or directory path
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={colmapInput}
+                      onChange={(e) => setColmapInput(e.target.value)}
+                      placeholder="/usr/bin/colmap or C:\tools\colmap"
+                      className="flex-1 rounded border px-2 py-1 text-xs font-mono"
+                      style={{
+                        background: "var(--bg-base)",
+                        borderColor: "var(--border)",
+                        color: "var(--text-primary)",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={colmapSaving}
+                      onClick={() => void handleSaveColmapPath(colmapInput)}
+                      className="px-2.5 py-1 rounded border text-xs font-medium disabled:opacity-50"
+                      style={{
+                        background: "var(--bg-base)",
+                        borderColor: "var(--border)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                  {colmapSaveError && (
+                    <p role="alert" className="text-error text-[11px]">
+                      {colmapSaveError}
+                    </p>
+                  )}
+                </div>
+
+                <div
+                  data-testid="video-status"
+                  className="pt-1 border-t font-mono text-[11px]"
+                  style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
+                >
+                  Video: {tools.video.available ? (tools.video.backend ?? "available") : (tools.video.backend ?? tools.video.detail ?? "unavailable")}
+                </div>
+              </>
+            )}
           </div>
         </Section>
 

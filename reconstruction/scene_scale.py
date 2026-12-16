@@ -54,6 +54,7 @@ def rescale(result: ReconstructionResult, k: float) -> ReconstructionResult:
         points=[dataclasses.replace(p, position=tuple(c * k for c in p.position)) for p in result.points],
         camera_poses=[dataclasses.replace(p, position=tuple(c * k for c in p.position)) for p in result.camera_poses],
         registration_status=result.registration_status,
+        registration_stats=result.registration_stats,
     )
 
 

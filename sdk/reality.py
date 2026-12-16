@@ -250,7 +250,7 @@ def scene_graph(world: WorldIR) -> SceneGraph:
     return SceneGraph(world)
 
 
-def export(world: WorldIR, format: str, artifact_store: Optional[ArtifactStore] = None):
+def export(world: WorldIR, format: str, artifact_store: Optional[ArtifactStore] = None, *, gate: bool = False):
     """WorldIR -> (content, ExportReport) for `format` in {"gltf", "usda",
     "blender", "cityjson", "citygml", "ifc", "geojson", "sdf", "tscn", "unreal", "sumo", "habitat"}. Raises
     UnsupportedExportFormatError for anything else -- the SDK never
@@ -269,6 +269,14 @@ def export(world: WorldIR, format: str, artifact_store: Optional[ArtifactStore] 
         raise UnsupportedExportFormatError(
             f"unsupported export format {format!r}; supported: {sorted(_EXPORTERS)}"
         )
+    if gate:
+        # An export is read as a claim: refuse it (PolicyBlockedError, .issues says why) rather than emit a world
+        # with an impossible relationship, non-finite coordinates or a unit/scale contradiction. Opt-in so existing
+        # callers keep their behaviour; payload checks run when the artifact store is supplied.
+        from world_ir.validation import validate_world_ir as _validate
+        from world_ir.validation_policy import require as _require
+
+        _require(_validate(world, artifact_store=artifact_store), "export")
     return exporter_fn(with_explicit_placement(world), artifact_store)
 
 

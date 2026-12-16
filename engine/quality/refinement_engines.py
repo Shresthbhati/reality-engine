@@ -9,7 +9,9 @@ real engine; the loop never fakes them.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
+from engine.hardware.model_pool import ModelPool, ResourceUnavailable
 from engine.quality.autonomous_correction_loop import (
     RefinementKind,
     RefinementTask,
@@ -17,12 +19,46 @@ from engine.quality.autonomous_correction_loop import (
 )
 
 Engine = Callable[[RefinementTask, object], "bool | None"]
-_ENGINES: dict[RefinementKind, Engine] = {}
 
 
-def register_engine(kind: RefinementKind, engine: Engine) -> None:
-    """Register (or replace) the engine that runs ``kind`` tasks."""
-    _ENGINES[RefinementKind(kind)] = engine
+@dataclass(frozen=True)
+class RegisteredEngine:
+    fn: Engine
+    model_name: str | None = None
+    vram_mb: float | None = None
+    unload: Callable[[], None] | None = None
+
+
+class _EngineSlot:
+    def __init__(self, unload_fn: Callable[[], None] | None) -> None:
+        self._unload = unload_fn
+
+    def unload(self) -> None:
+        if self._unload is not None:
+            self._unload()
+
+
+_ENGINES: dict[RefinementKind, RegisteredEngine] = {}
+_DEFAULT_POOL = ModelPool()
+
+
+def register_engine(
+    kind: RefinementKind,
+    engine: Engine,
+    *,
+    model_name: str | None = None,
+    vram_mb: float | None = None,
+    unload: Callable[[], None] | None = None,
+) -> None:
+    """Register (or replace) the engine that runs ``kind`` tasks, with optional VRAM footprint."""
+    if vram_mb is not None and vram_mb <= 0:
+        raise ValueError("vram_mb must be positive")
+    _ENGINES[RefinementKind(kind)] = RegisteredEngine(
+        fn=engine,
+        model_name=model_name,
+        vram_mb=float(vram_mb) if vram_mb is not None else None,
+        unload=unload,
+    )
 
 
 def unregister_engine(kind: RefinementKind) -> None:
@@ -33,7 +69,26 @@ def registered_kinds() -> list[str]:
     return sorted(k.value for k in _ENGINES)
 
 
+def make_pool_aware_executor(pool: ModelPool | None = None) -> Engine:
+    """Return an executor that gates GPU-backed specialist engines through ``ModelPool``."""
+    active_pool = pool if pool is not None else _DEFAULT_POOL
+
+    def _execute(task: RefinementTask, world) -> bool | None:
+        entry = _ENGINES.get(task.kind)
+        if entry is None:
+            return builtin_refinement_executor(task, world)
+        if entry.model_name is None and entry.vram_mb is None:
+            return entry.fn(task, world)
+        slot_name = entry.model_name or task.kind.value
+        try:
+            with active_pool.acquire(slot_name, lambda _n: _EngineSlot(entry.unload), vram_mb=entry.vram_mb):
+                return entry.fn(task, world)
+        except ResourceUnavailable:
+            return None
+
+    return _execute
+
+
 def registered_executor(task: RefinementTask, world):
-    """Registered engine for the task's kind, else the built-in executor (which answers None for kinds it cannot do)."""
-    engine = _ENGINES.get(task.kind)
-    return engine(task, world) if engine is not None else builtin_refinement_executor(task, world)
+    """Registered engine for the task's kind (VRAM-gated if declared), else the built-in executor."""
+    return make_pool_aware_executor(_DEFAULT_POOL)(task, world)

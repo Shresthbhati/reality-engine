@@ -17,6 +17,9 @@ export interface RefinementReport {
   iterations: number;
   history: Record<string, unknown>[];
   engines_registered: string[];
+  vram_budget_mb?: number;
+  vram_used_mb?: number;
+  loaded_models?: string[];
 }
 
 export interface RefineWorldResponse {

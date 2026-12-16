@@ -162,7 +162,7 @@ def _largest_empty_rectangle(grid, nx: int, nz: int):
     for iz in range(nz):
         for ix in range(nx):
             heights[ix] = 0 if grid[iz][ix] else heights[ix] + 1
-        stack = []
+        stack: list[tuple[int, int]] = []
         for ix in range(nx + 1):
             h = heights[ix] if ix < nx else 0
             start = ix
@@ -206,7 +206,7 @@ def detect_window(
             f"wall plane {wall.plane_id} normal is parallel to up -- "
             "not a wall, no lateral axis to scan"
         )
-    lateral = tuple(c / lateral_len for c in lateral)
+    lateral = (lateral[0] / lateral_len, lateral[1] / lateral_len, lateral[2] / lateral_len)
 
     lat_min = _dot(wall.bounds_min, lateral)
     lat_max = _dot(wall.bounds_max, lateral)
@@ -275,11 +275,11 @@ def detect_window(
     gap_z_hi = gap_z_lo + gap_h
 
     def _point(lat_value: float, height_value: float) -> Vec3:
-        return tuple(
-            wall.centroid[k]
-            + (lat_value - centroid_lat) * lateral[k]
-            + (height_value - centroid_h) * up_u[k]
-            for k in range(3)
+        dl, dh = lat_value - centroid_lat, height_value - centroid_h
+        return (
+            wall.centroid[0] + dl * lateral[0] + dh * up_u[0],
+            wall.centroid[1] + dl * lateral[1] + dh * up_u[1],
+            wall.centroid[2] + dl * lateral[2] + dh * up_u[2],
         )
 
     corner_a = _point(gap_lat_lo, gap_z_lo)
@@ -559,7 +559,12 @@ def aggregate_multiview_window_observations(
         confs.append(float(o.get("confidence", 0.8)))
         positions.append(o.get("position", [0.0, 0.0, 1.5]))
 
-    avg_pos: Vec3 = tuple(sum(p[k] for p in positions) / len(positions) for k in range(3))
+    n_pos = len(positions)
+    avg_pos: Vec3 = (
+        sum(p[0] for p in positions) / n_pos,
+        sum(p[1] for p in positions) / n_pos,
+        sum(p[2] for p in positions) / n_pos,
+    )
     avg_width = sum(widths) / len(widths)
     avg_height = sum(heights) / len(heights)
     avg_sill = sum(sills) / len(sills)

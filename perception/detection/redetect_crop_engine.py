@@ -6,7 +6,7 @@ Unlike heuristic fallbacks, this engine refuses with ``None`` (unavailable) unle
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -53,9 +53,9 @@ def _load_crop_evidence(
 
 def _unload_grounding_dino() -> None:
     try:
-        from engine.pipeline.open_vocab_furniture import unload_grounding_dino
+        from engine.pipeline.open_vocab_furniture import unload_open_vocab_furniture
 
-        unload_grounding_dino()
+        unload_open_vocab_furniture()
     except Exception:
         pass
 
@@ -106,7 +106,7 @@ def grounded_redetect_crop_engine(
     ef = ent.extra_fields if getattr(ent, "extra_fields", None) else {}
     class_path = str(ef.get("ontology_path") or getattr(ent.type, "value", ent.type) or "")
     node = ontology.get(class_path)
-    allowed_vals = (node.attributes or {}).get(attr_name, []) if node is not None else []
+    allowed_vals: Sequence[str] = (node.attributes or {}).get(attr_name, []) if node is not None else []
 
     if not allowed_vals:
         # Collect vetted phrases across ontology nodes declaring this attribute.
@@ -129,7 +129,7 @@ def grounded_redetect_crop_engine(
         phrases,
         scorer,
         box_threshold,
-        obs_id=obs_id,
+        obs_id=obs_id or "",
         detector_many=getattr(scorer, "many", None),
     )
 

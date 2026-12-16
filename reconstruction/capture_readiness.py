@@ -33,7 +33,7 @@ import numpy as np
 try:  # optional runtime dependency of the repo (same convention as capture_quality)
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None  # type: ignore[assignment]
+    cv2 = None
 
 from reconstruction.capture_quality import (
     BLUR_DROP_BELOW,
@@ -223,7 +223,7 @@ def assess_readiness(images: Sequence[tuple[str, Any]], *, labels: Mapping[str, 
 
     recs: dict[str, dict] = {}
     feats: dict[str, dict] = {}
-    sift = cv2.SIFT_create(  # type: ignore[attr-defined]
+    sift = cv2.SIFT_create(
         nfeatures=int(THRESHOLDS["sift_features"]))
     for idx, (iid, path) in enumerate(images):
         rec: dict[str, Any] = {"id": iid, "label": labels.get(iid, iid), "index": idx + 1, "readable": False}

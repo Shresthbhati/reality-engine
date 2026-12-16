@@ -68,7 +68,10 @@ def test_disconnected_groups_are_named_unobservable():
     assert ba["status"] in ("optimised", "refused")
     unobs = set(ba.get("unobservable_cameras") or [])
     assert unobs, ba
-    assert unobs <= {"ev2", "ev3"}
+    # Exactly one coherent group is named unobservable; which one wins the
+    # optimisation tie-break (more observations) is not the contract.
+    assert unobs in ({"ev0", "ev1"}, {"ev2", "ev3"}), unobs
+    assert len(st["camera_components"]) == 2, st["camera_components"]
 
 
 @pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")
@@ -109,6 +112,28 @@ def test_file_uri_with_spaces_registers(tmp_path):
     r = PythonSfMReconstructionBackend().reconstruct(ev)
     usable = [p for p in r.registration_stats["pair_stats"] if p["status"] == "usable"]
     assert usable and any("spaced" in p["pair"] for p in usable), r.registration_stats["pair_stats"]
+
+
+def test_select_pairs_rejects_cycle_inconsistent_edge():
+    """A pair closing a cycle with a rotation far from the tree prediction
+    is rejected (regression: component rotations were never seeded, so the
+    cycle check was inert); a consistent closing edge is kept."""
+    from engine.core.rotations import rotation_exp
+    from reconstruction.backend.python_backend import _select_pairs
+
+    def pr(i, j, ang_y, inl):
+        return {"i": i, "j": j, "R": rotation_exp(np.array([0.0, ang_y, 0.0])),
+                "t_unit": np.array([1.0, 0.0, 0.0]), "inliers": inl}
+
+    # Chain 0->1->2->3 consistent at ~0.1 rad/step; 0->3 agrees (kept),
+    # 1->3 rotated 120 deg away from the chain prediction (rejected).
+    pairs = [pr(0, 1, 0.10, 50), pr(1, 2, 0.11, 50), pr(2, 3, 0.12, 50),
+             pr(0, 3, 0.33, 40), pr(1, 3, 0.23 + 2.094, 40)]
+    selected, _report, rejected = _select_pairs(pairs, 4)
+    sel = {(p["i"], p["j"]) for p in selected}
+    assert (0, 3) in sel
+    assert (1, 3) not in sel
+    assert [p["reject_reason"].startswith("cycle_inconsistent") for p in rejected] == [True]
 
 
 def test_blank_images_record_refusal_and_no_points(tmp_path):

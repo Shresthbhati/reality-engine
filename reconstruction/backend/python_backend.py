@@ -31,7 +31,6 @@ from reconstruction.backend.interface import (
     ReconstructedPoint,
     ReconstructionResult,
 )
-from reconstruction.matching import MatcherUnavailableError, get_matcher
 from reconstruction.matching.interface import IMatcher
 from reconstruction.matching.policy import select_and_load_matcher
 from reconstruction.sfm.core_pipeline import (
@@ -200,6 +199,168 @@ def _resolve_intrinsics(image_evidence, default_model: CameraModel):
                        width=w or default_model.width, height=h or default_model.height), source
 
 
+def _select_pairs(usable_pairs, n_cams: int, *, cycle_tol_deg: float = 5.0):
+    """Select trustworthy pairs: cycle-consistent, bridges corroborated.
+
+    Pairs are processed in descending inlier count (deterministic tie-break
+    by stride then indices). A pair connecting two already-connected
+    cameras must agree with the spanning-tree rotation prediction within
+    ``cycle_tol_deg`` or it is rejected (its tracks never form). A pair
+    connecting two components is a provisional bridge: when it links two
+    already-formed groups (at least two cameras each at insertion time) it
+    is kept only if at least one further measured pair across the same cut
+    agrees with the bridge-implied placement within tolerance. Sole or
+    contradicted bridges between established groups are dropped -- the
+    components stay separate and BA reports the far side unobservable
+    instead of linking two sequences on one possibly bogus match set
+    (measured on South Building: a 9-inlier spurious pair linked the second
+    sequence and BA optimised over the wrong link). Bridges that merely
+    grow a chain are ordinary registration edges, kept without
+    corroboration.
+
+    Returns (selected_pairs, bridge_report, rejected_pairs).
+    """
+    from engine.core.rotations import rotation_angle_deg
+
+    ordered = sorted(usable_pairs, key=lambda pr: (-pr["inliers"], pr["j"] - pr["i"], pr["i"], pr["j"]))
+    parent = list(range(n_cams))
+
+    def _find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    Rw: dict[int, np.ndarray] = {}
+    selected: list[dict] = []
+    rejected: list[dict] = []
+    bridges: list[dict] = []
+
+    def _place(i, j, R_rel):
+        if i not in Rw and j not in Rw:
+            Rw[i] = np.eye(3)
+            Rw[j] = R_rel @ Rw[i]
+        elif i in Rw and j not in Rw:
+            Rw[j] = R_rel @ Rw[i]
+        elif j in Rw and i not in Rw:
+            Rw[i] = R_rel.T @ Rw[j]
+
+    for pr in ordered:
+        i, j, R_rel = pr["i"], pr["j"], pr["R"]
+        ri, rj = _find(i), _find(j)
+        if ri != rj:
+            # Group sizes at insertion time: a pair linking two already-formed
+            # groups (>= 2 cameras each) must be corroborated later; a pair
+            # that merely grows a chain (one side a singleton forming group)
+            # is an ordinary registration edge.
+            _size_i = sum(1 for c in range(n_cams) if _find(c) == ri)
+            _size_j = sum(1 for c in range(n_cams) if _find(c) == rj)
+            parent[max(ri, rj)] = min(ri, rj)
+            _place(i, j, R_rel)
+            pr["bridge"] = True
+            pr["needs_corroboration"] = min(_size_i, _size_j) >= 2
+            bridges.append(pr)
+            selected.append(pr)
+            continue
+        if i in Rw and j in Rw:
+            pred = Rw[j] @ Rw[i].T
+            resid = float(rotation_angle_deg(np.asarray(R_rel) @ pred.T))
+            if resid > cycle_tol_deg:
+                rejected.append({**pr, "reject_reason": f"cycle_inconsistent:{resid:.2f}deg"})
+                continue
+        selected.append(pr)
+
+    # Corroboration pass: sides of each bridge in the selected graph.
+    def _sides_without(bridge):
+        adj: dict[int, list[int]] = {}
+        for pr in selected:
+            if pr is bridge:
+                continue
+            adj.setdefault(pr["i"], []).append(pr["j"])
+            adj.setdefault(pr["j"], []).append(pr["i"])
+        a = bridge["i"]
+        seen = {a}
+        queue = [a]
+        while queue:
+            cur = queue.pop(0)
+            for nb in adj.get(cur, []):
+                if nb not in seen:
+                    seen.add(nb)
+                    queue.append(nb)
+        return seen
+
+    # Final tree rotations over the selected graph (for agreement checks).
+    def _tree_rotations(pairs):
+        Rw2: dict[int, np.ndarray] = {}
+        adj: dict[int, list] = {}
+        for pr in pairs:
+            adj.setdefault(pr["i"], []).append(pr)
+            adj.setdefault(pr["j"], []).append(pr)
+        for start in range(n_cams):
+            if start in Rw2 or start not in adj:
+                continue
+            Rw2[start] = np.eye(3)
+            queue = [start]
+            while queue:
+                cur = queue.pop(0)
+                for pr in sorted(adj.get(cur, []), key=lambda q: (-q["inliers"], q["i"], q["j"])):
+                    other = pr["j"] if pr["i"] == cur else pr["i"]
+                    if other in Rw2:
+                        continue
+                    if pr["i"] == cur:
+                        Rw2[other] = pr["R"] @ Rw2[cur]
+                    else:
+                        Rw2[other] = pr["R"].T @ Rw2[cur]
+                    queue.append(other)
+        return Rw2
+
+    Rw_final = _tree_rotations(selected)
+    report = []
+    drop_ids = set()
+    for br in bridges:
+        side = _sides_without(br)
+        otherside_ok = br["j"] not in side
+        corroborators = []
+        contradictors = []
+        for pr in ordered:
+            if pr is br or pr.get("bridge"):
+                continue
+            i, j = pr["i"], pr["j"]
+            crosses = (i in side) != (j in side)
+            if not crosses or not otherside_ok:
+                continue
+            if i not in Rw_final or j not in Rw_final:
+                continue
+            pred = Rw_final[j] @ Rw_final[i].T
+            resid = float(rotation_angle_deg(np.asarray(pr["R"]) @ pred.T))
+            entry = {"pair": [i, j], "inliers": pr["inliers"], "residual_deg": round(resid, 3)}
+            if resid <= cycle_tol_deg:
+                corroborators.append(entry)
+            else:
+                contradictors.append(entry)
+        # Corroboration is demanded only of bridges that linked two
+        # already-formed groups at insertion time (see needs_corroboration):
+        # a sole unverified pair must not link two subsequences, and a pair
+        # contradicted by the other cross pairs must not either. Chain-growth
+        # edges are kept without corroboration -- demanding it there would
+        # isolate legitimately chained cameras (measured: garbage low-inlier
+        # stride-2 pairs "contradict" genuine chain edges at 40-120 deg).
+        if not br.get("needs_corroboration"):
+            status = "kept_no_corroboration_required"
+        elif corroborators:
+            status = "corroborated"
+        elif contradictors:
+            status = "contradicted_dropped"
+        else:
+            status = "sole_bridge_unverified_dropped"
+        if status.endswith("_dropped"):
+            drop_ids.add(id(br))
+        report.append({"pair": [br["i"], br["j"]], "inliers": br["inliers"], "status": status,
+                       "corroborators": corroborators, "contradictors": contradictors})
+    selected = [pr for pr in selected if id(pr) not in drop_ids]
+    return selected, report, rejected
+
+
 class PythonSfMReconstructionBackend(IReconstructionBackend):
     """Pure-Python reconstruction backend using core_pipeline algorithms.
 
@@ -327,6 +488,34 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                     entry["status"] = f"failed: {type(exc).__name__}: {exc}"
                     entry["runtime_s"] = round(time.perf_counter() - t0, 4)
                 pair_stats.append(entry)
+
+        # Pair selection: cycle-consistent pairs only; bridges must be
+        # corroborated by a further cross pair or they are dropped (their
+        # tracks never form, components stay honestly separate).
+        usable_pairs, bridge_report, rejected_pairs = _select_pairs(usable_pairs, n)
+        _rej_keys = {(pr["i"], pr["j"]) for pr in rejected_pairs}
+        _bridge_status = {tuple(b["pair"]): b["status"] for b in bridge_report}
+        for _entry in pair_stats:
+            _parts = _entry["pair"].split("->")
+            _ij = None
+            for _pr in usable_pairs + rejected_pairs:
+                if (image_evidence[_pr["i"]].id, image_evidence[_pr["j"]].id) == tuple(_parts):
+                    _ij = (_pr["i"], _pr["j"])
+                    break
+            if _ij in _rej_keys:
+                _entry["status"] = "rejected_cycle_inconsistent"
+            elif _ij in _bridge_status and _bridge_status[_ij].endswith("_dropped"):
+                _entry["status"] = _bridge_status[_ij]
+        bridge_report = [
+            {"pair": [image_evidence[b["pair"][0]].id, image_evidence[b["pair"][1]].id],
+             "inliers": b["inliers"], "status": b["status"],
+             "corroborators": [{"pair": [image_evidence[c["pair"][0]].id, image_evidence[c["pair"][1]].id],
+                                "inliers": c["inliers"], "residual_deg": c["residual_deg"]}
+                               for c in b["corroborators"]],
+             "contradictors": [{"pair": [image_evidence[c["pair"][0]].id, image_evidence[c["pair"][1]].id],
+                                "inliers": c["inliers"], "residual_deg": c["residual_deg"]}
+                               for c in b["contradictors"]]}
+            for b in bridge_report]
 
         n_good_pairs = len(usable_pairs)
 
@@ -557,6 +746,7 @@ class PythonSfMReconstructionBackend(IReconstructionBackend):
                 "n_pairs": len(pair_stats),
                 "n_good_pairs": n_good_pairs,
                 "pair_stats": pair_stats,
+                "bridges": bridge_report,
                 "n_tracks": len(track_list),
                 "n_points": len(points),
                 "n_observations": len(ba_observations),

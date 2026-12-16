@@ -467,6 +467,7 @@ def enqueue_job(
     return job
 
 
+from reconstruction import capture_readiness  # noqa: E402
 from reconstruction.scene_identity import capture_quality  # noqa: E402
 
 
@@ -722,6 +723,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     prior_ids = None
     prog = None
     resolved = None
+    readiness_pre = None
     run_inputs = None
     scale_ref_notes = None
     scene_excluded = None
@@ -875,7 +877,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         return SegmentReport(warnings=([f"{n_skipped_resolve} skipped evidence item(s)"] if skipped_evidence else []))
 
     def seg_evidence_quality(ctx) -> SegmentReport:
-        nonlocal eval_inputs, items, run_inputs, scene_excluded, scene_info
+        nonlocal eval_inputs, items, readiness_pre, run_inputs, scene_excluded, scene_info
         # Validate + classify every image BEFORE any expensive stage: bytes that
         # are not images must never reach COLMAP (measured: 3 garbage "photos"
         # wedged the pipeline for >90 s), and non-photographic material is kept
@@ -924,6 +926,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         run_inputs = [ei for ei in eval_inputs if ei.item.id not in scene_excluded]
         for eid, why in scene_excluded.items():
             skipped_evidence.append({"evidence_id": eid, "reason": why})
+        # Capture readiness (CPU only, bounded): are these photographs overlapped enough to share one frame? Advisory; it never
+        # changes which photographs run. RE_CAPTURE_READINESS=0 opts out. See reconstruction/capture_readiness.py.
+        if test_backend is None and run_inputs and os.environ.get("RE_CAPTURE_READINESS") != "0":
+            from world_ir.artifact_store import FileArtifactStore as _FAS
+
+            readiness_pre = _inline(capture_readiness.for_job, [(ei.item.id, ei.path, ei.name) for ei in run_inputs],
+                                    _FAS(worldstore_service.worldstore_root() / "pipeline-artifacts"))
         return SegmentReport(warnings=(
             [f"{len(skipped_evidence) - n_skipped_resolve} evidence item(s) excluded by scene identity"]
             if len(skipped_evidence) > n_skipped_resolve else []))
@@ -1271,12 +1280,23 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             holder["evidence_world"] = ew_facts
             if ew_facts["status"] == "cancelled":
                 raise _JobCancelled(f"job {job.id} cancelled by operator")
+        readiness = None
+        if readiness_pre is not None:
+            _sess = holder.get("session")
+            _model = next((Path(getattr(_sess, rel)) / "sparse" / "0" for rel in ("staging", "current")
+                           if _sess is not None and (Path(getattr(_sess, rel)) / "sparse" / "0" / "images.txt").is_file()), None)
+            readiness = _inline(capture_readiness.for_job_after, readiness_pre, list(prog.registered_ids), _model, None,
+                                artifact_store)
         report = {
             "status": "SUCCESS" if (prog.level >= 2 and prog.registration_status == "success") else "PARTIAL_SUCCESS",
             "session_id": session.id,
             "images_ingested": len(items),
             "camera_model": intrinsics_record,
             "scene_identity": scene_info,
+            # payload for the UI: status ready | needs_more_photos | blocked | unknown, reason, user_message, per-image
+            # diagnosis, frame.shared_frame / frame.unregistered_ids (unregistered photographs are independent hypotheses),
+            # artifact hash. None when the check is disabled or the test backend is used.
+            "capture_readiness": readiness,
             "capture_quality": capture_quality(
                 len(items), prog.registered_ids, len(prog.points),
                 n_duplicates_dropped=sum(1 for s in skipped_evidence if "duplicate" in s.get("reason", "")),
@@ -1323,6 +1343,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     # what the bounded correction loop would do (recommendation only; nothing was applied to this version)
                     "correction_plan": prog.stage_facts.get("correction_plan"),
                 },
+                **({"capture_readiness": capture_readiness.stage_entry(readiness)} if readiness else {}),
                 "scale": {"state": prog.scale_state, "meters_per_unit": prog.meters_per_unit,
                           "references": [{"evidence_id_a": b.evidence_id_a, "evidence_id_b": b.evidence_id_b,
                                           "distance_m": b.distance_m, "method": b.method} for b in baselines],

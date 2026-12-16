@@ -488,3 +488,72 @@ def test_every_engine_reports_the_full_execution_contract():
     assert row["n_observations"] == 1
     assert row["frame_ids"] == ["image"]
     assert row["units"] == ["pixels"]
+
+
+# --------------------------------------------------------------------------- the PC-aware plan
+
+
+def test_plan_records_run_skip_unavailable_and_vram_decisions(monkeypatch):
+    monkeypatch.setattr(eo, "_cuda_available", lambda: True)
+    monkeypatch.setattr(eo, "_get_free_vram_mb", lambda: 1200.0)
+
+    register_engine(EngineSpec(engine_id="small", architecture_id="s", vram_mb=400), lambda *a, **k: _ok("small"))
+    register_engine(EngineSpec(engine_id="big", architecture_id="b", vram_mb=4000), lambda *a, **k: _ok("big"))
+    register_engine(EngineSpec(engine_id="blocked", architecture_id="x", run_condition=lambda: "weights missing"),
+                    lambda *a, **k: _ok("blocked"))
+    register_engine(EngineSpec(engine_id="needs_blocked", architecture_id="y", dependencies=("blocked",)),
+                    lambda *a, **k: _ok("needs_blocked"))
+
+    plan = MultiEngineOrchestrator(vram_headroom_mb=200).plan_wave()
+    by_id = {e["engine_id"]: e for e in plan["engines"]}
+
+    assert by_id["small"]["status"] == "run"
+    assert by_id["big"]["status"] == "deferred_vram"
+    assert "retried once" in by_id["big"]["reason"]
+    assert by_id["blocked"]["status"] == "unavailable"
+    assert by_id["blocked"]["reason"] == "weights missing"
+    assert by_id["needs_blocked"]["status"] == "skip_dependency_unmet"
+    assert "blocked" in by_id["needs_blocked"]["reason"]
+
+    # A PC with one GPU runs engines one at a time: the peak is the largest
+    # engine, never the sum of every engine.
+    assert plan["max_concurrent_engines"] == 1
+    assert plan["estimated_peak_vram_mb"] == 4000
+    assert plan["estimated_peak_vram_mb"] < 4000 + 400
+    assert plan["vram_budget_mb"] == 1000.0
+    assert plan["vram_budget_source"] == "free VRAM minus headroom"
+    assert plan["n_engines"] == 4
+    assert (plan["n_run"], plan["n_deferred_vram"], plan["n_skip_dependency_unmet"], plan["n_unavailable"]) == (1, 1, 1, 1)
+    # Deterministic order: priority desc, then engine id.
+    assert [e["engine_id"] for e in plan["engines"]] == ["big", "blocked", "needs_blocked", "small"]
+
+
+def test_plan_on_a_cpu_only_machine_does_not_gate_vram(monkeypatch):
+    monkeypatch.setattr(eo, "_cuda_available", lambda: False)
+    register_engine(EngineSpec(engine_id="gpu_engine", architecture_id="g", vram_mb=4096),
+                    lambda *a, **k: _ok("gpu_engine"))
+    plan = MultiEngineOrchestrator().plan_wave()
+    assert plan["device"] == "cpu"
+    assert plan["vram_budget_mb"] is None
+    assert plan["vram_budget_source"].startswith("no CUDA")
+    assert plan["engines"][0]["status"] == "run"
+
+
+def test_plan_wave_honours_an_explicit_engine_subset_and_budget():
+    register_engine(EngineSpec(engine_id="a", architecture_id="a", vram_mb=10), lambda *a, **k: _ok("a"))
+    register_engine(EngineSpec(engine_id="b", architecture_id="b", vram_mb=10), lambda *a, **k: _ok("b"))
+    plan = MultiEngineOrchestrator().plan_wave(["a"], vram_budget_mb=5)
+    assert [e["engine_id"] for e in plan["engines"]] == ["a"]
+    assert plan["engines"][0]["status"] == "deferred_vram"
+    assert plan["vram_budget_mb"] == 5.0
+    assert plan["vram_budget_source"] == "caller"
+
+
+def test_run_all_records_the_plan_it_executed():
+    register_engine(EngineSpec(engine_id="solo", architecture_id="solo"), lambda *a, **k: _ok("solo", [_obs("wall")]))
+    orch = MultiEngineOrchestrator()
+    report = orch.run_all(["a.png"])
+    assert orch.last_plan()["n_engines"] == 1
+    assert report.execution_plan == orch.last_plan()
+    assert report.to_dict()["execution_plan"]["engines"][0]["status"] == "run"
+    assert report.engines_run == {"solo": "succeeded"}

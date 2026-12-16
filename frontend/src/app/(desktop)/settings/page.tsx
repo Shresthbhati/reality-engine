@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import BillingSection from "@/components/billing/BillingSection";
 import { getSystemTools, setColmapPath, type SystemTools } from "@/lib/api/system-tools";
+import { EngineManager } from "@/components/engine/EngineManager";
 import {
   DensityPref,
   setDensity,
@@ -317,6 +318,11 @@ export default function SettingsPage() {
               </>
             )}
           </div>
+        </Section>
+
+        {/* Engine management */}
+        <Section title="Engine management (compute)">
+          <EngineManager />
         </Section>
 
         {/* Subscription & Plans (Task T-7.2) */}

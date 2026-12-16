@@ -807,6 +807,12 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         "cameras_input": len(evidence_items),
         "points": len(result.points),
     }
+    _ba_stats = (result.registration_stats or {}).get("bundle_adjustment")
+    if _ba_stats is not None:
+        # Persisted beside the geometry: whether bundle adjustment optimised,
+        # refused, or never ran, and its measured diagnostics. Without this
+        # the BA verdict evaporated between backend and WorldStore.
+        world.metadata["reconstruction"]["bundle_adjustment"] = _ba_stats
     world.metadata["frame"] = frame_record.to_dict()
     world.metadata["layout_evidence"] = layout_facts
     if depth_facts is not None:
@@ -923,6 +929,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
             "plane_sweep": plane_sweep_facts,
             "dense_gate": dense_gate_facts,
             "reconstruction_diagnostics": reconstruction_diagnostics,
+            "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
             "correction_plan": correction_plan,
             "stage_timings_s": stage_timings,
             # how the sparse model was actually produced (full / incremental / reused, counts, timings);

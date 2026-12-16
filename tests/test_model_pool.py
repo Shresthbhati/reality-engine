@@ -66,3 +66,21 @@ def test_clear_unloads_all_resident_models():
         pass
     p.clear()
     assert p.loaded() == [] and p.used_mb == 0.0 and made["a"].unloaded and made["b"].unloaded
+
+
+def test_active_model_is_never_evicted_or_unloaded_while_in_use():
+    p = ModelPool(budget_mb=100)
+    made = {}
+
+    def load(n):
+        made[n] = _M(n)
+        return made[n]
+
+    with p.acquire("a", load, 60):
+        with pytest.raises(ResourceUnavailable):
+            with p.acquire("b", load, 60):
+                pass
+        assert not made["a"].unloaded
+        p.clear()
+        assert not made["a"].unloaded
+    assert made["a"].unloaded and p.loaded() == [] and p.used_mb == 0.0

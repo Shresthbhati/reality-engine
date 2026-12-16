@@ -21,7 +21,11 @@ from apps.api.db import get_db
 from apps.api.models import World
 from engine.hardware.model_pool import ModelPool
 from engine.quality.autonomous_correction_loop import AutonomousCorrectionLoop
-from engine.quality.refinement_engines import make_pool_aware_executor, registered_kinds
+from engine.quality.refinement_engines import (
+    engine_diagnostics,
+    make_pool_aware_executor,
+    registered_kinds,
+)
 
 refine_router = APIRouter(tags=["refine"])
 
@@ -70,6 +74,7 @@ async def refine_world(
             AutonomousCorrectionLoop.run_refinement_loop, worldir, body.max_iterations, body.time_budget_s, executor)
         summary = report.to_dict()
         summary["engines_registered"] = registered_kinds()
+        summary["engine_diagnostics"] = engine_diagnostics()
         summary["vram_budget_mb"] = pool.budget_mb
         summary["vram_used_mb"] = pool.used_mb
         summary["loaded_models"] = pool.loaded()

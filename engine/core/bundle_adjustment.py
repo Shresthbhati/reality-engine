@@ -261,11 +261,13 @@ def build_bundle_problem(
     pt_start = 6 * len(opt_cam_ids)
     n_params = pt_start + 3 * len(pt_ids)
     has_scale = scale_anchor is not None
+    # (gauge, other, baseline) unpacked once so nested closures see plain values; only read when has_scale
+    anchor_g, anchor_o, anchor_d = scale_anchor if scale_anchor is not None else ("", "", 0.0)
     n_residuals = 2 * n_obs + (1 if has_scale else 0)
     if has_scale and scale_sigma is None:
         # Loose enough not to ill-condition the normal equations; the exact
         # gauge is restored by post-hoc normalisation in run_bundle_adjustment.
-        scale_sigma = max(abs(scale_anchor[2]) * 1e-3, 1e-12)
+        scale_sigma = max(abs(anchor_d) * 1e-3, 1e-12)
 
     x0 = np.zeros(n_params)
     for cid, i in opt_cam_idx.items():
@@ -303,7 +305,7 @@ def build_bundle_problem(
     obs_rows = np.concatenate(rows_l) if rows_l else np.zeros(0, dtype=np.int64)
     obs_cols = np.concatenate(cols_l) if cols_l else np.zeros(0, dtype=np.int64)
     if has_scale:
-        other = scale_anchor[1]
+        other = anchor_o
         if other in opt_cam_idx:
             scols = 6 * opt_cam_idx[other] + np.arange(6)
             obs_rows = np.concatenate([obs_rows, np.full(6, 2 * n_obs)])
@@ -322,7 +324,7 @@ def build_bundle_problem(
         return Rs, ts, Ps
 
     def _scale_residual(Rs, ts):
-        g_id, o_id, d0 = scale_anchor
+        g_id, o_id, d0 = anchor_g, anchor_o, anchor_d
         d = float(np.linalg.norm(camera_centre(Rs[o_id], ts[o_id]) - camera_centre(Rs[g_id], ts[g_id])))
         return (d - d0) / scale_sigma
 
@@ -357,7 +359,7 @@ def build_bundle_problem(
         x = np.asarray(x, dtype=np.float64)
         Rs, ts, Ps = _unpack(x)
         jr_by_cam = {cid: _right_jacobian(x[6 * i:6 * i + 3]) for cid, i in opt_cam_idx.items()}
-        vals = np.zeros(n_vals + (6 if has_scale and scale_anchor[1] in opt_cam_idx else 0))
+        vals = np.zeros(n_vals + (6 if has_scale and anchor_o in opt_cam_idx else 0))
         for cid, idx in groups.items():
             K = cameras[cid].intrinsics
             R = Rs[cid]
@@ -402,8 +404,8 @@ def build_bundle_problem(
             block_vals = np.stack([blocks_u, blocks_v], axis=1).reshape(n, -1)
             pos = offsets[vi][:, None] + np.arange(block_vals.shape[1])[None, :]
             vals[pos] = block_vals
-        if has_scale and scale_anchor[1] in opt_cam_idx:
-            g_id, o_id, _d0 = scale_anchor
+        if has_scale and anchor_o in opt_cam_idx:
+            g_id, o_id, _d0 = anchor_g, anchor_o, anchor_d
             w = x[6 * opt_cam_idx[o_id]:6 * opt_cam_idx[o_id] + 3]
             C_o = camera_centre(Rs[o_id], ts[o_id])
             diff = C_o - camera_centre(Rs[g_id], ts[g_id])
@@ -422,7 +424,7 @@ def build_bundle_problem(
     }
 
 
-def _components(cam_ids, pt_ids, kept):
+def _components(cam_ids, pt_ids, kept) -> list[dict[str, Any]]:
     """Connected components of the camera<->point bipartite graph over kept obs."""
     adj: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for c in cam_ids:
@@ -434,7 +436,7 @@ def _components(cam_ids, pt_ids, kept):
             adj[("c", o.camera_id)].append(("p", o.point_id))
             adj[("p", o.point_id)].append(("c", o.camera_id))
     seen: set = set()
-    comps = []
+    comps: list[dict[str, Any]] = []
     for node in sorted(adj):
         if node in seen:
             continue
@@ -612,7 +614,7 @@ def run_bundle_adjustment(
 
     # --- components: optimise the largest; name the rest unobservable
     comps = _components(cam_ids, sorted(usable_points), kept)
-    main = comps[0] if comps else {"cameras": [], "points": [], "n_observations": 0}
+    main: dict[str, Any] = comps[0] if comps else {"cameras": [], "points": [], "n_observations": 0}
     unobs_c: list[dict[str, str]] = []
     comp_of_cam = {c: i for i, comp in enumerate(comps) for c in comp["cameras"]}
     for c in cam_ids:
@@ -632,10 +634,12 @@ def run_bundle_adjustment(
                                 cheir_excl=cheir_excl, parallax_excl=parallax_excl)
 
     # --- gauge + scale anchor inside the component
-    gauge = gauge_camera_id if (gauge_camera_id in main["cameras"]) else sorted(main["cameras"])[0]
+    gauge: str = (gauge_camera_id if (gauge_camera_id is not None and gauge_camera_id in main["cameras"])
+                  else sorted(main["cameras"])[0])
     others = sorted((c for c in main["cameras"] if c != gauge),
                     key=lambda c: (float(np.linalg.norm(init_centres[c] - init_centres[gauge])), c))
-    anchor_cam, d0 = None, 0.0
+    anchor_cam: str | None = None
+    d0 = 0.0
     for c in others:
         d = float(np.linalg.norm(init_centres[c] - init_centres[gauge]))
         if d > 1e-9:

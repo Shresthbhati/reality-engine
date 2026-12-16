@@ -17,6 +17,7 @@ only for 0. The returned Jacobian is sqrt(W) J, the matrix whose J^T J approxima
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from scipy.sparse import csc_matrix, diags
@@ -49,7 +50,7 @@ class LMResult:
     nfev: int
     njev: int
     optimality: float
-    jac: object            # sqrt(W) J, scipy sparse
+    jac: Any               # sqrt(W) J, scipy sparse (scipy is untyped here)
     lam: float
 
 

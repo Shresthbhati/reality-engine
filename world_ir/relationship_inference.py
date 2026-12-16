@@ -223,5 +223,5 @@ def apply_relations(world, relations: Iterable[InferredRelation], classes=(E.CON
             continue
         from provenance import Provenance
 
-        ent.relationships.append(Relationship(kind, r.target, None, Provenance.INFERRED, metadata=r.metadata()))
+        ent.relationships.append(Relationship(kind, r.target, confidence=None, provenance=Provenance.INFERRED, metadata=r.metadata()))
     return out

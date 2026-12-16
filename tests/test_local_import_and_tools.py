@@ -30,6 +30,7 @@ def _fake_colmap(d: Path) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     f = d / locate._EXE
     f.write_text("not really colmap")
+    f.chmod(0o755)  # POSIX shutil.which only finds executable files; without this PATH lookup misses the fake on Linux CI
     return f
 
 

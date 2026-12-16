@@ -12,7 +12,7 @@ import pytest
 
 from engine.pipeline.dataset import load_capture_dataset
 from engine.pipeline.stages.base import StageContext, StageResult
-from engine.pipeline.stages.ladder import Ladder, run_fine_stages
+from engine.pipeline.stages.ladder import Ladder, _why_not_used, run_fine_stages
 from engine.pipeline.stages.registry import PIPELINE_PROFILES, PROFILE_NAME, SegmentReport, build_stages
 from engine.pipeline.stages.runner import run_stages
 from engine.pipeline.vertical_slice import VerticalSliceError, VerticalSliceOptions, vertical_slice
@@ -131,3 +131,11 @@ def test_a_raising_post_compile_hook_is_logged_not_a_nameerror(tmp_path: Path, c
         out = vertical_slice(items, opts)
     assert len(out.world.entities) > 0
     assert any("post_compile_hook failed: hook exploded" in r.getMessage() for r in caplog.records)
+
+
+def test_a_long_failure_reason_keeps_its_cause_from_the_tail() -> None:
+    detail = "mapper failed\ncommand: " + "x" * 2000 + "\nstderr tail:\nCAUSE: too few matches"
+    ladder = SimpleNamespace(prog=SimpleNamespace(attempts=[{"level": 2, "outcome": "failed", "detail": detail}]))
+    why = _why_not_used(ladder)
+    assert why.startswith("multi-view rung failed: mapper failed") and why.endswith("CAUSE: too few matches")
+    assert len(why) <= 600

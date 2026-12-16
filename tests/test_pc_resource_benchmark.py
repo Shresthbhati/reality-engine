@@ -71,3 +71,28 @@ def test_hardware_mode_records_without_crashing():
     )
     assert result.hardware is True
     assert result.peak_rss_mb is None or result.peak_rss_mb >= 0.0
+
+
+def test_increasing_photo_count_stays_bounded():
+    result = run_pc_resource_benchmark(
+        mode="gpu", include_stress_cases=False, load_multiplier=0.0, photo_count=3
+    )
+    assert result.photo_count == 3
+    assert result.completed == len(result.stages)
+    assert all(stage.status == "completed" for stage in result.stages)
+    assert result.peak_vram_mb is not None
+    assert result.peak_vram_mb <= 2100.0
+
+
+def test_hardware_mode_reports_unavailable_gpu(monkeypatch):
+    import sys
+    import types
+
+    fake_torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: False), version=types.SimpleNamespace(cuda=None)
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    result = run_pc_resource_benchmark(
+        mode="cpu", hardware=True, include_stress_cases=False, load_multiplier=0.0
+    )
+    assert result.machine["gpu"]["status"] == "unavailable"

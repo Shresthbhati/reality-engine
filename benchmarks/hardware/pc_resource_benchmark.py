@@ -213,6 +213,7 @@ class BenchmarkResult:
     mode: str
     hardware: bool
     profile_set: str
+    photo_count: int
     budget_mb: float
     peak_vram_mb: float | None
     peak_rss_mb: float | None
@@ -235,6 +236,7 @@ class BenchmarkResult:
             "mode": self.mode,
             "hardware": self.hardware,
             "profile_set": self.profile_set,
+            "photo_count": self.photo_count,
             "budget_mb": self.budget_mb,
             "peak_vram_mb": self.peak_vram_mb,
             "peak_rss_mb": self.peak_rss_mb,
@@ -311,6 +313,7 @@ def run_pc_resource_benchmark(
     cancel_after: int | None = None,
     include_stress_cases: bool = True,
     load_multiplier: float = 1.0,
+    photo_count: int = 1,
 ) -> BenchmarkResult:
     """Run the synthetic/optional-hardware resource benchmark.
 
@@ -320,6 +323,8 @@ def run_pc_resource_benchmark(
     cpu_mode = _is_cpu_mode(mode)
     if budget_mb is None:
         budget_mb = RTX4050_MAX_USABLE_VRAM_MB
+    if photo_count < 1:
+        raise ValueError("photo_count must be at least 1")
 
     profiles = dict(PROFILE_SETS.get(profile_set, PROFILE_SETS["perception"]))
     if include_stress_cases:
@@ -341,7 +346,7 @@ def run_pc_resource_benchmark(
             "synthetic": True,
         }
 
-    pool_budget = 1.0 if cpu_mode else float(budget_mb)
+    pool_budget = float(budget_mb)
     pool = ModelPool(budget_mb=pool_budget)
 
     device_label = "cpu" if cpu_mode else "cuda (planned)"
@@ -374,8 +379,6 @@ def run_pc_resource_benchmark(
 
         model_name = str(profile["model"])
         declared_vram = profile.get("vram_mb")
-        if cpu_mode:
-            declared_vram = 0.0 if declared_vram is None else 0.0
         load_ms_declared = float(profile.get("load_ms", 1.0)) * float(load_multiplier)
         run_ms_declared = float(profile.get("run_ms", 1.0)) * float(load_multiplier)
 
@@ -405,7 +408,8 @@ def run_pc_resource_benchmark(
             load_ms = (time.perf_counter() - load_start) * 1000.0
 
             run_start = time.perf_counter()
-            model.run()
+            for _ in range(photo_count):
+                model.run()
             run_ms = (time.perf_counter() - run_start) * 1000.0
 
             current_vram = 0.0 if cpu_mode else pool.used_mb
@@ -507,6 +511,7 @@ def run_pc_resource_benchmark(
         mode="cpu" if cpu_mode else "gpu",
         hardware=bool(hardware),
         profile_set=profile_set,
+        photo_count=int(photo_count),
         budget_mb=float(budget_mb),
         peak_vram_mb=round(peak_vram, 3) if (peak_vram is not None and not cpu_mode) else (0.0 if cpu_mode else None),
         peak_rss_mb=round(peak_rss, 3) if peak_rss is not None else None,
@@ -536,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cancel-after", type=int, default=None)
     parser.add_argument("--no-stress-cases", action="store_true")
     parser.add_argument("--load-multiplier", type=float, default=1.0)
+    parser.add_argument("--photos", type=int, default=1, help="number of photos in the workload")
     parser.add_argument("--output", type=Path, default=None, help="optional JSON output path")
     parser.add_argument("--json", action="store_true", help="print JSON to stdout")
     args = parser.parse_args(argv)
@@ -548,6 +554,7 @@ def main(argv: list[str] | None = None) -> int:
         cancel_after=args.cancel_after,
         include_stress_cases=not args.no_stress_cases,
         load_multiplier=args.load_multiplier,
+        photo_count=args.photos,
     )
     payload = json.dumps(result.to_dict(), indent=2, default=str)
     if args.output is not None:

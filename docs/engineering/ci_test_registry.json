@@ -1359,6 +1359,7 @@
    "file": "tests/test_architectural_constraints.py",
    "gpu": false,
    "lanes": [
+    "core",
     "full"
    ],
    "native_engine": false,
@@ -1612,6 +1613,22 @@
    "gpu": false,
    "lanes": [
     "core",
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_auth_status_semantics.py",
+   "gpu": false,
+   "lanes": [
     "full"
    ],
    "native_engine": false,
@@ -10450,6 +10467,7 @@
    "file": "tests/test_room_geometry_validator.py",
    "gpu": false,
    "lanes": [
+    "core",
     "full"
    ],
    "native_engine": false,

@@ -200,9 +200,13 @@ import math
 import os
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple, Union
 
 from provenance import Provenance
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from perception.depth.interface import DepthMap
+    from world_ir.camera import CameraExtrinsics, CameraIntrinsics
 
 Vec3 = Tuple[float, float, float]
 
@@ -358,8 +362,8 @@ class SensorDescriptor:
     coordinate_system: Optional[str] = None
     units: Dict[str, str] = field(default_factory=dict)
     quality: Dict[str, object] = field(default_factory=dict)
-    intrinsics: Optional[object] = None  # reconstruction.calibration.camera.CameraIntrinsics
-    extrinsics: Optional[object] = None  # ...CameraExtrinsics, if declared
+    intrinsics: Optional[CameraIntrinsics] = None  # reconstruction.calibration.camera.CameraIntrinsics
+    extrinsics: Optional[CameraExtrinsics] = None  # ...CameraExtrinsics, if declared
     provenance: Provenance = Provenance.OBSERVED
     kind: Optional[str] = None  # component this identity declares itself for
     declared_path: str = ""  # where this identity was declared (lineage)
@@ -373,8 +377,8 @@ class SensorDescriptor:
         for key, unit in self.units.items():
             if not isinstance(key, str) or not isinstance(unit, str) or not unit:
                 raise SensorIdentityError(f"units[{key!r}] must map to a non-empty unit string")
-        for key, value in self.quality.items():
-            _identity_scalar(value, key, "SensorDescriptor")
+        for key, quality_value in self.quality.items():
+            _identity_scalar(quality_value, key, "SensorDescriptor")
 
     def units_dict(self) -> Dict[str, str]:
         return dict(self.units)
@@ -540,7 +544,7 @@ class GNSSSample:
     identity: Optional["SensorDescriptor"] = None  # declared identity; None = undeclared
 
     def to_dict(self) -> dict:
-        d = {
+        d: dict = {
             "t": self.t, "lat_deg": self.lat_deg, "lon_deg": self.lon_deg, "alt_m": self.alt_m,
             "fix_type": self.fix_type.value,
         }
@@ -572,7 +576,7 @@ class TelemetrySample:
     identity: Optional["SensorDescriptor"] = None  # declared identity; None = undeclared
 
     def to_dict(self) -> dict:
-        d = {"t": self.t}
+        d: dict = {"t": self.t}
         if self.position is not None:
             d["position"] = self.position.to_dict()
         if self.attitude_deg is not None:
@@ -612,8 +616,8 @@ class CalibrationRecord:
     just those types' own JSON shape on disk."""
 
     source_path: str
-    intrinsics: object  # reconstruction.calibration.camera.CameraIntrinsics
-    extrinsics: Optional[object] = None  # ...CameraExtrinsics, if present
+    intrinsics: CameraIntrinsics  # reconstruction.calibration.camera.CameraIntrinsics
+    extrinsics: Optional[CameraExtrinsics] = None  # ...CameraExtrinsics, if present
     provenance: Provenance = Provenance.OBSERVED
     identity: Optional["SensorDescriptor"] = None  # declared identity; None = undeclared
 
@@ -630,6 +634,9 @@ class CalibrationRecord:
         return d
 
 
+SensorSample = Union[IMUSample, GNSSSample, TelemetrySample]
+
+
 @dataclass(frozen=True)
 class SensorStream:
     """A parsed, normalized run of samples from one sensor sidecar file.
@@ -644,7 +651,7 @@ class SensorStream:
 
     kind: str
     source_path: str
-    samples: Tuple[object, ...] = field(default_factory=tuple)
+    samples: Tuple[SensorSample, ...] = field(default_factory=tuple)
     provenance: Provenance = Provenance.OBSERVED
     identity: Optional["SensorDescriptor"] = None  # declared identity; None = undeclared
 
@@ -1014,7 +1021,7 @@ def _decode_16bit_grayscale_png(path: str) -> Tuple[int, int, List[List[int]]]:
         elif chunk_type == b"IEND":
             break
 
-    if width is None:
+    if width is None or height is None:
         raise DepthDecodeError(f"{path}: missing IHDR chunk")
     if color_type != 0:
         raise DepthDecodeError(f"{path}: unsupported PNG color type {color_type} (only grayscale/0 supported)")

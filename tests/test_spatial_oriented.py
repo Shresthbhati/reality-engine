@@ -9,7 +9,8 @@ from world_ir.artifact_store import MemoryArtifactStore
 from world_ir.geometry_data import MeshData
 from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Relationship, RelationshipKind, Vector3
 from world_ir.spatial_geometry import (
-    convex_hull, footprint_of, intersection_area, max_outside_distance, polygon_distance,
+    Footprint, convex_hull, footprint_of, intersection_area, max_outside_distance, polygon_distance, vertical_gap,
+    vertical_overlap,
 )
 from world_ir.validation import validate_world_ir
 from world_ir.world_v1 import WorldIR
@@ -249,3 +250,11 @@ def test_payload_units_and_frame_must_match_the_geometry_record():
     errs = {(i.code, i.message.split()[1]) for i in validate_world_ir(w, artifact_store=store).errors}
     assert ("geometry_payload_units_mismatch", "bad") in errs and ("geometry_payload_frame_mismatch", "bad") in errs
     assert not any(n == "ok" and "payload_units" in c for c, n in errs)
+
+
+def test_vertical_gap_and_overlap_treat_unknown_z_as_unknown():
+    sq = ((0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0))
+    unknown = Footprint(sq, None, None, "aabb", False)
+    known = Footprint(sq, 0.0, 3.0, "aabb", False)
+    assert vertical_gap(unknown, known) == 0.0 and vertical_overlap(unknown, known) is None
+    assert vertical_gap(known, known) == 0.0 and vertical_overlap(known, known) == 3.0

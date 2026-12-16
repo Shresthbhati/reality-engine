@@ -225,3 +225,11 @@ def test_incomplete_provenance_is_listed_not_invented():
     broken = _prov_world()
     broken.geometries["g-mesh"].derived_from = "g-gone"
     assert any("g-gone" in why for _, why in build_provenance_graph(broken).incomplete)
+
+
+def test_derive_above_with_unknown_z_range_is_unknown():
+    def slab(eid, a, b):
+        return ent(eid, EntityType.WALL, wall_slab={"start_xyz_m": [*a, 0], "end_xyz_m": [*b, 0], "thickness_m": 0.2})
+    w = world(slab("a", (0, 0), (4, 0)), slab("b", (0, 0), (4, 0)))
+    v = derive_above(w, "a", "b", 2)
+    assert v.evidence is E.UNKNOWN and "z range unavailable" in v.basis

@@ -12,7 +12,7 @@ everything, instead of being registered in thousands of cells.
 from __future__ import annotations
 
 import math
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 Box = Tuple[Sequence[float], Sequence[float]]   # (lo, hi), 2 or 3 coordinates
 MAX_CELLS = 64
@@ -23,7 +23,7 @@ def _finite(box: Box) -> bool:
 
 
 class GridIndex:
-    def __init__(self, boxes: Dict[str, Box], cell: Optional[float] = None):
+    def __init__(self, boxes: Mapping[str, Box], cell: Optional[float] = None):
         self.boxes: Dict[str, Box] = {k: (tuple(map(float, b[0])), tuple(map(float, b[1]))) for k, b in boxes.items() if _finite(b)}
         self.skipped: List[str] = sorted(set(boxes) - set(self.boxes))     # non-finite/inverted boxes are not indexed, and say so
         self.dim = len(next(iter(self.boxes.values()))[0]) if self.boxes else 2
@@ -51,7 +51,7 @@ class GridIndex:
             n *= b - a + 1
             if n > MAX_CELLS:
                 return None
-        out = [()]
+        out: List[Tuple[int, ...]] = [()]
         for a, b in zip(lo, hi):
             out = [t + (i,) for t in out for i in range(a, b + 1)]
         return out
@@ -77,7 +77,7 @@ class GridIndex:
                     pairs.add((k, o) if k < o else (o, k))
         return sorted(pairs)
 
-    def verify(self, boxes: Dict[str, Box]) -> List[str]:
+    def verify(self, boxes: Mapping[str, Box]) -> List[str]:
         """Problems if this index no longer matches `boxes` (the canonical data): missing/extra/changed ids, or a box
         not registered in every cell it spans. Empty list = consistent."""
         fresh = GridIndex(boxes, self.cell)
@@ -116,6 +116,6 @@ def world_boxes(world, ids: Optional[Iterable[str]] = None, v_axis: Optional[int
                 continue
             lo = gl if lo is None else tuple(min(a, b) for a, b in zip(lo, gl))
             hi = gh if hi is None else tuple(max(a, b) for a, b in zip(hi, gh))
-        if lo is not None:
+        if lo is not None and hi is not None:
             out[eid] = (lo, hi)
     return out

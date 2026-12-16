@@ -211,26 +211,27 @@ def footprint_of(world, entity, v_axis: int, store=None) -> Optional[Footprint]:
 def _geometry_meta(world, entity) -> Tuple[str, str, str]:
     """(frame, units, metric_status) shared by the entity's geometries; 'mixed' when its geometries disagree, ''
     when none states it. Never defaulted to world/meter/metric: unknown stays unknown."""
-    vals = [[], [], []]
+    vals: List[List[str]] = [[], [], []]
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
         if g is not None:
             for slot, v in zip(vals, (g.frame, g.units, g.metric_status)):
                 if v:
                     slot.append(v)
-    return tuple(("" if not s else (s[0] if len(set(s)) == 1 else "mixed")) for s in vals)  # type: ignore[return-value]
+    out = tuple("" if not s else (s[0] if len(set(s)) == 1 else "mixed") for s in vals)
+    return (out[0], out[1], out[2])
 
 
 def vertical_gap(a: Footprint, b: Footprint) -> float:
     """Gap between the two z ranges (0 when they overlap; 0 when either is unknown -- never invents separation)."""
-    if None in (a.zlo, a.zhi, b.zlo, b.zhi):
+    if a.zlo is None or a.zhi is None or b.zlo is None or b.zhi is None:
         return 0.0
     return max(0.0, max(a.zlo, b.zlo) - min(a.zhi, b.zhi))
 
 
 def vertical_overlap(a: Footprint, b: Footprint) -> Optional[float]:
     """Height over which the two z ranges overlap; None when either range is unknown (callers must not assume)."""
-    if None in (a.zlo, a.zhi, b.zlo, b.zhi):
+    if a.zlo is None or a.zhi is None or b.zlo is None or b.zhi is None:
         return None
     return max(0.0, min(a.zhi, b.zhi) - max(a.zlo, b.zlo))
 

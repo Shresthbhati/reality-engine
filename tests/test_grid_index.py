@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import math
 import random
+from types import MappingProxyType
 
 from benchmarks.worldir_scalability_benchmark import make_world
 from provenance import Provenance
 from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Vector3
 from world_ir.spatial_index import GridIndex, world_boxes
 from world_ir.validation import validate_world_ir
+from world_ir.world_v1 import WorldIR
 
 
 def brute(boxes, margin):
@@ -107,3 +109,16 @@ def test_indexed_relationship_inference_and_validation_equal_the_all_pairs_versi
     finally:
         V.GridIndex = real
     assert fast_report == slow_report
+
+
+def test_grid_index_accepts_read_only_mapping_and_world_boxes_skips_missing_bounds():
+    boxes = {"a": ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)), "b": ((0.5, 0.5, 0.5), (2.0, 2.0, 2.0))}
+    idx = GridIndex(MappingProxyType(boxes))
+    assert idx.candidate_pairs(0.0) == [("a", "b")]
+    w = WorldIR(id="w")
+    w.entities["ok"] = Entity(id="ok", type=EntityType.STRUCTURE, geometry_ids=["g-ok"])
+    w.entities["missing"] = Entity(id="missing", type=EntityType.STRUCTURE, geometry_ids=["g-missing"])
+    w.geometries["g-ok"] = Geometry(id="g-ok", type=GeometryType.BOX, bounds_min=Vector3(0, 0, 0),
+                                    bounds_max=Vector3(1, 1, 1), provenance=Provenance.INFERRED)
+    w.geometries["g-missing"] = Geometry(id="g-missing", type=GeometryType.BOX, provenance=Provenance.INFERRED)
+    assert set(world_boxes(w)) == {"ok"}

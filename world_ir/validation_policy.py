@@ -120,7 +120,7 @@ class PolicyDecision:
 
 def evaluate(report: WorldValidationReport) -> PolicyDecision:
     by_cat: Dict[str, int] = {}
-    buckets = {d: [] for d in Disposition}
+    buckets: Dict[Disposition, List[ValidationIssue]] = {d: [] for d in Disposition}
     for i in report.issues:
         by_cat[category_of(i)] = by_cat.get(category_of(i), 0) + 1
         for d in dispositions_of(i):

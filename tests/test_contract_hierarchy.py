@@ -54,3 +54,15 @@ def test_problems_are_reported_not_repaired():
     assert any("opening parent must be a surface" in m for m in msgs)
     with pytest.raises(ValueError):
         h.add(HierarchyNode("f1", "floor"))
+
+
+def test_hierarchy_node_from_dict_requires_id_and_level():
+    with pytest.raises(ValueError):
+        HierarchyNode.from_dict({"level": "floor"})
+    with pytest.raises(ValueError):
+        HierarchyNode.from_dict({"id": "f0"})
+    with pytest.raises(ValueError):
+        HierarchyNode.from_dict({"id": "f0", "level": "not-a-level"})
+
+    node = HierarchyNode.from_dict({"id": "f0", "level": "floor", "parent_id": "b0"})
+    assert node.id == "f0" and node.level == "floor" and node.parent_id == "b0"

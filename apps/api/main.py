@@ -171,7 +171,7 @@ async def _startup() -> None:
         app.state.worker = None
 
     try:
-        from perception.detection.redetect_crop_engine import register_default_refinement_engines
+        from engine.pipeline.facade import register_default_refinement_engines
 
         register_default_refinement_engines()
     except Exception:

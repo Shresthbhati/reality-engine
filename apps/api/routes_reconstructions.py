@@ -529,10 +529,12 @@ async def import_from_path(
     # Read, validate, and store each source file.
     accepted: list[tuple] = []
     rejected: list[dict] = []
+    oversized: list[str] = []  # names refused for size alone: if that is ALL that went wrong, the answer is 413, not "no media"
     for fpath in source_files:
         try:
             if fpath.stat().st_size > size_limit:
                 rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+                oversized.append(fpath.name)
                 continue
             data = fpath.read_bytes()
         except OSError as exc:
@@ -543,6 +545,7 @@ async def import_from_path(
             continue
         if len(data) > size_limit:
             rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+            oversized.append(fpath.name)
             continue
         try:
             kind = vet_upload(fpath.name, None, data)
@@ -607,6 +610,11 @@ async def import_from_path(
                 accepted.append((fr_name, "image/jpeg", jpeg, "photo", fr_digest, fr_facts, fr_meta))
         else:
             accepted.append((fpath.name, None, data, kind, digest, {}, {}))
+
+    if not accepted and oversized and len(oversized) == len(rejected):
+        raise HTTPException(
+            413, f"{', '.join(oversized[:5])} exceeds the {size_limit}-byte upload limit; split the capture or raise UPLOAD_MAX_BYTES"
+        )
 
     # Deduplicate photos by perceptual hash (same as POST /api/reconstructions).
     photos = [a for a in accepted if a[3] == "photo"]

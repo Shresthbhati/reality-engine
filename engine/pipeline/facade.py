@@ -18,6 +18,7 @@ from typing import Any, Optional, Sequence
 from perception.architecture.space_graph import InteriorSpaceGraph
 from perception.reasoning.physical_plausibility import validate_physical_plausibility
 from perception.style.analyzer import analyze_world_design_style
+from reconstruction import capture_readiness  # noqa: F401  re-exported for apps.api.jobs
 from reconstruction.capture_quality import (
     assess_capture,
     pick_keyframes,
@@ -123,3 +124,10 @@ def ontology_path_for(query: str) -> str:
     from perception.ontology import get_default_ontology
 
     return get_default_ontology().resolve_or_unknown(query).path
+
+
+def register_default_refinement_engines() -> None:
+    """Register the real specialist engines the refinement path can run (API startup hook)."""
+    from perception.detection.redetect_crop_engine import register_default_refinement_engines as _register
+
+    _register()

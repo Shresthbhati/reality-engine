@@ -187,3 +187,23 @@ def test_valid_single_file_still_works(api, isolated):
     body = r.json()
     assert body["imported_from"]["files"] == 1
     assert len(body["evidence"]) == 1
+
+def test_size_limit_is_413_for_a_file_and_for_a_directory_holding_only_oversized_files(api, isolated, monkeypatch):
+    """Every rejection being 'too big' is a 413, not the misleading 422 'no photos or videos in path' (small limit: fast)."""
+    monkeypatch.setenv("UPLOAD_MAX_BYTES", "2048")
+    big = isolated / "big.jpg"
+    big.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 4096)
+    r = api.post("/api/reconstructions/from-path", json={"path": str(big), "name": "Big"})
+    assert r.status_code == 413 and "big.jpg" in r.text and "UPLOAD_MAX_BYTES" in r.text
+    folder = isolated / "shots"
+    folder.mkdir()
+    (folder / "a.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 4096)
+    (folder / "b.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 4096)
+    r = api.post("/api/reconstructions/from-path", json={"path": str(folder), "name": "Shots"})
+    assert r.status_code == 413
+    # a mixed bag (one oversized, one not an image at all) is NOT only a size problem: still the generic 422
+    mixed = isolated / "mixed"
+    mixed.mkdir()
+    (mixed / "a.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 4096)
+    (mixed / "fake.jpg").write_bytes(b"MZ\x90\x00" + b"\x00" * 100)
+    assert api.post("/api/reconstructions/from-path", json={"path": str(mixed), "name": "M"}).status_code == 422

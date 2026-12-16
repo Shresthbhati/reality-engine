@@ -5,10 +5,11 @@ If it cannot fit even alone it raises ``ResourceUnavailable`` (callers mark the 
 """
 from __future__ import annotations
 
-from collections import OrderedDict
-from contextlib import contextmanager
 import threading
-from typing import Any, Callable, Iterator, Optional
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Any
 
 #: measured on the 6 GB RTX 4050 (BUILD_SPEC B13 / model_registry.py)
 MEASURED_VRAM_MB = {
@@ -27,7 +28,7 @@ class ResourceUnavailable(RuntimeError):
 class ModelPool:
     def __init__(self, budget_mb: float = 5000.0) -> None:   # 6 GB minus 1 GB headroom
         self.budget_mb = float(budget_mb)
-        self._m: "OrderedDict[str, tuple[Any, float]]" = OrderedDict()
+        self._m: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._active: dict[str, int] = {}
         self._clear_on_idle = False
         self._lock = threading.Lock()
@@ -83,7 +84,7 @@ class ModelPool:
                 unload()
 
     @contextmanager
-    def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: Optional[float] = None) -> Iterator[Any]:
+    def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: float | None = None) -> Iterator[Any]:
         with self._lock:
             if name in self._m:
                 self._m.move_to_end(name)

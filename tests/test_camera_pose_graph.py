@@ -21,7 +21,6 @@ import pytest
 from perception.camera_pose_graph import (
     ReferencePose,
     compare_pair_rotations,
-    cycle_residuals,
     read_colmap_text_model,
     relative_rotation,
     rotation_angle_deg,
@@ -29,6 +28,7 @@ from perception.camera_pose_graph import (
     rotation_log,
     solve_pose_graph,
 )
+from reconstruction.camera_pose_graph import cycle_residuals
 
 
 def _rand_R(seed: int) -> np.ndarray:

@@ -10,6 +10,7 @@ import pytest
 
 from engine.hardware import preflight as pf
 from engine.hardware.preflight import EligibilityState as S
+from engine.hardware.weight_licenses import WEIGHT_MANIFEST, WeightOption
 from engine.multiengine.contract import (
     Availability,
     AvailabilityStatus,
@@ -17,6 +18,19 @@ from engine.multiengine.contract import (
     HardwareRequirement,
     Task,
 )
+
+
+class _NoWeights:
+    """Manifest stand-in: every engine loads no learned weights (keeps the older tests about the other gates)."""
+
+    def get(self, key, default=None):
+        return ()
+
+
+@pytest.fixture(autouse=True)
+def _no_weights_by_default(monkeypatch):
+    monkeypatch.setattr(pf, "WEIGHT_MANIFEST", _NoWeights())
+
 
 NO_GPU = pf.Gpu("none", detail="nvidia-smi not found")
 GPU_6GB = pf.Gpu("present", "NVIDIA GeForce RTX 4050 Laptop GPU", 6141.0, 5800.0, "552.12")
@@ -208,3 +222,134 @@ def test_duck_typed_specs_without_hardware_work_too():
     spec = SimpleNamespace(engine_id="ns", licence="MIT", commercial_ok=True, hardware=None, dependencies=(),
                            probe=lambda: Availability(AvailabilityStatus.AVAILABLE, "ok", evidence=("x",)))
     assert pf.judge_engine(spec, _machine()).state is S.ELIGIBLE
+
+
+# ------------------------------------------------------------------------------------- weight licences and presence
+
+
+def _loc(tmp_path):
+    return pf.WeightLocations(tmp_path / "root", tmp_path / "hf", tmp_path / "torch")
+
+
+def _put_hf(tmp_path, repo, files=("model.safetensors",)):
+    snap = tmp_path / "hf" / ("models--" + repo.replace("/", "--")) / "snapshots" / "abc123"
+    snap.mkdir(parents=True)
+    for f in files:
+        (snap / f).write_bytes(b"x")
+
+
+def _opt(repo, licence, ok, kind="hf"):
+    return WeightOption(repo, kind, repo, licence, ok, "https://example.test/card", "2026-12-16")
+
+
+NC = _opt("org/model-original", "CC-BY-NC-4.0", False)
+COMMERCIAL = _opt("org/model-commercial", "Apache-2.0", True)
+
+
+def _judge(tmp_path, options, *, spec=None, machine=None, commercial=True):
+    return pf.judge_engine(spec or _spec(), machine or _machine(NO_GPU), commercial=commercial,
+                           manifest={"eng": options}, locations=_loc(tmp_path))
+
+
+def test_noncommercial_weights_on_disk_are_a_mismatch_even_when_the_code_licence_is_permissive(tmp_path):
+    _put_hf(tmp_path, NC.locator)  # Apache-2.0 engine code, CC-BY-NC checkpoint actually downloaded
+    e = _judge(tmp_path, (NC, COMMERCIAL))
+    assert e.state is S.LICENSE_INELIGIBLE and "weight-licence mismatch" in e.reason and "CC-BY-NC-4.0" in e.reason
+    assert {w.locator: w.present for w in e.weights} == {NC.locator: True, COMMERCIAL.locator: False}
+
+
+def test_the_commercial_checkpoint_makes_the_same_engine_eligible(tmp_path):
+    _put_hf(tmp_path, NC.locator)
+    _put_hf(tmp_path, COMMERCIAL.locator)
+    assert _judge(tmp_path, (NC, COMMERCIAL)).state is S.ELIGIBLE
+
+
+def test_every_checkpoint_noncommercial_is_license_ineligible_even_when_absent(tmp_path):
+    e = _judge(tmp_path, (NC,))
+    assert e.state is S.LICENSE_INELIGIBLE and "non-commercial" in e.reason
+
+
+def test_unestablished_weight_licence_is_unverified_whether_or_not_present(tmp_path):
+    unknown = _opt("org/unknown", None, None)
+    assert _judge(tmp_path, (unknown,)).state is S.LICENSE_UNVERIFIED
+    _put_hf(tmp_path, unknown.locator)
+    e = _judge(tmp_path, (unknown,))
+    assert e.state is S.LICENSE_UNVERIFIED and "never established" in e.reason
+
+
+def test_engine_missing_from_the_manifest_is_unverified_for_commercial_but_not_for_research(tmp_path):
+    kw = {"manifest": {}, "locations": _loc(tmp_path)}
+    e = pf.judge_engine(_spec(), _machine(NO_GPU), **kw)
+    assert e.state is S.LICENSE_UNVERIFIED and "never recorded" in e.reason
+    assert pf.judge_engine(_spec(), _machine(NO_GPU), commercial=False, **kw).state is S.ELIGIBLE
+
+
+def test_missing_weights_are_not_installed_even_though_the_probe_says_available(tmp_path):
+    e = _judge(tmp_path, (COMMERCIAL,))  # probe=_ok -> "AVAILABLE": the package-import-only trap
+    assert e.state is S.NOT_INSTALLED and e.missing == (COMMERCIAL.name,)
+    assert "never downloads" in e.remediation and not (tmp_path / "hf").exists()
+
+
+def test_a_config_file_alone_is_not_a_model(tmp_path):
+    _put_hf(tmp_path, COMMERCIAL.locator, files=("config.json",))
+    assert _judge(tmp_path, (COMMERCIAL,)).state is S.NOT_INSTALLED
+
+
+def test_file_weights_are_found_in_the_torch_hub_cache_by_name(tmp_path):
+    opt = _opt("sub/ckpt.pth", "MIT", True, kind="file")
+    assert _judge(tmp_path, (opt,)).state is S.NOT_INSTALLED
+    (tmp_path / "torch").mkdir()
+    (tmp_path / "torch" / "ckpt.pth").write_bytes(b"x")
+    assert _judge(tmp_path, (opt,)).state is S.ELIGIBLE
+
+
+def test_research_mode_ignores_weight_licence_but_still_needs_the_weights(tmp_path):
+    assert _judge(tmp_path, (NC,), commercial=False).state is S.NOT_INSTALLED
+    _put_hf(tmp_path, NC.locator)
+    assert _judge(tmp_path, (NC,), commercial=False).state is S.ELIGIBLE
+
+
+def test_unreadable_weight_directory_is_probe_failed_not_missing(tmp_path, monkeypatch):
+    def boom(self, *a, **k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(pf.Path, "is_dir", boom)
+    e = _judge(tmp_path, (COMMERCIAL,))
+    assert e.state is S.PROBE_FAILED and "could not inspect weights" in e.reason
+
+
+def test_a_failing_availability_probe_is_still_probe_failed_with_good_weights(tmp_path):
+    _put_hf(tmp_path, COMMERCIAL.locator)
+
+    def crash():
+        raise RuntimeError("cuda init failed")
+
+    e = _judge(tmp_path, (COMMERCIAL,), spec=_spec(probe=crash))
+    assert e.state is S.PROBE_FAILED and "cuda init failed" in e.reason
+
+
+def test_no_gpu_fallback_with_weights_present(tmp_path):
+    _put_hf(tmp_path, COMMERCIAL.locator)
+    assert _judge(tmp_path, (COMMERCIAL,), machine=_machine(NO_GPU)).state is S.ELIGIBLE  # CPU engine still runs
+    gpu_only = _judge(tmp_path, (COMMERCIAL,), spec=_spec(gpu_required=True), machine=_machine(NO_GPU))
+    assert gpu_only.state is S.UNSUPPORTED_HARDWARE  # weights on disk do not conjure a GPU
+
+
+def test_report_json_carries_the_weight_statuses(tmp_path):
+    _put_hf(tmp_path, COMMERCIAL.locator)
+    rep = pf.run_preflight([_spec()], machine=_machine(NO_GPU), manifest={"eng": (NC, COMMERCIAL)}, locations=_loc(tmp_path))
+    w = {x["locator"]: x for x in rep.to_dict()["engines"][0]["weights"]}
+    assert w[COMMERCIAL.locator]["present"] is True and w[NC.locator]["commercial_ok"] is False
+
+
+def test_shipped_manifest_covers_every_registered_engine_and_every_claim_has_a_source():
+    from engine.multiengine.registry import default_registry
+
+    ids = {s.engine_id for s in default_registry(include_extended=True).all()}
+    assert ids <= set(WEIGHT_MANIFEST), f"engines without recorded weights: {sorted(ids - set(WEIGHT_MANIFEST))}"
+    for eid, opts in WEIGHT_MANIFEST.items():
+        for o in opts:
+            if o.commercial_ok is not None:
+                assert o.licence and o.source and o.checked_on, f"{eid}/{o.name}: a licence claim needs licence, source, date"
+    vggt = {o.locator: o for o in WEIGHT_MANIFEST["vggt"]}
+    assert vggt["facebook/VGGT-1B"].commercial_ok is False and vggt["facebook/VGGT-1B-Commercial"].commercial_ok is True

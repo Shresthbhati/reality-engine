@@ -15,8 +15,11 @@ Every engine lands in exactly one state (``EligibilityState``):
 * ``unsupported_hardware`` needs a GPU this machine does not have, or more VRAM than it has free.
 * ``probe_failed``         the check itself crashed or returned nonsense; says nothing about the engine.
 
-Order of judgement: licence first (a forbidden engine is never "eligible" however well it runs), then hardware, then the
-availability probe. ``min_vram_mb`` is None for every engine today (never measured); that is reported, not guessed.
+Order of judgement: software licence, then the licence AND presence of the weights it would load (``weight_licenses``: code
+and checkpoints are licensed separately, and several probes say AVAILABLE on package import alone, so weights are checked
+here on disk, independently of the probe), then hardware, then the availability probe. ``min_vram_mb`` is None for every
+engine today (never measured); that is reported, not guessed. Nothing is downloaded: a missing checkpoint is reported with
+where to get it.
 """
 
 from __future__ import annotations
@@ -33,6 +36,8 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
+
+from engine.hardware.weight_licenses import WEIGHT_MANIFEST, WeightOption
 
 MIN_PYTHON = (3, 10)
 MIN_FREE_DISK_GB = 20.0  # model caches + a reconstruction workspace; a floor for a warning, not a measured requirement
@@ -64,6 +69,34 @@ class Gpu:
 
 
 @dataclass(frozen=True)
+class WeightStatus:
+    """One checkpoint option an engine can load: its own licence (not the repo's) and whether it is on disk
+    (``present`` None = the disk could not be inspected)."""
+
+    name: str
+    locator: str
+    licence: str | None
+    commercial_ok: bool | None
+    present: bool | None
+    source: str = ""
+    checked_on: str = ""
+
+
+@dataclass(frozen=True)
+class WeightLocations:
+    root: Path  # base for relative ``file`` weights (the repo / working directory)
+    hf_cache: Path
+    torch_hub: Path  # torch.hub checkpoint cache
+
+    @classmethod
+    def default(cls) -> WeightLocations:
+        home = Path.home()
+        hf = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME", home / ".cache" / "huggingface")) / "hub")
+        torch = Path(os.environ.get("TORCH_HOME", home / ".cache" / "torch")) / "hub" / "checkpoints"
+        return cls(Path.cwd(), hf, torch)
+
+
+@dataclass(frozen=True)
 class EngineEligibility:
     engine_id: str
     state: EligibilityState
@@ -72,6 +105,7 @@ class EngineEligibility:
     licence: str = ""
     evidence: tuple[str, ...] = ()
     missing: tuple[str, ...] = ()
+    weights: tuple[WeightStatus, ...] = ()
 
 
 @dataclass
@@ -251,12 +285,75 @@ def _missing_dependencies(spec: Any) -> tuple[str, ...]:
     return tuple(missing)
 
 
-def judge_engine(spec: Any, machine: Mapping[str, Any], *, commercial: bool = True) -> EngineEligibility:
-    """One engine's eligibility on ``machine`` (the dict from machine_facts). ``commercial`` = judge for a commercial 1.0."""
+_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth", ".ckpt")
+
+
+def weight_present(opt: WeightOption, loc: WeightLocations) -> bool | None:
+    """True/False = the checkpoint is / is not on disk; None = the disk could not be inspected (permissions, I/O).
+    Hugging Face weights count only when a weight FILE exists in a snapshot (a lone config.json is not a model)."""
+    try:
+        if opt.kind == "hf":
+            snaps = loc.hf_cache / ("models--" + opt.locator.replace("/", "--")) / "snapshots"
+            return snaps.is_dir() and any(p.suffix in _WEIGHT_SUFFIXES for p in snaps.rglob("*") if p.is_file() or p.is_symlink())
+        return any(p.is_file() for p in (loc.root / opt.locator, loc.torch_hub / Path(opt.locator).name))
+    except OSError:
+        return None
+
+
+def _judge_weights(
+    eid: str, lic: str, opts: Sequence[WeightOption], loc: WeightLocations, commercial: bool,
+) -> tuple[tuple[WeightStatus, ...], tuple[EligibilityState, str, str, tuple[str, ...]] | None]:
+    """(statuses, blocker). ``blocker`` = (state, reason, remediation, missing) when the weights alone rule the engine out."""
+    st = tuple(WeightStatus(o.name, o.locator, o.licence, o.commercial_ok, weight_present(o, loc), o.source, o.checked_on) for o in opts)
+    unreadable = [s.name for s in st if s.present is None]
+    if unreadable:
+        return st, (EligibilityState.PROBE_FAILED, f"could not inspect weights on disk: {', '.join(unreadable)}",
+                    "check permissions on the model cache directories", ())
+    present = [s for s in st if s.present]
+    if commercial:
+        if any(s.commercial_ok is True for s in present):
+            return st, None
+        if present:  # something is on disk but none of it is cleared for commercial use
+            bad = [s for s in present if s.commercial_ok is False]
+            if bad:
+                b = bad[0]
+                return st, (EligibilityState.LICENSE_INELIGIBLE,
+                            f"weight-licence mismatch: engine licence {lic or '(unstated)'}, but the checkpoint on disk "
+                            f"{b.name} is {b.licence} (no commercial use)",
+                            "remove it and use a commercially licensed checkpoint", ())
+            return st, (EligibilityState.LICENSE_UNVERIFIED,
+                        f"weights present ({', '.join(s.name for s in present)}) but their licence was never established",
+                        "read the checkpoint licence and record it in engine/hardware/weight_licenses.py", ())
+        cleared = [s for s in st if s.commercial_ok is True]
+        if not cleared:  # nothing on disk, and no option is known to be commercially usable
+            if any(s.commercial_ok is None for s in st):
+                return st, (EligibilityState.LICENSE_UNVERIFIED,
+                            "no checkpoint option has an established commercial licence (and none is on disk)",
+                            "read the checkpoint licences and record them in engine/hardware/weight_licenses.py", ())
+            return st, (EligibilityState.LICENSE_INELIGIBLE,
+                        f"every known checkpoint is non-commercial ({', '.join(f'{s.name}: {s.licence}' for s in st)})",
+                        "use a permissively licensed alternative, or obtain a commercial licence", ())
+        need = cleared
+    else:
+        if present:
+            return st, None
+        need = list(st)
+    return st, (EligibilityState.NOT_INSTALLED, f"weights not found on disk (any one needed): {', '.join(s.name for s in need)}",
+                "download one yourself (preflight never downloads): " + "; ".join(f"{s.locator}" for s in need),
+                tuple(s.name for s in need))
+
+
+def judge_engine(
+    spec: Any, machine: Mapping[str, Any], *, commercial: bool = True,
+    manifest: Mapping[str, Sequence[WeightOption]] | None = None, locations: WeightLocations | None = None,
+) -> EngineEligibility:
+    """One engine's eligibility on ``machine`` (the dict from machine_facts). ``commercial`` = judge for a commercial 1.0.
+    ``manifest`` maps engine_id -> checkpoint options (default: ``weight_licenses.WEIGHT_MANIFEST``)."""
     eid, lic = spec.engine_id, getattr(spec, "licence", "")
+    statuses: tuple[WeightStatus, ...] = ()
 
     def result(state: EligibilityState, reason: str, remediation: str = "", **kw: Any) -> EngineEligibility:
-        return EngineEligibility(eid, state, reason, remediation, lic, **kw)
+        return EngineEligibility(eid, state, reason, remediation, lic, weights=statuses, **kw)
 
     # 1. licence -- a forbidden or unestablished licence outranks everything else
     if commercial:
@@ -266,7 +363,18 @@ def judge_engine(spec: Any, machine: Mapping[str, Any], *, commercial: bool = Tr
         if not lic or getattr(spec, "commercial_ok", None) is None:
             return result(EligibilityState.LICENSE_UNVERIFIED, "licence or commercial-use status was never established",
                           "read the repository and weights licences and record them in the registry")
-    # 2. hardware
+    # 2. the weights it would load: their own licence, and presence on disk (independent of the probe)
+    opts = (WEIGHT_MANIFEST if manifest is None else manifest).get(eid)
+    if opts is None:
+        if commercial:
+            return result(EligibilityState.LICENSE_UNVERIFIED, "the licence of this engine's weights was never recorded",
+                          "add the engine's checkpoints and their licences to engine/hardware/weight_licenses.py")
+    elif opts:
+        statuses, blocker = _judge_weights(eid, lic, opts, locations or WeightLocations.default(), commercial)
+        if blocker:
+            state, reason, remediation, missing = blocker
+            return result(state, reason, remediation, missing=missing)
+    # 3. hardware
     gpu = machine.get("gpu", {})
     hw = getattr(spec, "hardware", None)
     if hw is not None and (hw.gpu_required or not hw.cpu_supported):
@@ -284,7 +392,7 @@ def judge_engine(spec: Any, machine: Mapping[str, Any], *, commercial: bool = Tr
         if machine.get("packages", {}).get("torch", {}).get("cuda_build") is False:
             return result(EligibilityState.NOT_INSTALLED, "installed torch is a CPU build but this engine needs CUDA",
                           "install the CUDA build of torch for this driver", missing=("torch (CUDA build)",))
-    # 3. the engine's own probe -- the only source of "available"
+    # 4. the engine's own probe -- necessary, never sufficient (weights were checked above)
     try:
         avail = spec.probe()
     except Exception as exc:  # noqa: BLE001
@@ -303,6 +411,8 @@ def run_preflight(
     machine: Mapping[str, Any] | None = None,
     commercial: bool = True,
     min_free_gb: float = MIN_FREE_DISK_GB,
+    manifest: Mapping[str, Sequence[WeightOption]] | None = None,
+    locations: WeightLocations | None = None,
 ) -> PreflightReport:
     """Machine facts + every engine's eligibility. ``specs`` defaults to the full multi-engine registry."""
     if specs is None:
@@ -326,5 +436,6 @@ def run_preflight(
             report.warnings.append(f"disk {label}: {d['free_gb']} GB free at {d['path']} (< {min_free_gb:.0f} GB)")
     if m["os"].get("long_paths_enabled") is False:
         report.warnings.append("Windows long paths are disabled: deep model/cache paths can fail")
-    report.engines = [judge_engine(s, m, commercial=commercial) for s in specs]
+    loc = locations or WeightLocations.default()
+    report.engines = [judge_engine(s, m, commercial=commercial, manifest=manifest, locations=loc) for s in specs]
     return report

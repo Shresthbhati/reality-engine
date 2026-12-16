@@ -430,3 +430,31 @@ def evaluate_non_rectangular_tolerances(
         results["summary"].append("All non-rectangular room measurements satisfy Turnaround Plan Section 1 tolerances.")
 
     return results
+
+
+def dominant_directions(angles_rad, lengths, *, min_share: float = 0.15) -> list[float]:
+    """Dominant wall directions in DEGREES (mod 180, ascending). B10.
+
+    Length-weighted 1-degree histogram, circular 5-degree box smoothing, local peaks whose 5-degree window holds at
+    least ``min_share`` of the total length, each refined to the length-weighted mean angle within +-2.5 degrees.
+    Nothing is snapped here: a 100-degree building keeps its 100-degree direction.
+    """
+    deg = np.degrees(np.asarray(angles_rad, float).ravel()) % 180.0
+    w = np.asarray(lengths, float).ravel()
+    total = float(w.sum())
+    if deg.size == 0 or total <= 0.0:
+        return []
+    hist = np.bincount(np.minimum(deg.astype(int), 179), weights=w, minlength=180)
+    win = sum(np.roll(hist, k) for k in range(-2, 3))          # circular 5-bin box (mass, not mean)
+    peaks = np.flatnonzero((win >= np.roll(win, 1)) & (win > np.roll(win, -1)) & (win >= min_share * total))
+    out = []
+    for i in peaks:
+        c = i + 0.5
+        for _ in range(2):                                      # second pass re-centres on the refined value
+            d = (deg - c + 90.0) % 180.0 - 90.0
+            m = np.abs(d) <= 2.5
+            if w[m].sum() <= 0:
+                break
+            c += float((d[m] * w[m]).sum() / w[m].sum())
+        out.append(c % 180.0)
+    return sorted(out)

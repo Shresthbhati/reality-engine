@@ -45,12 +45,27 @@ async def test_refine_commits_a_new_version_only_when_something_changed():
     first = client.post(f"/api/worlds/{wid}/refine", json={})
     assert first.status_code == 200, first.text
     body = first.json()
+    assert set(body.keys()) >= {"committed", "version_id", "parent_version_id", "report"}
+    assert set(body["report"].keys()) >= {
+        "tasks_evaluated",
+        "tasks_succeeded",
+        "tasks_unavailable",
+        "stop_reason",
+        "iterations",
+        "history",
+        "engines_registered",
+    }
+    assert isinstance(body["report"]["history"], list)
+    assert isinstance(body["report"]["engines_registered"], list)
     assert body["committed"] is True and body["parent_version_id"] == v1 and body["version_id"] != v1
     assert body["report"]["tasks_succeeded"] == 1 and body["report"]["stop_reason"] in ("empty_heap", "converged_state_unchanged")
     assert _head(client, wid) == body["version_id"]
 
     second = client.post(f"/api/worlds/{wid}/refine", json={})                 # nothing left to refine
-    assert second.json()["committed"] is False and second.json()["version_id"] == body["version_id"]
+    second_body = second.json()
+    assert set(second_body.keys()) >= {"committed", "version_id", "report", "reason"}
+    assert isinstance(second_body["reason"], str) and second_body["reason"]
+    assert second_body["committed"] is False and second_body["version_id"] == body["version_id"]
     assert _head(client, wid) == body["version_id"]
 
 
@@ -99,6 +114,106 @@ async def test_budget_is_bounded_unknown_and_foreign_worlds_are_404():
     wid = await _make_world({"x": {}})
     assert client.post(f"/api/worlds/{wid}/refine", json={"max_iterations": 999}).status_code == 422
     assert client.post(f"/api/worlds/{wid}/refine", json={"time_budget_s": 9999}).status_code == 422
+    assert client.post(f"/api/worlds/{wid}/refine", json={"vram_budget_mb": 0}).status_code == 422
+    assert client.post(f"/api/worlds/{wid}/refine", json={"vram_budget_mb": 99999}).status_code == 422
     assert client.post("/api/worlds/wld_does_not_exist/refine", json={}).status_code == 404
     foreign = await _make_world({"x": {"needs_more_views": True}}, team_id="another-tenant")
     assert client.post(f"/api/worlds/{foreign}/refine", json={}).status_code == 404    # tenant isolation: not even confirmed to exist
+
+
+@pytest.mark.asyncio
+async def test_vram_budget_refuses_oversized_engine_and_evicts_lru_on_6gb_budget():
+    from apps.api.main import app
+
+    called: list[str] = []
+    unloaded: list[str] = []
+
+    def detector(task, world):
+        called.append("detector")
+        ent = world.entities[task.metadata["entity_id"]]
+        ent.extra_fields["attributes"][task.metadata["attribute"]] = {"value": "numpad", "basis": "visual", "p": 0.85}
+        return True
+
+    def segmenter(task, world):
+        called.append("segmenter")
+        ent = world.entities[task.metadata["entity_id"]]
+        ent.extra_fields["has_mask"] = True
+        return True
+
+    client = TestClient(app)
+
+    # 1. Refusal when engine VRAM exceeds vram_budget_mb
+    register_engine(RefinementKind.REDETECT_CROP, detector, model_name="dino_xl", vram_mb=4000.0)
+    try:
+        wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
+        v1 = _head(client, wid)
+        refused = client.post(f"/api/worlds/{wid}/refine", json={"vram_budget_mb": 1000.0})
+        assert refused.status_code == 200
+        body = refused.json()
+        assert body["committed"] is False and body["version_id"] == v1
+        assert body["report"]["tasks_unavailable"] == 1
+        assert body["report"]["stop_reason"] == "no_executor_available"
+        assert body["report"]["vram_budget_mb"] == 1000.0
+        assert body["report"]["vram_used_mb"] == 0.0
+        assert called == []
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+
+    # 2. Success + LRU eviction when two 3000 MB engines run sequentially under 5000 MB budget
+    register_engine(
+        RefinementKind.REDETECT_CROP,
+        detector,
+        model_name="detector_3g",
+        vram_mb=3000.0,
+        unload=lambda: unloaded.append("detector_3g"),
+    )
+    register_engine(
+        RefinementKind.SEGMENT,
+        segmenter,
+        model_name="sam2_3g",
+        vram_mb=3000.0,
+        unload=lambda: unloaded.append("sam2_3g"),
+    )
+    try:
+        wid2 = await _make_world({
+            "almirah": {
+                "attributes": {"lock_type": {"value": None}},
+                "candidate_crops": {"lock_type": 128},
+                "eligible_for_mask": True,
+            }
+        })
+        res = client.post(f"/api/worlds/{wid2}/refine", json={"vram_budget_mb": 5000.0, "max_iterations": 4})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["committed"] is True
+        assert set(called) == {"detector", "segmenter"}
+        assert len(unloaded) == 1
+        assert body["report"]["vram_used_mb"] == 3000.0
+        assert len(body["report"]["loaded_models"]) == 1
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+        unregister_engine(RefinementKind.SEGMENT)
+
+
+@pytest.mark.asyncio
+async def test_registered_engine_returning_false_commits_nothing():
+    from apps.api.main import app
+
+    def noop_detector(task, world):
+        return False
+
+    register_engine(RefinementKind.REDETECT_CROP, noop_detector, model_name="grounding_dino_tiny_fp16")
+    try:
+        client = TestClient(app)
+        wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
+        v1 = _head(client, wid)
+        res = client.post(f"/api/worlds/{wid}/refine", json={"vram_budget_mb": 2000.0, "max_iterations": 2})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["committed"] is False and body["version_id"] == v1
+        assert body["reason"] == "refinement changed nothing"
+        assert body["report"]["tasks_succeeded"] == 0
+        assert body["report"]["vram_used_mb"] == 1700.0
+        assert body["report"]["loaded_models"] == ["grounding_dino_tiny_fp16"]
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)

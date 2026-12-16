@@ -24,7 +24,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     const searchParams = request?.url ? new URL(request.url).searchParams : null;
     if (searchParams?.get("status") === "trash") {

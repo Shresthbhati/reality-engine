@@ -35,6 +35,7 @@ from typing import Iterable, List, Optional, Sequence
 from provenance import Provenance
 from world_ir.diff import ChangeKind, diff_worlds
 from world_ir.validation import validate_world_ir
+from world_ir.validation_policy import blocking_issues
 from world_ir.world_v1 import WorldIR
 from worldstore.store import StoredVersion, WorldStore, WorldStoreError, _atomic_write_text
 
@@ -222,7 +223,9 @@ def propose_update(store: WorldStore, base_version_id: str, candidate: WorldIR,
         pid, base_version_id, uri, digest, assessments,
         {**counts, "changes": len(assessments), "diff": diff.summary(), "categories": diff.categories()},
         {"valid": report.is_valid(), "errors": [str(i) for i in report.errors],
-         "warnings": [str(i) for i in report.warnings]},
+         "warnings": [str(i) for i in report.warnings],
+         "persist_blockers": [str(i) for i in blocking_issues(report, "persist")],
+         "export_blockers": [str(i) for i in blocking_issues(report, "export")]},
         tuple(source_session_ids))
     _save(store, proposal)
     return proposal
@@ -288,9 +291,12 @@ def prepare_acceptance(store: WorldStore, proposal_id: str, entity_ids: Optional
             for gid in entity.geometry_ids:
                 if gid in cand.geometries:
                     merged.geometries[gid] = cand.geometries[gid]
-    report = validate_world_ir(merged)
-    if not report.is_valid():
-        raise ProposalError("merged world fails validation, nothing adopted: " + "; ".join(report.messages()[:5]))
+    report = validate_world_ir(merged, artifact_store=store._store)
+    blockers = blocking_issues(report, "compile")
+    if blockers:
+        # Adoption PROMOTES scan data into the canonical world, so it is held to the compile-level bar (every ERROR),
+        # not the weaker "can this be stored faithfully" persistence bar used for raw version saves.
+        raise ProposalError("merged world fails validation, nothing adopted: " + "; ".join(str(i) for i in blockers[:5]))
     return p, merged, chosen, overrides
 
 

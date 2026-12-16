@@ -20,7 +20,7 @@ inferred wall segments carry ``provenance=INFERRED`` and low confidence.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -73,6 +73,8 @@ def _store_mesh(world, artifact_store, gid: str, verts, faces, conf: float, prov
 
 def _centre(geom: Geometry) -> dict:
     lo, hi = geom.bounds_min, geom.bounds_max
+    if lo is None or hi is None:
+        return {}
     return {"position": {"x": (lo.x + hi.x) / 2, "y": (lo.y + hi.y) / 2, "z": (lo.z + hi.z) / 2}}
 
 
@@ -142,7 +144,7 @@ def layout_consistency(layout, ceiling_layers: Sequence[dict] = ()) -> dict:
             continue
         # A wall of an L / U-shaped room faces SEVERAL collinear walls whose lengths add up to its own, so the
         # comparison is the part of this wall that nothing faces, never its length against one neighbour.
-        merged = []
+        merged: List[List[float]] = []
         for lo, hi in sorted((max(0.0, a), min(L, b)) for _, (a, b) in group):
             if merged and lo <= merged[-1][1] + 0.05:
                 merged[-1][1] = max(merged[-1][1], hi)
@@ -218,7 +220,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
     cp["dimensional_consistency"] = consistency
     cp["shape_type"] = layout.shape_type
     cp["shape_details"] = layout.shape_details
-    report_room = {"room_id": room.id, "closed": layout.closed, "walls": len(layout.walls),
+    report_room: Dict[str, Any] = {"room_id": room.id, "closed": layout.closed, "walls": len(layout.walls),
                    "dominant_angle_deg": layout.dominant_angle_deg, "manhattan_fraction": layout.manhattan_fraction,
                    "shape_type": layout.shape_type, "shape_details": layout.shape_details,
                    "consistency": consistency,
@@ -262,7 +264,8 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
         eid = f"wall-{room.id}-{w.index + 1:02d}"
         # openings on this wall: viewed ones are carved, the rest are recorded as unobserved gaps
         grid = wall_view_grid(origin, dir_w, in_w, u, L, w.height_m, getattr(result, "camera_poses", []))
-        carve, gaps = [], []
+        carve: List[dict] = []
+        gaps: List[dict] = []
         for p in placed.get(w.index, []):
             r = p["rect"]
             sx0, sx1 = int(r.offset_m / 0.25), max(int(r.offset_m / 0.25) + 1, int(np.ceil((r.offset_m + r.width_m) / 0.25)))
@@ -358,9 +361,9 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
             ent.custom_properties["mean_color_rgb"] = list(col)
         world.entities[eid] = ent
         _link(ent, room, RelationshipKind.PART_OF, RelationshipKind.CONTAINS, "room_layout_slab", conf)
-        for ev in evidence:
-            ev.custom_properties["slab_id"] = eid
-            _link(ent, ev, RelationshipKind.ATTACHED_TO, None, "polygon_slab_evidence_plane", conf)
+        for ev_ent in evidence:
+            ev_ent.custom_properties["slab_id"] = eid
+            _link(ent, ev_ent, RelationshipKind.ATTACHED_TO, None, "polygon_slab_evidence_plane", conf)
         report_room["slabs"].append(eid)
     cp["wall_slab_ids"] = [e.id for e in wall_ents]
 

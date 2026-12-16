@@ -1047,6 +1047,50 @@
         }
       }
     },
+    "/api/reconstructions/from-path": {
+      "post": {
+        "tags": [
+          "reconstructions"
+        ],
+        "summary": "Import From Path",
+        "description": "Import photos/video from a local directory or file into a reconstruction.\n\nThe API reads the disk itself. Remote callers are refused (403) before any\npath is touched. Returns the world/session/job identifiers plus the\nimported evidence details.",
+        "operationId": "import_from_path_api_reconstructions_from_path_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFromPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Import From Path Api Reconstructions From Path Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/status": {
       "get": {
         "tags": [
@@ -2470,6 +2514,51 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/derived-artifacts": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "List Derived Artifacts",
+        "description": "List world exports and identify those built from a version older than HEAD.",
+        "operationId": "list_derived_artifacts_api_worlds__world_id__derived_artifacts_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Derived Artifacts Api Worlds  World Id  Derived Artifacts Get"
+                }
               }
             }
           },
@@ -4442,7 +4531,7 @@
           "adoptions"
         ],
         "summary": "Propose Adoption",
-        "description": "Propose adopting an evidence capture session into an existing world model.\n\nEvaluates relative Sim(3) registration, scores alignment confidence C_align,\nrefuses alignment if C_align < min_confidence, and derives the 5-state ChangeSet.",
+        "description": "Propose adopting a session's finished reconstruction into the world's HEAD.\n\nThe server measures the registration (overlap, Sim(3) scale, inliers, transform) between the session's persisted\nreconstruction and the target HEAD, stores that evidence, and builds the candidate from the session's own\nreconstruction re-framed by the measured transform. Missing evidence is a refusal; a confidence that cannot be\ncomputed is UNKNOWN and the proposal is non-automatic.",
         "operationId": "propose_adoption_api_worlds__world_id__adoptions_post",
         "parameters": [
           {
@@ -4495,7 +4584,7 @@
           "adoptions"
         ],
         "summary": "Get Adoption Proposal",
-        "description": "Retrieve an existing adoption proposal and its current change set.",
+        "description": "Retrieve an existing adoption proposal, its change set and the registration evidence behind it.",
         "operationId": "get_adoption_proposal_api_worlds__world_id__adoptions__adoption_id__get",
         "parameters": [
           {
@@ -4547,7 +4636,7 @@
           "adoptions"
         ],
         "summary": "Commit Adoption",
-        "description": "Approve and commit an adoption proposal into the world's version history.\n\nMerges matched, new, and updated entities. Strictly protects existing manual user edits\nagainst overwrite (Rule 18). Performs atomic version increment via worldstore_service.",
+        "description": "Approve and commit an adoption proposal into the world's version history.\n\nMerges matched, new, and updated entities (with their geometry). Strictly protects existing manual user edits\nagainst overwrite (Rule 18). Refused (409, proposal left PROPOSED) when HEAD or the source reconstruction has moved\nsince the proposal, or when the alignment is UNKNOWN and was not explicitly accepted.",
         "operationId": "commit_adoption_api_worlds__world_id__adoptions__adoption_id__commit_post",
         "parameters": [
           {
@@ -8264,6 +8353,98 @@
         }
       }
     },
+    "/api/system/workers": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Worker Health",
+        "description": "Aggregate queue depth and worker liveness.\n\nTenant-scoped for ordinary callers; system administrators receive the\nfleet-wide view. Only counts are returned -- never job payloads, errors,\nidentifiers or other tenants' data.",
+        "operationId": "get_worker_health_api_system_workers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Worker Health Api System Workers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Tools",
+        "description": "Probe reconstruction tools on THIS machine: COLMAP discovery + video support.",
+        "operationId": "get_tools_api_system_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools/colmap": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Set Colmap Path",
+        "description": "Point the reconstruction pipeline at a local COLMAP (file or folder);\nan empty path clears the saved setting. A non-empty invalid path is refused.",
+        "operationId": "set_colmap_path_api_system_tools_colmap_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColmapPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Colmap Path Api System Tools Colmap Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/intent": {
       "put": {
         "tags": [
@@ -9590,6 +9771,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs": {
+      "get": {
+        "tags": [
+          "evidence-world"
+        ],
+        "summary": "Get Spatial Inputs",
+        "description": "Return the persisted, versioned spatial inputs for an authorized evidence-world run.",
+        "operationId": "get_spatial_inputs_api_worlds__world_id__evidence_world__run_id__spatial_inputs_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Spatial Inputs Api Worlds  World Id  Evidence World  Run Id  Spatial Inputs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/evidence-world/{run_id}": {
       "get": {
         "tags": [
@@ -10798,60 +11033,6 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Handler Api Worlds  World Id  Evidence World  Run Id  Refinement Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs": {
-      "get": {
-        "tags": [
-          "evidence-world"
-        ],
-        "summary": "Get Spatial Inputs V1",
-        "description": "Validated ``spatial_inputs.v1`` payload emitted by perception for this run (404 when absent).",
-        "operationId": "get_spatial_inputs_v1_api_worlds__world_id__evidence_world__run_id__spatial_inputs_get",
-        "parameters": [
-          {
-            "name": "world_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "World Id"
-            }
-          },
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Spatial Inputs V1 Api Worlds  World Id  Evidence World  Run Id  Spatial Inputs Get"
                 }
               }
             }
@@ -15782,57 +15963,15 @@
             "minimum": 0.0,
             "title": "Min Confidence",
             "default": 0.6
-          },
-          "candidate_world": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Candidate World"
-          },
-          "scale_factor": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Scale Factor",
-            "default": 1.0
-          },
-          "overlap_ratio": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Overlap Ratio"
-          },
-          "feature_inlier_ratio": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feature Inlier Ratio"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "session_id"
         ],
-        "title": "AdoptionProposalIn"
+        "title": "AdoptionProposalIn",
+        "description": "Only the session and the acceptance floor come from the caller. The candidate world is the session's persisted\nreconstruction and the alignment evidence is measured by the server from persisted data; any other field (a\nclaimed overlap / inlier ratio / scale / candidate) is rejected, so a client cannot assert registration quality."
       },
       "AdoptionProposalOut": {
         "properties": {
@@ -15859,13 +15998,58 @@
             ],
             "title": "Parent Version Id"
           },
+          "source_world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source World Id"
+          },
+          "source_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version Id"
+          },
+          "registration_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Record Id"
+          },
           "alignment_confidence": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Alignment Confidence"
           },
           "alignment_tier": {
             "type": "string",
             "title": "Alignment Tier"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "default": false
           },
           "change_set": {
             "$ref": "#/components/schemas/ChangeSetModel"
@@ -15882,6 +16066,11 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Summary"
+          },
+          "registration": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Registration"
           }
         },
         "type": "object",
@@ -16455,7 +16644,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "title": "Files"
@@ -16472,7 +16661,7 @@
           "files": {
             "items": {
               "type": "string",
-              "contentMediaType": "application/octet-stream"
+              "format": "binary"
             },
             "type": "array",
             "title": "Files"
@@ -16647,7 +16836,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16661,7 +16850,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16675,7 +16864,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16701,7 +16890,7 @@
           },
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -16758,7 +16947,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File"
           }
         },
@@ -17593,6 +17782,19 @@
         "type": "object",
         "title": "ClashDetectRequest"
       },
+      "ColmapPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ColmapPathIn"
+      },
       "CommitAdoptionIn": {
         "properties": {
           "resolutions": {
@@ -17601,6 +17803,11 @@
             },
             "type": "object",
             "title": "Resolutions"
+          },
+          "accept_unverified_alignment": {
+            "type": "boolean",
+            "title": "Accept Unverified Alignment",
+            "default": false
           }
         },
         "type": "object",
@@ -17645,6 +17852,17 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "registration_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Record Id"
           }
         },
         "type": "object",
@@ -19393,6 +19611,135 @@
           "look_at"
         ],
         "title": "HeartbeatRequest"
+      },
+      "ImportFromPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "evidence_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Class"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "dense_cpu": {
+            "type": "boolean",
+            "title": "Dense Cpu",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ImportFromPathIn",
+        "description": "Request body for POST /api/reconstructions/from-path.\n\n``path`` is a local directory or media file on this machine. The API reads\nthe disk itself -- remote callers are refused (403) before any path is\ntouched."
       },
       "IntentIn": {
         "properties": {
@@ -21314,13 +21661,6 @@
           "type": {
             "type": "string",
             "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
           }
         },
         "type": "object",

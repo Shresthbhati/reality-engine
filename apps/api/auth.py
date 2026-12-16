@@ -31,6 +31,15 @@ OPEN_PATHS = frozenset({"/api/health", "/healthz"})
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
 _warned = False
 
+#: Endpoints restricted to callers on this machine (local-file import, local
+#: tool configuration, local tool probing). Remote clients are refused BEFORE
+#: authentication so the response can't leak whether credentials would work.
+LOCAL_ONLY_PATHS = frozenset({
+    "/api/reconstructions/from-path",
+    "/api/system/tools",
+    "/api/system/tools/colmap",
+})
+
 
 def is_open_path(path: str) -> bool:
     """Paths accessible without bearer authentication (health probes, public signup/login, invite acceptance)."""
@@ -447,6 +456,22 @@ async def auth_middleware(request: Request, call_next):
     if not allowed:
         return _rate_limited(retry_after)
 
+    normalized_path = "/" + "/".join(seg for seg in request.url.path.split("/") if seg)
+    if normalized_path in LOCAL_ONLY_PATHS:
+        if client_host not in _LOOPBACK:
+            return _forbidden("This endpoint is only available on this machine.")
+        # Defense-in-depth: if a reverse proxy forwarded a request to FastAPI with
+        # forwarding headers, never treat it as local-machine unless every forwarded IP is loopback.
+        _loopback_ips = frozenset({"127.0.0.1", "::1"})
+        for hdr in ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip", "x-forwarded-host"):
+            if hdr in request.headers:
+                val = request.headers.get(hdr, "").strip()
+                if not val or hdr in ("forwarded", "x-forwarded-host"):
+                    return _forbidden("This endpoint is only available on this machine.")
+                parts = [p.strip().lower().removeprefix("::ffff:") for p in val.split(",") if p.strip()]
+                if not parts or any(p not in _loopback_ips for p in parts):
+                    return _forbidden("This endpoint is only available on this machine.")
+
     # Open paths (health probes, public signup/login, invite acceptance) proceed without bearer token
     if is_open_path(request.url.path):
         return await call_next(request)
@@ -486,6 +511,7 @@ async def auth_middleware(request: Request, call_next):
                 tenant_id=req_tenant,
                 role=effective_role,
                 is_authenticated=True,
+                is_loopback=(client_host in _LOOPBACK),
             )
         else:
             # Check cryptographic scoped token
@@ -508,6 +534,8 @@ async def auth_middleware(request: Request, call_next):
         else:
             # No REALITY_API_TOKEN set: allow loopback clients only
             if client_host not in _LOOPBACK:
+                # 401, not 403: the caller presented no usable credentials. 403 is reserved for an authenticated
+                # caller lacking permission, and for LOCAL_ONLY_PATHS (refused earlier, before any credential check).
                 return _unauthorized("REALITY_API_TOKEN is not set; only loopback clients are allowed")
             if not _warned:
                 _warned = True

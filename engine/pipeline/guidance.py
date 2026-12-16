@@ -93,6 +93,27 @@ def coverage_degrees(camera_poses: Sequence[tuple], scene_center: Optional[tuple
 #: Failure details that come from the engine's own post-registration stages, not from the evidence.
 _INTERNAL_STAGE_FAILURES = ("world compile stage failed", "compiled world failed validation")
 
+# Markers meaning the engine itself could not run (a required component was
+# missing or unavailable) rather than "the photos didn't reconstruct". When
+# this is true, photo-quality advice (add overlap, retake, etc.) would blame
+# the user's captures for a problem with the engine.
+_ENGINE_UNAVAILABLE_MARKERS = (
+    "was not found",
+    "not found on PATH",
+    "not installed",
+    "could not find",
+    "couldn't find",
+    "unavailable",
+    "declined",
+    "engine_unavailable",
+    "no attempts made",
+)
+
+
+def _engine_unavailable(detail: str) -> bool:
+    d = (detail or "").lower()
+    return any(marker in d for marker in _ENGINE_UNAVAILABLE_MARKERS)
+
 
 def build_guidance(
     *,
@@ -112,10 +133,19 @@ def build_guidance(
     def nm(eid: str) -> str:
         return names.get(eid, eid)
 
+    # An engine-unavailable failure (e.g. COLMAP not found) must not be
+    # reported to the user as "your photos need to overlap better".
+    engine_down = any(
+        a.get("outcome") == "failed" and _engine_unavailable(str(a.get("detail", "")))
+        for a in attempts
+    )
+
     # ---- single-view (bootstrap) advice, from what was measured in the frame ----
     if level == 0:
         n_fused = int((bootstrap_facts or {}).get("fused_views") or 0)
-        if n_fused > 1:
+        if engine_down:
+            pass  # engine unavailable, not a capture gap; emitted below
+        elif n_fused > 1:
             out.append({
                 "kind": "add_overlap",
                 "message": (f"We built a rough model from each of your {n_fused} photos, but could not place "
@@ -216,6 +246,15 @@ def build_guidance(
     for a in attempts:
         if a.get("outcome") == "failed" and a.get("level", 0) >= 1:
             detail = str(a.get("detail", ""))
+            if _engine_unavailable(detail):
+                out.append({
+                    "kind": "engine_unavailable",
+                    "message": ("The reconstruction engine could not run here (a required component was not "
+                                "found or is unavailable). This is not a problem with your photos; "
+                                "your photos are kept. Check the reconstruction backend installation."),
+                    "basis": f"attempt at level {a['level']} ({a.get('name')}) failed: {detail or 'no detail'}"[:500],
+                })
+                continue
             if any(marker in detail for marker in _INTERNAL_STAGE_FAILURES):
                 # The photographs WERE placed; one of our own checks on the built model failed. Blaming the photos
                 # here would send the user to retake pictures that were fine (observed: a 128-photo capture that

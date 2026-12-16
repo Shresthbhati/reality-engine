@@ -30,7 +30,7 @@ from REAL measured geometry only --
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from world_ir import WorldIR
 from world_ir.schema_v1 import (
@@ -46,6 +46,7 @@ from perception.architecture.components import (
     ConfidenceTier,
 )
 from perception.architecture.parametric import CircleFit, CylinderFit, SphereFit
+from perception.architecture.room_graph import RoomGraph
 from perception.architecture.beams import BeamFit
 from perception.architecture.columns import ColumnFit
 from perception.architecture.roofs import RoofFit
@@ -220,7 +221,7 @@ def promote_component_to_entity(
     Mutates `world` (appends the Entity) exactly like
     evidence/promote_planes.py -- promotion is the write path.
     """
-    arch_class = getattr(component, "arch_class", None)
+    arch_class: str | None = getattr(component, "arch_class", None)
     fit = getattr(component, "fit", None)
     accepted = getattr(component, "accepted", None)
     if accepted is None:
@@ -240,7 +241,7 @@ def promote_component_to_entity(
         )
     if fit is None:
         raise ValueError("component carries no fit -- refusing promotion")
-    entity_type = _ARCH_CLASS_TO_ENTITY_TYPE.get(arch_class)
+    entity_type = _ARCH_CLASS_TO_ENTITY_TYPE.get(arch_class or "")
     if entity_type is None:
         raise ValueError(
             f"arch class {arch_class!r} has no WorldIR mapping -- "
@@ -268,7 +269,7 @@ def promote_component_to_entity(
         else ConfidenceTier.from_confidence(component.confidence)
     )
 
-    props = {"arch_class": arch_class}
+    props: Dict[str, Any] = {"arch_class": arch_class}
     props.update(_fit_properties(fit))
     props["evidence_ids"] = list(evidence_ids)
     props["observation_count"] = obs_count
@@ -357,10 +358,10 @@ def _dist(a, b) -> float:
 
 def promote_interior_graph_to_world(
     building_graph,
-    rooms: Sequence[object],
+    rooms: Sequence[RoomGraph],
     corridors: Optional[Sequence[object]],
     world: WorldIR,
-    stairs: Optional[Sequence[object]] = None,
+    stairs: Optional[Sequence[Any]] = None,
 ) -> Dict[str, str]:
     """Promote a BuildingGraph, its rooms, corridors, openings, and stairs
     into canonical WorldIR entities and structural relationships."""
@@ -452,10 +453,10 @@ def promote_interior_graph_to_world(
             bounds_min=Vector3(r_bmin[0], r_bmin[1], r_bmin[2]),
             bounds_max=Vector3(r_bmax[0], r_bmax[1], r_bmax[2]),
         )
-        lvl_id = space_to_level.get(r.room_id)
+        room_lvl_id = space_to_level.get(r.room_id)
         rels = []
-        if lvl_id:
-            rels.append(_inferred_rel(RelationshipKind.PART_OF, lvl_id, getattr(r, "confidence", 0.5)))
+        if room_lvl_id:
+            rels.append(_inferred_rel(RelationshipKind.PART_OF, room_lvl_id, getattr(r, "confidence", 0.5)))
         for be in r.boundary_element_ids:
             if be in world.entities:
                 rels.append(_inferred_rel(RelationshipKind.CONTAINS, be, getattr(r, "confidence", 0.5)))
@@ -500,10 +501,10 @@ def promote_interior_graph_to_world(
             bounds_min=Vector3(c_bmin[0], c_bmin[1], c_bmin[2]),
             bounds_max=Vector3(c_bmax[0], c_bmax[1], c_bmax[2]),
         )
-        lvl_id = space_to_level.get(getattr(c, "corridor_id", ""))
+        corridor_lvl_id = space_to_level.get(getattr(c, "corridor_id", ""))
         c_rels = []
-        if lvl_id:
-            c_rels.append(_inferred_rel(RelationshipKind.PART_OF, lvl_id, getattr(c, "confidence", 0.5)))
+        if corridor_lvl_id:
+            c_rels.append(_inferred_rel(RelationshipKind.PART_OF, corridor_lvl_id, getattr(c, "confidence", 0.5)))
         for r_id in getattr(c, "connected_room_ids", ()):
             target_rid = f"room-{r_id}"
             c_rels.append(_inferred_rel(RelationshipKind.CONNECTS, target_rid, getattr(c, "confidence", 0.5)))
@@ -589,9 +590,9 @@ def promote_interior_graph_to_world(
         st_rels = []
         for s in building_graph.storeys:
             if getattr(st, "stair_id", getattr(st, "id", "stair-001")) in s.stair_ids:
-                lvl_id = storey_to_level.get(s.storey_id)
-                if lvl_id:
-                    st_rels.append(_inferred_rel(RelationshipKind.CONNECTS, lvl_id, getattr(st, "confidence", 0.5)))
+                stair_lvl_id = storey_to_level.get(s.storey_id)
+                if stair_lvl_id:
+                    st_rels.append(_inferred_rel(RelationshipKind.CONNECTS, stair_lvl_id, getattr(st, "confidence", 0.5)))
 
         st_entity = Entity(
             id=st_id,

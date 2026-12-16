@@ -29,12 +29,6 @@ from typing import Any
 
 import numpy as np
 
-from benchmarks.metrics.geometry import (
-    camera_registration,
-    chamfer,
-    fscore,
-    mesh_accuracy_completeness,
-)
 from reconstruction.quality_metrics import mesh_integrity
 
 
@@ -309,6 +303,8 @@ def _measure_registered_cameras(inp: MeasurementInput) -> dict[str, Any]:
         est_poses = {}
         for k, p in est.items():
             est_poses[k] = p
+        from benchmarks.metrics.geometry import camera_registration
+
         res = camera_registration(est_poses, ref_poses)
 
         out["reference_model"] = {"kind": "colmap_text_model",
@@ -470,6 +466,8 @@ def _measure_accuracy_vs_reference(inp: MeasurementInput, ref: AccuracyReference
     # mesh accuracy/completeness requires a reference MESH
     if ref.mesh is not None and inp.mesh_vertices is not None and inp.mesh_faces is not None:
         try:
+            from benchmarks.metrics.geometry import mesh_accuracy_completeness
+
             m = mesh_accuracy_completeness((inp.mesh_vertices, inp.mesh_faces), ref.mesh,
                                            n_samples=min(4000, int((inp.mesh_faces.size or 0) * 0.1) or 2000))
             out["mesh"] = {"status": "measured", **m, "note": "accuracy and completeness are measured against the reference's surface; they describe agreement with THAT reference, not absolute metric truth"}
@@ -482,6 +480,8 @@ def _measure_accuracy_vs_reference(inp: MeasurementInput, ref: AccuracyReference
         pred_pts = np.asarray(inp.mesh_vertices, float)
         ref_pts = np.asarray(ref.points, float)
         try:
+            from benchmarks.metrics.geometry import chamfer, fscore
+
             ch = chamfer(pred_pts, ref_pts)
             fs = fscore(pred_pts, ref_pts)
             out["chamfer_and_fscore"] = {"status": "measured", "chamfer_m": ch["chamfer_m"], "accuracy_m": ch["accuracy_m"],

@@ -2,8 +2,12 @@
 import numpy as np
 import pytest
 
-from perception.pose_validation import (evaluate_trajectory, robust_align, rotation_about_axis,
-                                        validate_poses)
+from perception.pose_validation import (
+    evaluate_trajectory,
+    robust_align,
+    rotation_about_axis,
+    validate_poses,
+)
 
 
 def _ring(n=24, radius=5.0):

@@ -153,6 +153,9 @@ def detect_corridors(
         fh = _floor_height(floor, up)
         if fh is None:
             continue
+        floor_min, floor_max = floor.bounds_min, floor.bounds_max
+        if floor_min is None or floor_max is None:
+            continue
 
         # Find matching ceiling above floor
         matching_ceilings = [
@@ -161,17 +164,27 @@ def detect_corridors(
         ]
         if not matching_ceilings:
             continue
-        ceiling = min(matching_ceilings, key=lambda c: c.bounds_min[up_idx])
-        cz = ceiling.bounds_min[up_idx]
+        ceiling = None
+        ceiling_z = math.inf
+        for ceil_candidate in matching_ceilings:
+            c_min = ceil_candidate.bounds_min
+            if c_min is not None and c_min[up_idx] < ceiling_z:
+                ceiling = ceil_candidate
+                ceiling_z = c_min[up_idx]
+        if ceiling is None:
+            continue
+        cz = ceiling_z
 
         # Enclosing walls
-        room_walls = [
-            w for w in walls
-            if w.bounds_min is not None
-            and _plan_overlap(floor, w, ax0, ax1)
-            and w.bounds_min[up_idx] < cz
-            and w.bounds_max[up_idx] > fh
-        ]
+        room_walls: List[ArchitecturalElement] = []
+        for w in walls:
+            w_min, w_max = w.bounds_min, w.bounds_max
+            if w_min is None or w_max is None:
+                continue
+            if (_plan_overlap(floor, w, ax0, ax1)
+                    and w_min[up_idx] < cz
+                    and w_max[up_idx] > fh):
+                room_walls.append(w)
 
         # A corridor requires at least 2 longitudinal walls or >= 2 walls
         if len(room_walls) < 2:
@@ -180,10 +193,10 @@ def detect_corridors(
         # Bounds of this enclosure from the floor footprint and vertical clearance
         lo = [0.0, 0.0, 0.0]
         hi = [0.0, 0.0, 0.0]
-        lo[ax0] = floor.bounds_min[ax0]
-        hi[ax0] = floor.bounds_max[ax0]
-        lo[ax1] = floor.bounds_min[ax1]
-        hi[ax1] = floor.bounds_max[ax1]
+        lo[ax0] = floor_min[ax0]
+        hi[ax0] = floor_max[ax0]
+        lo[ax1] = floor_min[ax1]
+        hi[ax1] = floor_max[ax1]
         lo[up_idx] = fh
         hi[up_idx] = cz
 
@@ -322,7 +335,7 @@ def detect_corridors(
                         width_m=c_fit.width_m,
                         height_m=float(rm.dimensions_m.get(axis_names[up_idx], 2.4)),
                         floor_area_m2=rm.floor_area_m2,
-                        longitudinal_axis=tuple(long_axis_vec),
+                        longitudinal_axis=(long_axis_vec[0], long_axis_vec[1], long_axis_vec[2]),
                         connected_room_ids=tuple(rm.adjacent_room_ids),
                         openings=rm.openings,
                         confidence=c_fit.confidence,

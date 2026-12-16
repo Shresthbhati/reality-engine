@@ -41,6 +41,7 @@ import {
   type CreateReconstructionResult,
 } from "@/lib/api";
 import { commitWorldCorrection } from "@/lib/api/worlds";
+import { refineWorld } from "@/lib/api/refine";
 import { downloadArtifact } from "@/lib/api/download";
 import { isApiError } from "@/lib/api/client";
 import { parsePly, parseMeshPly } from "@/lib/viewport/loaders";
@@ -1002,6 +1003,17 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
                   selectedEvidenceId={selectedEvidenceId}
                   onSelectEvidence={handleSelectEvidence}
                   onCompareVersions={handleOpenDiff}
+                  onRefineWorld={
+                    worldId
+                      ? async () => {
+                          const res = await refineWorld(worldId);
+                          if (res.committed) {
+                            handleVersionMutated(res.version_id ?? undefined);
+                          }
+                          return res;
+                        }
+                      : undefined
+                  }
                   onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
                   onSelectPlace={(place) => {
                     window.dispatchEvent(

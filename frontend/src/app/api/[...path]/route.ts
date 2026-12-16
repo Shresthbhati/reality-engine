@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { BACKEND_URL, backendFetch } from "../../../lib/api/backend.ts";
+import { assertLocalMachineRequest } from "../../../lib/api/local-only.ts";
 
 /**
  * Catch-all same-origin proxy (plan T-1.2, decision "proxy-only browser transport").
@@ -13,10 +14,12 @@ import { BACKEND_URL, backendFetch } from "../../../lib/api/backend.ts";
  */
 export const dynamic = "force-dynamic";
 
-// Request headers that must not be copied to the backend: hop-by-hop, fetch-managed, or credentials the browser must not choose.
+// Request headers that must not be copied to the backend: hop-by-hop, fetch-managed, credentials, or untrusted forwarding headers.
 const DROP_REQUEST = new Set([
   "host", "connection", "content-length", "transfer-encoding", "keep-alive", "upgrade", "te", "trailer",
   "proxy-authorization", "proxy-connection", "authorization", "cookie", "expect",
+  "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port",
+  "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip", "x-reality-proxy-secret",
 ]);
 // Response headers fetch already decoded or that describe the hop, not the payload.
 const DROP_RESPONSE = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
@@ -27,6 +30,10 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   if (!path.length || path.some((s) => s === "" || s === "." || s === ".." || /[\\/]/.test(s))) {
     return NextResponse.json({ detail: "Invalid API path" }, { status: 400 });
   }
+  const apiPath = `/api/${path.join("/")}`;
+  const blocked = assertLocalMachineRequest(request, apiPath);
+  if (blocked) return blocked;
+
   const target = `${BACKEND_URL}/api/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
 
   const headers = new Headers();

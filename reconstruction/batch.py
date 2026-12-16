@@ -36,8 +36,9 @@ Batch rules:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, TypedDict
 
+from reconstruction.backend.interface import ReconstructionResult
 from reconstruction.orchestrator import (
     EvidenceValidationError,
     ReconstructionOrchestrator,
@@ -48,6 +49,13 @@ from reconstruction.robustness_admission import (
 )
 
 UNASSIGNED = "<unassigned>"
+
+
+class _RegistrationReport(TypedDict):
+    reference_session: str | None
+    resolved: list[str]
+    unresolved: list[str]
+    reasons: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -144,7 +152,7 @@ def run_batch(
     orchestrator = ReconstructionOrchestrator(backends)
 
     sessions: Dict[str, dict] = {}
-    results: Dict[str, object] = {}
+    results: Dict[str, ReconstructionResult] = {}
     totals = {"frames_submitted": 0, "points": 0, "deferred_capacity": 0}
 
     for name in sorted(groups):
@@ -207,7 +215,7 @@ def run_batch(
         totals["points"] += entry["points"]
 
     # Cross-session registration over whatever actually reconstructed.
-    registration = {
+    registration: _RegistrationReport = {
         "reference_session": None,
         "resolved": [],
         "unresolved": [],

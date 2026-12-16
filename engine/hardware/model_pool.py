@@ -36,11 +36,31 @@ class ModelPool:
         if callable(unload):
             unload()
 
+    def release(self, name: str) -> bool:
+        """Unload and remove ``name`` from the pool if present."""
+        item = self._m.pop(name, None)
+        if item is None:
+            return False
+        model, _ = item
+        unload = getattr(model, "unload", None)
+        if callable(unload):
+            unload()
+        return True
+
+    def clear(self) -> None:
+        """Unload and evict all resident models."""
+        while self._m:
+            self._evict_one()
+
     @contextmanager
     def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: Optional[float] = None) -> Iterator[Any]:
         if name in self._m:
             self._m.move_to_end(name)
-            yield self._m[name][0]
+            try:
+                yield self._m[name][0]
+            except BaseException:
+                self.release(name)
+                raise
             return
         need = vram_mb if vram_mb is not None else MEASURED_VRAM_MB.get(name)
         if need is None:
@@ -53,4 +73,8 @@ class ModelPool:
         model = loader(name)
         self.loads[name] = self.loads.get(name, 0) + 1
         self._m[name] = (model, need)
-        yield model
+        try:
+            yield model
+        except BaseException:
+            self.release(name)
+            raise

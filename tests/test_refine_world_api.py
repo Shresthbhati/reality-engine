@@ -187,7 +187,7 @@ async def test_vram_budget_refuses_oversized_engine_and_evicts_lru_on_6gb_budget
         body = res.json()
         assert body["committed"] is True
         assert set(called) == {"detector", "segmenter"}
-        assert len(unloaded) == 1
+        assert unloaded == ["sam2_3g", "detector_3g"]
         assert body["report"]["vram_used_mb"] == 3000.0
         assert len(body["report"]["loaded_models"]) == 1
     finally:
@@ -215,5 +215,90 @@ async def test_registered_engine_returning_false_commits_nothing():
         assert body["report"]["tasks_succeeded"] == 0
         assert body["report"]["vram_used_mb"] == 1700.0
         assert body["report"]["loaded_models"] == ["grounding_dino_tiny_fp16"]
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+
+
+@pytest.mark.asyncio
+async def test_startup_registers_redetect_crop_and_refuses_without_real_image(tmp_path):
+    from PIL import Image
+
+    from apps.api.main import app
+    from perception.detection.redetect_crop_engine import grounded_redetect_crop_engine
+
+    # 1. Startup wires redetect_crop when Grounding DINO is available, and still refuses
+    #    synthetic entities that lack real image/bbox evidence.
+    try:
+        with TestClient(app) as client:
+            wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
+            v1 = _head(client, wid)
+            res = client.post(f"/api/worlds/{wid}/refine", json={"max_iterations": 2})
+            assert res.status_code == 200
+            body = res.json()
+            assert body["committed"] is False and body["version_id"] == v1
+            assert body["report"]["tasks_unavailable"] == 1
+            assert body["report"]["stop_reason"] == "no_executor_available"
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+
+    # 2. With a real crop image + bbox + ontology_path + scorer_factory, grounded_redetect_crop_engine resolves & commits.
+    img_path = tmp_path / "crop.png"
+    Image.new("RGB", (160, 160), (120, 120, 120)).save(img_path)
+
+    def _fake_scorer():
+        def score(_crop, phrase: str) -> float:
+            return 0.9 if "keypad" in phrase else 0.1
+        return score
+
+    register_engine(
+        RefinementKind.REDETECT_CROP,
+        lambda t, w: grounded_redetect_crop_engine(t, w, scorer_factory=_fake_scorer),
+        model_name="grounding_dino_tiny_fp16",
+    )
+    try:
+        client = TestClient(app)
+        wid2 = await _make_world({
+            "almirah": {
+                "ontology_path": "storage.almirah",
+                "crop_image_path": str(img_path),
+                "crop_bbox_px": [10, 10, 140, 140],
+                "attributes": {"lock_type": {"value": None}},
+                "candidate_crops": {"lock_type": 128},
+            }
+        })
+        res = client.post(f"/api/worlds/{wid2}/refine", json={"vram_budget_mb": 2000.0})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["committed"] is True
+        assert body["report"]["tasks_succeeded"] == 1
+        assert body["report"]["vram_used_mb"] == 1700.0
+        stored = client.get(f"/api/worlds/{wid2}/worldir").json()
+        assert stored["entities"]["almirah"]["custom_properties"]["attributes"]["lock_type"]["value"] == "numpad"
+    finally:
+        unregister_engine(RefinementKind.REDETECT_CROP)
+
+
+@pytest.mark.asyncio
+async def test_refine_releases_model_pool_on_engine_error():
+    from apps.api.main import app
+
+    unloaded: list[str] = []
+
+    def crashing_engine(task, world):
+        raise RuntimeError("cuda oom")
+
+    register_engine(
+        RefinementKind.REDETECT_CROP,
+        crashing_engine,
+        model_name="crash_model",
+        vram_mb=1500.0,
+        unload=lambda: unloaded.append("crash_model"),
+    )
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
+        res = client.post(f"/api/worlds/{wid}/refine", json={"vram_budget_mb": 2000.0})
+        assert res.status_code == 500
+        assert unloaded == ["crash_model"]
     finally:
         unregister_engine(RefinementKind.REDETECT_CROP)

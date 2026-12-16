@@ -34,8 +34,9 @@ Design rules:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence
+from typing import Any, List
 
 from perception.detail.refinement import RefinementOutcome
 from perception.detail.roi import RegionOfInterest
@@ -89,11 +90,15 @@ class DetailIntegrationReport:
 def _geometry_params(roi: RegionOfInterest, outcome: RefinementOutcome) -> dict:
     """Measured parameters of the winning fit, recorded in the
     observation metadata (never silently dropped)."""
-    fit = outcome.refinement.fit
-    md = {
-        "rms_residual_m": outcome.refinement.rms_residual_m,
-        "max_residual_m": outcome.refinement.max_residual_m,
-        "n_points": outcome.refinement.n_points,
+    ref = outcome.refinement
+    if ref is None:
+        raise ValueError(f"outcome {outcome.roi_id!r} has no refinement; only refined outcomes carry fit parameters")
+    # the winning backend's fit record: PlaneFit / CylinderFit / SphereFit live in different modules, dispatched by name
+    fit: Any = ref.fit
+    md: dict[str, Any] = {
+        "rms_residual_m": ref.rms_residual_m,
+        "max_residual_m": ref.max_residual_m,
+        "n_points": ref.n_points,
     }
     name = type(fit).__name__
     if name == "CylinderFit":

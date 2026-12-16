@@ -25,10 +25,13 @@ Honesty rules:
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Sequence
+from typing import TYPE_CHECKING, List, Optional, Sequence
 
 from world_ir.artifact_store import ArtifactStore
 from world_ir.geometry_data import PointCloudData
+
+if TYPE_CHECKING:
+    from world_ir import Geometry
 
 
 class DenseIngestError(ValueError):
@@ -42,7 +45,7 @@ def ingest_fused_ply(
     source_evidence_ids: Sequence[str],
     scale_factor: float = 1.0,
     rotation: Optional[Sequence[Sequence[float]]] = None,
-) -> "object":
+) -> "Geometry":
     """Parse fused.ply, encode canonically, persist, and return the
     WorldIR Geometry (POINTCLOUD) referencing the artifact.
 

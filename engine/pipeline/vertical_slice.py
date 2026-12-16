@@ -46,7 +46,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
@@ -63,6 +63,12 @@ from reconstruction.scale import (
     anchor_metric_scale,
     unscaled,
 )
+
+if TYPE_CHECKING:
+    from reconstruction.backend.interface import ReconstructionResult
+    from reconstruction.frame import FrameCanonicalization
+    from reconstruction.orchestrator import ReconstructionRun
+    from world_ir.world_v1 import WorldIR
 
 log = logging.getLogger(__name__)
 
@@ -305,7 +311,7 @@ def _candidate_snapshot(result, evidence_items, options) -> dict:
 class VerticalSliceResult:
     """Observed outputs of one capture-to-world run."""
 
-    world: object  # WorldIR; kept untyped to avoid an import cycle
+    world: WorldIR  # imported under TYPE_CHECKING to avoid an import cycle
     world_id: str
     compile: CompileDiagnostics
     cameras_registered: int
@@ -344,8 +350,8 @@ class PoseOutcome:
 
     evidence_items: Sequence[EvidenceItem]   # after trusted-intrinsics injection; downstream stages must use these
     backend: object
-    run: object                              # ReconstructionRun (diagnostics.backend_name / duration_s)
-    result: object                           # ReconstructionResult
+    run: ReconstructionRun                   # diagnostics.backend_name / duration_s
+    result: ReconstructionResult
 
 
 def run_pose(evidence_items, options, lap=lambda name: None, lap_validation=lambda name: None) -> PoseOutcome:
@@ -518,7 +524,7 @@ class FrameOutcome:
     """Result of frame canonicalization (stage 2.5) plus the eye-height refinement of a RELATIVE working unit."""
 
     result: object
-    frame_record: object
+    frame_record: FrameCanonicalization
     unit_k: float
     unit_facts: Optional[dict]
     scale_note: str
@@ -560,8 +566,8 @@ def run_depth(result, evidence_items, options, scale_state: str) -> DepthOutcome
 class DenseOutcome:
     """Result of the dense stage: the (possibly recompiled) world and the facts of each sub-step."""
 
-    world: object
-    diagnostics: object
+    world: WorldIR
+    diagnostics: CompileDiagnostics
     dense_mvs_facts: Optional[dict]
     dense_gate_facts: Optional[dict]
     structure_facts: Optional[dict]
@@ -648,9 +654,9 @@ class LayoutOutcome:
 
     layout_edges_ab: object
     layout_facts: dict
-    world: object
-    diagnostics: object
-    compile_options: object
+    world: WorldIR
+    diagnostics: CompileDiagnostics
+    compile_options: CompileOptions
 
 
 def _scene_gate_decision(evidence_items, options):
@@ -837,7 +843,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         from engine.quality.report import compute_quality_report
 
         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
-            w_quality = compute_quality_report(world)  # type: ignore[arg-type]
+            w_quality = compute_quality_report(world)
             world.metadata["world_quality_report"] = w_quality.to_dict()
     except Exception as exc:  # noqa: BLE001 -- analysis pass
         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
@@ -1004,7 +1010,7 @@ def _auto_dense_options(result, n_input: int, options):
     model = ws / "sparse" / "0" if ws is not None else None
     if not facts["escalate"]:
         return options, dict(facts, decision="sparse only: dense not justified by the measured evidence"), None
-    if model is None or not (ws / "images").is_dir() or not model.is_dir():
+    if ws is None or model is None or not (ws / "images").is_dir() or not model.is_dir():
         facts.update(escalate=False, reasons=["no persistent COLMAP workspace with images and a sparse model"])
         return options, dict(facts, decision="sparse only: dense inputs unavailable"), None
     from reconstruction.dense_pipeline import dense_mvs_available
@@ -1181,6 +1187,7 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
         fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
     )
 
+    backend: Any
     try:
         model_name = str(options.depth_model or "").lower()
         if "depth_anything" in model_name:
@@ -2232,7 +2239,10 @@ def _mesh_stage(result, world, options, scale_state: str):
     # either way; an environment WITHOUT COLMAP would report the wrong
     # reason ("COLMAP unavailable") even when the real, environment-
     # independent reason is "not enough points."
-    points = [tuple(float(c) for c in p.position) for p in result.points]
+    points = [
+        (float(p.position[0]), float(p.position[1]), float(p.position[2]))
+        for p in result.points
+    ]
     if len(points) < 100:
         return {
             "status": "skipped",
@@ -2269,7 +2279,8 @@ def _mesh_stage(result, world, options, scale_state: str):
         }
 
     centers = [
-        tuple(float(c) for c in pose.position) for pose in result.camera_poses
+        (float(pose.position[0]), float(pose.position[1]), float(pose.position[2]))
+        for pose in result.camera_poses
     ]
 
     if gauge_mesh:
@@ -2288,7 +2299,7 @@ def _mesh_stage(result, world, options, scale_state: str):
         # envelope; depth-derived points beyond it are unprojection
         # artifacts (observed: extents of kilometers from depth noise).
         sparse_points = [
-            tuple(float(c) for c in p.position)
+            (float(p.position[0]), float(p.position[1]), float(p.position[2]))
             for p in result.points
             if p.track_id and not p.track_id.startswith("depth-")
         ]

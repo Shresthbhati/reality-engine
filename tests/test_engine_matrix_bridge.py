@@ -62,6 +62,24 @@ def _report(outputs, run_id="run-1") -> MultiEngineReport:
     return report
 
 
+def test_unavailable_engines_are_listed_once_per_engine_and_reason():
+    """Discovery and the orchestrator both name a probe-unavailable engine;
+    the job facts must not list it twice (measured: duplicated entry)."""
+    from perception.multi_engine_stage import _dedupe_unavailable
+
+    items = [
+        {"engine_id": "blocked", "reason": "weights not cached"},
+        {"engine_id": "blocked", "reason": "weights not cached"},
+        {"engine_id": "blocked", "reason": "a different reason is a different fact"},
+        {"engine_id": "other", "reason": "weights not cached"},
+    ]
+    assert _dedupe_unavailable(items) == [
+        {"engine_id": "blocked", "reason": "weights not cached"},
+        {"engine_id": "blocked", "reason": "a different reason is a different fact"},
+        {"engine_id": "other", "reason": "weights not cached"},
+    ]
+
+
 def test_engine_observations_are_written_to_the_matrix_and_recovered_by_a_new_reader(tmp_path):
     report = _report([UnifiedEngineOutput(engine_id="grounding_dino", run_id="run-1",
                                           observations=(_obs(),), status="succeeded")])

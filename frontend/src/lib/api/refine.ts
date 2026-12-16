@@ -76,7 +76,24 @@ export async function refineWorld(
     { timeoutMs: Math.max(45_000, Math.ceil(timeBudgetS * 1000) + 10_000) },
   );
 
-  if (!data || typeof data.committed !== "boolean" || !data.report || typeof data.report !== "object") {
+  const r = data?.report as unknown as Record<string, unknown> | undefined;
+  const validReport =
+    !!r &&
+    typeof r === "object" &&
+    typeof r.tasks_evaluated === "number" &&
+    typeof r.tasks_succeeded === "number" &&
+    typeof r.tasks_unavailable === "number" &&
+    typeof r.stop_reason === "string" &&
+    typeof r.iterations === "number" &&
+    Array.isArray(r.history) &&
+    Array.isArray(r.engines_registered);
+
+  if (
+    !data ||
+    typeof data.committed !== "boolean" ||
+    (data.version_id !== null && typeof data.version_id !== "string") ||
+    !validReport
+  ) {
     throw new ApiError({
       message: "The Reality Engine API returned an unexpected refinement response.",
       status: 502,

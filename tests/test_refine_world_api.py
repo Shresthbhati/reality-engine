@@ -45,12 +45,27 @@ async def test_refine_commits_a_new_version_only_when_something_changed():
     first = client.post(f"/api/worlds/{wid}/refine", json={})
     assert first.status_code == 200, first.text
     body = first.json()
+    assert set(body.keys()) >= {"committed", "version_id", "parent_version_id", "report"}
+    assert set(body["report"].keys()) >= {
+        "tasks_evaluated",
+        "tasks_succeeded",
+        "tasks_unavailable",
+        "stop_reason",
+        "iterations",
+        "history",
+        "engines_registered",
+    }
+    assert isinstance(body["report"]["history"], list)
+    assert isinstance(body["report"]["engines_registered"], list)
     assert body["committed"] is True and body["parent_version_id"] == v1 and body["version_id"] != v1
     assert body["report"]["tasks_succeeded"] == 1 and body["report"]["stop_reason"] in ("empty_heap", "converged_state_unchanged")
     assert _head(client, wid) == body["version_id"]
 
     second = client.post(f"/api/worlds/{wid}/refine", json={})                 # nothing left to refine
-    assert second.json()["committed"] is False and second.json()["version_id"] == body["version_id"]
+    second_body = second.json()
+    assert set(second_body.keys()) >= {"committed", "version_id", "report", "reason"}
+    assert isinstance(second_body["reason"], str) and second_body["reason"]
+    assert second_body["committed"] is False and second_body["version_id"] == body["version_id"]
     assert _head(client, wid) == body["version_id"]
 
 

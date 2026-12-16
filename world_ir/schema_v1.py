@@ -406,7 +406,7 @@ class Geometry:
     created_in_version: int | None = None
 
     def to_dict(self) -> dict:
-        d = {
+        d: dict = {
             "id": self.id,
             "type": self.type.value,
             "lod_level": self.lod_level,
@@ -778,10 +778,6 @@ class Entity:
     @staticmethod
     def from_dict(data: dict) -> Entity:
         raw_state = data.get("statement_state")
-        try:
-            from .v2_extensions import ExternalReference as _ExternalReference
-        except Exception:  # pragma: no cover - defensive
-            _ExternalReference = None
         return Entity(
             id=data.get("id", f"ent-{uuid4()}"),
             type=EntityType(data.get("type", EntityType.UNKNOWN.value)),

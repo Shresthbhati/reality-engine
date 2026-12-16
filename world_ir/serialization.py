@@ -106,6 +106,7 @@ def export_world_package_zip(
     ir_bytes = ir_json.encode("utf-8")
     ir_hash = hashlib.sha256(ir_bytes).hexdigest()
 
+    geo_anchor = getattr(world, "geo_anchor", None)
     manifest = {
         "format_version": WORLD_SAVE_FORMAT_VERSION,
         "world_id": world.id,
@@ -117,12 +118,17 @@ def export_world_package_zip(
         "entity_count": len(world.entities),
         "geometry_count": len(world.geometries),
         "material_count": len(world.materials),
-        "geo_anchor": world.geo_anchor.to_dict() if getattr(world, "geo_anchor", None) else None,
+        "geo_anchor": geo_anchor.to_dict() if geo_anchor is not None else None,
     }
     manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
 
-    buf = io.BytesIO() if output is None or isinstance(output, io.BytesIO) else None
-    target_zip = buf if buf is not None else output
+    buf: Optional[io.BytesIO] = None
+    target_zip: Union[io.BytesIO, str, Path]
+    if output is None or isinstance(output, io.BytesIO):
+        buf = io.BytesIO()
+        target_zip = buf
+    else:
+        target_zip = output
 
     with zipfile.ZipFile(target_zip, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(MANIFEST_FILENAME, manifest_bytes)
@@ -154,7 +160,9 @@ def export_world_package_zip(
 
     if buf is not None:
         return buf.getvalue()
-    return Path(output)
+    if isinstance(output, (str, Path)):
+        return Path(output)
+    raise TypeError("output must be a path, None, or an io.BytesIO buffer")
 
 
 def import_world_package_zip(

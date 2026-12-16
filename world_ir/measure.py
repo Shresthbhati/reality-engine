@@ -290,7 +290,8 @@ def stamp_world_dimensions(world: Any) -> dict:
         cp = getattr(entity, "custom_properties", None)
         if not isinstance(cp, dict):
             continue
-        existing = cp.get("dimensions") if isinstance(cp.get("dimensions"), dict) else {}
+        raw_dimensions = cp.get("dimensions")
+        existing: dict = raw_dimensions if isinstance(raw_dimensions, dict) else {}
         dims = dict(existing)
         for key, value in list(cp.items()):
             if key == "uncertainty_m" or not isinstance(value, (int, float)) or isinstance(value, bool):

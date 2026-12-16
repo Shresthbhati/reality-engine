@@ -271,7 +271,7 @@ def _link(parent: Entity, child: Entity):
 
 
 def _add_containers(out: WorldIR, sources, kind: str, name: str, warn: list):
-    plots = []
+    plots: list[Entity] = []
     for wid, sname in sources:
         mine = [e for e in out.entities.values() if e.custom_properties.get("source_world_id") == wid]
         rooms = [e for e in mine if e.type is EntityType.ROOM]

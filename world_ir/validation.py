@@ -53,14 +53,20 @@ from typing import Dict, List, Optional, Set, Tuple
 from provenance import Provenance
 from world_ir import WorldIR
 from world_ir.geometry_quality import quality_issues
-from world_ir.observations import AssociationState, LEDGER_KEY, ledger_of
+from world_ir.observations import LEDGER_KEY, AssociationState, ledger_of
 from world_ir.relationship_semantics import relationship_findings
 from world_ir.representations import derivation_problems
 from world_ir.schema_v1 import EntityType, RelationshipKind
-from world_ir.spatial_index import GridIndex
 from world_ir.spatial_geometry import (
-    footprint_of, intersection_area, max_outside_distance, polygon_area, separation_lower_bound, vertical_overlap,
+    Footprint,
+    footprint_of,
+    intersection_area,
+    max_outside_distance,
+    polygon_area,
+    separation_lower_bound,
+    vertical_overlap,
 )
+from world_ir.spatial_index import GridIndex
 
 
 class ValidationSeverity(str, Enum):
@@ -189,7 +195,7 @@ def _check_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
 
 
 def _check_duplicate_identity(world: WorldIR, issues: List[ValidationIssue]) -> None:
-    seen = {}
+    seen: Dict[Tuple[str, str, Tuple[str, ...]], str] = {}
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
         fingerprint = (
@@ -417,18 +423,30 @@ def _entity_states(entity) -> Set[str]:
     return states
 
 
-def _entity_aabb(world: WorldIR, entity) -> Optional[Tuple[Tuple[float, ...], Tuple[float, ...]]]:
-    lo, hi = None, None
+def _entity_aabb(
+    world: WorldIR, entity
+) -> Optional[Tuple[Tuple[float, float, float], Tuple[float, float, float]]]:
+    lo: Optional[Tuple[float, float, float]] = None
+    hi: Optional[Tuple[float, float, float]] = None
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
         if g is None or g.bounds_min is None or g.bounds_max is None:
             continue
-        gl, gh = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z), (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
+        gl: Tuple[float, float, float] = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z)
+        gh: Tuple[float, float, float] = (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
         if not all(math.isfinite(v) for v in gl + gh):
             continue
-        lo = gl if lo is None else tuple(min(a, b) for a, b in zip(lo, gl))
-        hi = gh if hi is None else tuple(max(a, b) for a, b in zip(hi, gh))
-    return None if lo is None else (lo, hi)
+        if lo is None:
+            lo = gl
+        else:
+            lo = (min(lo[0], gl[0]), min(lo[1], gl[1]), min(lo[2], gl[2]))
+        if hi is None:
+            hi = gh
+        else:
+            hi = (max(hi[0], gh[0]), max(hi[1], gh[1]), max(hi[2], gh[2]))
+    if lo is None or hi is None:
+        return None
+    return (lo, hi)
 
 
 def _iou(a, b) -> float:
@@ -495,7 +513,8 @@ def _check_cross_entity_consistency(world: WorldIR, issues: List[ValidationIssue
             if neighbour not in visited:
                 _dfs_cycle(neighbour, path + [neighbour])
             elif neighbour in rec_stack:
-                cycle_pair = tuple(sorted([node, neighbour]))
+                pair = sorted((node, neighbour))
+                cycle_pair: Tuple[str, str] = (pair[0], pair[1])
                 if cycle_pair not in cycles_found:
                     cycles_found.add(cycle_pair)
                     issues.append(ValidationIssue(
@@ -766,9 +785,9 @@ def _check_invariants(world: WorldIR, issues: List[ValidationIssue]) -> None:
     has_surfaces = any(is_surface(e) for e in world.entities.values())
     has_spaces = any(is_space(e) for e in world.entities.values())
     incoming: Dict[str, list] = {}
-    for o in world.entities.values():
-        for r in o.relationships:
-            incoming.setdefault(r.target_id, []).append(o)
+    for owner in world.entities.values():
+        for r in owner.relationships:
+            incoming.setdefault(r.target_id, []).append(owner)
     boundary_ids = {x for r in world.entities.values() if is_space(r) for x in (_props(r).get("boundary_element_ids") or ())}
     for eid in ids:
         e = world.entities[eid]
@@ -1010,10 +1029,14 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue], 
     level_checked: Set[Tuple[str, str]] = set()
 
     def room_on_level(room_id: str, level_id: str) -> None:
-        if (room_id, level_id) in level_checked or boxes.get(room_id) is None or boxes.get(level_id) is None:
+        if (room_id, level_id) in level_checked:
+            return
+        room_box = boxes.get(room_id)
+        level_box = boxes.get(level_id)
+        if room_box is None or level_box is None:
             return
         level_checked.add((room_id, level_id))
-        floor, (lo, hi) = boxes[room_id][0][v], (boxes[level_id][0][v], boxes[level_id][1][v])
+        floor, (lo, hi) = room_box[0][v], (level_box[0][v], level_box[1][v])
         if not lo - _STOREY_ELEVATION_SLACK_M <= floor <= hi + _STOREY_ELEVATION_SLACK_M:
             warn("spatial_room_off_storey",
                  f"room {room_id} floor elevation {floor:.2f}m is outside storey {level_id} elevation "
@@ -1060,12 +1083,17 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue], 
     # AABBs over-report rotated footprints, hence WARNING with the measured fraction.
     linked = {frozenset((eid, r.target_id)) for eid in ids for r in world.entities[eid].relationships
               if r.kind in (RelationshipKind.OVERLAPS, RelationshipKind.CONTAINS, RelationshipKind.PART_OF, RelationshipKind.INSIDE)}
-    spaces = [eid for eid in ids if world.entities[eid].type in _SPACE_TYPES and fps[eid] is not None and polygon_area(fps[eid].polygon) > 0]
+    space_fps: Dict[str, Footprint] = {}
+    for eid in ids:
+        fp = fps[eid]
+        if world.entities[eid].type in _SPACE_TYPES and fp is not None and polygon_area(fp.polygon) > 0:
+            space_fps[eid] = fp
+    spaces = list(space_fps)
     # plan-extent grid broadphase: spaces whose footprint extents do not overlap cannot share area (same pairs, same order)
-    plan_boxes = {sid: ((min(x for x, _ in fps[sid].polygon), min(y for _, y in fps[sid].polygon), _z(fps[sid].zlo, -1e12)),
-                  (max(x for x, _ in fps[sid].polygon), max(y for _, y in fps[sid].polygon), _z(fps[sid].zhi, 1e12))) for sid in spaces}
+    plan_boxes = {sid: ((min(x for x, _ in space_fps[sid].polygon), min(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zlo, -1e12)),
+                  (max(x for x, _ in space_fps[sid].polygon), max(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zhi, 1e12))) for sid in spaces}
     for a, b in GridIndex(plan_boxes).candidate_pairs(0.0):
-        fa, fb = fps[a], fps[b]
+        fa, fb = space_fps[a], space_fps[b]
         vo = vertical_overlap(fa, fb)
         if (vo is not None and vo < _MIN_VERTICAL_OVERLAP_M) or frozenset((a, b)) in linked:
             continue  # different floors (touching at the slab is not sharing space), or already related
@@ -1078,13 +1106,19 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue], 
             # the boxes/hulls overlap but at least one only BOUNDS its room: that is not evidence the rooms overlap
             warn("spatial_rooms_overlap_unproven",
                  f"{a} and {b} bounds overlap {frac:.0%} but footprints are {fa.basis}/{fb.basis}; overlap of the real rooms is unproven")
-    levels = [eid for eid in ids if world.entities[eid].type in _LEVEL_TYPES and boxes[eid] is not None]
+    level_boxes: Dict[str, Tuple[Tuple[float, float, float], Tuple[float, float, float]]] = {}
+    for eid in ids:
+        box = boxes.get(eid)
+        if world.entities[eid].type in _LEVEL_TYPES and box is not None:
+            level_boxes[eid] = box
+    levels = list(level_boxes)
     for i, a in enumerate(levels):
         for b in levels[i + 1:]:
-            (alo, ahi), (blo, bhi) = (boxes[a][0][v], boxes[a][1][v]), (boxes[b][0][v], boxes[b][1][v])
+            abox, bbox = level_boxes[a], level_boxes[b]
+            (alo, ahi), (blo, bhi) = (abox[0][v], abox[1][v]), (bbox[0][v], bbox[1][v])
             shorter = min(ahi - alo, bhi - blo)
             shared = min(ahi, bhi) - max(alo, blo)
-            horiz = all(min(boxes[a][1][k], boxes[b][1][k]) > max(boxes[a][0][k], boxes[b][0][k]) for k in range(3) if k != v)
+            horiz = all(min(abox[1][k], bbox[1][k]) > max(abox[0][k], bbox[0][k]) for k in range(3) if k != v)
             if shorter >= 0.1 and shared / shorter > 0.5 and horiz:
                 warn("spatial_storeys_overlap", f"storeys {a} and {b} occupy the same elevation band over the same footprint")
 

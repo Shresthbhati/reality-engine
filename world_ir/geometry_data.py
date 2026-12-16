@@ -57,15 +57,16 @@ class PointCloudData:
         reconstructed coordinates, not a rendering approximation --
         precision loss here would silently corrupt downstream
         measurements."""
-        has_colours = self.colors is not None
+        colors = self.colors
+        has_colours = colors is not None
         body = struct.pack(
             f"<{len(self.points) * 3}d",
             *(c for p in self.points for c in p),
         )
-        if has_colours:
+        if colors is not None:
             body += struct.pack(
-                f"<{len(self.colors) * 3}B",
-                *(c for rgb in self.colors for c in rgb),
+                f"<{len(colors) * 3}B",
+                *(c for rgb in colors for c in rgb),
             )
         return _MAGIC + struct.pack("<II", len(self.points), int(has_colours)) + body
 
@@ -159,7 +160,7 @@ class MeshData:
         usually NOT closed after trimming; this reports, never enforces."""
         from collections import Counter
 
-        edges = Counter()
+        edges: dict[Tuple[int, int], int] = Counter()
         for a, b, c in self.faces:
             for u, v in ((a, b), (b, c), (c, a)):
                 edges[(min(u, v), max(u, v))] += 1
@@ -277,10 +278,10 @@ class MeshData:
             if self.normals is not None:
                 body += struct.pack("<3f", *self.normals[i])
             if with_colors is not None:
-                c = with_colors[i]
+                colour = with_colors[i]
                 rgb = tuple(
                     int(round(255 * ch)) if 0.0 <= ch <= 1.0 else max(0, min(255, int(ch)))
-                    for ch in c
+                    for ch in colour
                 )
                 body += struct.pack("<3B", *rgb)
         for a, b, c in self.faces:

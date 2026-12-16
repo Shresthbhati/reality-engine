@@ -138,6 +138,33 @@ class EngineExecution:
         }
 
 
+@dataclass(frozen=True)
+class PlannedEngine:
+    """Pre-flight decision for one engine (see ``MultiEngineOrchestrator.plan_wave``).
+
+    ``status`` is one of ``run``, ``deferred_vram`` (over the current VRAM
+    budget; the run retries it once after the cache is released),
+    ``skip_dependency_unmet`` or ``unavailable``. It is a DECISION, not an
+    outcome: ``EngineExecution`` records what actually happened.
+    """
+    engine_id: str
+    priority: int
+    vram_mb: int
+    status: str
+    reason: str = ""
+    depends_on: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "engine_id": self.engine_id,
+            "priority": self.priority,
+            "vram_mb": self.vram_mb,
+            "status": self.status,
+            "reason": self.reason,
+            "depends_on": list(self.depends_on),
+        }
+
+
 @dataclass
 class MultiEngineReport:
     """Top-level result of the multi-engine pipeline run."""
@@ -154,6 +181,10 @@ class MultiEngineReport:
     engine_executions: list[EngineExecution] = field(default_factory=list)
     #: Observations dropped as content-identical repeats (not counted as extra evidence).
     duplicate_observations: int = 0
+    #: The pre-flight PC-aware plan (see ``MultiEngineOrchestrator.plan_wave``):
+    #: why each engine was chosen, deferred, skipped or unavailable. The
+    #: executions remain the record of what actually happened.
+    execution_plan: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -169,6 +200,7 @@ class MultiEngineReport:
             "cross_engine_summary": dict(self.cross_engine_summary),
             "contradictions": self.contradictions,
             "engine_executions": [e.to_dict() for e in self.engine_executions],
+            "execution_plan": dict(self.execution_plan),
         }
 
 
@@ -518,6 +550,7 @@ class MultiEngineOrchestrator:
         #: engine_id -> the still-running thread of a timed-out call that has NOT
         #: returned. While this is non-empty, no further GPU engine is started.
         self._gpu_holders: dict[str, threading.Thread] = {}
+        self._plan: dict[str, Any] = {}
         self._lock = threading.RLock()
 
     def _prune_released_devices(self) -> list[str]:
@@ -555,6 +588,95 @@ class MultiEngineOrchestrator:
             return None
         total = _get_free_vram_mb()
         return total - self._vram_headroom if total > self._vram_headroom else 0.0
+
+    @staticmethod
+    def _selected_specs(engine_ids: Sequence[str] | None) -> list[EngineSpec]:
+        with _REGISTRY_LOCK:
+            specs = list(_ENGINES.values())
+        if engine_ids is not None:
+            wanted = set(engine_ids)
+            specs = [s for s in specs if s.engine_id in wanted]
+        return specs
+
+    def _plan_from(self, specs: Sequence[EngineSpec], reasons: dict[str, str],
+                   ordered: Sequence[EngineSpec], unmet_by_engine: dict[str, list[str]],
+                   *, budget: float | None, budget_source: str) -> dict[str, Any]:
+        """Assemble the PC-aware plan from decisions already made (no probes re-run)."""
+        by_id = {s.engine_id: s for s in specs}
+        entries: list[PlannedEngine] = []
+        for spec in ordered:
+            unmet = sorted(set(unmet_by_engine.get(spec.engine_id, [])))
+            if unmet:
+                status, reason = "skip_dependency_unmet", f"dependency_unmet: {', '.join(unmet)} is not in this run"
+            elif budget is not None and spec.vram_mb > 0 and spec.vram_mb > budget:
+                status = "deferred_vram"
+                reason = (f"needs ~{spec.vram_mb} MB, {budget:.0f} MB available now; "
+                          "retried once after the device cache is released")
+            else:
+                status, reason = "run", ""
+            entries.append(PlannedEngine(spec.engine_id, spec.priority, spec.vram_mb, status, reason,
+                                         spec.dependencies))
+        for engine_id, reason in reasons.items():
+            spec = by_id[engine_id]
+            entries.append(PlannedEngine(engine_id, spec.priority, spec.vram_mb, "unavailable", reason,
+                                         spec.dependencies))
+        entries.sort(key=lambda e: (-e.priority, e.engine_id))
+        counts = {k: sum(1 for e in entries if e.status == k)
+                  for k in ("run", "deferred_vram", "skip_dependency_unmet", "unavailable")}
+        planned_vram = [e.vram_mb for e in entries if e.status in ("run", "deferred_vram") and e.vram_mb > 0]
+        return {
+            "device": _active_device(),
+            "cuda": _cuda_available(),
+            "max_concurrent_engines": 1,
+            "concurrency_rationale": ("engines execute one at a time (ModelPool-style eviction is not needed "
+                                      "inside a wave); the VRAM peak is the largest single engine, never the sum"),
+            "estimated_peak_vram_mb": max(planned_vram, default=0),
+            "vram_budget_mb": None if budget is None else round(budget, 1),
+            "vram_budget_source": budget_source,
+            "vram_headroom_mb": self._vram_headroom,
+            "n_engines": len(entries),
+            "n_run": counts["run"],
+            "n_deferred_vram": counts["deferred_vram"],
+            "n_skip_dependency_unmet": counts["skip_dependency_unmet"],
+            "n_unavailable": counts["unavailable"],
+            "engines": [e.to_dict() for e in entries],
+        }
+
+    def plan_wave(self, engine_ids: Sequence[str] | None = None, *,
+                  vram_budget_mb: float | None = None) -> dict[str, Any]:
+        """The PC-aware execution plan for one wave, WITHOUT running anything.
+
+        For every selected engine it records whether it would run, be deferred
+        for VRAM, be skipped for an unmet dependency, or is unavailable (with
+        the probe's own reason), plus the device, the VRAM budget and its
+        source, and the concurrency invariant: engines run one at a time, so
+        the peak is the largest single engine, never the sum. ``vram_budget_mb``
+        overrides the measured free-VRAM budget (tests / dry runs).
+        """
+        specs = self._selected_specs(engine_ids)
+        reasons: dict[str, str] = {}
+        runnable: list[EngineSpec] = []
+        for spec in specs:
+            reason = _availability_reason(spec)
+            if reason is None:
+                runnable.append(spec)
+            else:
+                reasons[spec.engine_id] = reason
+        ordered, unmet_edges = self._order(runnable)
+        unmet_by_engine: dict[str, list[str]] = {}
+        for engine_id, dep in unmet_edges:
+            unmet_by_engine.setdefault(engine_id, []).append(dep)
+        if vram_budget_mb is not None:
+            budget, source = float(vram_budget_mb), "caller"
+        else:
+            budget = self._compute_vram_budget()
+            source = ("free VRAM minus headroom" if budget is not None else "no CUDA: VRAM is not gated")
+        return self._plan_from(specs, reasons, ordered, unmet_by_engine, budget=budget, budget_source=source)
+
+    def last_plan(self) -> dict[str, Any]:
+        """The plan recorded at the start of the last wave (empty before any run)."""
+        with self._lock:
+            return dict(self._plan)
 
     @staticmethod
     def _order(specs: Sequence[EngineSpec]) -> tuple[list[EngineSpec], list[tuple[str, str]]]:
@@ -714,11 +836,13 @@ class MultiEngineOrchestrator:
             unavailable: list[dict[str, Any]] = []
 
             runnable: list[EngineSpec] = []
+            plan_reasons: dict[str, str] = {}
             for spec in specs:
                 reason = _availability_reason(spec)
                 if reason is None:
                     runnable.append(spec)
                 else:
+                    plan_reasons[spec.engine_id] = reason
                     unavailable.append({"engine_id": spec.engine_id, "reason": reason})
                     results.append(UnifiedEngineOutput(engine_id=spec.engine_id, run_id=str(caller_context.get("run_id", "")),
                                                        observations=(), status="unavailable", error_message=reason))
@@ -732,6 +856,16 @@ class MultiEngineOrchestrator:
             unmet_by_engine: dict[str, list[str]] = {}
             for engine_id, dep in unmet_edges:
                 unmet_by_engine.setdefault(engine_id, []).append(dep)
+
+            # Pre-flight plan, recorded before anything runs. The per-engine
+            # dynamic VRAM check below stays the authority; the plan says why
+            # each engine was chosen, deferred, skipped or unavailable.
+            _budget_at_start = self._compute_vram_budget()
+            self._plan = self._plan_from(
+                specs, plan_reasons, ordered, unmet_by_engine,
+                budget=_budget_at_start,
+                budget_source=("free VRAM minus headroom" if _budget_at_start is not None
+                               else "no CUDA: VRAM is not gated"))
 
             statuses: dict[str, str] = {s.engine_id: s.status for s in executions}
             deferred: list[EngineSpec] = []
@@ -839,6 +973,7 @@ class MultiEngineOrchestrator:
         with self._lock:
             report.engine_executions = list(self._executions)
             report.unavailable = list(self._unavailable)
+            report.execution_plan = dict(self._plan)
         exec_peaks = [e.peak_vram_mb for e in report.engine_executions if e.peak_vram_mb is not None]
         if exec_peaks:
             report.vram_peak_mb = max(exec_peaks) if report.vram_peak_mb is None else max(report.vram_peak_mb, *exec_peaks)
@@ -870,6 +1005,7 @@ def _downstream_context(out: UnifiedEngineOutput, context: dict[str, Any]) -> di
 __all__ = [
     "EngineSpec",
     "EngineExecution",
+    "PlannedEngine",
     "MultiEngineReport",
     "MultiEngineOrchestrator",
     "ModelIdentity",

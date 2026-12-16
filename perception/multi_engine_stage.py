@@ -134,6 +134,9 @@ def run_multi_engine_for_job(
             "contradictions": report.contradictions[:200],
             "unavailable": list(unavailable) + list(report.unavailable),
             "engine_executions": [e.to_dict() for e in report.engine_executions],
+            #: Pre-flight PC-aware plan: why each engine ran, was deferred for
+            #: VRAM, skipped for an unmet dependency, or was unavailable.
+            "execution_plan": report.execution_plan,
             "total_wall_s": round(report.total_wall_s, 3),
             "vram_peak_mb": report.vram_peak_mb,
             "cross_engine_summary": report.cross_engine_summary,

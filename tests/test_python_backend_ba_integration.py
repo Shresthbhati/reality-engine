@@ -165,6 +165,30 @@ def test_backend_ba_refusal_on_blank_images_is_recorded_not_fabricated(tmp_path)
 
 
 @pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")
+def test_production_mixed_capture_records_bridge_verdict(client):
+    """Mixed first+second sequence through the jobs seam: the persisted BA
+    verdict is honest about linkage -- either the second sequence is named
+    unobservable (no trustworthy cross link in the measured pairs) or it was
+    optimised with all cameras, never silently placed."""
+    c, ws, _tmp = client
+    mixed = FIRST_SEQ[:3] + ["P1180308.JPG", "P1180312.JPG", "P1180316.JPG"]
+    wid, job = _reconstruct(c, mixed)
+    assert job["status"] in ("succeeded", "partial"), job
+    head = c.get(f"/api/worlds/{wid}").json()["current_version_id"]
+    assert head
+    persisted = ws.get_store().load_version(head)
+    recon_meta = (persisted.metadata or {}).get("reconstruction") or {}
+    ba = recon_meta.get("bundle_adjustment")
+    assert ba is not None, recon_meta
+    assert ba["status"] in ("optimised", "refused"), ba
+    unobs = ba.get("unobservable_cameras") or []
+    if ba["status"] == "optimised" and not unobs:
+        assert recon_meta["cameras_registered"] == 6  # genuinely linked, all in
+    else:
+        assert unobs, ba  # disconnected side is named, never placed by fiat
+
+
+@pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")
 def test_backend_ba_on_second_sequence_records_verdict_without_crashing():
     """The second sequence (only weakly linked in the full capture) still
     goes through the backend honestly: poses returned, BA verdict recorded,

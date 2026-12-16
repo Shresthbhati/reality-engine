@@ -456,8 +456,19 @@ async def auth_middleware(request: Request, call_next):
     if not allowed:
         return _rate_limited(retry_after)
 
-    if request.url.path in LOCAL_ONLY_PATHS and client_host not in _LOOPBACK:
-        return _forbidden("This endpoint is only available on this machine.")
+    if request.url.path in LOCAL_ONLY_PATHS:
+        if client_host not in _LOOPBACK:
+            return _forbidden("This endpoint is only available on this machine.")
+        # Defense-in-depth: if a reverse proxy forwarded a request to FastAPI with
+        # forwarding headers, never treat it as local-machine unless every forwarded IP is loopback.
+        for hdr in ("x-forwarded-for", "x-real-ip", "forwarded"):
+            val = request.headers.get(hdr, "").strip()
+            if val:
+                if hdr == "forwarded":
+                    return _forbidden("This endpoint is only available on this machine.")
+                parts = [p.strip().lower().removeprefix("::ffff:") for p in val.split(",") if p.strip()]
+                if not parts or any(p not in _LOOPBACK for p in parts):
+                    return _forbidden("This endpoint is only available on this machine.")
 
     # Open paths (health probes, public signup/login, invite acceptance) proceed without bearer token
     if is_open_path(request.url.path):
@@ -498,6 +509,7 @@ async def auth_middleware(request: Request, call_next):
                 tenant_id=req_tenant,
                 role=effective_role,
                 is_authenticated=True,
+                is_loopback=(client_host in _LOOPBACK),
             )
         else:
             # Check cryptographic scoped token

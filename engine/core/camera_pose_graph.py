@@ -1,9 +1,11 @@
-"""Pose-graph rotation closure residual.
+"""Camera rotation helpers shared across layers (engine.core).
 
-Lives in ``reconstruction`` because a pose-graph cycle error is a reconstruction
-concern; reconstruction must not import perception's internals (see the layer table
-in docs/blueprint/10_SYSTEM_ARCHITECTURE.md). ``perception.camera_pose_graph``
-re-exports it for backward compatibility.
+Canonical home for ``cycle_residuals``: both ``perception`` and
+``reconstruction`` may import engine.core, whereas sibling imports between
+perception/reconstruction are forbidden. Moved verbatim from
+``perception.camera_pose_graph``, which still re-exports it.
+``rotation_angle_deg`` lives in ``engine.core.rotations`` and is imported here
+so this module is self-contained. No algorithm change.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from engine.core.rotations import rotation_angle_deg  # canonical home (engine.core)
+from engine.core.rotations import rotation_angle_deg
 
 
 def cycle_residuals(nodes: Sequence[str],

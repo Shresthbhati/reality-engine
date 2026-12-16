@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from engine.hardware.model_pool import ModelPool, ResourceUnavailable
 from engine.quality.autonomous_correction_loop import (
@@ -18,7 +19,7 @@ from engine.quality.autonomous_correction_loop import (
     builtin_refinement_executor,
 )
 
-Engine = Callable[[RefinementTask, object], "bool | None"]
+Engine = Callable[[RefinementTask, Any], "bool | None"]
 
 
 @dataclass(frozen=True)

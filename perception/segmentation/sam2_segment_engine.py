@@ -14,6 +14,7 @@ from PIL import Image
 from engine.quality.autonomous_correction_loop import RefinementKind, RefinementTask
 from perception.availability import real_models_by_name
 from perception.detection.redetect_crop_engine import _load_crop_evidence
+from perception.model_registry import LicenceNotAllowedError, assert_production_licences
 from perception.segmentation.sam2_box_prompter import Sam2BoxPrompter, Sam2Unavailable
 from perception.specialists.segment import MaskState, extract_mask_topology
 
@@ -61,6 +62,10 @@ def sam2_segment_engine(
         return False
 
     if prompter_factory is None:
+        try:
+            assert_production_licences(["sam2_1_hiera_small_hf"])
+        except (LicenceNotAllowedError, KeyError):
+            return None
         available = (
             availability_probe()
             if availability_probe is not None

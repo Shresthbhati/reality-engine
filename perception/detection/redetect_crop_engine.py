@@ -17,6 +17,8 @@ from engine.quality.refinement_engines import register_engine, registered_kinds
 from perception.availability import real_models_by_name
 from perception.detection.attribute_pass import attribute_phrase, grounded_scorer
 from perception.detection.attributes import classify_attribute_from_crop
+from perception.model_registry import LicenceNotAllowedError, assert_production_licences
+from perception.model_registry import get as get_model_spec
 from perception.ontology import get_default_ontology
 
 
@@ -145,33 +147,55 @@ def grounded_redetect_crop_engine(
 
 
 def register_default_refinement_engines() -> list[str]:
-    """Register available real specialist engines (``redetect_crop`` via Grounding DINO, ``segment`` via SAM 2)."""
+    """Register available, licence-checked specialist engines (``redetect_crop``, ``segment``)."""
     models = real_models_by_name()
     if RefinementKind.REDETECT_CROP.value not in registered_kinds():
         gd = models.get("grounding_dino")
-        if gd is not None and gd.status == "available":
+        gd_spec = get_model_spec("grounding_dino_tiny")
+        gd_lic_ok = True
+        try:
+            if gd_spec is not None:
+                assert_production_licences(["grounding_dino_tiny"])
+        except (LicenceNotAllowedError, KeyError):
+            gd_lic_ok = False
+        if gd is not None and gd.status == "available" and gd_lic_ok:
+            lic = gd_spec.license if gd_spec is not None else "Apache-2.0"
             register_engine(
                 RefinementKind.REDETECT_CROP,
                 grounded_redetect_crop_engine,
                 model_name="grounding_dino_tiny_fp16",
                 unload=_unload_grounding_dino,
-                license="Apache-2.0",
+                license=lic,
+                code_license=lic,
+                checkpoint_license=lic,
                 weight_available=True,
+                hardware_supported=True,
             )
     if RefinementKind.SEGMENT.value not in registered_kinds():
         sam2 = models.get("sam2_hf")
-        if sam2 is not None and sam2.status == "available":
+        sam2_spec = get_model_spec("sam2_1_hiera_small_hf")
+        sam2_lic_ok = True
+        try:
+            if sam2_spec is not None:
+                assert_production_licences(["sam2_1_hiera_small_hf"])
+        except (LicenceNotAllowedError, KeyError):
+            sam2_lic_ok = False
+        if sam2 is not None and sam2.status == "available" and sam2_lic_ok:
             from perception.segmentation.sam2_segment_engine import (
                 sam2_segment_engine,
                 unload_shared_sam2_prompter,
             )
 
+            lic = sam2_spec.license if sam2_spec is not None else "Apache-2.0"
             register_engine(
                 RefinementKind.SEGMENT,
                 sam2_segment_engine,
                 model_name="sam2_1_hiera_small_fp32",
                 unload=unload_shared_sam2_prompter,
-                license="Apache-2.0",
+                license=lic,
+                code_license=lic,
+                checkpoint_license=lic,
                 weight_available=True,
+                hardware_supported=True,
             )
     return registered_kinds()

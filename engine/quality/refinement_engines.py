@@ -28,7 +28,10 @@ class RegisteredEngine:
     vram_mb: float | None = None
     unload: Callable[[], None] | None = None
     license: str | None = None
+    code_license: str | None = None
+    checkpoint_license: str | None = None
     weight_available: bool | None = None
+    hardware_supported: bool | None = None
     unavailable_reason: str | None = None
 
 
@@ -53,7 +56,10 @@ def register_engine(
     vram_mb: float | None = None,
     unload: Callable[[], None] | None = None,
     license: str | None = None,
+    code_license: str | None = None,
+    checkpoint_license: str | None = None,
     weight_available: bool | None = None,
+    hardware_supported: bool | None = None,
     unavailable_reason: str | None = None,
 ) -> None:
     """Register (or replace) the engine that runs ``kind`` tasks, with optional VRAM footprint."""
@@ -65,7 +71,10 @@ def register_engine(
         vram_mb=float(vram_mb) if vram_mb is not None else None,
         unload=unload,
         license=license,
+        code_license=code_license or license,
+        checkpoint_license=checkpoint_license or license,
         weight_available=weight_available,
+        hardware_supported=hardware_supported,
         unavailable_reason=unavailable_reason,
     )
 
@@ -79,7 +88,7 @@ def registered_kinds() -> list[str]:
 
 
 def engine_diagnostics() -> dict[str, dict[str, object]]:
-    """Return license, weight availability, and VRAM metadata for each registered engine."""
+    """Return license, weight availability, hardware support, and VRAM metadata for each registered engine."""
     from engine.hardware.model_pool import MEASURED_VRAM_MB
 
     out: dict[str, dict[str, object]] = {}
@@ -92,7 +101,10 @@ def engine_diagnostics() -> dict[str, dict[str, object]]:
             "model_name": entry.model_name,
             "vram_mb": vram,
             "license": entry.license,
+            "code_license": entry.code_license,
+            "checkpoint_license": entry.checkpoint_license,
             "weight_available": entry.weight_available,
+            "hardware_supported": entry.hardware_supported,
             "unavailable_reason": entry.unavailable_reason,
         }
     return out

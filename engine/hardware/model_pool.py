@@ -7,15 +7,16 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from contextlib import contextmanager
+import threading
 from typing import Any, Callable, Iterator, Optional
 
-#: measured on the 6 GB RTX 4050 (BUILD_SPEC B13)
+#: measured on the 6 GB RTX 4050 (BUILD_SPEC B13 / model_registry.py)
 MEASURED_VRAM_MB = {
     "grounding_dino_tiny_fp16": 1700.0,
     "dpt_hybrid": 680.0,
     "depth_anything_v2_small_fp16": 420.0,
     "mask_rcnn": 1550.0,
-    "sam2_1_hiera_small_fp32": 538.0,
+    "sam2_1_hiera_small_fp32": 1670.0,
 }
 
 
@@ -27,24 +28,37 @@ class ModelPool:
     def __init__(self, budget_mb: float = 5000.0) -> None:   # 6 GB minus 1 GB headroom
         self.budget_mb = float(budget_mb)
         self._m: "OrderedDict[str, tuple[Any, float]]" = OrderedDict()
+        self._active: dict[str, int] = {}
+        self._clear_on_idle = False
+        self._lock = threading.Lock()
         self.loads: dict[str, int] = {}
 
     @property
     def used_mb(self) -> float:
-        return sum(v for _, v in self._m.values())
+        with self._lock:
+            return sum(v for _, v in self._m.values())
 
     def loaded(self) -> list[str]:
-        return list(self._m)
+        with self._lock:
+            return list(self._m)
 
-    def _evict_one(self) -> None:
-        _, (model, _) = self._m.popitem(last=False)
-        unload = getattr(model, "unload", None)
-        if callable(unload):
-            unload()
+    def _evict_one(self) -> bool:
+        for k in list(self._m.keys()):
+            if self._active.get(k, 0) == 0:
+                model, _ = self._m.pop(k)
+                unload = getattr(model, "unload", None)
+                if callable(unload):
+                    unload()
+                return True
+        return False
 
     def release(self, name: str) -> bool:
-        """Unload and remove ``name`` from the pool if present."""
-        item = self._m.pop(name, None)
+        """Unload and remove ``name`` from the pool if present and idle."""
+        with self._lock:
+            if self._active.get(name, 0) > 0:
+                self._clear_on_idle = True
+                return False
+            item = self._m.pop(name, None)
         if item is None:
             return False
         model, _ = item
@@ -54,33 +68,63 @@ class ModelPool:
         return True
 
     def clear(self) -> None:
-        """Unload and evict all resident models."""
-        while self._m:
-            self._evict_one()
+        """Unload and evict all idle models; defer active ones until their call exits."""
+        to_unload: list[Any] = []
+        with self._lock:
+            for k in list(self._m.keys()):
+                if self._active.get(k, 0) == 0:
+                    model, _ = self._m.pop(k)
+                    to_unload.append(model)
+            if self._m:
+                self._clear_on_idle = True
+        for model in to_unload:
+            unload = getattr(model, "unload", None)
+            if callable(unload):
+                unload()
 
     @contextmanager
     def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: Optional[float] = None) -> Iterator[Any]:
-        if name in self._m:
-            self._m.move_to_end(name)
-            try:
-                yield self._m[name][0]
-            except BaseException:
-                self.release(name)
-                raise
-            return
-        need = vram_mb if vram_mb is not None else MEASURED_VRAM_MB.get(name)
-        if need is None:
-            raise ResourceUnavailable(f"no measured VRAM for {name!r}; pass vram_mb")
-        need = float(need)
-        if need > self.budget_mb:
-            raise ResourceUnavailable(f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB")
-        while self.used_mb + need > self.budget_mb and self._m:
-            self._evict_one()
-        model = loader(name)
-        self.loads[name] = self.loads.get(name, 0) + 1
-        self._m[name] = (model, need)
+        with self._lock:
+            if name in self._m:
+                self._m.move_to_end(name)
+                model = self._m[name][0]
+                self._active[name] = self._active.get(name, 0) + 1
+            else:
+                need = vram_mb if vram_mb is not None else MEASURED_VRAM_MB.get(name)
+                if need is None:
+                    raise ResourceUnavailable(f"no measured VRAM for {name!r}; pass vram_mb")
+                need = float(need)
+                if need > self.budget_mb:
+                    raise ResourceUnavailable(f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB")
+                while sum(v for _, v in self._m.values()) + need > self.budget_mb:
+                    if not self._evict_one():
+                        raise ResourceUnavailable(f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM")
+                model = loader(name)
+                self.loads[name] = self.loads.get(name, 0) + 1
+                self._m[name] = (model, need)
+                self._active[name] = self._active.get(name, 0) + 1
+
+        failed = False
         try:
             yield model
         except BaseException:
-            self.release(name)
+            failed = True
             raise
+        finally:
+            unload_model = None
+            with self._lock:
+                rem = max(0, self._active.get(name, 1) - 1)
+                if rem == 0:
+                    self._active.pop(name, None)
+                    if failed or self._clear_on_idle:
+                        item = self._m.pop(name, None)
+                        if item is not None:
+                            unload_model = item[0]
+                    if not self._m:
+                        self._clear_on_idle = False
+                else:
+                    self._active[name] = rem
+            if unload_model is not None:
+                unload = getattr(unload_model, "unload", None)
+                if callable(unload):
+                    unload()

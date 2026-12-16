@@ -321,17 +321,20 @@ def test_redetect_unload_hook_really_releases_the_grounding_dino_model(monkeypat
 async def test_refine_releases_model_pool_on_asyncio_cancellation():
     import asyncio
     import threading
-    from unittest.mock import MagicMock
 
+    from apps.api.auth import AuthContext, Role
     from apps.api.db import get_sessionmaker
     from apps.api.routes_worlds_refine import RefineIn, refine_world
 
     started = threading.Event()
+    allow_finish = threading.Event()
+    finished = threading.Event()
     unloaded: list[str] = []
 
     def slow_engine(task, world):
         started.set()
-        threading.Event().wait(0.2)
+        allow_finish.wait(timeout=5.0)
+        finished.set()
         return False
 
     register_engine(
@@ -343,22 +346,32 @@ async def test_refine_releases_model_pool_on_asyncio_cancellation():
     )
     try:
         wid = await _make_world({"almirah": {"attributes": {"lock_type": {"value": None}}, "candidate_crops": {"lock_type": 128}}})
-        auth = MagicMock(tenant_id="default", user_id="u1")
+        auth = AuthContext(user_id="u1", tenant_id="default", role=Role.EDITOR, project_id=None)
         async with get_sessionmaker()() as db:
             coro = refine_world(wid, RefineIn(vram_budget_mb=2000.0), db=db, auth=auth)
             task = asyncio.create_task(coro)
-            while not started.is_set():
-                await asyncio.sleep(0.01)
+
+            async def _wait_started() -> None:
+                while not started.is_set():
+                    if task.done():
+                        await task
+                    await asyncio.sleep(0.01)
+
+            await asyncio.wait_for(_wait_started(), timeout=5.0)
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
-                await task
-        # Wait briefly for the worker thread's ModelPool.acquire except-block to run unload.
-        for _ in range(30):
+                await asyncio.wait_for(task, timeout=5.0)
+            # Active call still holds the device: must NOT unload mid-inference.
+            assert unloaded == []
+            allow_finish.set()
+            assert finished.wait(timeout=5.0)
+        for _ in range(50):
             if unloaded:
                 break
             await asyncio.sleep(0.02)
         assert unloaded == ["slow_model"]
     finally:
+        allow_finish.set()
         unregister_engine(RefinementKind.REDETECT_CROP)
 
 
@@ -419,16 +432,16 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
                 "crop_bbox_px": [10, 10, 90, 90],
             }
         })
-        r_empty = client.post(f"/api/worlds/{wid_empty}/refine", json={"vram_budget_mb": 1000.0, "max_iterations": 2})
+        r_empty = client.post(f"/api/worlds/{wid_empty}/refine", json={"vram_budget_mb": 2000.0, "max_iterations": 2})
         assert r_empty.status_code == 200
         b_empty = r_empty.json()
         assert b_empty["committed"] is False
         assert b_empty["report"]["tasks_succeeded"] == 0
-        assert b_empty["report"]["vram_used_mb"] == 538.0
+        assert b_empty["report"]["vram_used_mb"] == 1670.0
     finally:
         unregister_engine(RefinementKind.SEGMENT)
 
-    # 3. Valid mask -> commits VISUAL_MASK + topology + 538 MB ModelPool tracking + license/weight diagnostics
+    # 3. Valid mask -> commits VISUAL_MASK + topology + 1670 MB ModelPool tracking + license/weight diagnostics
     def _valid_prompter():
         class _P:
             def masks_for_boxes(self, _im, _boxes):
@@ -442,7 +455,10 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
         lambda t, w: sam2_segment_engine(t, w, prompter_factory=_valid_prompter),
         model_name="sam2_1_hiera_small_fp32",
         license="Apache-2.0",
+        code_license="Apache-2.0",
+        checkpoint_license="Apache-2.0",
         weight_available=True,
+        hardware_supported=True,
     )
     try:
         client = TestClient(app)
@@ -453,8 +469,8 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
                 "crop_bbox_px": [10, 10, 90, 90],
             }
         })
-        # 3a. VRAM budget refusal (< 538 MB)
-        r_refused = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 100.0})
+        # 3a. VRAM budget refusal (< 1670 MB)
+        r_refused = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 1000.0})
         assert r_refused.status_code == 200
         b_refused = r_refused.json()
         assert b_refused["committed"] is False
@@ -462,17 +478,17 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
         assert b_refused["report"]["stop_reason"] == "no_executor_available"
 
         # 3b. Success within budget
-        r_ok = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 1000.0})
+        r_ok = client.post(f"/api/worlds/{wid_ok}/refine", json={"vram_budget_mb": 2000.0})
         assert r_ok.status_code == 200
         b_ok = r_ok.json()
         assert b_ok["committed"] is True
         assert b_ok["report"]["tasks_succeeded"] == 1
-        assert b_ok["report"]["vram_used_mb"] == 538.0
+        assert b_ok["report"]["vram_used_mb"] == 1670.0
         assert b_ok["report"]["loaded_models"] == ["sam2_1_hiera_small_fp32"]
         diag = b_ok["report"]["engine_diagnostics"]["segment"]
         assert diag["license"] == "Apache-2.0"
         assert diag["weight_available"] is True
-        assert diag["vram_mb"] == 538.0
+        assert diag["vram_mb"] == 1670.0
         stored = client.get(f"/api/worlds/{wid_ok}/worldir").json()
         seg = stored["entities"]["sofa"]["custom_properties"]["segmentation"]
         assert seg["mask_state"] == "visual_mask"
@@ -485,14 +501,17 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
     finally:
         unregister_engine(RefinementKind.SEGMENT)
 
-    # 4. Missing weights via availability_probe=False -> unavailable (None)
+    # 4. Missing weights vs unsupported hardware reported distinctly
     register_engine(
         RefinementKind.SEGMENT,
         lambda t, w: sam2_segment_engine(t, w, availability_probe=lambda: False),
         model_name="sam2_1_hiera_small_fp32",
         license="Apache-2.0",
+        code_license="Apache-2.0",
+        checkpoint_license="Apache-2.0",
         weight_available=False,
-        unavailable_reason="sam2.1-hiera-small weights not cached",
+        hardware_supported=True,
+        unavailable_reason="missing_weights: sam2.1-hiera-small weights not cached",
     )
     try:
         client = TestClient(app)
@@ -508,6 +527,45 @@ async def test_sam2_segment_engine_execution_refusal_and_no_change(tmp_path):
         b_nowt = r_nowt.json()
         assert b_nowt["committed"] is False
         assert b_nowt["report"]["tasks_unavailable"] == 1
-        assert b_nowt["report"]["engine_diagnostics"]["segment"]["weight_available"] is False
+        seg_diag = b_nowt["report"]["engine_diagnostics"]["segment"]
+        assert seg_diag["weight_available"] is False
+        assert seg_diag["hardware_supported"] is True
+        assert seg_diag["code_license"] == "Apache-2.0"
+        assert seg_diag["checkpoint_license"] == "Apache-2.0"
+        assert seg_diag["unavailable_reason"].startswith("missing_weights:")
     finally:
         unregister_engine(RefinementKind.SEGMENT)
+
+    register_engine(
+        RefinementKind.SEGMENT,
+        lambda t, w: None,
+        model_name="sam2_1_hiera_small_fp32",
+        license="Apache-2.0",
+        weight_available=True,
+        hardware_supported=False,
+        unavailable_reason="unsupported_hardware: CUDA or torch unavailable",
+    )
+    try:
+        client = TestClient(app)
+        r_nohw = client.post(f"/api/worlds/{wid_nowt}/refine", json={"vram_budget_mb": 1000.0})
+        assert r_nohw.status_code == 200
+        b_nohw = r_nohw.json()
+        assert b_nohw["committed"] is False
+        assert b_nohw["report"]["tasks_unavailable"] == 1
+        hw_diag = b_nohw["report"]["engine_diagnostics"]["segment"]
+        assert hw_diag["weight_available"] is True
+        assert hw_diag["hardware_supported"] is False
+        assert hw_diag["unavailable_reason"].startswith("unsupported_hardware:")
+    finally:
+        unregister_engine(RefinementKind.SEGMENT)
+
+
+def test_redetect_unload_hook_really_releases_the_grounding_dino_model(monkeypatch):
+    """The unload hook must call the real unloader (unload_open_vocab_furniture)."""
+    from engine.pipeline import open_vocab_furniture
+    from perception.detection import redetect_crop_engine
+
+    calls: list[int] = []
+    monkeypatch.setattr(open_vocab_furniture, "unload_open_vocab_furniture", lambda: calls.append(1))
+    redetect_crop_engine._unload_grounding_dino()
+    assert calls == [1]

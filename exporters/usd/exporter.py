@@ -26,7 +26,7 @@ import struct
 import subprocess
 import tempfile
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple, cast
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
 from world_ir.geometry_data import PointCloudData
@@ -114,8 +114,8 @@ def _resolve_real_mesh(
 
     verts = list(mesh.vertices)
     faces = list(mesh.faces)
-    normals = list(mesh.normals) if getattr(mesh, "normals", None) else None
-    uvs = list(getattr(mesh, "uvs")) if hasattr(mesh, "uvs") and mesh.uvs else None
+    normals = list(mesh.normals) if mesh.normals is not None else None
+    uvs = list(mesh.uvs) if mesh.uvs is not None else None
     return verts, faces, normals, uvs
 
 
@@ -186,7 +186,7 @@ def _build_usd_materials_scope(world: "WorldIR") -> tuple[list[str], dict[str, s
         if getattr(entity, "material_ids", None):
             mid = entity.material_ids[0]
         elif getattr(entity, "material_id", None):
-            mid = entity.material_id
+            mid = getattr(entity, "material_id", None)
         elif hasattr(entity, "custom_properties") and isinstance(entity.custom_properties, dict):
             mid = entity.custom_properties.get("material_id") or entity.custom_properties.get("material")
         if mid and mid in mats_to_emit:
@@ -490,17 +490,22 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
 
     def render_entity(eid: str, indent: str) -> list[str]:
         entity = world.entities[eid]
-        pos = entity.transform["position"]
-        origin = (pos["x"], pos["y"], pos["z"])
+        _transform = cast(dict[str, Any], entity.transform or {})
+        pos = _transform.get("position", {})
+        origin = (pos.get("x", 0.0), pos.get("y", 0.0), pos.get("z", 0.0))
         prim_name = _sanitize_prim_name(entity.id)
         children = children_map.get(eid, [])
         mat_path = mat_id_to_path.get(eid)
         if not mat_path:
             mids = getattr(entity, "material_ids", None)
             if mids:
-                mat_path = mat_id_to_path.get(mids[0])
+                _m0 = mids[0] if isinstance(mids, (list, tuple)) and mids else None
+                if isinstance(_m0, str):
+                    mat_path = mat_id_to_path.get(_m0)
             elif getattr(entity, "material_id", None):
-                mat_path = mat_id_to_path.get(entity.material_id)
+                _mid = getattr(entity, "material_id", None)
+                if isinstance(_mid, str):
+                    mat_path = mat_id_to_path.get(_mid)
         phys_props = _resolve_physics_properties(entity)
 
         # Container with children
@@ -540,8 +545,9 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 focal = float(cp.get("focal_length", 35.0))
                 h_ap = float(cp.get("horizontal_aperture", 36.0))
                 v_ap = float(cp.get("vertical_aperture", 24.0))
-            if "rotation" in entity.transform and isinstance(entity.transform["rotation"], dict):
-                rot = entity.transform["rotation"]
+            _transform2 = cast(dict[str, Any], entity.transform or {})
+            if "rotation" in _transform2 and isinstance(_transform2.get("rotation"), dict):
+                rot = _transform2["rotation"]
                 if "w" in rot and "x" in rot and "y" in rot and "z" in rot:
                     orient = (rot["w"], rot["x"], rot["y"], rot["z"])
             return _camera_prim_lines(prim_name, origin, focal, h_ap, v_ap, orient, indent)
@@ -640,7 +646,7 @@ def validate_usda(usda_text: str) -> tuple[bool, list[str]]:
     # 2. Check pxr
     pxr_error = None
     try:
-        from pxr import Usd  # type: ignore
+        from pxr import Usd
         stage = Usd.Stage.CreateInMemory()
         # If pxr is present, test import / string parsing
         # (pxr does not have direct string parser in early versions without temp file)

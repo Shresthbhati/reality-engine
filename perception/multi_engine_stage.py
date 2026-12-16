@@ -32,6 +32,21 @@ log = logging.getLogger("reality.multi_engine_stage")
 _OK_STATUSES = frozenset({"succeeded", "partial"})
 
 
+def _dedupe_unavailable(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per (engine_id, reason): discovery and the orchestrator both
+    report an engine whose availability probe failed, and listing it twice
+    would overstate how many engines were unavailable."""
+    seen: set[tuple[Any, Any]] = set()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        key = (item.get("engine_id"), item.get("reason"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
 def _overall_status(engines_run: dict[str, str]) -> str:
     """``succeeded`` only when every engine succeeded; otherwise ``partial``/``failed``.
 
@@ -138,7 +153,9 @@ def run_multi_engine_for_job(
             "n_contradictions": len(report.contradictions),
             "n_duplicate_observations": report.duplicate_observations,
             "contradictions": report.contradictions[:200],
-            "unavailable": list(unavailable) + list(report.unavailable),
+            # Discovery and the orchestrator both name an engine that failed its
+            # availability probe; report each (engine, reason) once.
+            "unavailable": _dedupe_unavailable(list(unavailable) + list(report.unavailable)),
             "engine_executions": [e.to_dict() for e in report.engine_executions],
             #: Pre-flight PC-aware plan: why each engine ran, was deferred for
             #: VRAM, skipped for an unmet dependency, or was unavailable.

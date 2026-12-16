@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -46,6 +47,76 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+
+def _process_memory_mb() -> dict[str, float | None]:
+    """Process working set now and its peak, in MB (measured, never estimated).
+
+    Uses psutil when installed; on Windows falls back to PSAPI through ctypes
+    so the number is still measured on a bare checkout. ``None`` means the
+    platform could not report it -- never a made-up value.
+    """
+    try:
+        import psutil
+
+        p = psutil.Process()
+        mi = p.memory_info()
+        peak = getattr(mi, "peak_wset", None)
+        return {"rss_mb": round(mi.rss / (1024 * 1024), 1),
+                "peak_rss_mb": round(peak / (1024 * 1024), 1) if peak is not None else None}
+    except Exception:  # no psutil: fall through to the native query
+        pass
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+
+            class _PMC(ctypes.Structure):
+                _fields_ = [("cb", wt.DWORD), ("PageFaultCount", wt.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+            pmc = _PMC()
+            pmc.cb = ctypes.sizeof(_PMC)
+            ok = ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
+                ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb)  # type: ignore[attr-defined]
+            if ok:
+                return {"rss_mb": round(pmc.WorkingSetSize / 1048576, 1),
+                        "peak_rss_mb": round(pmc.PeakWorkingSetSize / 1048576, 1)}
+        except Exception:
+            pass
+    return {"rss_mb": None, "peak_rss_mb": None}
+
+
+def _total_ram_mb() -> float | None:
+    """Physical memory in MB (psutil, else the Windows API), or None if unmeasurable."""
+    try:
+        import psutil
+
+        return round(psutil.virtual_memory().total / (1024 * 1024), 1)
+    except Exception:
+        pass
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+
+            class _MEMSTATUS(ctypes.Structure):
+                _fields_ = [("dwLength", wt.DWORD), ("dwMemoryLoad", wt.DWORD),
+                            ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                            ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                            ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                            ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+
+            ms = _MEMSTATUS()
+            ms.dwLength = ctypes.sizeof(_MEMSTATUS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):  # type: ignore[attr-defined]
+                return round(ms.ullTotalPhys / (1024 * 1024), 1)
+        except Exception:
+            pass
+    return None
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -979,7 +1050,10 @@ def main() -> int:
                     "pair_strategy": args.pairs, "min_inliers": args.min_inliers},
         "environment": {"python": platform.python_version(), "torch": torch.__version__,
                         "torch_cuda": torch.version.cuda, "cuda_available": bool(torch.cuda.is_available()),
-                        "device": device, "vram_total_mb": vram_total},
+                        "device": device, "vram_total_mb": vram_total,
+                        "platform": platform.platform(), "processor": platform.processor(),
+                        "cpu_count": os.cpu_count(), "ram_total_mb": _total_ram_mb(),
+                        "process_memory_at_start_mb": _process_memory_mb()},
     }
 
     intrinsics, covisibility, camera_provenance = _colmap_intrinsics(dataset, images)
@@ -1157,9 +1231,11 @@ def main() -> int:
         "not_claimed": ["metric scale", "survey accuracy", "depth accuracy (no ground-truth depth)",
                         "architectural entity accuracy (no surveyed ground truth)"],
     }
+    report["environment"]["process_memory_at_end_mb"] = _process_memory_mb()
     out = out_dir / "report.json"
     out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("dataset", "acceptance")}, indent=2, default=str))
+    print("process memory:", json.dumps(report["environment"]["process_memory_at_end_mb"]))
     print("report:", out)
     return 0
 

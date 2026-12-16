@@ -5,6 +5,21 @@ from __future__ import annotations
 import numpy as np
 
 
+def test_harness_machine_metadata_is_measured_not_estimated():
+    """The harness report carries the machine/model metadata and the process
+    memory it actually measured; an unmeasurable value is None, never a guess."""
+    from scripts.run_multi_engine_real_capture import _process_memory_mb, _total_ram_mb
+
+    mem = _process_memory_mb()
+    assert set(mem) == {"rss_mb", "peak_rss_mb"}
+    for value in mem.values():
+        assert value is None or value > 0
+    ram = _total_ram_mb()
+    assert ram is None or ram > 0
+    if mem["rss_mb"] is not None and mem["peak_rss_mb"] is not None:
+        assert mem["peak_rss_mb"] >= mem["rss_mb"]
+
+
 def test_harness_bundle_adjustment_stage_report_assembly():
     """The South Building harness stage must assemble its report from the
     perception adapter's result fields without crashing (regression: it

@@ -70,7 +70,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     ws._stores.clear()
     with TestClient(main_mod.app) as c:
-        yield c, ws
+        yield c, ws, tmp_path
 
 
 def _upload(c, name: str):
@@ -98,7 +98,7 @@ def _reconstruct(c, names):
 
 @pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")
 def test_production_python_backend_ba_persists_optimised_cameras(client):
-    c, ws = client
+    c, ws, tmp_path = client
     wid, job = _reconstruct(c, FIRST_SEQ)
     assert job["status"] in ("succeeded", "partial"), job
 
@@ -115,6 +115,24 @@ def test_production_python_backend_ba_persists_optimised_cameras(client):
     assert ba["final_rmse_px"] < ba["initial_rmse_px"], ba
     assert ba["n_observations"] > 0
     assert recon_meta["cameras_registered"] >= 2
+
+    # Reload through a FRESH WorldStore instance (new process equivalent):
+    # the BA verdict on disk is identical to what the job reported.
+    from worldstore.store import WorldStore
+
+    fresh = WorldStore(str(tmp_path / "ws"))
+    reloaded = fresh.load_version(head)
+    ba_reloaded = (reloaded.metadata or {}).get("reconstruction", {}).get("bundle_adjustment")
+    assert ba_reloaded is not None and ba_reloaded["status"] == ba["status"], ba_reloaded
+    assert ba_reloaded["final_rmse_px"] == ba["final_rmse_px"]
+
+    # Job/version facts agree with the persisted record (same BA block).
+    report = c.get(f"/api/worlds/{wid}/report").json()
+    stages = report.get("stages") or {}
+    ba_job = (stages.get("reconstruction") or {}).get("bundle_adjustment")
+    assert ba_job is not None, f"version report lacks bundle_adjustment: {sorted(stages.keys())}"
+    assert ba_job["status"] == ba["status"]
+    assert ba_job["final_rmse_px"] == ba["final_rmse_px"]
 
     # Persisted cameras (cameras artifact via the API) match the BA'd poses:
     # finite positions, anchor at origin (gauge), at least 4 registered.
@@ -144,6 +162,30 @@ def test_backend_ba_refusal_on_blank_images_is_recorded_not_fabricated(tmp_path)
     ba = result.registration_stats.get("bundle_adjustment") or {}
     assert ba.get("status") in ("not_run", "refused", "failed"), ba
     assert result.points == []
+
+
+@pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")
+def test_production_mixed_capture_records_bridge_verdict(client):
+    """Mixed first+second sequence through the jobs seam: the persisted BA
+    verdict is honest about linkage -- either the second sequence is named
+    unobservable (no trustworthy cross link in the measured pairs) or it was
+    optimised with all cameras, never silently placed."""
+    c, ws, _tmp = client
+    mixed = FIRST_SEQ[:3] + ["P1180308.JPG", "P1180312.JPG", "P1180316.JPG"]
+    wid, job = _reconstruct(c, mixed)
+    assert job["status"] in ("succeeded", "partial"), job
+    head = c.get(f"/api/worlds/{wid}").json()["current_version_id"]
+    assert head
+    persisted = ws.get_store().load_version(head)
+    recon_meta = (persisted.metadata or {}).get("reconstruction") or {}
+    ba = recon_meta.get("bundle_adjustment")
+    assert ba is not None, recon_meta
+    assert ba["status"] in ("optimised", "refused"), ba
+    unobs = ba.get("unobservable_cameras") or []
+    if ba["status"] == "optimised" and not unobs:
+        assert recon_meta["cameras_registered"] == 6  # genuinely linked, all in
+    else:
+        assert unobs, ba  # disconnected side is named, never placed by fiat
 
 
 @pytest.mark.skipif(not DATASET.exists(), reason="south_building dataset not present")

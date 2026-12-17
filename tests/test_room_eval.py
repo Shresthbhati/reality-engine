@@ -79,3 +79,25 @@ def test_renderer_ground_truth_is_consistent():
     R = look_at([1, 1, 1], [3, 1, 1])
     assert np.allclose(R[:, 2], [1, 0, 0]) and np.allclose(R[:, 1], [0, 0, -1])
     assert np.isclose(np.linalg.det(R), 1.0)
+
+
+def test_undetermined_camera_alignment_is_refused_not_scored():
+    """<3 / collinear / coincident cameras used to give NaN or a spurious perfect 0 error."""
+    import pytest
+    eye = np.eye(3)
+    for pts in (np.array([[0, 0, 0], [1, 0, 0]], float), np.zeros((4, 3)), np.array([[i, 0, 0] for i in range(5)], float)):
+        with pytest.raises(ValueError, match="undetermined"):
+            ev.score_cameras(pts, None, pts, eye[None].repeat(len(pts), 0), 6.0)
+    with pytest.raises(ValueError, match="same number"):
+        ev.umeyama(np.zeros((4, 3)), np.zeros((5, 3)))
+
+
+def test_empty_reconstruction_scores_zero_not_nan():
+    import json
+    sim = (1.0, np.eye(3), np.zeros(3))
+    sc = ev.score_points(np.zeros((0, 3)), sim, ROOM)
+    assert sc["n_points"] == 0 and sc["frac_within_1pct_diag"] == 0.0 and sc["median_dist_to_nearest_face_frac_diag"] is None
+    json.dumps(sc, allow_nan=False)  # NaN would be invalid JSON
+    pl = ev.score_planes([], sim, ROOM)
+    assert pl["n_planes"] == 0 and pl["n_true_faces_recovered_of_6"] == 0
+    assert ev.score_planes([np.zeros((5, 3))], sim, ROOM)["n_planes"] == 0  # too few points to fit: skipped, not fitted

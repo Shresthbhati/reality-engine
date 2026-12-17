@@ -496,7 +496,7 @@ def _similarity_align(src: dict, dst: dict):
     return s, R, my - s * (R @ mx)
 
 
-def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
+def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0, reference=None):
     """Are the pose graph's bridges corroborated by other measured pairs?
 
     A bridge is the sole accepted link between two parts of the graph; by
@@ -507,6 +507,12 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
     (contradiction -- the bridge placement itself is suspect), or do not
     exist (sole unverified bridge: the far side's placement is unverified
     and downstream stages must say so, never silently place it).
+
+    ``reference`` (optional COLMAP poses by image name) adds a REPORT-ONLY
+    reference residual to the bridge pair and to every cross pair. It is
+    never used to accept or reject a bridge -- acceptance is measured-pair
+    agreement only -- but it is what distinguishes "the candidate pair is
+    wrong" from "the cross pairs are self-inconsistent" for the user.
     """
     import numpy as np
 
@@ -514,6 +520,13 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
 
     def _name(x):
         return Path(str(x)).name
+
+    def _ref_residual(x, y, R_meas):
+        """Angle between the measured relative rotation and the reference model's, or None."""
+        if not reference or x not in reference or y not in reference:
+            return None
+        R_ref = np.asarray(reference[y].R, dtype=float) @ np.asarray(reference[x].R, dtype=float).T
+        return round(float(rotation_angle_deg(np.asarray(R_meas, dtype=float) @ R_ref.T)), 3)
 
     rotations = {_name(k): np.asarray(v, dtype=float) for k, v in (pose_graph.get("rotations") or {}).items()}
     rejected = {frozenset((_name(r["a"]), _name(r["b"]))) for r in (pose_graph.get("rejected_edges") or [])}
@@ -546,9 +559,11 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
                            "corroborators": [], "contradictors": []})
             continue
         corroborators, contradictors = [], []
-        for p in measured_pairs:
+        bridge_ref = None
+        for p in measured_pairs:  # the bridge pair is scored for the report, never as evidence
             x, y = _name(p["a"]), _name(p["b"])
             if frozenset((x, y)) == frozenset((a, b)):
+                bridge_ref = _ref_residual(x, y, p["R"])
                 continue
             if (x in side) == (y in side):
                 continue
@@ -556,7 +571,8 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
                 continue
             pred = rotations[y] @ rotations[x].T
             resid = float(rotation_angle_deg(np.asarray(p["R"], dtype=float) @ pred.T))
-            entry = {"pair": [x, y], "inliers": p.get("inliers"), "residual_deg": round(resid, 3)}
+            entry = {"pair": [x, y], "inliers": p.get("inliers"), "residual_deg": round(resid, 3),
+                     "ref_residual_deg": _ref_residual(x, y, p["R"])}
             (corroborators if resid <= tol_deg else contradictors).append(entry)
         if corroborators:
             status = "corroborated"
@@ -568,12 +584,228 @@ def _bridge_corroboration(pose_graph, measured_pairs, *, tol_deg: float = 5.0):
             if overall == "verified":
                 overall = "unverified_bridges"
         report.append({"a": a, "b": b, "status": status, "side": sorted(side),
+                       "bridge_ref_residual_deg": bridge_ref,
                        "corroborators": corroborators, "contradictors": contradictors})
     return {"status": overall, "n_bridges": len(report), "bridges": report}
 
 
+def _bridge_track_scores(excluded_cuts, pair_rows, global_poses, intrinsics_by_name,
+                         *, max_points_per_pair: int = 256):
+    """Track-level verdict per excluded bridge cut, from independent pairs.
+
+    For every measured pair crossing a contradicted/sole-unverified bridge
+    cut (other than the bridge pair itself -- a pair never corroborates its
+    own placement), triangulate its inlier correspondences under the
+    bridge-implied GLOBAL poses (pose-graph rotations + tree-propagated
+    centres over the full accepted graph) and measure cheirality and
+    reprojection error. Independent cross tracks that triangulate in front
+    of both cameras at low reprojection error corroborate the placement in
+    3D, which rotation residuals alone cannot show; cross tracks that fail
+    cheirality or reproject badly contradict it. Small or ambiguous samples
+    are reported as insufficient evidence -- never rounded up to a verdict.
+
+    Returns one dict per cut: rotation_status (from _bridge_corroboration),
+    track_status in {track_corroborated, track_contradicted,
+    insufficient_evidence}, and per-pair measurements.
+    """
+    import numpy as np
+
+    def _name(x):
+        return Path(str(x)).name
+
+    def _score_pair(row):
+        pa = row.get("inlier_points_a") or []
+        pb = row.get("inlier_points_b") or []
+        n = min(len(pa), len(pb))
+        if n == 0:
+            return {"n_points": 0, "n_triangulated": 0, "cheirality_fraction": 0.0,
+                    "median_reprojection_px": None}
+        stride = max(1, n // max_points_per_pair)
+        idx = range(0, n, stride)
+        na, nb = _name(row["a"]), _name(row["b"])
+        ia, ib = intrinsics_by_name.get(na), intrinsics_by_name.get(nb)
+        # intrinsics_by_name may be keyed by full path; resolve by basename.
+        if ia is None:
+            ia = next((v for k, v in intrinsics_by_name.items() if _name(k) == na), None)
+        if ib is None:
+            ib = next((v for k, v in intrinsics_by_name.items() if _name(k) == nb), None)
+        if ia is None or ib is None or na not in global_poses or nb not in global_poses:
+            return {"n_points": int(n), "n_triangulated": 0, "cheirality_fraction": 0.0,
+                    "median_reprojection_px": None, "reason": "camera pose/intrinsics unavailable"}
+        Ra, ta = global_poses[na]
+        Rb, tb = global_poses[nb]
+        errs: list[float] = []
+        n_tri = 0
+        n_sampled = 0
+        for i in idx:
+            n_sampled += 1
+            xa, ya = _undistort_normalised(float(pa[i][0]), float(pa[i][1]), ia)
+            xb, yb = _undistort_normalised(float(pb[i][0]), float(pb[i][1]), ib)
+            X = _triangulate_dlt([(Ra, ta, xa, ya), (Rb, tb, xb, yb)])
+            if X is None:
+                continue
+            n_tri += 1
+            for (R, t, xn, yn, intr) in ((Ra, ta, xa, ya, ia), (Rb, tb, xb, yb, ib)):
+                Xc = R @ X + t
+                errs.append(float(np.hypot(Xc[0] / Xc[2] - xn, Xc[1] / Xc[2] - yn)) * float(intr["fx"]))
+        return {"n_points": int(n), "n_sampled": int(n_sampled), "n_triangulated": int(n_tri),
+                "cheirality_fraction": round(n_tri / n_sampled, 4) if n_sampled else 0.0,
+                "median_reprojection_px": round(float(np.median(errs)), 4) if errs else None}
+
+    report = []
+    for cut in excluded_cuts:
+        side = {_name(s) for s in cut.get("side") or []}
+        bridge_pair = frozenset((_name(cut.get("a", "")), _name(cut.get("b", ""))))
+        pair_entries = []
+        verdict = "insufficient_evidence"
+        saw_contradiction = False
+        for row in pair_rows:
+            na, nb = _name(row.get("a", "")), _name(row.get("b", ""))
+            if (na in side) == (nb in side):
+                continue
+            role = "bridge" if frozenset((na, nb)) == bridge_pair else "cross"
+            m = _score_pair(row)
+            entry = {"pair": [na, nb], "role": role, **m}
+            pair_entries.append(entry)
+            if role != "cross":
+                continue
+            med = m["median_reprojection_px"]
+            if (m["n_triangulated"] >= 30 and med is not None and med <= 2.0
+                    and m["cheirality_fraction"] >= 0.8):
+                verdict = "track_corroborated"
+            elif m["n_points"] >= 10 and (m["cheirality_fraction"] < 0.5
+                    or (m["n_triangulated"] >= 10 and med is not None and med > 5.0)):
+                saw_contradiction = True
+        if verdict != "track_corroborated" and saw_contradiction:
+            verdict = "track_contradicted"
+        report.append({"a": _name(cut.get("a", "")), "b": _name(cut.get("b", "")),
+                       "rotation_status": cut.get("status"), "track_status": verdict,
+                       "side": sorted(side), "side_size": len(side), "pairs": pair_entries})
+    return report
+
+
+def _classify_bridge(rot_status, track_status, *, bridge_ref, cross_refs, reference_available):
+    """Turn measured bridge evidence into one user-facing classification + guidance.
+
+    ``bridge_ref`` / ``cross_refs`` are reference-model residuals used ONLY to
+    explain a contradiction (never to accept a bridge): if the candidate pair
+    itself is far from the reference while the cross pairs agree with it, the
+    candidate pair is the bad one; if the candidate is close but the cross
+    pairs scatter, the cross pairs are self-inconsistent (repeated texture is
+    the plausible cause); otherwise the measured link evidence simply
+    contradicts. Without a reference, the contradiction stays generic.
+    """
+    contradicted = rot_status == "contradicted" or track_status == "track_contradicted"
+    corroborated = rot_status == "corroborated" and track_status == "track_corroborated"
+    if corroborated:
+        return ("bridge_verified_by_measured_evidence",
+                "measured pairs agree on this bridge; reference-model consistency only, not survey accuracy")
+    if contradicted:
+        import numpy as np
+
+        bridge_bad = (reference_available and bridge_ref is not None and cross_refs
+                      and bridge_ref > 30.0 and float(np.median(cross_refs)) < 10.0)
+        cross_bad = (reference_available and bridge_ref is not None and cross_refs
+                     and bridge_ref <= 10.0 and float(np.median(cross_refs)) > 30.0)
+        if bridge_bad:
+            return ("bad_bridge_pair",
+                    "link evidence contradicts: the candidate bridge pair itself is wrong; do not link these "
+                    "groups on it -- retake/add overlapping views between them")
+        if cross_bad:
+            return ("repeated_texture_suspected",
+                    "link evidence contradicts: the cross pairs disagree among themselves (possible repeated "
+                    "texture); retake/add overlapping views with distinctive features")
+        return ("link_evidence_contradicts",
+                "link evidence contradicts: do not link these groups on the measured pairs")
+    return ("insufficient_evidence",
+            "not enough evidence: add overlapping views between the groups")
+
+
+def _pose_graph_groups(accepted_pairs, images):
+    """Connected groups of cameras over accepted pose-graph edges (sorted, deterministic)."""
+    adj: dict[str, set[str]] = {}
+    for a, b in accepted_pairs:
+        adj.setdefault(Path(str(a)).name, set()).add(Path(str(b)).name)
+        adj.setdefault(Path(str(b)).name, set()).add(Path(str(a)).name)
+    names = sorted({Path(str(i)).name for i in images})
+    groups, seen = [], set()
+    for start in names:
+        if start in seen:
+            continue
+        comp, queue = {start}, [start]
+        while queue:
+            cur = queue.pop(0)
+            for nb in sorted(adj.get(cur, ())):
+                if nb not in comp:
+                    comp.add(nb)
+                    queue.append(nb)
+        seen |= comp
+        groups.append(sorted(comp))
+    groups.sort(key=lambda g: (-len(g), g[0]))
+    return groups
+
+
+def _bridge_diagnostics(corroboration, track_scores, groups, ba_unobservable, *, reference_available):
+    """Structured per-bridge and per-group diagnostics with actionable guidance."""
+    track_by_key = {tuple(sorted((t["a"], t["b"]))): t for t in (track_scores or [])}
+    unobs_by_cam = {Path(str(u.get("camera", ""))).name: u.get("reason", "") for u in (ba_unobservable or [])}
+    bridges_out = []
+    for br in (corroboration or {}).get("bridges") or []:
+        a, b = br["a"], br["b"]
+        key = tuple(sorted((a, b)))
+        track = track_by_key.get(key) or {}
+        merged: dict[tuple[str, str], dict] = {}
+        for role_list, role in ((br.get("corroborators") or [], "cross"), (br.get("contradictors") or [], "cross"),
+                                (track.get("pairs") or [], None)):
+            for item in role_list:
+                k = tuple(str(x) for x in item["pair"])
+                entry = merged.setdefault(k, {"pair": list(k)})
+                if role is not None:
+                    entry["role"] = item.get("role", role)
+                if item.get("role"):
+                    entry["role"] = item["role"]
+                for field_name in ("inliers", "residual_deg", "ref_residual_deg", "n_points",
+                                   "n_triangulated", "cheirality_fraction", "median_reprojection_px"):
+                    if item.get(field_name) is not None:
+                        entry[field_name] = item[field_name]
+        cross = [m for m in merged.values() if m.get("role") != "bridge"]
+        cross_refs = [m["ref_residual_deg"] for m in cross if m.get("ref_residual_deg") is not None]
+        classification, guidance = _classify_bridge(
+            br.get("status", ""), track.get("track_status", "not_scored"),
+            bridge_ref=br.get("bridge_ref_residual_deg"), cross_refs=cross_refs,
+            reference_available=reference_available)
+        bridges_out.append({
+            "pair": [a, b],
+            "rotation_status": br.get("status"),
+            "track_status": track.get("track_status", "not_scored"),
+            "classification": classification,
+            "guidance": guidance,
+            "bridge_ref_residual_deg": br.get("bridge_ref_residual_deg"),
+            "cross_pairs": sorted(merged.values(), key=lambda m: (-(m.get("inliers") or 0), m["pair"])),
+        })
+    groups_out = []
+    largest = groups[0] if groups else []
+    for gi, group in enumerate(groups):
+        unobs = [{"camera": c, "reason": unobs_by_cam[c]} for c in group if c in unobs_by_cam]
+        observable = [c for c in group if c not in unobs_by_cam]
+        if len(groups) > 1 and gi > 0:
+            reason = (f"no accepted pair links this {len(group)}-camera group to the largest component "
+                      f"({len(largest)} cameras); cameras stay unobservable rather than being placed by fiat")
+        elif len(groups) > 1:
+            reason = f"largest component; {len(groups) - 1} other group(s) are unobservable"
+        else:
+            reason = "single connected group"
+        groups_out.append({"group": gi, "n_cameras": len(group), "cameras": group,
+                           "observable": observable, "unobservable": unobs, "reason": reason})
+    summary = {"n_bridges": len(bridges_out)}
+    for entry in bridges_out:
+        summary[entry["classification"]] = summary.get(entry["classification"], 0) + 1
+    return {"summary": summary, "bridges": bridges_out, "groups": groups_out,
+            "reference_scored": bool(reference_available)}
+
+
 def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, reference,
-                             bridge_corroboration=None):
+                             bridge_corroboration=None, extra_bridge_cuts=None):
     """True bundle adjustment over measured tracks, scored vs the reference model.
 
     Tracks are built only from measured pair inliers (union-find over
@@ -627,11 +859,74 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
                 if Path(str(_br.get("b", ""))).name not in _side:
                     excluded_cuts.append({"a": Path(str(_br.get("a", ""))).name,
                                           "b": Path(str(_br.get("b", ""))).name,
-                                          "status": _br["status"], "side": sorted(_side)})
+                                          "status": _br["status"], "side": sorted(_side),
+                                          "exclusion_source": "rotation"})
+        # Track-level contradictions exclude a cut too, even when its rotation
+        # looked corroborated: 3-D evidence that the placement does not fit
+        # outranks a rotation-only agreement.
+        for _cut in extra_bridge_cuts or []:
+            if not _cut.get("side"):
+                continue
+            if any(frozenset((c["a"], c["b"])) == frozenset((_cut["a"], _cut["b"])) for c in excluded_cuts):
+                continue
+            excluded_cuts.append({"a": _cut["a"], "b": _cut["b"], "status": _cut.get("status", ""),
+                                  "side": sorted({Path(str(s)).name for s in _cut["side"]}),
+                                  "exclusion_source": _cut.get("exclusion_source", "track")})
 
         def _crosses_excluded_cut(a, b) -> bool:
             na, nb = Path(str(a)).name, Path(str(b)).name
             return any((na in c["side"]) != (nb in c["side"]) for c in excluded_cuts)
+
+        # --- track-level bridge evidence, BEFORE tracks are built: global
+        # poses over the FULL graph (the bridge-implied placement), then every
+        # bridge's independent cross pairs are triangulated and scored. A cut
+        # contradicted in 3D is excluded even when its rotation looked
+        # corroborated: a placement that does not reproject must not form
+        # tracks or propagate centres. The bridge pair itself is never its own
+        # evidence (scored as role "bridge", skipped for the verdict).
+        rotations = {str(k): np.asarray(v, dtype=float) for k, v in (pose_graph.get("rotations") or {}).items()}
+        rejected = {frozenset((Path(r["a"]).name, Path(r["b"]).name))
+                    for r in (pose_graph.get("rejected_edges") or [])}
+        bridge_track_evidence: list[dict[str, Any]] = []
+        _bridge_entries = [b for b in ((bridge_corroboration or {}).get("bridges") or [])
+                           if b.get("side") and b.get("status") != "kept_not_a_cut_edge"]
+        if _bridge_entries:
+            adj_global: dict[str, list] = {}
+            for r in best_rows:
+                rp = r.get("relative_pose") or {}
+                if not rp.get("t_unit"):
+                    continue
+                a, b = str(r["a"]), str(r["b"])
+                if a not in rotations or b not in rotations:
+                    continue
+                if frozenset((Path(a).name, Path(b).name)) in rejected:
+                    continue
+                d = -rotations[b].T @ np.asarray(rp["t_unit"], dtype=float)
+                adj_global.setdefault(a, []).append((b, d, r["inliers"] or 0))
+                adj_global.setdefault(b, []).append((a, -d, r["inliers"] or 0))
+            centres_global: dict[str, np.ndarray] = {}
+            for start in sorted(rotations):
+                if start in centres_global or start not in adj_global:
+                    continue
+                centres_global[start] = np.zeros(3)
+                queue = [start]
+                while queue:
+                    cur = queue.pop(0)
+                    for nb, d, _w in sorted(adj_global.get(cur, []), key=lambda x: -x[2]):
+                        if nb not in centres_global:
+                            centres_global[nb] = centres_global[cur] + d
+                            queue.append(nb)
+            global_poses = {Path(s).name: (rotations[s], -rotations[s] @ centres_global[s])
+                            for s in centres_global if s in intr_by_image}
+            bridge_track_evidence = _bridge_track_scores(
+                _bridge_entries, best_rows, global_poses, intr_by_image)
+            for _te in bridge_track_evidence:
+                if _te.get("track_status") != "track_contradicted":
+                    continue
+                if any(frozenset((c["a"], c["b"])) == frozenset((_te["a"], _te["b"])) for c in excluded_cuts):
+                    continue
+                excluded_cuts.append({"a": _te["a"], "b": _te["b"], "status": _te["track_status"],
+                                      "side": list(_te.get("side") or []), "exclusion_source": "track"})
 
         excluded_pair_names: list[list[str]] = []
         # --- tracks from measured inliers (best engine per pair only)
@@ -688,9 +983,6 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
         # propagation of the measured unit directions (unit baselines are a
         # sane BA initialisation even where the direction-only translation
         # solve degenerates -- measured baselines of 1e11 on this dataset).
-        rotations = {str(k): np.asarray(v, dtype=float) for k, v in (pose_graph.get("rotations") or {}).items()}
-        rejected = {frozenset((Path(r["a"]).name, Path(r["b"]).name))
-                    for r in (pose_graph.get("rejected_edges") or [])}
         adj: dict[str, list] = {}
         for r in best_rows:
             rp = r.get("relative_pose") or {}
@@ -899,6 +1191,7 @@ def _bundle_adjustment_stage(images, best_rows, intrinsics, pose_graph, referenc
             "score_vs_reference_before_ba": before,
             "score_vs_reference_after_ba": after,
             "bridge_cuts_excluded": excluded_cuts,
+            "bridge_track_evidence": bridge_track_evidence,
             "bridge_excluded_pairs": excluded_pair_names,
             "translation_solve_with_triangulated_points": translation_with_points,
             "seconds": round(_time.perf_counter() - t0, 2),
@@ -1104,13 +1397,22 @@ def main() -> int:
     bridge_corroboration = _bridge_corroboration(
         pose_graph,
         [{"a": r["a"], "b": r["b"], "R": r["relative_pose"]["R"], "inliers": r["inliers"]}
-         for r in best.values() if r.get("relative_pose")])
+         for r in best.values() if r.get("relative_pose")],
+        reference=ref_poses or None)  # report-only scoring; acceptance stays measured-only
     try:
         bundle_adjustment = _bundle_adjustment_stage(images, list(best.values()), intrinsics,
                                                      pose_graph, ref_poses or None,
                                                      bridge_corroboration)
     except Exception as exc:  # recorded honestly; the pose-graph verdict stands alone
         bundle_adjustment = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+    _rejected = {frozenset((Path(r["a"]).name, Path(r["b"]).name))
+                 for r in (pose_graph.get("rejected_edges") or [])}
+    _accepted = [(r["a"], r["b"]) for r in best.values() if r.get("relative_pose")
+                 and frozenset((Path(r["a"]).name, Path(r["b"]).name)) not in _rejected]
+    bridge_diagnostics = _bridge_diagnostics(
+        bridge_corroboration, bundle_adjustment.get("bridge_track_evidence"),
+        _pose_graph_groups(_accepted, images), bundle_adjustment.get("unobservable_cameras"),
+        reference_available=bool(ref_poses))
     for _r in rows:  # coordinates served their purpose; do not bloat the report with them
         _r.pop("inlier_points_a", None)
         _r.pop("inlier_points_b", None)
@@ -1136,6 +1438,7 @@ def main() -> int:
         "reference_pose_comparison": ref_compare,
         "pose_graph": pose_graph,
         "bridge_corroboration": bridge_corroboration,
+        "bridge_diagnostics": bridge_diagnostics,
         "bundle_adjustment": bundle_adjustment,
     }
     print(f"[stage 1] verified {len(best)}/{len(pairs)} pairs; components={graph['n_components']}", flush=True)

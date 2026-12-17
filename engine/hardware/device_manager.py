@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import gc
 import logging
-import math
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, cast
+from typing import Dict, List, Tuple
 
 import numpy as np
 
@@ -191,7 +191,7 @@ class TileBatchingScheduler:
 class HardwareExecutionOrchestrator:
     """Determines execution device, batch size, and precision based on available hardware."""
 
-    def __init__(self, budget: Optional[HardwareMemoryBudget] = None):
+    def __init__(self, budget: HardwareMemoryBudget | None = None):
         self.budget = budget or HardwareMemoryBudget()
 
     def select_execution_strategy(

@@ -317,3 +317,16 @@ def _slice_options():
         intrinsics=(640.0, 640.0, 320.0, 0.0 + 240.0),
         image_size=(640, 480),
     )
+
+
+def test_fit_parameters_of_an_unrefined_outcome_are_an_explicit_contract_error():
+    """integrate_detail_outcomes only passes refined outcomes; asking for the parameters of a refused one must say so
+    (a ValueError naming the ROI), not die on a None attribute."""
+    from perception.detail.refinement import RefinementOutcome
+    from perception.detail.worldir import _geometry_params
+
+    refused = RefinementOutcome(roi_id="roi-x", status="refused", reason="no evidence", refinement=None,
+                                fits_attempted=0, fits_succeeded=0, backends_run=())
+    _result, _cams, rois, _outcomes = _roi_from_shell()
+    with pytest.raises(ValueError, match="roi-x"):
+        _geometry_params(rois[0], refused)

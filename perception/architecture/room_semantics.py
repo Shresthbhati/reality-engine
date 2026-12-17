@@ -317,10 +317,17 @@ def refine_interior_semantics(world, result, oriented, positions: Dict[str, list
     inside = dist_in >= FURNITURE_WALL_CLEARANCE_M
 
     cp = anchor.custom_properties
-    cp["bbox_floor_area_m2"] = cp.get("floor_area_m2")
-    cp["floor_area_m2"] = round(area, 4)
-    cp["footprint_polygon_m"] = [[round(float(a), 4), round(float(b), 4)] for a, b in poly]
-    cp["footprint_polygon_xyz_m"] = to_world(poly, floor_h)
+    # The plan-view occupancy raster is only a single room's own footprint when the scene
+    # has one room. With multiple rooms the floor is continuous through shared passages, so
+    # the raster is their union: ascribing it to the anchor would credit one room with the
+    # whole apartment's area and footprint. Leave per-room footprints to each room's own
+    # geometry (footprint_of falls back to each room's AABB) rather than fabricating a
+    # merged footprint for one room.
+    if len(rooms) == 1:
+        cp["bbox_floor_area_m2"] = cp.get("floor_area_m2")
+        cp["floor_area_m2"] = round(area, 4)
+        cp["footprint_polygon_m"] = [[round(float(a), 4), round(float(b), 4)] for a, b in poly]
+        cp["footprint_polygon_xyz_m"] = to_world(poly, floor_h)
     cp["footprint_basis"] = {"e1": e1.tolist(), "e2": e2.tolist(), "up": u.tolist()}
     cp["floor_height_m"] = round(floor_h, 4)
     cp["footprint_method"] = (f"plan-view occupancy of {int(band.sum())} floor-band points "

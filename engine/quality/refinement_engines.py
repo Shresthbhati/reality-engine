@@ -19,7 +19,7 @@ from engine.quality.autonomous_correction_loop import (
     builtin_refinement_executor,
 )
 
-Engine = Callable[[RefinementTask, Any], "bool | None"]  # the second argument is the WorldIR being refined
+Engine = Callable[[RefinementTask, Any], "bool | None"]
 
 
 @dataclass(frozen=True)

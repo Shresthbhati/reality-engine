@@ -106,6 +106,62 @@ def _reconstruction():
     )
 
 
+def _separated_interior_points():
+    """Two genuinely separated 3x4 m rooms with a 2 m gap and no shared wall/door.
+
+    Room A: x in [0.1,2.9], y in [0.1,3.9]
+    Room B: x in [5.1,7.9], y in [0.1,3.9]  (gap x in (2.9, 5.1), no shared wall)
+    Each room is an independent box; floors have different heights (like the
+    shared-wall fixture) so RANSAC keeps them as separate planes/enclosures.
+    """
+    pts = []
+
+    for (x0, x1, fz, cz) in ((0.1, 2.9, 0.0, 2.4), (5.1, 7.9, 0.05, 2.45)):
+        for x, y in _grid(x0, x1, 0.1, 3.9):
+            pts.append((x, y, fz))
+            pts.append((x, y, cz))
+    # Facade y=0 and back y=4, per room (no wall across the gap).
+    for (x0, x1) in ((0.1, 2.9), (5.1, 7.9)):
+        for x, z in _grid(x0, x1, 0.0, 2.4, 0.02):
+            pts.append((x, 0.0, z))
+            pts.append((x, 4.0, z))
+    # End walls per room (no shared wall).
+    for x in (0.0, 3.0):
+        for y, z in _grid(0.0, 4.0, 0.0, 2.4, 0.02):
+            pts.append((x, y, z))
+    for x in (5.0, 8.0):
+        for y, z in _grid(0.0, 4.0, 0.0, 2.4, 0.02):
+            pts.append((x, y, z))
+    return pts
+
+
+def _separated_reconstruction():
+    pts = _separated_interior_points()
+    recon_pts = [
+        ReconstructedPoint(
+            position=p,
+            track_id=f"track-{i:06d}",
+            source_evidence_ids=["ev-1"],
+            uncertainty=Uncertainty(confidence=0.9),
+        )
+        for i, p in enumerate(pts)
+    ]
+    poses = [
+        ReconstructedCameraPose(
+            evidence_id=f"ev-{k}",
+            position=(4.0, 2.0, 1.2 + 0.1 * k),
+            rotation=(1.0, 0.0, 0.0, 0.0),
+            uncertainty=Uncertainty(confidence=0.95),
+        )
+        for k in range(1, 5)
+    ]
+    return ReconstructionResult(
+        points=recon_pts,
+        camera_poses=poses,
+        registration_status="registered",
+    )
+
+
 class TestInteriorSceneAssembly:
     def test_full_interior_chain(self):
         from perception.architecture.scene import assemble_interior_scene
@@ -157,6 +213,54 @@ class TestInteriorSceneAssembly:
         # The world passes its own validation -- clean, not merely
         # "no relationship complaints".
         assert scene.validation_issues == []
+
+    def test_each_room_records_its_own_area_not_the_merged_union(self):
+        # Two 3x4 rooms separated by a shared wall. Each room entity must keep its own
+        # measured plan area; no room may be credited with the merged whole-apartment
+        # footprint. The occupancy raster merges both rooms (continuous floor through the
+        # shared-wall door), so ascribing that union to the anchor room credited one room
+        # with the ~23.6 m2 apartment and made validation report their overlap as unproven.
+        from perception.architecture.scene import assemble_interior_scene
+        from world_ir.schema_v1 import EntityType
+
+        scene = assemble_interior_scene(_reconstruction(), up=UP, seed=42)
+
+        room_areas = {
+            eid: (ent.custom_properties or {}).get("floor_area_m2")
+            for eid, ent in scene.world.entities.items()
+            if ent.type == EntityType.ROOM
+        }
+        assert len(room_areas) == 2, room_areas
+        for eid, area in room_areas.items():
+            assert 9.0 < area < 15.0, (eid, area)
+        assert max(room_areas.values()) < 15.0, room_areas
+
+    def test_separated_rooms_do_not_overlap(self):
+        # Genuinely separated control case: two independent 3x4 m rooms with a 2 m
+        # gap and NO shared wall or door. Each room must keep its own area and the
+        # validator must not report a (false) overlap between separated rooms.
+        from perception.architecture.scene import assemble_interior_scene
+        from world_ir.schema_v1 import EntityType
+
+        scene = assemble_interior_scene(_separated_reconstruction(), up=UP, seed=42)
+
+        room_entities = [
+            ent for ent in scene.world.entities.values() if ent.type == EntityType.ROOM
+        ]
+        assert len(room_entities) == 2, [e.id for e in room_entities]
+        room_areas = {
+            e.id: (e.custom_properties or {}).get("floor_area_m2")
+            for e in room_entities
+        }
+        for eid, area in room_areas.items():
+            assert 9.0 < area < 15.0, (eid, area)
+        # No door/opening links the separated rooms.
+        assert scene.room_links == [], scene.room_links
+        # Separated rooms have no footprint overlap -> no overlap issue.
+        overlap_issues = [
+            m for m in scene.validation_issues if "overlap" in m.lower()
+        ]
+        assert overlap_issues == [], overlap_issues
 
     def test_deterministic(self):
         from perception.architecture.scene import assemble_interior_scene

@@ -71,3 +71,39 @@ async def set_colmap_path(body: ColmapPathIn, request: Request) -> dict:
         raise HTTPException(422, str(exc)) from exc
     return {"colmap": colmap}
 
+
+
+@system.get("/process-metrics")
+async def get_process_metrics(request: Request) -> dict:
+    """Peak/current process RSS and (where available) VRAM for this backend process.
+
+    Local-machine only. Returns nulls when psutil/torch are unavailable rather
+    than fabricating values.
+    """
+    _require_local_machine(request)
+    rss_mb = None
+    peak_rss_mb = None
+    vram_mb = None
+    peak_vram_mb = None
+    try:
+        import psutil
+
+        proc = psutil.Process()
+        rss_mb = round(proc.memory_info().rss / (1024 * 1024), 2)
+        peak_rss_mb = round(getattr(proc.memory_info(), "peak_wset", proc.memory_info().rss) / (1024 * 1024), 2)
+    except Exception:
+        pass
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            vram_mb = round(torch.cuda.memory_allocated() / (1024 * 1024), 2)
+            peak_vram_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 2)
+    except Exception:
+        pass
+    return {
+        "rss_mb": rss_mb,
+        "peak_rss_mb": peak_rss_mb,
+        "vram_mb": vram_mb,
+        "peak_vram_mb": peak_vram_mb,
+    }

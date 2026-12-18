@@ -17,11 +17,11 @@ import tempfile
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
 
-from sqlalchemy import event, or_, select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.models import (
@@ -32,32 +32,36 @@ from apps.api.models import (
     JobLog,
     Session,
     World,
-    WorldVersion,
     new_id,
     utcnow,
 )
 from engine.pipeline import world_delta
 from engine.pipeline.dense_gate import dense_auto_enabled
-from reconstruction.colmap_session import ColmapSession
-from engine.pipeline.single_image_furniture import maskrcnn_furniture_detector, unload_furniture_model
-from engine.pipeline.open_vocab_furniture import combined_furniture_detector, unload_open_vocab_furniture
-from engine.pipeline.single_image_layout import make_layout_analyzer
+from engine.pipeline.open_vocab_furniture import (
+    combined_furniture_detector,
+    unload_open_vocab_furniture,
+)
 from engine.pipeline.progressive import (
     EvidenceInput,
     InsufficientEvidence,
     run_progressive,
 )
+from engine.pipeline.single_image_furniture import (
+    maskrcnn_furniture_detector,
+    unload_furniture_model,
+)
+from engine.pipeline.single_image_layout import make_layout_analyzer
 from evidence.image_check import ImageFacts, inspect_image
 from evidence.session import EvidenceItem, EvidenceKind
+from reconstruction.colmap_session import ColmapSession
 from reconstruction.proc import (
     discard_job,
+    get_dead_worker_jobs,
+    recover_orphaned_jobs,
+    register_worker,
     set_current_job,
     terminate_job_procs,
-    recover_orphaned_jobs,
-    is_worker_alive,
-    register_worker,
     unregister_worker,
-    get_dead_worker_jobs,
 )
 
 log = logging.getLogger("reality.api.jobs")
@@ -569,7 +573,7 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     cannot run (no OpenCV, unreadable image) that is recorded as ``state: unavailable`` and nothing is excluded.
     """
     from apps.api import worldstore_service
-    from reconstruction.scene_identity import SceneRegistry, make_pair_verifier, group_images
+    from reconstruction.scene_identity import SceneRegistry, group_images, make_pair_verifier
 
     verifier = None
     try:
@@ -876,9 +880,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             assert_production_licences_for(models_to_check)
         try:
             from engine.pipeline.vertical_slice import (
-                VerticalSliceError,
                 VerticalSliceOptions,
-                vertical_slice,
             )
             from world_ir.artifact_store import FileArtifactStore
         except Exception as exc:  # pragma: no cover - depends on optional deps
@@ -1038,7 +1040,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # Operator-measured distances between two of this world's photographs (POST /api/worlds/{id}/scale):
         # the ONLY source of metric scale. Without one the world stays RELATIVE -- meters are never assumed.
         from reconstruction.scale import (
-            ScaleAnchoringError, ScaleReference, basis_from_note, consolidate_references, dimension_state_for_basis,
+            ScaleAnchoringError,
+            ScaleReference,
+            basis_from_note,
+            consolidate_references,
+            dimension_state_for_basis,
         )
 
         baselines = []
@@ -1096,7 +1102,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         layout_analyzer, unload_layout_models = (None, lambda: None) if test_backend is not None else make_layout_analyzer()
         # P108: the multi-view rung runs the fine stages (pose ... finalize) in-process; their results are reported to the
         # manifest after this stage. A failure inside any of them raises out of the rung, so the ladder still falls back.
-        from engine.pipeline import vertical_slice as _vs   # resolved at call time: the module attribute is the test seam
+        from engine.pipeline import (
+            vertical_slice as _vs,  # resolved at call time: the module attribute is the test seam
+        )
         from engine.pipeline.stages.ladder import Ladder
         fine: dict = {}
         try:
@@ -1158,7 +1166,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is
         # recorded on the world and never loses an otherwise valid reconstruction.
         try:
-            from perception.materials.room_surfaces import measure_world_appearance, views_from_photos
+            from perception.materials.room_surfaces import (
+                measure_world_appearance,
+                views_from_photos,
+            )
             # the compiler measures it itself when handed CompileOptions.appearance_views: do not repeat the work
             if not (world_ir.metadata.get("surface_appearance") or {}).get("available"):
                 _items_by_id = {it.id: it for it in items}
@@ -1199,7 +1210,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # stays intact.
         _assert_reconstruction_traced(world_ir)
         # P111: architectural constraints are data, not exceptions -- an error degrades the stage, never fails it.
-        from world_ir.constraints import check_architectural_constraints, violations_to_segment_fields
+        from world_ir.constraints import (
+            check_architectural_constraints,
+            violations_to_segment_fields,
+        )
         c_warnings, c_metrics = violations_to_segment_fields(check_architectural_constraints(world_ir))
         # Room geometry coherence (duplicate walls, open loops, opening hosting, attachments, camera conflicts, topology).
         # Findings and per-check "unknown"s are recorded on the world (metadata.room_geometry_validation) BEFORE the world is
@@ -1545,9 +1559,14 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     # (a coroutine scheduled back on this loop) and DbCheckpointStore is only ever called from that thread.
     from apps.api.db import get_sessionmaker
     from apps.api.stage_checkpoints import DbCheckpointStore
-    from engine.pipeline.stages.base import StageContext
     from engine.hardware.admission import StageAdmission, build_workload_needs
-    from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
+    from engine.pipeline.stages.base import StageContext
+    from engine.pipeline.stages.registry import (
+        PIPELINE_VERSION,
+        PROFILE_NAME,
+        SPATIAL_PROFILE_NAME,
+        build_stages,
+    )
     from engine.pipeline.stages.runner import StageCancelled, run_stages
 
     pipeline_profile = (
@@ -2096,7 +2115,6 @@ async def reap_stale_jobs(db: AsyncSession) -> int:
     if max_attempts reached), ensuring zero lost jobs on worker crash/restart.
     """
     from datetime import timedelta
-    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
 
     cutoff = utcnow() - timedelta(seconds=_stale_after_seconds())
     stale = [tuple(r) for r in (await db.execute(
@@ -2234,15 +2252,6 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
     if job is None:
         return None
 
-    from reconstruction.proc import (
-        discard_job,
-        set_current_job,
-        terminate_job_procs,
-        recover_orphaned_jobs,
-        is_worker_alive,
-        register_worker,
-        unregister_worker,
-    )
 
     # Register this worker for crash detection
     register_worker(job.id)
@@ -2358,7 +2367,6 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         )
     except Exception as exc:
         log.exception("job %s failed", job.id)
-        import traceback
 
         terminate_job_procs(job.id)
         try:
@@ -2480,7 +2488,6 @@ async def sweep_trash(db: AsyncSession) -> int:
 async def worker_loop(poll_seconds: float = 1.0) -> None:
     """Background worker. Started with the API process or standalone worker daemon."""
     from apps.api.db import get_sessionmaker
-    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
 
     maker = get_sessionmaker()
     # A previous process may have died mid-job: reap once at startup so

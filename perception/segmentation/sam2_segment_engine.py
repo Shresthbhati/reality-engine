@@ -57,7 +57,8 @@ def sam2_segment_engine(
         return False
 
     ef = ent.extra_fields if getattr(ent, "extra_fields", None) is not None else {}
-    has_mask = (ef.get("mask_ref") is not None and ef.get("mask_ref") >= 0) or ef.get("has_mask", False)
+    _mask_ref = ef.get("mask_ref")
+    has_mask = (isinstance(_mask_ref, (int, float)) and not isinstance(_mask_ref, bool) and _mask_ref >= 0) or bool(ef.get("has_mask", False))
     if has_mask:
         return False
 

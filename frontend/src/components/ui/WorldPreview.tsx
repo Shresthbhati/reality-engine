@@ -33,7 +33,7 @@ export default function WorldPreview({
           ref={imgRef}
           src={resolvedSrc!}
           alt={alt}
-          loading="lazy"
+          loading="eager"
           decoding="async"
           className="block h-full w-full object-cover"
           onError={() => setFailedSrc(resolvedSrc!)}

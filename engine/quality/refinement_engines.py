@@ -9,6 +9,7 @@ real engine; the loop never fakes them.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 from dataclasses import dataclass
 
 from engine.hardware.model_pool import ModelPool, ResourceUnavailable
@@ -18,7 +19,7 @@ from engine.quality.autonomous_correction_loop import (
     builtin_refinement_executor,
 )
 
-Engine = Callable[[RefinementTask, object], "bool | None"]
+Engine = Callable[[RefinementTask, Any], "bool | None"]
 
 
 @dataclass(frozen=True)

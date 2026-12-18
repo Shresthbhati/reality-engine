@@ -23,8 +23,8 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 from engine.hardware.model_pool import MEASURED_VRAM_MB
 
@@ -101,7 +101,7 @@ def build_workload_needs(
     recon_vram = peak_perception_vram if gpu_available else 0.0
     needs["reconstruct"] = StageNeed(ram_mb=recon_ram, vram_mb=recon_vram)
     basis["reconstruct"] = (
-        f"base 2500 MB RAM"
+        "base 2500 MB RAM"
         + (f" + {extra_ram:.0f} MB workload margin (N={photo_count})" if extra_ram > 0 else "")
         + (f" x{profile_mult:.2f} ({quality_profile})" if profile_mult != 1.0 else "")
         + (
@@ -173,7 +173,7 @@ def _win_counters():
 
 def read_rss_mb() -> float | None:
     try:
-        import psutil  # type: ignore
+        import psutil
 
         return psutil.Process().memory_info().rss / MB
     except Exception:  # noqa: BLE001 -- psutil missing or failing: fall through to the platform readers
@@ -197,7 +197,7 @@ def read_rss_mb() -> float | None:
 
 def read_available_ram_mb() -> float | None:
     try:
-        import psutil  # type: ignore
+        import psutil
 
         return psutil.virtual_memory().available / MB
     except Exception:  # noqa: BLE001
@@ -221,7 +221,7 @@ def read_available_ram_mb() -> float | None:
 
 def read_total_ram_mb() -> float | None:
     try:
-        import psutil  # type: ignore
+        import psutil
 
         return psutil.virtual_memory().total / MB
     except Exception:  # noqa: BLE001
@@ -320,7 +320,7 @@ class RssSampler:
         if v is not None and (self.peak_mb is None or v > self.peak_mb):
             self.peak_mb = v
 
-    def __enter__(self) -> "RssSampler":
+    def __enter__(self) -> RssSampler:
         self._sample()
 
         def loop() -> None:
@@ -365,7 +365,7 @@ class StageAdmission:
         self.basis_by_stage = basis_by_stage or {}
 
     @classmethod
-    def from_env(cls, **kw) -> "StageAdmission | None":
+    def from_env(cls, **kw) -> StageAdmission | None:
         mode = (os.environ.get("RE_MEMORY_ADMISSION") or "enforce").strip().lower()
         if mode == "off":
             return None
@@ -441,6 +441,7 @@ class StageAdmission:
                 problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb)
                 if not problems:
                     adm = Admission(stage, "admit", f"admitted after waiting {waited:.0f}s for memory")
+        assert adm is not None
         adm.waited_s, adm.snapshot = waited, snap
         for k, v in (("avail_ram_before_mb", snap.avail_ram_mb), ("rss_before_mb", snap.rss_mb), ("free_vram_before_mb", snap.free_vram_mb)):
             if v is not None:

@@ -14,11 +14,10 @@ from __future__ import annotations
 
 import gc
 import logging
-import math
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -54,10 +53,10 @@ class ModelMemoryRecord:
 class SpatialTile:
     """A spatial chunk of a dense point cloud or mesh."""
     tile_id: str
-    bounds_min: Tuple[float, float, float]
-    bounds_max: Tuple[float, float, float]
+    bounds_min: tuple[float, float, float]
+    bounds_max: tuple[float, float, float]
     point_count: int
-    point_indices: Tuple[int, ...]
+    point_indices: tuple[int, ...]
 
 
 class HardwareMemoryBudget:
@@ -72,7 +71,7 @@ class HardwareMemoryBudget:
         self.max_ram_mb = max_ram_mb
         self._current_vram_mb: float = 0.0
         self._current_ram_mb: float = 0.0
-        self._models: Dict[str, ModelMemoryRecord] = {}
+        self._models: dict[str, ModelMemoryRecord] = {}
 
     @property
     def current_vram_mb(self) -> float:
@@ -152,7 +151,7 @@ class TileBatchingScheduler:
         points: np.ndarray,
         tile_size_m: float = 10.0,
         max_points_per_tile: int = 1_000_000,
-    ) -> List[SpatialTile]:
+    ) -> list[SpatialTile]:
         """Divide a point cloud into spatial tiles to guarantee sub-5.2GB memory usage."""
         pts = np.asarray(points, dtype=np.float64)
         if len(pts) == 0:
@@ -169,14 +168,14 @@ class TileBatchingScheduler:
         min_coords = np.min(pts, axis=0)
         grid_coords = np.floor((pts - min_coords) / tile_size_m).astype(np.int32)
 
-        tile_dict: Dict[Tuple[int, int, int], List[int]] = {}
+        tile_dict: dict[tuple[int, int, int], list[int]] = {}
         for idx, (gx, gy, gz) in enumerate(grid_coords):
             key = (int(gx), int(gy), int(gz))
             if key not in tile_dict:
                 tile_dict[key] = []
             tile_dict[key].append(idx)
 
-        tiles: List[SpatialTile] = []
+        tiles: list[SpatialTile] = []
         for (gx, gy, gz), indices in tile_dict.items():
             tile_pts = pts[indices]
             lo, hi = np.min(tile_pts, axis=0), np.max(tile_pts, axis=0)
@@ -191,7 +190,7 @@ class TileBatchingScheduler:
 class HardwareExecutionOrchestrator:
     """Determines execution device, batch size, and precision based on available hardware."""
 
-    def __init__(self, budget: Optional[HardwareMemoryBudget] = None):
+    def __init__(self, budget: HardwareMemoryBudget | None = None):
         self.budget = budget or HardwareMemoryBudget()
 
     def select_execution_strategy(
@@ -200,7 +199,7 @@ class HardwareExecutionOrchestrator:
         base_vram_requirement_mb: float,
         supports_int8: bool = True,
         supports_fp16: bool = True,
-    ) -> Tuple[ExecutionDevice, float]:
+    ) -> tuple[ExecutionDevice, float]:
         """Select the highest-performance device and precision that fits within the 5.2GB budget.
 
         Returns (ExecutionDevice, allocated_mb).

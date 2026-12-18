@@ -14,12 +14,13 @@ the run manifest -- or, when the multi-view rung was not the one used (failed, o
 from __future__ import annotations
 
 import dataclasses
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
+from engine.pipeline.stages.base import StageContext, StageResult, StageSpec, current_cancel
 
 
 @dataclass
@@ -66,12 +67,16 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None):
         clock[name] = round(now - mark[0], 2)
         mark[0] = now
 
-    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={},
+    # share the runner's cancel event for the stage attempt we run inside (bound to this thread), so abandoning `reconstruct`
+    # stops the ladder at the next stage boundary; standalone callers get an unset event
+    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={}, cancel=current_cancel() or threading.Event(),
                        state={"evidence_items": evidence_items, "vertical_slice_options": options,
                               "lap": lap, "clock": clock})
     for cls in fine_chain():
         stage = cls()
+        ctx.check_cancel()  # never start the next fine stage once abandoned
         result = stage.run(ctx)
+        ctx.check_cancel()  # a stage that finished after abandonment is not published
         if sink is not None:
             sink[stage.spec.name] = result
         for name in _LAPS_AFTER.get(stage.spec.name, ()):

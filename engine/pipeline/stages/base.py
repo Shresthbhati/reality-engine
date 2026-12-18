@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal, Mapping, Protocol
 
+from engine.core.cancel import StageAbandoned, bind_cancel, current_cancel  # noqa: F401  (re-exported: the stage-contract API)
 from engine.pipeline.stages.lineage import LineageGraph
 
 ResourceClass = Literal["cpu", "gpu", "highmem", "export"]
@@ -48,6 +50,17 @@ class StageContext:
     params: dict
     state: dict = field(default_factory=dict)  # in-memory objects shared within one process
     log: Callable[[str], None] = lambda msg: None
+    # Set by the runner when it abandons THIS stage attempt (deadline). A stage thread cannot be killed, so a long-running stage
+    # must poll ``cancelled``/``check_cancel()`` at its loop boundaries and return early; whatever it returns afterwards is discarded.
+    cancel: threading.Event = field(default_factory=threading.Event)
+
+    @property
+    def cancelled(self) -> bool:
+        return self.cancel.is_set()
+
+    def check_cancel(self) -> None:
+        if self.cancel.is_set():
+            raise StageAbandoned("stage abandoned by the runner (deadline)")
 
 
 class Stage(Protocol):

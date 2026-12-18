@@ -57,9 +57,11 @@ class Pose:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_pose
 
+        ctx.check_cancel()  # before COLMAP / registration
         started = datetime.now(timezone.utc)
         lap = ctx.state.get("lap", _no_lap)   # the ladder driver supplies the per-stage timing hook (stage_timings_s)
         pose = run_pose(ctx.state["evidence_items"], ctx.state["vertical_slice_options"], lap=lap, lap_validation=lap)
+        ctx.check_cancel()  # abandoned during the backend run: do not publish the pose or adopt intrinsics
         ctx.state["pose"] = pose
         result = pose.result
         adopted = adopt_solved_intrinsics(ctx, pose)

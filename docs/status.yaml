@@ -12,20 +12,20 @@
   next: "P101–P108"
 - id: S5-02
   capability: "Stage contract / observability"
-  status: MISSING
+  status: PARTIAL
   gate: G1
-  evidence: ""
-  tests: []
-  updated: "2026-11-10"
-  next: "P101–P105 (finding F2)"
+  evidence: "engine/pipeline/stages/{base,runner,rollback}.py + engine/core/cancel.py: required-output enforcement, idempotent-only retries, per-attempt cancel token (deadline, operator abort, worker shutdown) bound to the stage thread; StageAbandoned is a BaseException so no except-Exception fallback starts more work; checkpoints in per-view/per-map loops and between dense sub-steps; abandoned stages roll back in-place points/objects and publish scale+frame+pose atomically; run_owned stops the stage's own COLMAP child (graceful, then force after RE_PROC_GRACE_S). benchmarks/cancellation_latency.py. NOT interruptible: a model/library call already running (depth/segmentation/detector inference, in-process COLMAP python calls) runs to completion and its result is discarded"
+  tests: ["tests/test_stage_contract.py", "tests/test_stage_cancellation.py", "tests/test_cancellation_e2e.py", "tests/test_stage_runner.py", "tests/test_job_failure_injection.py"]
+  updated: "2026-12-18"
+  next: "wire runner abort/abandon into apps/api/jobs.py (owned by the jobs worker): pass abort=, guard aw(); per-iteration checkpoints inside perception/ and reconstruction/ model loops; one real-COLMAP cancel test"
 - id: S5-03
   capability: "Resumable jobs"
-  status: FOUNDATION
+  status: PARTIAL
   gate: G1
-  evidence: "leases + heartbeat, no checkpoints (F3)"
-  tests: []
-  updated: "2026-11-10"
-  next: "P104, P109"
+  evidence: "leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, all ctx.artifacts, params); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state)"
+  tests: ["tests/test_stage_resume.py", "tests/test_stage_contract.py", "tests/test_job_failure_injection.py"]
+  updated: "2026-12-18"
+  next: "serialize coarse-segment state so they can resume; key on spec.inputs instead of all artifacts; make ctx.params hashing stable (default=str on objects)"
 - id: S5-04
   capability: "Honest job states"
   status: CONTRACT-VERIFIED

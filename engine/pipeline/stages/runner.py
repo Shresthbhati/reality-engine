@@ -198,14 +198,14 @@ def run_stages(
                                     )
                                 if should_cancel():
                                     break
-                    if adm is not None:
+                    if adm is not None and admission is not None:
                         rss_after = read_rss_mb()
                         admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
                         rss_after = read_rss_mb()
                         result.metrics.update(adm.metrics)
                         if rss_after is not None:
                             result.metrics["rss_after_mb"] = round(rss_after, 1)
-                        result.peak_rss_mb = sampler.peak_mb
+                        result.peak_rss_mb = getattr(sampler, "peak_mb", None)
                         if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
                             result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
                             if result.status == "succeeded":

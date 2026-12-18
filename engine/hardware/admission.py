@@ -143,7 +143,7 @@ def _win_counters():
 
 def read_rss_mb() -> float | None:
     try:
-        import psutil  # type: ignore
+        import psutil
 
         return psutil.Process().memory_info().rss / MB
     except Exception:  # noqa: BLE001 -- psutil missing or failing: fall through to the platform readers
@@ -167,7 +167,7 @@ def read_rss_mb() -> float | None:
 
 def read_available_ram_mb() -> float | None:
     try:
-        import psutil  # type: ignore
+        import psutil
 
         return psutil.virtual_memory().available / MB
     except Exception:  # noqa: BLE001

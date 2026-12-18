@@ -473,7 +473,7 @@ def enqueue_job(
     return job
 
 
-from engine.pipeline.facade import (
+from engine.pipeline.facade import (  # noqa: E402
     capture_readiness,  # noqa: E402  (module re-exported by the facade: apps.api must not import reconstruction)
 )
 from reconstruction.scene_identity import capture_quality  # noqa: E402

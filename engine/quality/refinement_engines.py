@@ -9,8 +9,8 @@ real engine; the loop never fakes them.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 from dataclasses import dataclass
+from typing import Any
 
 from engine.hardware.model_pool import ModelPool, ResourceUnavailable
 from engine.quality.autonomous_correction_loop import (

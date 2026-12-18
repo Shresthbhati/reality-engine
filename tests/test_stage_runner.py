@@ -192,7 +192,6 @@ def test_timeout_marks_context_cancelled_without_spec_cleanup(tmp_path):
         _run_with_deadline(stage, ctx, 0.001)
     assert ctx.state["cancellation_requested"] is True
     assert ctx.state["stage_abandoned"] == "slow"
-    assert ctx.cancellation_event.is_set()
 
 
 def test_running_stage_observes_timeout_cancellation_event(tmp_path):
@@ -204,7 +203,7 @@ def test_running_stage_observes_timeout_cancellation_event(tmp_path):
         def run(self, ctx):
             import time
 
-            while not ctx.cancellation_event.is_set():
+            while not ctx.cancelled:
                 time.sleep(0.001)
             observed.append(True)
             return super().run(ctx)

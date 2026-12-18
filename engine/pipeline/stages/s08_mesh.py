@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
+from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
 class Mesh:
@@ -20,9 +21,12 @@ class Mesh:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_mesh
 
+        ctx.check_cancel()  # before the heavy call
         started = datetime.now(timezone.utc)
-        outcome = run_mesh(ctx.state["pose"].result, ctx.state["layout"].world, ctx.state["vertical_slice_options"],
-                           ctx.state["scale"].scale_state)
+        with rollback_on_abandon(result=ctx.state["pose"].result, world=ctx.state["layout"].world):
+            outcome = run_mesh(ctx.state["pose"].result, ctx.state["layout"].world, ctx.state["vertical_slice_options"],
+                               ctx.state["scale"].scale_state)
+            ctx.check_cancel()
         ctx.state["mesh"] = outcome
         status, warnings = facts_status(outcome.facts, "mesh")
         metrics = {k: float(v) for k, v in (outcome.facts or {}).items()

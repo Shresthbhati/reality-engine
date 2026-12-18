@@ -48,6 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
+from engine.core.cancel import checkpoint as _cancel_checkpoint
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
     CompileOptions,
@@ -600,6 +601,7 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
 
             shutil.rmtree(dense_tmp, ignore_errors=True)       # the fused cloud was ingested into the artifact store
 
+    _cancel_checkpoint("dense: after dense MVS")
     lap("dense_mvs")
     _lap("dense")
     # ---- stage 3.655: structure from the DENSE cloud (adopted only when it finds strictly more) ----
@@ -609,9 +611,11 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
         world, diagnostics, structure_facts = _dense_structure_pass(
             result, world, diagnostics, compile_options, dense_mvs_facts)
     lap("dense_structure")
+    _cancel_checkpoint("dense: before plane sweep")
     # ---- stage 3.66: CPU plane-sweep dense geometry (plan F3) ----
     plane_sweep_facts = _plane_sweep_stage(result, evidence_items, options, scale_state)
 
+    _cancel_checkpoint("dense: before fusion")
     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
     fusion_facts = _fusion_stage(result, world, options, scale_state)
 
@@ -1217,6 +1221,7 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
 
     dense: List = []
     for dm in metric_maps:
+        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
         camera = None
         for pose in result.camera_poses:
             if pose.evidence_id == dm.evidence_id:
@@ -1272,6 +1277,7 @@ def _detections_2d(seg_results, image_size):
     width, height = image_size
     out: dict = {}
     for seg in seg_results:
+        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
         rows = []
         for region in seg.regions:
             m = np.asarray(region.mask, dtype=bool)
@@ -1300,6 +1306,7 @@ def _second_opinion_facts(enabled, evidence_items, detections_2d):
         detector, per_view, totals = f2.Florence2Detector(), {}, {"matched": 0, "primary_only": 0, "second_only": 0}
         try:
             for item in evidence_items:
+                _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
                 eid = getattr(item, "id", None) or item.evidence_id
                 if eid not in detections_2d:
                     continue
@@ -1340,6 +1347,7 @@ def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, wo
         raw_observations: list[VisualObservation3D] = []
 
         for item in evidence_items:
+            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
             eid = getattr(item, "id", None) or item.evidence_id
             if eid not in depth_by_id:
                 continue
@@ -1437,6 +1445,7 @@ def _region_appearance(kind, evidence_items, seg_results, hypotheses):
         store = EmbeddingStore()          # float16 unit vectors in one matrix; association reads float32 views of its rows
         embed = embedder.embed_pooled if kind == "dinov2_pooled" else embedder.embed_masked_crops
         for seg in seg_results:
+            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
             regions = [r for r in seg.regions if (seg.evidence_id, r.region_id) in wanted]
             if not regions or seg.evidence_id not in items:
                 continue
@@ -1526,6 +1535,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     hypotheses = []
     masks_total = 0
     for seg in seg_results:
+        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
         depth = depth_by_id.get(seg.evidence_id)
         if depth is None:
             continue  # view's depth never metricized -> cannot lift honestly
@@ -1790,6 +1800,7 @@ def _plane_sweep_stage(result, evidence_items, options, scale_state: str):
 
     added, per_view = 0, {}
     for ref in views:
+        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
         neighbours = [v for v in views if v["id"] != ref["id"]][:cap]
         report = plane_sweep.sweep_view(
             ref, neighbours, lo, hi, planes=int(options.plane_sweep_planes),
@@ -2710,6 +2721,7 @@ def _sidecar_depth_stage(result, evidence_items, options, scale_state: str):
     dense: List = []
     failed_views = 0
     for dm in metric_maps:
+        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
         camera = camera_from_pose(intrinsics, poses_by_id[dm.evidence_id])
         try:
             dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride,

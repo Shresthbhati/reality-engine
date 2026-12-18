@@ -48,7 +48,7 @@ const WORLDS_PAYLOAD = {
 };
 
 test("HomeDashboard and WorldCard render thumbnails, fall back on 404, and stay responsive", async ({ page }) => {
-  await page.route("**/api/worlds*", async (route) => {
+  await page.route("**/api/worlds**", async (route) => {
     const url = route.request().url();
     if (url.includes("/thumbnail")) {
       if (url.includes("world-thumb-ok")) {

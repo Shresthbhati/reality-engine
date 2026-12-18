@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { seed } from "./support";
 
 // 1x1 PNG pixel for deterministic browser image decoding in route-intercepted tests.
 const TINY_PNG = Buffer.from(
@@ -81,16 +82,15 @@ test("HomeDashboard and WorldCard render thumbnails, fall back on 404, and stay 
   );
   expect(homeOverflow).toBeLessThanOrEqual(0);
 
+  // /worlds is server-rendered from the real backend, so page.route cannot mock it: check the seeded world's card
+  // (it has no thumbnail) renders the WorldPreview fallback and the grid does not overflow.
+  const { worldId, worldName } = seed();
   await page.goto("/worlds");
-  const okCard = page.locator('[data-testid="world-card"][data-world-id="world-thumb-ok"]');
-  const failCard = page.locator('[data-testid="world-card"][data-world-id="world-thumb-fail"]');
-
-  await expect(okCard.getByRole("link", { name: "Open Thumb Loaded World" })).toBeVisible();
-  const cardImg = okCard.locator("img");
-  await expect.poll(() => cardImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
-
-  await expect(failCard.locator("img")).toHaveCount(0);
-  await expect(failCard.locator("svg[aria-hidden='true']").first()).toBeVisible();
+  const seededCard = page.locator(`[data-testid="world-card"][data-world-id="${worldId}"]`);
+  await expect(seededCard).toBeVisible();
+  await expect(seededCard.getByRole("link", { name: `Open ${worldName}` })).toBeVisible();
+  await expect(seededCard.locator("img")).toHaveCount(0);
+  await expect(seededCard.locator("svg[aria-hidden='true']").first()).toBeVisible();
 
   const worldsOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

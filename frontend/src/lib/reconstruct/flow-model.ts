@@ -55,6 +55,10 @@ export const STAGE_LABEL: Record<string, string> = {
 
 export function stageLabel(stage: string | null | undefined): string | null {
   if (!stage) return null;
+  if (stage.startsWith("deferred_memory:")) {
+    const sub = stage.slice("deferred_memory:".length);
+    return `Waiting for memory before ${sub.replace(/_/g, " ")}`;
+  }
   return STAGE_LABEL[stage] ?? stage.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }
 

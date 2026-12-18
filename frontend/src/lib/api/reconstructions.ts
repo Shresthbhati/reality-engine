@@ -108,7 +108,7 @@ export interface WorldStatus {
   state: ReconstructionState;
   state_label: string;
   in_progress: boolean;
-  job: { id: string; status: string; stage: string | null; session_id: string; created_at: string | null } | null;
+  job: { id: string; status: string; stage: string | null; session_id: string; admission?: import("./types").JobAdmissionDto | null; created_at: string | null } | null;
   has_model: boolean;
   model: {
     version_id: string;

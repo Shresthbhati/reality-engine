@@ -24,6 +24,7 @@ import { changeCategoryCounts, describeBuild, evidenceInVersion, modelStateCopy,
 import type { WorldIR } from "@/types/worldir";
 import ScaleCard from "@/components/reconstruct/ScaleCard";
 import JobStages from "@/components/reconstruct/JobStages";
+import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
 import CameraCard from "@/components/reconstruct/CameraCard";
 import RoomSummaryCard from "@/components/reconstruct/RoomSummaryCard";
 import { parseCaptureQuality } from "@/lib/viewport/structure-points-model";
@@ -374,6 +375,9 @@ export default function ReconstructionStatusBar({
             topGuidance ?? (status.in_progress ? "Working…" : "")
           )}
         </span>
+        {status.in_progress && (
+          <ResourcePressurePanel active={status.in_progress} compact className="hidden sm:inline-flex shrink-0" />
+        )}
         {!status.in_progress && status.job && onRetry && (status.state === "FAILED" || status.state === "CANCELLED") && (
           <button
             type="button"
@@ -428,8 +432,11 @@ export default function ReconstructionStatusBar({
             )}
           </div>
           {status.job && (
-            <div className="mt-1.5">
+            <div className="mt-1.5 space-y-2">
               <JobStages jobId={status.job.id} active={status.in_progress} />
+              {(status.in_progress || status.state === "FAILED") && (
+                <ResourcePressurePanel active={status.in_progress} admission={status.job.admission ?? null} />
+              )}
             </div>
           )}
           {model ? (

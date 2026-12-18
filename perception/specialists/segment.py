@@ -23,7 +23,7 @@ from engine.quality.autonomous_correction_loop import RefinementKind, Refinement
 from world_ir import WorldIR
 
 try:
-    import cv2  # type: ignore[import-untyped]
+    import cv2
     _HAS_CV2 = True
 except ImportError:
     _HAS_CV2 = False
@@ -219,7 +219,8 @@ def segment_specialist(
         entity.extra_fields = {}
 
     ef = entity.extra_fields
-    has_mask = (ef.get("mask_ref") is not None and ef.get("mask_ref") >= 0) or ef.get("has_mask", False)
+    mask_ref = ef.get("mask_ref")
+    has_mask = (isinstance(mask_ref, (int, float)) and not isinstance(mask_ref, bool) and mask_ref >= 0) or bool(ef.get("has_mask", False))
     if has_mask:
         return False  # Already segmented
 

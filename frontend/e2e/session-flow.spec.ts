@@ -9,7 +9,7 @@ import { seed } from "./support";
  * backend stage without a label fails tests/contract/stage-labels.test.mts and a UI that invents progress fails here.
  */
 const jobsPy = fs.readFileSync(path.resolve(__dirname, "../../apps/api/jobs.py"), "utf8");
-const BACKEND_STAGES = [...new Set([...jobsPy.matchAll(/(?:job\.stage\s*=\s*"([a-z_]+)"|aw_commit_job_fields\(stage="([a-z_]+)"\))/g)].map((m) => m[1] || m[2]))];
+const BACKEND_STAGES = [...new Set([...jobsPy.matchAll(/(?:job\.stage\s*=\s*"([a-z_]+)"|aw_commit_job_fields\(\s*stage="([a-z_]+)")/g)].map((m) => m[1] || m[2]))];
 
 test("the backend stage list was found", () => {
   expect(BACKEND_STAGES.length).toBeGreaterThanOrEqual(5);

@@ -144,3 +144,88 @@ def test_invalid_content_is_422_before_version_preconditions(world):
     assert r.status_code == 422, r.text
     assert _head(c, wid) == before
 
+
+def _versions(c, wid):
+    return c.get(f"/api/worlds/{wid}/versions").json()["items"]
+
+
+def test_byte_identical_retry_is_duplicate_and_mints_no_new_version(world):
+    """A byte-identical correction retry returns the existing version with
+    duplicate:true and mints nothing (persistence: no duplicate version)."""
+    c, wid, eid = world
+    before_count = len(_versions(c, wid))
+
+    r1 = _commit(c, wid, {"entity_id": eid, "changes": {"name": "Renamed on site"}})
+    assert r1.status_code == 200, r1.text
+    v1 = r1.json()["version_id"]
+    assert r1.json()["duplicate"] is False
+    assert len(_versions(c, wid)) == before_count + 1
+
+    # byte-identical retry: short-circuits to the existing version, no mint
+    r2 = _commit(c, wid, {"entity_id": eid, "changes": {"name": "Renamed on site"}})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["duplicate"] is True
+    assert r2.json()["version_id"] == v1
+    assert c.get(f"/api/worlds/{wid}").json()["current_version_id"] == v1
+    assert len(_versions(c, wid)) == before_count + 1
+
+
+def test_stale_commit_refused_then_rebased_commit_mints(world):
+    """A stale-base correction is refused (409, head unchanged); rebasing onto
+    the current head and reapplying is accepted and mints a new version."""
+    c, wid, eid = world
+    head = c.get(f"/api/worlds/{wid}").json()["current_version_id"]
+
+    r1 = _commit(c, wid, {"entity_id": eid, "changes": {"name": "First"}})
+    assert r1.status_code == 200, r1.text
+    v1 = r1.json()["version_id"]
+
+    # still naming the old head: stale, refused, nothing minted
+    stale = c.post(f"/api/worlds/{wid}/commit", json={
+        "entity_id": eid, "changes": {"name": "Against old head"},
+        "parent_version_id": head,
+    })
+    assert stale.status_code == 409, stale.text
+    assert v1 in stale.json()["detail"]
+    assert c.get(f"/api/worlds/{wid}").json()["current_version_id"] == v1
+    assert len(_versions(c, wid)) == 2   # base + v1 only
+
+    # rebased onto the current head: accepted, mints v2
+    r2 = c.post(f"/api/worlds/{wid}/commit", json={
+        "entity_id": eid, "changes": {"name": "Against current head"},
+        "parent_version_id": v1,
+    })
+    assert r2.status_code == 200, r2.text
+    v2 = r2.json()["version_id"]
+    assert v2 != v1
+    assert c.get(f"/api/worlds/{wid}").json()["current_version_id"] == v2
+    assert len(_versions(c, wid)) == 3   # base + v1 + v2
+
+
+def test_failed_commit_leaves_head_and_version_count_unchanged(world):
+    """A correction that fails validation (422) moves neither HEAD nor the
+    version list: no partially applied version is persisted. The stored world
+    also remains parseable JSON (no literal NaN leaked into the file)."""
+    c, wid, eid = world
+    before_head = _head(c, wid)
+    before_count = len(_versions(c, wid))
+
+    r = _commit(c, wid, {"entity_id": eid, "changes": {"transform": {"foo": 1}}})
+    assert r.status_code == 422, r.text
+    assert _head(c, wid) == before_head
+    assert len(_versions(c, wid)) == before_count
+
+    # a string coordinate is likewise refused without touching HEAD or the
+    # version list
+    r = _commit(
+        c, wid,
+        {"entity_id": eid, "changes": {"transform": {"position": {"x": "a", "y": 0, "z": 0},
+                                                      "rotation": {"w": 1, "x": 0, "y": 0, "z": 0}}}},
+    )
+    assert r.status_code == 422, r.text
+    assert _head(c, wid) == before_head
+    assert len(_versions(c, wid)) == before_count
+
+    # the stored world still round-trips as valid JSON
+    json.loads(c.get(f"/api/worlds/{wid}/worldir").text, parse_constant=lambda t: pytest.fail(f"stored {t}"))
+

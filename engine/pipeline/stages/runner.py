@@ -147,6 +147,8 @@ def run_stages(
     should_cancel: Callable[[], bool] = lambda: False,
     on_start: Callable[[StageSpec], None] | None = None,
     on_end: Callable[[StageResult], None] | None = None,
+    on_defer: Callable | None = None,
+    on_admit: Callable | None = None,
     pipeline_profile: str = "",
     pipeline_version: str = "",
     stage_timeouts: Mapping[str, float] | None = None,
@@ -177,9 +179,24 @@ def run_stages(
             if on_start:
                 on_start(spec)
             started = datetime.now(timezone.utc)
-            adm = admission.admit(spec.name) if admission is not None else None  # memory-aware admission (engine.hardware.admission)
-            if adm is not None:
+            adm = None
+            if admission is not None:  # memory-aware admission (engine.hardware.admission)
+                if on_defer is not None:
+                    adm = admission.admit(
+                        spec.name,
+                        on_defer=on_defer,
+                        should_cancel=lambda: should_cancel() or (abort is not None and abort.is_set()),
+                    )
+                else:
+                    adm = admission.admit(
+                        spec.name,
+                        should_cancel=lambda: should_cancel() or (abort is not None and abort.is_set()),
+                    )
+                if adm.decision == "cancelled":
+                    raise StageCancelled(adm.reason)
                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
+                if on_admit is not None:
+                    on_admit(adm)
             attempt = 1
             rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
             if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip

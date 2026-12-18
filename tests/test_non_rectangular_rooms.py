@@ -325,3 +325,10 @@ def _point_in_l_shape(x: float, y: float) -> bool:
     in_upper = (0.0 <= x <= 3.0) and (0.0 <= y <= 5.0)
     return in_main or in_upper
 
+
+def test_b10_dominant_directions_keep_a_non_square_corner():
+    import numpy as np
+    from perception.architecture.non_rectangular import dominant_directions
+    ang = np.radians([0.0, 0.5, 100.0, 99.5, 0.0, 100.0])
+    peaks = dominant_directions(ang, np.array([5, 5, 3, 3, 5, 3.0]))
+    assert len(peaks) == 2 and abs(peaks[0] - 0) < 1 and abs(peaks[1] - 100) < 1

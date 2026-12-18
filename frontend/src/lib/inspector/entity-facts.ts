@@ -52,16 +52,65 @@ export const STATE_WORD: Record<DimState, string> = {
 };
 export const stateWord = (s: DimState | null): string => (s ? STATE_WORD[s] : "State not recorded");
 
-/** Units as a person reads them. "model_units" means the world has no metric scale yet. */
+/** Units as a person reads them. "model_units" / "sfm_gauge" means the world has no metric scale yet. */
 export function unitText(unit: string | null): string {
   if (!unit) return "";
   if (unit === "model_units") return "units";
   if (unit === "model_units2") return "units²";
   if (unit === "model_units3") return "units³";
+  if (unit === "sfm_gauge") return "gauge units";
+  if (unit === "meter" || unit === "meters") return "m";
   if (unit === "m2") return "m²";
   return unit;
 }
-export const isUncalibratedUnit = (unit: string | null): boolean => !!unit && unit.startsWith("model_units");
+export const isUncalibratedUnit = (unit: string | null): boolean =>
+  !!unit && (unit.startsWith("model_units") || unit === "sfm_gauge");
+
+export interface GeometryUnitContext {
+  isMetric: boolean;
+  unitLabel: string;
+  volumeLabel: string;
+  lengthUnits: string;
+}
+
+/** Resolve length/volume unit labels from geometry.length_units / is_physically_metric and world scale state. */
+export function geometryUnitContext(
+  geometry: { length_units?: string; is_physically_metric?: boolean } | null | undefined,
+  world: { metadata?: { scale?: { state?: string } } } | null | undefined,
+): GeometryUnitContext {
+  const rawUnits = geometry?.length_units;
+  const scaleState = world?.metadata?.scale?.state;
+  if (geometry?.is_physically_metric === false || rawUnits === "sfm_gauge") {
+    return {
+      isMetric: false,
+      unitLabel: "gauge units",
+      volumeLabel: "gauge units³",
+      lengthUnits: rawUnits ?? "sfm_gauge",
+    };
+  }
+  if (rawUnits && rawUnits.startsWith("model_units")) {
+    return {
+      isMetric: false,
+      unitLabel: "units",
+      volumeLabel: "units³",
+      lengthUnits: rawUnits,
+    };
+  }
+  if (scaleState === "relative" || scaleState === "unknown") {
+    return {
+      isMetric: false,
+      unitLabel: "units",
+      volumeLabel: "units³",
+      lengthUnits: rawUnits ?? "relative",
+    };
+  }
+  return {
+    isMetric: true,
+    unitLabel: "m",
+    volumeLabel: "m³",
+    lengthUnits: rawUnits ?? "meter",
+  };
+}
 
 const fmtNum = (v: number): string => (Math.abs(v) < 0.0005 ? "0" : Number.isInteger(v) ? String(v) : v.toFixed(2));
 /** the stated +/- shown inline next to a dimension (T-2.2); empty when none was recorded, never a guessed figure */

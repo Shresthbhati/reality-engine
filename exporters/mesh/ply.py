@@ -156,7 +156,7 @@ def export_to_ply(
 
         return header + b"".join(body_parts)
     else:
-        header = (
+        header_text: str = (
             "ply\n"
             "format ascii 1.0\n"
             f"comment Reality Engine World {world.id}\n"
@@ -171,7 +171,7 @@ def export_to_ply(
             "property list uchar int vertex_indices\n"
             "end_header\n"
         )
-        lines = [header]
+        lines = [header_text]
         for v, c in zip(all_vertices, all_colors):
             lines.append(f"{v[0]:.4f} {v[1]:.4f} {v[2]:.4f} {c[0]} {c[1]} {c[2]}\n")
         for f in all_faces:

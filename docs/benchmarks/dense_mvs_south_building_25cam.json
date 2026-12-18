@@ -1,0 +1,13 @@
+{
+ "fused_ply_path": "C:\\tmp\\re_reg\\ws_default\\staging\\dense_run\\dense\\fused.ply",
+ "n_fused_points": 259259,
+ "stage_durations_s": {
+  "image_undistorter": 0.689,
+  "patch_match_stereo": 368.019,
+  "stereo_fusion": 7.18
+ },
+ "geom_consistency": true,
+ "use_gpu": null,
+ "gpu_flag_applied": false,
+ "wall_s": 376.33
+}

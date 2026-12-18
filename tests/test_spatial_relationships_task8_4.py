@@ -258,3 +258,26 @@ def test_apply_geometric_relationships_and_scenegraph():
     # Second pass should be idempotent (no new edges added)
     added_second_pass = graph.compute_and_apply_relationships()
     assert added_second_pass == 0
+
+
+def test_entities_without_bounds_are_skipped_without_breaking_inference():
+    world = WorldIR("test_missing_bounds_world")
+    floor = Entity(
+        id="floor_01",
+        type=EntityType.FLOOR,
+        name="Floor",
+        custom_properties={"bounding_box": [(0.0, 0.0, -0.2), (5.0, 5.0, 0.0)]},
+    )
+    box = Entity(
+        id="box_01",
+        type=EntityType.STRUCTURE,
+        name="Box",
+        custom_properties={"bounding_box": [(1.0, 1.0, 0.0), (2.0, 2.0, 1.0)]},
+    )
+    no_bounds = Entity(id="ghost_01", type=EntityType.STRUCTURE, name="Ghost")
+    world.entities = {floor.id: floor, box.id: box, no_bounds.id: no_bounds}
+
+    inferred = infer_geometric_relationships(world)
+    pairs = {(r.source_id, r.kind, r.target_id) for r in inferred}
+    assert ("box_01", RelationshipKind.SUPPORTED_BY, "floor_01") in pairs
+    assert not any("ghost_01" in (r.source_id, r.target_id) for r in inferred)

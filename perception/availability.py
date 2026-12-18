@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -342,9 +343,35 @@ def _report_colmap() -> ModelAvailability:
             remediation="install COLMAP (CUDA build for GPU MVS) and ensure "
                         "'colmap' is on PATH",
         )
+    # A binary on PATH is not a working binary: a distro package with an unresolved shared library exists but cannot start,
+    # and every reconstruction then silently degrades to the single-image hypothesis. Prove it runs.
+    # Distinct, machine-readable failure modes: nonzero_exit (incl. a loader error), timeout, os_error (not executable / vanished).
+    failure: str | None = None
+    version: str | None = None
+    try:
+        proc = subprocess.run([path, "help"], capture_output=True, text=True, timeout=30)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            failure = f"nonzero_exit({proc.returncode}): {detail[0] if detail else 'no output'}"
+        else:
+            first = (proc.stdout or proc.stderr or "").strip().splitlines()
+            version = first[0] if first else None
+    except subprocess.TimeoutExpired:
+        failure = "timeout(30s): `colmap help` did not return"
+    except OSError as exc:
+        failure = f"os_error: {exc}"
+    except subprocess.SubprocessError as exc:
+        failure = f"subprocess_error: {exc!r}"
+    if failure is not None:
+        return ModelAvailability(
+            name="colmap", status="blocked", adapter=spec["adapter"], task=spec["task"],
+            reason=f"binary found on PATH ({path}) but it does not run: {failure}",
+            remediation="install the missing runtime library (see the message above) or a complete COLMAP build, "
+                        "and check that `colmap help` exits 0",
+        )
     return ModelAvailability(
         name="colmap", status="available", adapter=spec["adapter"],
-        task=spec["task"], reason=f"binary found on PATH ({path})",
+        task=spec["task"], reason=f"binary found on PATH and runs ({path}; {version or 'version unreported'})",
     )
 
 

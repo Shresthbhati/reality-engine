@@ -7,6 +7,7 @@ import os
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api import jobs as jobrunner
@@ -34,6 +35,8 @@ from apps.api.storage import (
     assemble_staged,
     clear_staging,
     staging_root,
+    staging_path,
+    validate_staging_id,
 )
 
 
@@ -182,6 +185,61 @@ def _classify(filename: str, mime: str | None) -> str:
     return "dataset"
 
 
+def _is_evidence_dedup_conflict(exc: IntegrityError) -> bool:
+    """True only for the unique-index conflict on evidence(team_id, session_id, checksum)."""
+    msg = str(getattr(exc, "orig", exc)).lower()
+    if "uq_evidence_team_session_checksum" in msg:
+        return True
+    if "unique constraint failed" in msg and "evidence.team_id" in msg and "evidence.session_id" in msg and "evidence.checksum" in msg:
+        return True
+    return False
+
+
+async def _record_deduplicated_upload(
+    db: AsyncSession,
+    *,
+    team_id: str,
+    session_id: str | None,
+    filename: str,
+    mime_type: str | None,
+    size: int,
+    digest: str,
+    existing_ev: Evidence,
+) -> dict:
+    up = Upload(
+        id=new_id("upl"),
+        team_id=team_id,
+        session_id=session_id,
+        status="completed",
+        filename=filename,
+        mime_type=mime_type,
+        size=size,
+        checksum=digest,
+        artifact_uri=existing_ev.artifact_uri,
+        completed_at=utcnow(),
+    )
+    db.add(up)
+    await db.flush()
+    if session_id:
+        s = await db.get(Session, session_id)
+        if s is not None:
+            s.uploaded_at = utcnow()
+            if s.status == "created":
+                s.status = "uploaded"
+    await db.commit()
+    job = jobrunner.enqueue_job(
+        db, jobrunner.PROCESS_EVIDENCE, "evidence", existing_ev.id, team_id=team_id
+    )
+    await db.commit()
+    return {
+        "upload_id": up.id,
+        "evidence_id": existing_ev.id,
+        "job_id": job.id,
+        "checksum": digest,
+        "deduplicated": True,
+    }
+
+
 @uploads.post("", status_code=201)
 async def create_upload(
     file: UploadFile,
@@ -194,8 +252,9 @@ async def create_upload(
     data = await _read_bounded_upload(file)
     if not data:
         raise HTTPException(400, "Empty upload")
+    safe_name = _safe_filename(file.filename)
     try:
-        kind = vet_upload(_safe_filename(file.filename), file.content_type, data)
+        kind = vet_upload(safe_name, file.content_type, data)
     except ValueError as exc:
         raise HTTPException(415, str(exc)) from exc
     if session_id:
@@ -207,54 +266,106 @@ async def create_upload(
             raise HTTPException(
                 413, f"session already holds {stored} uploads (limit {limit}); raise UPLOAD_MAX_FILES_PER_SESSION"
             )
-    digest, _path = store_bytes(data)
-    up = Upload(
-        id=new_id("upl"),
-        team_id=team_id,
-        session_id=session_id,
-        status="completed",
-        filename=_safe_filename(file.filename),
-        mime_type=file.content_type,
-        size=len(data),
-        checksum=digest,
-        artifact_uri=f"sha256://{digest}",
-        completed_at=utcnow(),
-    )
-    db.add(up)
-    await db.flush()
-    ev = Evidence(
-        id=new_id("ev"),
-        team_id=team_id,
-        name=up.filename,
-        type=kind,
-        session_id=session_id,
-        upload_id=up.id,
-        processing_state="uploaded",
-        mime_type=up.mime_type,
-        size=up.size,
-        checksum=digest,
-        artifact_uri=up.artifact_uri,
-    )
-    db.add(ev)
-    if session_id:
-        s = await db.get(Session, session_id)
-        if s is not None:
-            s.uploaded_at = utcnow()
-            if s.status == "created":
-                s.status = "uploaded"
-    db.add(
-        ActivityEvent(
-            id=new_id("act"),
-            type="evidence.created",
-            entity_type="evidence",
-            entity_id=ev.id,
-            summary=f"Evidence '{ev.name}' uploaded",
+    digest, _stored_path = store_bytes(data)
+
+    # Idempotency: an upload of byte-identical content reuses the existing
+    # evidence ONLY within the same (team_id, session_id) ownership boundary.
+    # Physical blob storage (store_bytes -> sha256://) remains content-addressed
+    # and shared on disk, while logical Evidence records and IDs are strictly
+    # tenant- and session-scoped so one tenant/session can never discover or
+    # reference another's evidence_id.
+    dedup_filters = [
+        Evidence.team_id == team_id,
+        Evidence.checksum == digest,
+        Evidence.session_id == session_id if session_id is not None else Evidence.session_id.is_(None),
+    ]
+    existing = await db.execute(select(Evidence).where(*dedup_filters))
+    existing_ev = existing.scalars().first()
+    if existing_ev:
+        return await _record_deduplicated_upload(
+            db,
+            team_id=team_id,
+            session_id=session_id,
+            filename=safe_name,
+            mime_type=file.content_type,
+            size=len(data),
+            digest=digest,
+            existing_ev=existing_ev,
         )
-    )
-    await db.commit()
+
+    try:
+        up = Upload(
+            id=new_id("upl"),
+            team_id=team_id,
+            session_id=session_id,
+            status="completed",
+            filename=safe_name,
+            mime_type=file.content_type,
+            size=len(data),
+            checksum=digest,
+            artifact_uri=f"sha256://{digest}",
+            completed_at=utcnow(),
+        )
+        db.add(up)
+        await db.flush()
+        if session_id:
+            s = await db.get(Session, session_id)
+            if s is not None:
+                s.uploaded_at = utcnow()
+                if s.status == "created":
+                    s.status = "uploaded"
+        ev = Evidence(
+            id=new_id("ev"),
+            team_id=team_id,
+            name=up.filename,
+            type=kind,
+            session_id=session_id,
+            upload_id=up.id,
+            processing_state="uploaded",
+            mime_type=up.mime_type,
+            size=up.size,
+            checksum=digest,
+            artifact_uri=up.artifact_uri,
+        )
+        db.add(ev)
+        db.add(
+            ActivityEvent(
+                id=new_id("act"),
+                type="evidence.created",
+                entity_type="evidence",
+                entity_id=ev.id,
+                summary=f"Evidence '{ev.name}' uploaded",
+                team_id=team_id,
+            )
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if not _is_evidence_dedup_conflict(exc):
+            raise
+        existing = await db.execute(select(Evidence).where(*dedup_filters))
+        existing_ev = existing.scalars().first()
+        if existing_ev is None:
+            raise
+        return await _record_deduplicated_upload(
+            db,
+            team_id=team_id,
+            session_id=session_id,
+            filename=safe_name,
+            mime_type=file.content_type,
+            size=len(data),
+            digest=digest,
+            existing_ev=existing_ev,
+        )
     job = jobrunner.enqueue_job(db, jobrunner.PROCESS_EVIDENCE, "evidence", ev.id, team_id=ev.team_id)
     await db.commit()
-    return {"upload_id": up.id, "evidence_id": ev.id, "job_id": job.id, "checksum": digest}
+    return {
+        "upload_id": up.id,
+        "evidence_id": ev.id,
+        "job_id": job.id,
+        "checksum": digest,
+        "deduplicated": False,
+    }
 
 
 @uploads.post("/resumable/start", status_code=201)
@@ -329,16 +440,26 @@ async def resumable_chunk(
 
 @uploads.post("/resumable/{upload_id}/finalize", status_code=201)
 async def resumable_finalize(
-    upload_id: str, db: AsyncSession = Depends(get_db)
+    upload_id: str, db: AsyncSession = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
 ) -> dict:
     """Finish a staged resumable upload: hash the staged bytes, store them
     content-addressed, complete the Upload row, and create Evidence + job."""
+    # Explicit visibility check for the path id. The uploads router already
+    # installs upload_scope as a router-level dependency (which calls
+    # assert_visible for this same path param), so this is defense in depth,
+    # not a new authorization boundary -- verified by independent review.
+    await assert_visible(db, Upload, upload_id, auth)
+    try:
+        validate_staging_id(upload_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     up = await db.get(Upload, upload_id)
     if up is None:
         raise HTTPException(404, "Upload not found")
     if up.status != "pending":
         raise HTTPException(409, f"Upload {upload_id} is already {up.status}")
-    stage = staging_root() / f"{upload_id}.partial"
+    stage = staging_path(upload_id)
     if not stage.exists():
         raise HTTPException(409, f"Upload {upload_id} has no staged chunks")
     data = stage.read_bytes()
@@ -384,6 +505,7 @@ async def resumable_finalize(
             entity_type="evidence",
             entity_id=ev.id,
             summary=f"Evidence '{ev.name}' uploaded (resumable)",
+            team_id=up.team_id,
         )
     )
     await db.commit()

@@ -11,7 +11,10 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from perception.detection.florence2_detector import Florence2Detector, Florence2Unavailable  # noqa: F401 (re-exported)
+from perception.detection.florence2_detector import (  # noqa: F401 (re-exported)
+    Florence2Detector,
+    Florence2Unavailable,
+)
 
 TASK = "<OCR>"
 Box = tuple[float, float, float, float]

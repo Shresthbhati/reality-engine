@@ -1,6 +1,8 @@
 """Blueprint 3.1: the observation ledger is saved inside each WorldIR version and round-trips."""
 from __future__ import annotations
 
+import pytest
+
 from world_ir import WorldIR
 from world_ir.observations import (
     AssociationDecision, AssociationState, DepthSource, Observation, Visibility, attach_ledger, ledger_of,
@@ -53,3 +55,19 @@ def test_version_written_before_the_ledger_existed_still_loads():
     assert "observation_ledger" not in data["metadata"]
     obs, dec = ledger_of(WorldIR.from_dict(data))
     assert obs == () and dec == ()
+
+
+def test_observation_from_dict_rejects_wrong_vector_lengths():
+    data = _full_obs().to_dict()
+    bad_cases = {
+        "world_pos": [1.0, 2.0],
+        "normal": [1.0, 2.0],
+        "bounds_min": [1.0, 2.0],
+        "bounds_max": [1.0, 2.0],
+        "bbox_px": [1.0, 2.0, 3.0],
+    }
+    for key, value in bad_cases.items():
+        bad = dict(data)
+        bad[key] = value
+        with pytest.raises(ValueError):
+            Observation.from_dict(bad)

@@ -24,6 +24,24 @@ from typing import Optional, Tuple
 Vec = Tuple[float, float, float]
 
 
+def _vec3(value, field: str) -> Vec:
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise ValueError(f"{field} must be a sequence of 3 numbers")
+    return (float(value[0]), float(value[1]), float(value[2]))
+
+
+def _optional_vec3(value, field: str) -> Optional[Vec]:
+    return None if value is None else _vec3(value, field)
+
+
+def _optional_bbox_px(value, field: str) -> Optional[Tuple[float, float, float, float]]:
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        raise ValueError(f"{field} must be a sequence of 4 numbers")
+    return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
+
+
 class DepthSource(str, Enum):
     METRIC = "metric"      # calibrated / sensor depth
     MVS = "mvs"            # multi-view stereo depth
@@ -72,7 +90,7 @@ class Observation:
     normal: Optional[Vec] = None
     bounds_min: Optional[Vec] = None
     bounds_max: Optional[Vec] = None
-    confidence: float = 0.5
+    confidence: Optional[float] = None  # None = not measured; never a fabricated 0.5
     #: 2D evidence the lift came from (doc 11): a stored mask artifact URI and/or a pixel box (x0, y0, x1, y1).
     mask_uri: Optional[str] = None
     bbox_px: Optional[Tuple[float, float, float, float]] = None
@@ -105,14 +123,17 @@ class Observation:
 
     @staticmethod
     def from_dict(d: dict) -> "Observation":
-        vec = lambda v: tuple(float(x) for x in v) if v else None
         vis = d.get("visibility")
         return Observation(
             observation_id=d["observation_id"], image_id=d["image_id"], label=d["label"],
-            world_pos=vec(d["world_pos"]), sigma_m=float(d["sigma_m"]), depth_source=DepthSource(d["depth_source"]),
+            world_pos=_vec3(d["world_pos"], "world_pos"), sigma_m=float(d["sigma_m"]),
+            depth_source=DepthSource(d["depth_source"]),
             model=d.get("model", "unknown@unknown"), license=d.get("license", "unknown"),
-            normal=vec(d.get("normal")), bounds_min=vec(d.get("bounds_min")), bounds_max=vec(d.get("bounds_max")),
-            confidence=d.get("confidence", 0.5), mask_uri=d.get("mask_uri"), bbox_px=vec(d.get("bbox_px")),
+            normal=_optional_vec3(d.get("normal"), "normal"),
+            bounds_min=_optional_vec3(d.get("bounds_min"), "bounds_min"),
+            bounds_max=_optional_vec3(d.get("bounds_max"), "bounds_max"),
+            confidence=d.get("confidence"), mask_uri=d.get("mask_uri"),
+            bbox_px=_optional_bbox_px(d.get("bbox_px"), "bbox_px"),
             visibility=Visibility(vis) if vis else None, embedding_ref=d.get("embedding_ref"),
             session_id=d.get("session_id"), created_at=d.get("created_at"),
         )

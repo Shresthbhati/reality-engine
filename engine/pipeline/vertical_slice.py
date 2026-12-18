@@ -46,7 +46,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from engine.core.cancel import checkpoint as _cancel_checkpoint
 from engine.compiler.world_compiler import (
@@ -64,6 +64,12 @@ from reconstruction.scale import (
     anchor_metric_scale,
     unscaled,
 )
+
+if TYPE_CHECKING:
+    from reconstruction.backend.interface import ReconstructionResult
+    from reconstruction.frame import FrameCanonicalization
+    from reconstruction.orchestrator import ReconstructionRun
+    from world_ir.world_v1 import WorldIR
 
 log = logging.getLogger(__name__)
 
@@ -144,6 +150,17 @@ class VerticalSliceOptions:
     mesh_enabled: bool = True
     mesh_voxel_size_m: float = 0.02
     mesh_poisson_depth: int = 10
+    #: Gauge-aware meshing. With a RELATIVE (unanchored SfM) world the default is to skip:
+    #: extents in metres are unknown, and a mesh labelled in metres would be a lie. Set True to
+    #: reconstruct the surface anyway IN THE SFM GAUGE: the geometry then records
+    #: ``length_units="sfm_gauge"`` and ``is_physically_metric=False``, and no consumer may
+    #: present its extents as metres. This is what lets a capture with no survey produce a
+    #: surface at all; it does not make the capture metric.
+    mesh_allow_relative_scale: bool = False
+    #: Voxel size for GAUGE meshing, as a fraction of the fused cloud's bounding-box diagonal.
+    #: A metre constant is meaningless in gauge units (0.02 in a 50-unit scene is 2500x too
+    #: fine), so gauge mode scales with the scene; metric mode uses ``mesh_voxel_size_m``.
+    mesh_voxel_relative_fraction: float = 0.005
 
     #: Dense-MVS stage (P6-01): run COLMAP patch_match_stereo +
     #: stereo_fusion over the sparse model and ingest fused.ply as a
@@ -295,7 +312,7 @@ def _candidate_snapshot(result, evidence_items, options) -> dict:
 class VerticalSliceResult:
     """Observed outputs of one capture-to-world run."""
 
-    world: object  # WorldIR; kept untyped to avoid an import cycle
+    world: WorldIR  # imported under TYPE_CHECKING to avoid an import cycle
     world_id: str
     compile: CompileDiagnostics
     cameras_registered: int
@@ -334,8 +351,8 @@ class PoseOutcome:
 
     evidence_items: Sequence[EvidenceItem]   # after trusted-intrinsics injection; downstream stages must use these
     backend: object
-    run: object                              # ReconstructionRun (diagnostics.backend_name / duration_s)
-    result: object                           # ReconstructionResult
+    run: ReconstructionRun                   # diagnostics.backend_name / duration_s
+    result: ReconstructionResult
 
 
 def run_pose(evidence_items, options, lap=lambda name: None, lap_validation=lambda name: None) -> PoseOutcome:
@@ -508,7 +525,7 @@ class FrameOutcome:
     """Result of frame canonicalization (stage 2.5) plus the eye-height refinement of a RELATIVE working unit."""
 
     result: object
-    frame_record: object
+    frame_record: FrameCanonicalization
     unit_k: float
     unit_facts: Optional[dict]
     scale_note: str
@@ -550,8 +567,8 @@ def run_depth(result, evidence_items, options, scale_state: str) -> DepthOutcome
 class DenseOutcome:
     """Result of the dense stage: the (possibly recompiled) world and the facts of each sub-step."""
 
-    world: object
-    diagnostics: object
+    world: WorldIR
+    diagnostics: CompileDiagnostics
     dense_mvs_facts: Optional[dict]
     dense_gate_facts: Optional[dict]
     structure_facts: Optional[dict]
@@ -641,9 +658,9 @@ class LayoutOutcome:
 
     layout_edges_ab: object
     layout_facts: dict
-    world: object
-    diagnostics: object
-    compile_options: object
+    world: WorldIR
+    diagnostics: CompileDiagnostics
+    compile_options: CompileOptions
 
 
 def _scene_gate_decision(evidence_items, options):
@@ -794,6 +811,12 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         "cameras_input": len(evidence_items),
         "points": len(result.points),
     }
+    _ba_stats = (result.registration_stats or {}).get("bundle_adjustment")
+    if _ba_stats is not None:
+        # Persisted beside the geometry: whether bundle adjustment optimised,
+        # refused, or never ran, and its measured diagnostics. Without this
+        # the BA verdict evaporated between backend and WorldStore.
+        world.metadata["reconstruction"]["bundle_adjustment"] = _ba_stats
     world.metadata["frame"] = frame_record.to_dict()
     world.metadata["layout_evidence"] = layout_facts
     if depth_facts is not None:
@@ -830,7 +853,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         from engine.quality.report import compute_quality_report
 
         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
-            w_quality = compute_quality_report(world)  # type: ignore[arg-type]
+            w_quality = compute_quality_report(world)
             world.metadata["world_quality_report"] = w_quality.to_dict()
     except Exception as exc:  # noqa: BLE001 -- analysis pass
         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
@@ -910,6 +933,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
             "plane_sweep": plane_sweep_facts,
             "dense_gate": dense_gate_facts,
             "reconstruction_diagnostics": reconstruction_diagnostics,
+            "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
             "correction_plan": correction_plan,
             "stage_timings_s": stage_timings,
             # how the sparse model was actually produced (full / incremental / reused, counts, timings);
@@ -997,7 +1021,7 @@ def _auto_dense_options(result, n_input: int, options):
     model = ws / "sparse" / "0" if ws is not None else None
     if not facts["escalate"]:
         return options, dict(facts, decision="sparse only: dense not justified by the measured evidence"), None
-    if model is None or not (ws / "images").is_dir() or not model.is_dir():
+    if ws is None or model is None or not (ws / "images").is_dir() or not model.is_dir():
         facts.update(escalate=False, reasons=["no persistent COLMAP workspace with images and a sparse model"])
         return options, dict(facts, decision="sparse only: dense inputs unavailable"), None
     from reconstruction.dense_pipeline import dense_mvs_available
@@ -1174,6 +1198,7 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
         fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
     )
 
+    backend: Any
     try:
         model_name = str(options.depth_model or "").lower()
         if "depth_anything" in model_name:
@@ -2103,6 +2128,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         geometry.observations[0].metadata["use_gpu"] = run.use_gpu
         geometry.observations[0].metadata["stage_durations_s"] = stage_durations
         geometry.observations[0].metadata["scale_state"] = scale_state
+        geometry.observations[0].metadata["stereo_device"] = run.stereo_device
+        geometry.observations[0].metadata["stereo_compute_app_count"] = run.stereo_compute_app_count
+        geometry.observations[0].metadata["peak_gpu_memory_mb"] = run.peak_gpu_memory_mb
     world.geometries[geometry.id] = geometry
 
     return {
@@ -2110,6 +2138,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         "n_fused_points": run.n_fused_points,
         "geom_consistency": run.geom_consistency,
         "use_gpu": run.use_gpu,
+        "stereo_device": run.stereo_device,
+        "stereo_compute_app_count": run.stereo_compute_app_count,
+        "peak_gpu_memory_mb": run.peak_gpu_memory_mb,
         "stage_durations_s": stage_durations,
         "scale_factor": scale_factor,
         "scale_note": scale_note,
@@ -2207,11 +2238,13 @@ def _mesh_stage(result, world, options, scale_state: str):
             "note": "no artifact_store configured -- a mesh without a "
             "persistent artifact would be untraceable",
         }
-    if scale_state != "metric":  # ScaleState.METRIC.value
+    gauge_mesh = scale_state != "metric"  # ScaleState.METRIC.value
+    if gauge_mesh and not options.mesh_allow_relative_scale:
         return {
             "status": "skipped",
             "note": "world is not METRIC-scale -- meshing unit-less points "
-            "would silently claim meters",
+            "would silently claim meters (set mesh_allow_relative_scale=True to "
+            "reconstruct the surface in the declared SfM gauge)",
         }
 
     # Input quantity/quality gate BEFORE preprocess viability and backend
@@ -2224,7 +2257,10 @@ def _mesh_stage(result, world, options, scale_state: str):
     # either way; an environment WITHOUT COLMAP would report the wrong
     # reason ("COLMAP unavailable") even when the real, environment-
     # independent reason is "not enough points."
-    points = [tuple(float(c) for c in p.position) for p in result.points]
+    points = [
+        (float(p.position[0]), float(p.position[1]), float(p.position[2]))
+        for p in result.points
+    ]
     if len(points) < 100:
         return {
             "status": "skipped",
@@ -2261,17 +2297,27 @@ def _mesh_stage(result, world, options, scale_state: str):
         }
 
     centers = [
-        tuple(float(c) for c in pose.position) for pose in result.camera_poses
+        (float(pose.position[0]), float(pose.position[1]), float(pose.position[2]))
+        for pose in result.camera_poses
     ]
 
+    if gauge_mesh:
+        _p = _np.asarray(points, dtype=float)
+        _diag = float(_np.linalg.norm(_p.max(axis=0) - _p.min(axis=0))) if len(_p) else 0.0
+        voxel_size = max(_diag * options.mesh_voxel_relative_fraction, 1e-9)
+        voxel_size_basis = f"{options.mesh_voxel_relative_fraction:g} x cloud diagonal ({_diag:.6g} gauge units)"
+    else:
+        voxel_size = options.mesh_voxel_size_m
+        voxel_size_basis = "mesh_voxel_size_m"
+
     try:
-        downsampled, _ = voxel_downsample(points, options.mesh_voxel_size_m)
+        downsampled, _ = voxel_downsample(points, voxel_size)
         kept, outlier_facts = statistical_outlier_filter(downsampled)
         # The triangulated sparse points define the plausible scene
         # envelope; depth-derived points beyond it are unprojection
         # artifacts (observed: extents of kilometers from depth noise).
         sparse_points = [
-            tuple(float(c) for c in p.position)
+            (float(p.position[0]), float(p.position[1]), float(p.position[2]))
             for p in result.points
             if p.track_id and not p.track_id.startswith("depth-")
         ]
@@ -2292,6 +2338,11 @@ def _mesh_stage(result, world, options, scale_state: str):
             colmap_binary=colmap_binary,
             depth=options.mesh_poisson_depth,
         )
+        if gauge_mesh and getattr(mesh, "units", "meter").lower() in {"meter", "meters", "metre", "metres"}:
+            # MeshData defaults to ``units="meter"``; the surface itself is fine, the unit label would be
+            # a false claim. Re-label the artifact so every reader (export, viewer, report) sees the gauge.
+            mesh = type(mesh)(vertices=mesh.vertices, faces=mesh.faces, normals=mesh.normals,
+                              uvs=mesh.uvs, units="sfm_gauge", frame=mesh.frame)
     except (MeshingUnavailableError, MeshingError, ValueError) as exc:
         return {"status": "failed", "note": f"{type(exc).__name__}: {exc}"}
 
@@ -2334,12 +2385,19 @@ def _mesh_stage(result, world, options, scale_state: str):
                 "manifold": _mesh_manifold_status(mesh),
                 "input_points_fused": len(points),
                 "input_points_meshed": len(kept),
-                "voxel_size_m": options.mesh_voxel_size_m,
+                "voxel_size": voxel_size,
+                "voxel_size_basis": voxel_size_basis,
                 "poisson_depth": options.mesh_poisson_depth,
                 "colmap_binary": colmap_binary,
+                # the unit contract travels WITH the geometry: a gauge mesh is a valid surface,
+                # never a metric one.
+                "scale_state": scale_state,
+                "length_units": "sfm_gauge" if gauge_mesh else "metres",
+                "is_physically_metric": not gauge_mesh,
                 "note": "screened Poisson over camera-oriented depth-fused "
-                "cloud (metric-by-alignment); trimmed surface, typically "
-                "not watertight",
+                "cloud (" + ("unanchored SfM gauge -- extents are NOT metres" if gauge_mesh
+                             else "metric-by-alignment") + "); trimmed surface, "
+                "typically not watertight",
             },
         )],
     )
@@ -2379,6 +2437,11 @@ def _mesh_stage(result, world, options, scale_state: str):
         "artifact_uri": data_uri,
         "artifact_sha256": data_hash,
         "outlier_filter": outlier_facts,
+        "scale_state": scale_state,
+        "length_units": "sfm_gauge" if gauge_mesh else "metres",
+        "is_physically_metric": not gauge_mesh,
+        "voxel_size": voxel_size,
+        "voxel_size_basis": voxel_size_basis,
     }
 
 def _capture_dataset_dirs(evidence_items):

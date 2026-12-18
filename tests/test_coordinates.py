@@ -111,6 +111,18 @@ def test_registry_chained_lookup_propagates_uncertainty():
     assert t.uncertainty.confidence == pytest.approx(0.4)
 
 
+def test_transform_from_dict_rejects_non_4x4_matrix():
+    data = Transform.identity(Frame.WORLD).to_dict()
+    data["matrix"] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]
+    with pytest.raises(ValueError):
+        Transform.from_dict(data)
+
+    data = Transform.identity(Frame.WORLD).to_dict()
+    data["matrix"][0] = [1.0, 2.0, 3.0]
+    with pytest.raises(ValueError):
+        Transform.from_dict(data)
+
+
 def test_registry_resolves_through_a_cycle_without_hanging():
     # SESSION_LOCAL, BUILDING_LOCAL, and WORLD form a triangle (a real
     # cycle in the underlying undirected graph, via register()'s

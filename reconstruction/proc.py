@@ -194,7 +194,14 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             if result.returncode not in (0, 128, 255):  # 128/255 can mean "not found"
                 log.warning("taskkill returned %d for pid %s: %s", result.returncode, proc.pid, result.stderr)
         else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            pgid = os.getpgid(proc.pid)
+            if pgid == os.getpgid(0):
+                # Defence in depth: never SIGKILL our own group (that kills the
+                # caller -- pytest, a worker, a CLI). Fall back to the child.
+                log.warning("refusing to kill our own process group %s; killing pid %s only", pgid, proc.pid)
+                proc.kill()
+            else:
+                os.killpg(pgid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError) as exc:
         log.debug("tree-kill for pid %s already gone: %s", proc.pid, exc)
     except Exception:
@@ -295,11 +302,14 @@ def run_owned(
     if popen_kwargs.pop("capture_output", False):
         popen_kwargs.setdefault("stdout", subprocess.PIPE)
         popen_kwargs.setdefault("stderr", subprocess.PIPE)
-    if owner is not None or cancel is not None:
-        if os.name == "nt":
-            popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
-        else:
-            popen_kwargs.setdefault("start_new_session", True)
+    # ALWAYS isolate the child in its own session/process group, whether or not a
+    # job owns it. Without this, a timeout on the no-job path (tests, CLI) made
+    # _kill_tree's killpg() signal the CALLER's group: a 1 s timeout in a test
+    # killed pytest itself (seen as a SIGKILL/lost runner on shard 8).
+    if os.name == "nt":
+        popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
+    else:
+        popen_kwargs.setdefault("start_new_session", True)
     proc = subprocess.Popen(cmd, **popen_kwargs)
     if owner is not None:
         # (Job-level crash-detection registration is done once by

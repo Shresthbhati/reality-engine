@@ -43,7 +43,7 @@ from __future__ import annotations
 import base64
 import json
 import struct
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
 from world_ir.geometry_data import PointCloudData
@@ -173,7 +173,7 @@ def _resolve_material(
     if mat is not None:
         if mat.id in material_map:
             return material_map[mat.id]
-        rgb = mat.color_rgb or [0.8, 0.8, 0.8]
+        rgb = list(mat.color_rgb) if mat.color_rgb is not None else [0.8, 0.8, 0.8]
         if any(c > 1.0 for c in rgb):
             rgb = [c / 255.0 for c in rgb]
         props = mat.properties if isinstance(mat.properties, dict) else {}
@@ -224,7 +224,8 @@ def _resolve_material(
                     gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
                 tex_idx = len(gltf.setdefault("textures", []))
                 gltf["textures"].append({"sampler": 0, "source": img_idx})
-                mat_def["pbrMetallicRoughness"]["baseColorTexture"] = {"index": tex_idx}
+                _pbr = cast(dict[str, Any], mat_def["pbrMetallicRoughness"])
+                _pbr["baseColorTexture"] = {"index": tex_idx}
 
         gltf.setdefault("materials", []).append(mat_def)
         mat_idx = len(gltf["materials"]) - 1
@@ -241,13 +242,13 @@ def _resolve_material(
                 key = f"anon_{entity.id}"
                 if key in material_map:
                     return material_map[key]
-                rgb = [float(c) for c in rgb_raw[:3]]
-                if any(c > 1.0 for c in rgb):
-                    rgb = [c / 255.0 for c in rgb]
+                rgb2: list[float] = [float(c) for c in rgb_raw[:3]]
+                if any(c > 1.0 for c in rgb2):
+                    rgb2 = [c / 255.0 for c in rgb2]
                 mat_def = {
                     "name": f"Material_{entity.id}",
                     "pbrMetallicRoughness": {
-                        "baseColorFactor": [rgb[0], rgb[1], rgb[2], 1.0],
+                        "baseColorFactor": [rgb2[0], rgb2[1], rgb2[2], 1.0],
                         "metallicFactor": 0.0,
                         "roughnessFactor": 0.7,
                     },
@@ -260,15 +261,15 @@ def _resolve_material(
     # No authored material: a default named by surface type, shared by every element of that type, so downstream tools
     # (SketchUp, 3ds Max, Blender) get floor / wall / window ... materials instead of one anonymous grey.
     kind = getattr(getattr(entity, "type", None), "value", None)
-    default = _SURFACE_DEFAULTS.get(kind)
+    default = _SURFACE_DEFAULTS.get(kind) if isinstance(kind, str) else None
     if default is not None:
         key = f"surface:{kind}"
         if key in material_map:
             return material_map[key]
-        rgb, rough, alpha = default
+        surf_rgb, rough, alpha = default
         mat_def = {
             "name": f"surface_{kind}",
-            "pbrMetallicRoughness": {"baseColorFactor": [rgb[0], rgb[1], rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
+            "pbrMetallicRoughness": {"baseColorFactor": [surf_rgb[0], surf_rgb[1], surf_rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
         }
         if alpha < 1.0:
             mat_def["alphaMode"] = "BLEND"
@@ -497,7 +498,8 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 if isinstance(attr_data, dict):
                     val = attr_data.get("value")
                     basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
-                    conf = float(attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0))
+                    _conf_raw = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0)
+                    conf = float(_conf_raw) if _conf_raw is not None else 0.0
                     # Unknown attributes export as absent with Basis = "unknown", never a default
                     if val is None or basis == "unknown":
                         extras_attrs[attr_name] = {
@@ -522,7 +524,9 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                         "confidence": 0.0,
                     }
             if extras_attrs:
-                node_entry.setdefault("extras", {})["attributes"] = extras_attrs
+                _extras = cast(dict[str, Any], node_entry.setdefault("extras", {}))
+                _extras["attributes"] = extras_attrs
+                node_entry["extras"] = _extras
         authored_scale = isinstance(entity.transform, dict) and isinstance(entity.transform.get("scale"), dict) \
             and all(k in entity.transform["scale"] for k in ("x", "y", "z"))
         sized = None if (has_real_mesh or authored_scale) else _cube_from_bounds(geometry)

@@ -28,11 +28,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
 
+from engine.pipeline.guidance import build_guidance, coverage_degrees
+from engine.pipeline.single_image import (
+    BootstrapUnavailable,
+    bootstrap_single_image,
+    fuse_single_views,
+)
 from evidence.contribution import ContributionReport, analyze_contribution, quality_levels
 from evidence.image_check import ImageFacts
 from evidence.session import EvidenceItem
-from engine.pipeline.guidance import build_guidance, coverage_degrees
-from engine.pipeline.single_image import BootstrapUnavailable, bootstrap_single_image, fuse_single_views
 
 LEVEL_NAMES = {
     0: "single-image visual hypothesis",
@@ -90,6 +94,14 @@ class ProgressiveResult:
     counts: Dict[str, int] = field(default_factory=dict)  # compile counts
     vs_result: Optional[object] = None
 
+
+
+def _clip_detail(text: str, head: int = 600, tail: int = 1400) -> str:
+    """Bound an attempt's recorded failure text but keep its END: a failing subprocess reports its real diagnostic in the last
+    lines (COLMAP's stderr tail), which a plain head-only clip threw away."""
+    if len(text) <= head + tail:
+        return text
+    return f"{text[:head]} ...[{len(text) - head - tail} chars clipped]... {text[-tail:]}"
 
 def _scene_center(points) -> Optional[tuple]:
     """Robust (median) horizontal centre of the reconstructed points in the
@@ -243,7 +255,9 @@ def run_progressive(
 
     if len(eligible) >= 2:
         if vertical_slice_fn is None:
-            from engine.pipeline.vertical_slice import vertical_slice as vertical_slice_fn  # noqa: PLC0415
+            from engine.pipeline.vertical_slice import (
+                vertical_slice as vertical_slice_fn,  # noqa: PLC0415
+            )
         _t0 = _time.perf_counter()
         try:
             vs = vertical_slice_fn([i.item for i in eligible], vs_options)
@@ -253,7 +267,7 @@ def run_progressive(
         except Exception as exc:  # noqa: BLE001 -- recorded, then a lower level is tried
             attempts.append({"level": 2, "name": LEVEL_NAMES[2], "outcome": "failed",
                              "elapsed_s": round(_time.perf_counter() - _t0, 3),
-                             "detail": f"{type(exc).__name__}: {exc}"[:400]})
+                             "detail": _clip_detail(f"{type(exc).__name__}: {exc}")})
             vs = None
 
     layout_reason: Optional[str] = None

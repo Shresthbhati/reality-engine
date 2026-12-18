@@ -185,6 +185,11 @@ class WorldStore:
         self._versions_dir.mkdir(parents=True, exist_ok=True)
         self._store = FileArtifactStore(self._root / "artifacts")
 
+    @property
+    def artifacts(self) -> FileArtifactStore:
+        """The content-addressed artifact store versions reference (geometry data); shared by every world in this store."""
+        return self._store
+
     # ---- write ----
 
     def save_version(
@@ -194,7 +199,18 @@ class WorldStore:
         parent: str | None,
         version_id: str | None = None,
         source_session_ids: list[str] | None = None,
+        enforce_policy: bool = False,
+        payload_store=None,
     ) -> StoredVersion:
+        if enforce_policy:
+            # Persistence blocks only on integrity failures (dangling references, payloads that are missing, corrupt
+            # or undecodable, broken derivation); implausible or incomplete worlds are still stored -- see
+            # world_ir/validation_policy.py. Geometry payloads are checked in `payload_store` (where the run wrote
+            # them); this store's own artifact store holds only the serialized worlds, so it is the fallback.
+            from world_ir.validation import validate_world_ir
+            from world_ir.validation_policy import require
+
+            require(validate_world_ir(world, artifact_store=payload_store or self._store), "persist")
         vid = version_id or f"v-{uuid.uuid4().hex[:12]}"
         _validate_version_id(vid)
         path = self._versions_dir / f"{vid}.json"
@@ -248,9 +264,15 @@ class WorldStore:
                     "save a new version instead of overwriting observed reality"
                 )
             _atomic_write_text(path, json.dumps(record, indent=2))
-            order: list[str] = self._read_sequence(seq_path)
-            order.append(vid)
-            _atomic_write_text(seq_path, json.dumps(order))
+            try:
+                order: list[str] = self._read_sequence(seq_path)
+                order.append(vid)
+                _atomic_write_text(seq_path, json.dumps(order))
+            except BaseException:
+                # list_versions() appends record files missing from the sequence, so a record left behind by a failed
+                # sequence update would silently become the newest version (HEAD) of a save that raised. Withdraw it.
+                path.unlink(missing_ok=True)
+                raise
         return StoredVersion(**record)
 
     @staticmethod

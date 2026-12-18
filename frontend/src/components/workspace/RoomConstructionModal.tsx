@@ -85,7 +85,8 @@ export type ReconstructionJobStatus =
   | "succeeded"
   | "failed"
   | "needs_more_evidence"
-  | "cancelled";
+  | "cancelled"
+  | "unknown";
 
 export default function RoomConstructionModal({
   worldId,
@@ -212,10 +213,11 @@ export default function RoomConstructionModal({
         const job = await jobRes.json();
 
         // A status this client does not know is neither progress nor success: stop and say so.
+        // It is displayed as "unknown" -- never mapped to success, in-progress, or failure.
         if (jobOutcome(job) === "unrecognised") {
           setRunning(false);
           setActiveStage(null);
-          setJobStatus("failed");
+          setJobStatus("unknown");
           setError(`Job ${jobId} reported an unrecognised status (${String(job?.status)}); its outcome cannot be shown.`);
           return;
         }
@@ -368,6 +370,8 @@ export default function RoomConstructionModal({
                         ? "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]"
                         : jobStatus === "failed"
                         ? "bg-[var(--error-subtle)] text-[var(--error)] border-[var(--error)]"
+                        : jobStatus === "unknown"
+                        ? "bg-[var(--bg-elevated)] text-[var(--text-tertiary)] border-[var(--border)]"
                         : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border)]"
                     }`}
                   >

@@ -57,13 +57,6 @@ from reconstruction.proc import (
     unregister_worker,
     get_dead_worker_jobs,
 )
-from perception.spatial_adapter import adapt_spatial_inputs_v1
-from perception.spatial_inputs import (
-    CameraInput,
-    ScaleStateInput,
-    SpatialInputsV1,
-    StructuralInput,
-)
 
 log = logging.getLogger("reality.api.jobs")
 
@@ -125,6 +118,23 @@ async def _throw_if_cancelled(db: AsyncSession, job: Job) -> None:
     await db.refresh(job, attribute_names=["cancel_requested"])
     if job.cancel_requested:
         raise _JobCancelled(f"job {job.id} cancelled by operator")
+
+
+def validation_failure_detail(report) -> str:
+    """Concise, actionable reason a world commit was blocked by validation.
+
+    Only ERROR issues are reported: warnings describe conditions that were
+    tolerated, so including them would mislead an operator into believing a
+    warning caused the block. This is the diagnostic surfaced to the job
+    status when validation refuses a commit.
+    """
+    from world_ir.validation import ValidationSeverity
+
+    errors = [i for i in report.issues if i.severity is ValidationSeverity.ERROR]
+    if not errors:
+        return "world validation: blocked with no error detail"
+    head = f"world validation blocked by {len(errors)} error(s):"
+    return " ".join([head, *(f"{i.code}: {i.message}" for i in errors)])
 
 
 def _assert_reconstruction_traced(world) -> None:
@@ -457,6 +467,7 @@ def enqueue_job(
     return job
 
 
+from engine.pipeline.facade import capture_readiness  # noqa: E402  (module re-exported by the facade: apps.api must not import reconstruction)
 from reconstruction.scene_identity import capture_quality  # noqa: E402
 
 
@@ -516,6 +527,10 @@ async def _run_process_evidence(db: AsyncSession, job: Job) -> str:
     evidence = await db.get(Evidence, job.entity_id)
     if evidence is None:
         raise RuntimeError(f"Evidence {job.entity_id} not found")
+    if job.team_id is not None and evidence.team_id is not None and job.team_id != evidence.team_id:
+        raise RuntimeError(
+            f"Cross-tenant evidence access refused: job team {job.team_id!r} != evidence team {evidence.team_id!r}"
+        )
     job.stage = "verifying_artifact"
     evidence.processing_state = "processing"
     await db.commit()
@@ -708,6 +723,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     prior_ids = None
     prog = None
     resolved = None
+    readiness_pre = None
     run_inputs = None
     scale_ref_notes = None
     scene_excluded = None
@@ -733,6 +749,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         world = aw(db.get(World, session.world_id))
         if world is None:
             raise RuntimeError(f"World {session.world_id} not found")
+        if world.team_id is not None and session.team_id is not None and world.team_id != session.team_id:
+            raise RuntimeError(
+                f"Cross-tenant session/world association refused: session {session.id} belongs to "
+                f"{session.team_id!r}, world {world.id} belongs to {world.team_id!r}"
+            )
+        if job.team_id is not None and world.team_id is not None and job.team_id != world.team_id:
+            raise RuntimeError(
+                f"Cross-tenant job execution refused: job {job.id} belongs to {job.team_id!r}, "
+                f"world {world.id} belongs to {world.team_id!r}"
+            )
 
         job.stage = "checking_reconstruction_backend"
         job.heartbeat_at = utcnow()
@@ -797,15 +823,20 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # Progressive refinement: the model is built from ALL photo evidence of
         # every session attached to this world (compile(A+B) IS the definition
         # of V2), never just the newest session's batch.
-        result = aw(db.execute(
+        ev_query = (
             select(Evidence)
             .join(Session, Evidence.session_id == Session.id)
             .where(or_(Session.world_id == world.id, Session.id == session.id), Evidence.type == "photo")
             # Evidence Quality Firewall: an operator-REJECTED photo is not reconstruction input
             .where(Evidence.id.not_in(select(EvidenceDecision.evidence_id).where(EvidenceDecision.decision == "rejected")))
-            .order_by(Evidence.created_at.asc(), Evidence.id.asc())
-        ))
+        )
+        if world.team_id is not None:
+            ev_query = ev_query.where(or_(Evidence.team_id == world.team_id, Evidence.team_id.is_(None)))
+        result = aw(db.execute(ev_query.order_by(Evidence.created_at.asc(), Evidence.id.asc())))
         evidence_rows = list(result.scalars().all())
+        for ev in evidence_rows:
+            if world.team_id is not None and ev.team_id is not None and ev.team_id != world.team_id:
+                raise RuntimeError(f"Cross-tenant evidence {ev.id} refused for world {world.id}")
         head_report = aw(_head_report(db, world))
         # F6 / T-4.2: user-verified corrections and decisions from the current version are replayed onto the rebuilt world below.
         # A failure to read the previous version only means no carry-over, never a lost reconstruction.
@@ -846,7 +877,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         return SegmentReport(warnings=([f"{n_skipped_resolve} skipped evidence item(s)"] if skipped_evidence else []))
 
     def seg_evidence_quality(ctx) -> SegmentReport:
-        nonlocal eval_inputs, items, run_inputs, scene_excluded, scene_info
+        nonlocal eval_inputs, items, readiness_pre, run_inputs, scene_excluded, scene_info
         # Validate + classify every image BEFORE any expensive stage: bytes that
         # are not images must never reach COLMAP (measured: 3 garbage "photos"
         # wedged the pipeline for >90 s), and non-photographic material is kept
@@ -895,6 +926,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         run_inputs = [ei for ei in eval_inputs if ei.item.id not in scene_excluded]
         for eid, why in scene_excluded.items():
             skipped_evidence.append({"evidence_id": eid, "reason": why})
+        # Capture readiness (CPU only, bounded): are these photographs overlapped enough to share one frame? Advisory; it never
+        # changes which photographs run. RE_CAPTURE_READINESS=0 opts out. See reconstruction/capture_readiness.py.
+        if test_backend is None and run_inputs and os.environ.get("RE_CAPTURE_READINESS") != "0":
+            from world_ir.artifact_store import FileArtifactStore as _FAS
+
+            readiness_pre = _inline(capture_readiness.for_job, [(ei.item.id, ei.path, ei.name) for ei in run_inputs],
+                                    _FAS(worldstore_service.worldstore_root() / "pipeline-artifacts"))
         return SegmentReport(warnings=(
             [f"{len(skipped_evidence) - n_skipped_resolve} evidence item(s) excluded by scene identity"]
             if len(skipped_evidence) > n_skipped_resolve else []))
@@ -1073,6 +1111,12 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # P111: architectural constraints are data, not exceptions -- an error degrades the stage, never fails it.
         from world_ir.constraints import check_architectural_constraints, violations_to_segment_fields
         c_warnings, c_metrics = violations_to_segment_fields(check_architectural_constraints(world_ir))
+        # Room geometry coherence (duplicate walls, open loops, opening hosting, attachments, camera conflicts, topology).
+        # Findings and per-check "unknown"s are recorded on the world (metadata.room_geometry_validation) BEFORE the world is
+        # stored below; a decided hard-invariant violation degrades the stage like the constraints above. Nothing is auto-fixed.
+        from engine.validation.room_geometry import validate_for_stage
+        g_warnings, g_metrics = validate_for_stage(world_ir, prog.camera_poses)
+        c_warnings, c_metrics = [*c_warnings, *g_warnings], {**c_metrics, **g_metrics}
         # the validated world is STORED (content-addressed) and its hash published: an output reference always points at a real artifact
         import json as _json
 
@@ -1236,12 +1280,23 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             holder["evidence_world"] = ew_facts
             if ew_facts["status"] == "cancelled":
                 raise _JobCancelled(f"job {job.id} cancelled by operator")
+        readiness = None
+        if readiness_pre is not None:
+            _sess = holder.get("session")
+            _model = next((Path(getattr(_sess, rel)) / "sparse" / "0" for rel in ("staging", "current")
+                           if _sess is not None and (Path(getattr(_sess, rel)) / "sparse" / "0" / "images.txt").is_file()), None)
+            readiness = _inline(capture_readiness.for_job_after, readiness_pre, list(prog.registered_ids), _model, None,
+                                artifact_store)
         report = {
             "status": "SUCCESS" if (prog.level >= 2 and prog.registration_status == "success") else "PARTIAL_SUCCESS",
             "session_id": session.id,
             "images_ingested": len(items),
             "camera_model": intrinsics_record,
             "scene_identity": scene_info,
+            # payload for the UI: status ready | needs_more_photos | blocked | unknown, reason, user_message, per-image
+            # diagnosis, frame.shared_frame / frame.unregistered_ids (unregistered photographs are independent hypotheses),
+            # artifact hash. None when the check is disabled or the test backend is used.
+            "capture_readiness": readiness,
             "capture_quality": capture_quality(
                 len(items), prog.registered_ids, len(prog.points),
                 n_duplicates_dropped=sum(1 for s in skipped_evidence if "duplicate" in s.get("reason", "")),
@@ -1285,9 +1340,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     "colmap_session": prog.stage_facts.get("colmap_session"),
                     # per-camera support and structured findings; None for the single-image fallback (no multi-view result)
                     "diagnostics": prog.stage_facts.get("reconstruction_diagnostics"),
+                    "bundle_adjustment": prog.stage_facts.get("bundle_adjustment"),
                     # what the bounded correction loop would do (recommendation only; nothing was applied to this version)
                     "correction_plan": prog.stage_facts.get("correction_plan"),
                 },
+                **({"capture_readiness": capture_readiness.stage_entry(readiness)} if readiness else {}),
                 "scale": {"state": prog.scale_state, "meters_per_unit": prog.meters_per_unit,
                           "references": [{"evidence_id_a": b.evidence_id_a, "evidence_id_b": b.evidence_id_b,
                                           "distance_m": b.distance_m, "method": b.method} for b in baselines],
@@ -1402,115 +1459,30 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     from engine.hardware.admission import StageAdmission
     from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
     from engine.pipeline.stages.runner import StageCancelled, run_stages
-    from apps.api import spatial_global_stage as _sg
 
-    # opt-in, default OFF: the default profile is untouched unless RE_SPATIAL_GLOBAL is set
-    spatial_enabled = os.environ.get("RE_SPATIAL_GLOBAL", "").strip().lower() in ("1", "true", "yes", "on")
-    profile_name = SPATIAL_PROFILE_NAME if (spatial_enabled or _sg.enabled()) else PROFILE_NAME
-    stages = build_stages(profile_name)
+    pipeline_profile = (
+        SPATIAL_PROFILE_NAME
+        if os.environ.get("RE_SPATIAL_GLOBAL", "").strip().lower() in {"1", "true", "yes", "on"}
+        else PROFILE_NAME
+    )
+    stages = build_stages(pipeline_profile)
     specs = [stage.spec for stage in stages]
-
-    # Per-job spatial inputs provider. Set up before run_stages so the spatial_global stage can call it
-    # lazily (after seg_reconstruct has populated ctx.state["ladder"] with poses and world). The closure
-    # captures job-scoped data; it is never module-global, so concurrent jobs never leak observations.
-    def _spatial_inputs_provider() -> dict | None:
-        """Build spatial_inputs.v1 from the job's reconstructed evidence and adapt it for the optimizer.
-
-        Reads ctx.state["ladder"] (set by seg_reconstruct) for camera poses and the WorldIR, plus the
-        scale baselines and intrinsics already resolved for this job. Returns None when there is nothing
-        usable -- the stage then skips honestly rather than fabricating geometry or poses.
-        """
-        ladder = ctx.state.get("ladder")
-        if ladder is None:
-            return None
-        prog = getattr(ladder, "prog", None)
-        if prog is None or not getattr(prog, "camera_poses", None):
-            return None
-
-        # Cameras: evidence_id -> (position, quaternion wxyz) from COLMAP registration.
-        cameras: dict[str, CameraInput] = {}
-        for eid, pos, rot in prog.camera_poses:
-            if not (len(pos) == 3 and len(rot) == 4):
-                continue
-            cameras[eid] = CameraInput(
-                camera_id=eid, image_id=eid, source_uri=str(eid),
-                position_m=(float(pos[0]), float(pos[1]), float(pos[2])),
-                orientation_wxyz=(float(rot[0]), float(rot[1]), float(rot[2]), float(rot[3])),
-                intrinsics=None, pose_source="registered",
-            )
-
-        # Structural observations: WorldIR entities whose custom_properties carry a wall_slab dict.
-        world = getattr(prog, "world", None)
-        structural: list[StructuralInput] = []
-        if world is not None:
-            for eid, ent in getattr(world, "entities", {}).items():
-                cp = getattr(ent, "custom_properties", None) or {}
-                slab = cp.get("wall_slab")
-                if not isinstance(slab, dict):
-                    continue
-                start = slab.get("start_xyz_m"); end = slab.get("end_xyz_m")
-                sigma = slab.get("measurement_uncertainty_m")
-                if not (isinstance(start, (list, tuple)) and len(start) == 3 and
-                        isinstance(end, (list, tuple)) and len(end) == 3 and
-                        isinstance(sigma, (int, float)) and sigma > 0):
-                    continue
-                structural.append(StructuralInput(
-                    observation_id=eid, kind="wall_slab", label=ent.type.value if hasattr(ent.type, "value") else str(ent.type),
-                    evidence_id=eid, payload=dict(slab),
-                ))
-
-        # Scale state: metric only when we have measured baselines (operator-measured distances).
-        # baselines is a nonlocal set during seg_reconstruct; relative/SFM-gauge is never promoted.
-        is_metric = bool(baselines)
-        si = SpatialInputsV1(
-            run_id=job.id,
-            scale_state=ScaleStateInput(
-                basis="metric_calibrated" if is_metric else "relative_uncalibrated",
-                unit="metres" if is_metric else "relative",
-                is_metric=is_metric,
-            ),
-            cameras=tuple(cameras.values()),
-            observations=(),
-            structural_observations=tuple(structural),
-            cross_view_associations=(), relationships=(), room_hypotheses=(),
-            storey_id=None,
-            provenance={"producer": "reconstruction.job.spatial_inputs_provider", "frame": "world"},
-        )
-        inputs, rejected = adapt_spatial_inputs_v1(si)
-        if rejected:
-            log.info("spatial provider: %d observation(s) rejected for job %s", len(rejected), job.id)
-        return inputs
-
-    def _spatial_store_opener():
-        """Open the spatial-global WorldStore for this job's (team, world). Called lazily by the
-        spatial_global stage so the DB session is available and the world id is known."""
-        from worldstore.store import WorldStore
-        root = os.environ.get("WORLDSTORE_ROOT", "./data/worldstore")
-        session_row = aw(db.get(Session, job.entity_id))
-        if session_row is None or not session_row.world_id:
-            return None
-        w = aw(db.get(World, session_row.world_id))
-        if w is None:
-            return None
-        store = WorldStore(Path(root) / "spatial-global" / w.team_id / w.id)
-        versions = store.list_versions()
-        return store, (versions[-1].version_id if versions else None)
-
+    from apps.api import spatial_global_stage as _spatial_global
     ctx = StageContext(
         job_id=job.id, workdir=Path(tempfile.gettempdir()), artifacts={}, params={"session_id": job.entity_id},
-        state={"segments": {
-            "evidence_resolve": seg_evidence_resolve, "evidence_quality": seg_evidence_quality,
-            "reconstruct": seg_reconstruct, "compile_validate": seg_compile_validate,
-            "changeset_commit": seg_changeset_commit,
-        }, "spatial_inputs_provider": _spatial_inputs_provider if spatial_enabled else None,
-        "spatial_store_opener": _spatial_store_opener if spatial_enabled else None, "job_obj": job},
+        state={
+            "segments": {
+                "evidence_resolve": seg_evidence_resolve, "evidence_quality": seg_evidence_quality,
+                "reconstruct": seg_reconstruct, "compile_validate": seg_compile_validate,
+                "changeset_commit": seg_changeset_commit,
+            },
+            "job_obj": job,
+            "spatial_inputs_provider": lambda: _spatial_global.inputs_for_job(job),
+            "spatial_store_opener": lambda: _spatial_global.open_store(
+                os.environ.get("WORLDSTORE_ROOT", "./data/worldstore"), world.team_id, world.id
+            ),
+        },
     )
-    if profile_name == SPATIAL_PROFILE_NAME:
-        ctx.params["spatial_solver"] = _sg.solver()
-        ctx.state["spatial_inputs"] = _sg.inputs_for_job(job)   # None until a perception producer registers spatial_inputs.v1
-        # opened lazily, when the stage runs: the world is only bound by then (segments load it)
-        ctx.state["spatial_store_opener"] = lambda: _sg.open_store(
-            os.environ.get("WORLDSTORE_ROOT", "./data/worldstore"), world.team_id, world.id)
     ended = [0]
 
     cancel_before = {"evidence_resolve", "evidence_quality", "reconstruct", "compile_validate"}
@@ -1533,7 +1505,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                                   versions={s.name: s.version for s in specs}),
                 abandoned),
             should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
-            pipeline_profile=profile_name, pipeline_version=PIPELINE_VERSION,
+            pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
             stage_timeouts=_stage_timeouts(),
             admission=StageAdmission.from_env(),  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
         )
@@ -1542,8 +1514,6 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         manifest = await asyncio.to_thread(drive)
     except StageCancelled:
         raise _JobCancelled(f"job {job.id} cancelled by operator") from None
-    if ctx.state.get("spatial_facts"):
-        holder["spatial_global"] = ctx.state["spatial_facts"]
     if any(r.status == "failed" for r in manifest.stages):
         # the ORIGINAL exception (type, message, failure_kind, retryable) drives process_next_job's grading
         raise ctx.state.get("stage_exc") or RuntimeError(next(r.error for r in manifest.stages if r.status == "failed"))
@@ -1625,8 +1595,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "skipped_evidence": skipped_evidence,
         "scene_identity": scene_info,
         **({"evidence_world": holder["evidence_world"]} if holder.get("evidence_world") else {}),
-        **({"spatial_global": ctx.state.get("spatial_facts")} if ctx.state.get("spatial_facts") else {}),
-        **_sg.facts_for_report(holder.get("spatial_global")),
+        **_spatial_global.facts_for_report(ctx.state.get("spatial_facts")),
     }
     await db.commit()
     _notify_world_version(db, job, world, version_row.id)
@@ -1675,6 +1644,32 @@ def _registered_camera_poses(prog) -> list:
     return [p for p in prog.camera_poses if p[0] in registered]
 
 
+def _uniform_image_size(evidence_rows) -> tuple[int, int] | None:
+    """The shared (width, height) of every photo in ``evidence_rows``, or None.
+
+    Honesty rule: a single unknown size, one different size, or an empty
+    set means we cannot record one -- never a guess. Sizes come from
+    ``metadata_json["image_facts"]`` (measured by evidence.image_check).
+    """
+    sizes: list[tuple] = []
+    for ev in evidence_rows or []:
+        meta = getattr(ev, "metadata_json", None) or {}
+        facts = meta.get("image_facts") or {}
+        w = facts.get("width")
+        h = facts.get("height")
+        if isinstance(w, bool) or isinstance(h, bool):
+            return None
+        if not isinstance(w, (int, float)) or not isinstance(h, (int, float)) or w <= 0 or h <= 0:
+            return None
+        sizes.append((w, h))
+    if not sizes:
+        return None
+    first = sizes[0]
+    if any(s != first for s in sizes[1:]):
+        return None
+    return (int(first[0]), int(first[1]))
+
+
 def _render_cameras_json(camera_poses, scale_state: str, image_size) -> bytes:
     """Same JSON shape engine.pipeline.artifacts.write_cameras_json
     writes -- kept in sync with that module, in-memory."""
@@ -1684,7 +1679,7 @@ def _render_cameras_json(camera_poses, scale_state: str, image_size) -> bytes:
         "frame": "world (meters, +Y up after frame canonicalization)",
         "scale_state": scale_state,
         "rotation_convention": "camera-to-world quaternion (w, x, y, z)",
-        "image_size": list(image_size),
+        "image_size": list(image_size) if image_size else None,
         "cameras": [
             {"evidence_id": eid, "position_m": list(pos), "rotation_wxyz": list(rot)}
             for eid, pos, rot in camera_poses

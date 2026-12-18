@@ -8,13 +8,15 @@
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
+    "test:e2e:upload-stress": "node e2e/run-upload-stress.mjs",
+    "test:e2e:upload-stress:realistic": "node e2e/run-upload-stress.mjs --realistic",
     "test:contract":"node --experimental-strip-types --test \"tests/contract/*.test.mts\" && node tests/contract/sessions-proxy.contract.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",
     "maplibre-gl": "^6.10.0",
-    "next": "16.3.5",
+    "next": "16.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tailwind-merge": "^3.7.0",

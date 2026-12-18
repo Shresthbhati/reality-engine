@@ -103,8 +103,9 @@ def export_to_dae(
             if m.color_rgb:
                 rgb = m.color_rgb
                 if any(c > 1.0 for c in rgb):
-                    rgb = [c / 255.0 for c in rgb]
-                color = (float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
+                    color = (rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, 1.0)
+                else:
+                    color = (float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
         elif isinstance(entity.custom_properties, dict):
             app = entity.custom_properties.get("appearance")
             if isinstance(app, dict) and "color_rgb" in app:
@@ -142,8 +143,8 @@ def export_to_dae(
     # Build <library_geometries> and per-object <node> in scene
     for ent_id, ent_name, mat_name, verts, faces in exported_entities:
         geom_id = f"geom-{ent_id}"
-        geom = ET.SubElement(lib_geometries, "geometry", {"id": geom_id, "name": ent_name})
-        mesh = ET.SubElement(geom, "mesh")
+        geom_elem = ET.SubElement(lib_geometries, "geometry", {"id": geom_id, "name": ent_name})
+        mesh = ET.SubElement(geom_elem, "mesh")
 
         # Position source
         pos_id = f"{geom_id}-positions"

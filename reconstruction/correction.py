@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass, replace
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from reconstruction.backend.interface import ReconstructionResult
 from reconstruction.diagnostics import WEAK_OBSERVATIONS, analyze, bridged_groups, camera_support, sparse_points
@@ -199,7 +199,7 @@ def correct(
         if d["type"] in planned or d["type"] == "UNREGISTERED_IMAGE":
             continue
         planned.append(d["type"])
-        step = {"diagnostic": d["type"], "action": None, "status": SKIPPED, "reasons": []}
+        step: dict[str, Any] = {"diagnostic": d["type"], "action": None, "status": SKIPPED, "reasons": []}
         record["attempts"].append(step)
         mapped = EXECUTABLE.get(d["type"])
         if not d.get("safe_to_auto_correct") or not mapped or mapped[0] not in actions:

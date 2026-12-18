@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import gc
 import logging
-import math
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 
@@ -160,8 +160,9 @@ class TileBatchingScheduler:
 
         if len(pts) <= POINT_CLOUD_TILING_THRESHOLD:
             # Entire cloud fits into a single batch
-            min_pt = tuple(float(x) for x in np.min(pts, axis=0))
-            max_pt = tuple(float(x) for x in np.max(pts, axis=0))
+            lo, hi = np.min(pts, axis=0), np.max(pts, axis=0)
+            min_pt = (float(lo[0]), float(lo[1]), float(lo[2]))
+            max_pt = (float(hi[0]), float(hi[1]), float(hi[2]))
             return [SpatialTile("tile-all", min_pt, max_pt, len(pts), tuple(range(len(pts))))]
 
         # Spatial grid partition
@@ -178,8 +179,9 @@ class TileBatchingScheduler:
         tiles: List[SpatialTile] = []
         for (gx, gy, gz), indices in tile_dict.items():
             tile_pts = pts[indices]
-            b_min = tuple(float(x) for x in np.min(tile_pts, axis=0))
-            b_max = tuple(float(x) for x in np.max(tile_pts, axis=0))
+            lo, hi = np.min(tile_pts, axis=0), np.max(tile_pts, axis=0)
+            b_min = (float(lo[0]), float(lo[1]), float(lo[2]))
+            b_max = (float(hi[0]), float(hi[1]), float(hi[2]))
             t_id = f"tile-{gx}_{gy}_{gz}"
             tiles.append(SpatialTile(t_id, b_min, b_max, len(indices), tuple(indices)))
 
@@ -189,7 +191,7 @@ class TileBatchingScheduler:
 class HardwareExecutionOrchestrator:
     """Determines execution device, batch size, and precision based on available hardware."""
 
-    def __init__(self, budget: Optional[HardwareMemoryBudget] = None):
+    def __init__(self, budget: HardwareMemoryBudget | None = None):
         self.budget = budget or HardwareMemoryBudget()
 
     def select_execution_strategy(

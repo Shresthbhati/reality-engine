@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import type { WorldRow, SessionRow, EvidenceRow, WorldVersionRow } from "@/lib/types";
 import type { WorldIR, CamerasPayload } from "@/types/worldir";
 import { listWorlds, listWorldVersions } from "./worlds";
 import { listSessions } from "./sessions";
 import { listEvidence } from "./evidence";
 import { fetchWorldIR, fetchWorldPoints, fetchWorldCameras, fetchWorldReport } from "./worldir";
+import { useWorldStatus } from "./reconstructions";
+import { buildInteriorModel } from "@/lib/interior/model";
+import { classifyReconstruction } from "@/lib/interior/status";
 
 export interface UseApiResult<T> {
   data: T | null;
@@ -128,4 +131,48 @@ export function useWorldVersions(worldId: string | null, refreshKey?: string | n
       isCurrent: v.is_current ?? false,
     })) satisfies WorldVersionRow[];
   }, [worldId, refreshKey]);
+}
+
+/** Interior workspace data projected from the world's current persisted version. */
+export function useInterior(worldId: string | null) {
+  const [settledRefresh, setSettledRefresh] = useState(0);
+  const onSettled = useCallback(() => setSettledRefresh((n) => n + 1), []);
+  const { status: worldStatus, error: statusError, loading: statusLoading } = useWorldStatus(worldId, onSettled);
+  const versionId = worldStatus?.model?.version_id ?? null;
+  const resource = useApi(async () => {
+    if (!worldId) return { worldIR: null, report: null, versions: [] as WorldVersionRow[] };
+    const [worldIR, report, dtos] = await Promise.all([
+      fetchWorldIR(worldId, versionId),
+      fetchWorldReport(worldId),
+      listWorldVersions(worldId),
+    ]);
+    const versions = dtos.map((v) => ({
+      id: v.id,
+      worldId: v.world_id,
+      parentVersionId: v.parent_version_id ?? null,
+      label: v.created_at ?? v.id,
+      createdAt: v.created_at ?? v.id,
+      changeSummary: `${v.changed_entity_ids?.length ?? 0} entities changed`,
+      isCurrent: v.is_current ?? false,
+    })) satisfies WorldVersionRow[];
+    return { worldIR, report, versions };
+  }, [worldId, versionId, settledRefresh]);
+
+  const model = useMemo(
+    () => buildInteriorModel(resource.data?.worldIR ?? null, versionId),
+    [resource.data?.worldIR, versionId],
+  );
+  const status = useMemo(
+    () => classifyReconstruction(model, resource.data?.report ?? null, worldStatus?.job ?? null),
+    [model, resource.data?.report, worldStatus?.job],
+  );
+
+  return {
+    model,
+    status,
+    versions: resource.data?.versions ?? [],
+    isLoading: resource.isLoading || statusLoading,
+    error: resource.error ?? statusError,
+    refetch: resource.refetch,
+  };
 }

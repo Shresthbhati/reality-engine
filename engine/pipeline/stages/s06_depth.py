@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
+from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
 def refine_frame_from_dense(ctx: StageContext, result) -> dict | None:
@@ -54,10 +55,13 @@ class Depth:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_depth
 
+        ctx.check_cancel()  # before the depth model runs
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
-        outcome = run_depth(pose.result, pose.evidence_items, ctx.state["vertical_slice_options"],
-                            ctx.state["scale"].scale_state)
+        with rollback_on_abandon(result=pose.result):  # run_depth appends dense points to the reconstruction in place
+            outcome = run_depth(pose.result, pose.evidence_items, ctx.state["vertical_slice_options"],
+                                ctx.state["scale"].scale_state)
+            ctx.check_cancel()  # abandoned: the appended points are removed again, the frame refit and outcome never happen
         if outcome.facts and outcome.facts.get("dense_points"):
             refined = refine_frame_from_dense(ctx, pose.result)
             if refined is not None:

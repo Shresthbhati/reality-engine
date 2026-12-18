@@ -219,8 +219,8 @@ def segment_specialist(
         entity.extra_fields = {}
 
     ef = entity.extra_fields
-    mask_ref = ef.get("mask_ref")
-    has_mask = (isinstance(mask_ref, (int, float)) and not isinstance(mask_ref, bool) and mask_ref >= 0) or bool(ef.get("has_mask", False))
+    _mask_ref = ef.get("mask_ref")
+    has_mask = (isinstance(_mask_ref, (int, float)) and not isinstance(_mask_ref, bool) and _mask_ref >= 0) or bool(ef.get("has_mask", False))
     if has_mask:
         return False  # Already segmented
 

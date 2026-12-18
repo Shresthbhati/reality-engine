@@ -241,3 +241,31 @@ def test_camera_artifact_records_the_real_image_size_or_nothing():
     assert _uniform_image_size([NS(metadata_json={}), ev(960, 720)]) is None    # one unknown -> unrecorded
     assert json.loads(_render_cameras_json([], "relative", None))["image_size"] is None
     assert json.loads(_render_cameras_json([], "relative", (960, 720)))["image_size"] == [960, 720]
+
+
+def test_import_includes_subfolders_and_reports_non_media(api, isolated):
+    top = _photos(isolated / "room", 3)
+    sub = top / "north_wall" / "close"  # one subfolder per wall is a normal way to shoot a room
+    sub.mkdir(parents=True)
+    for i in (10, 11):  # different pixels from the top folder (identical files are a separate case)
+        cv2.imwrite(str(sub / f"w{i}.jpg"), _textured(i))
+    (top / "readme.txt").write_text("not media")
+    r = api.post("/api/reconstructions/from-path", json={"path": str(top)})
+    assert r.status_code == 202, r.text
+    assert len(r.json()["evidence"]) == 5
+    assert [x["name"] for x in r.json()["rejected"]] == ["readme.txt"]
+
+
+def test_import_with_byte_identical_and_corrupt_files_does_not_crash(api, isolated):
+    folder = _photos(isolated / "mixed", 2)
+    (folder / "corrupt.jpg").write_bytes(b"this is not a jpeg")
+    (folder / "dup.jpg").write_bytes((folder / "p0.jpg").read_bytes())  # same bytes as p0: was a 500 (UNIQUE checksum)
+    r = api.post("/api/reconstructions/from-path", json={"path": str(folder)})
+    assert r.status_code == 202, r.text
+    kept = sorted(e["name"] for e in r.json()["evidence"])
+    rej = {x["name"]: x["reason"] for x in r.json()["rejected"]}
+    # one of the two identical files is kept (whichever sorts first), the other is reported against it
+    twin = "dup.jpg" if "dup.jpg" in kept else "p0.jpg"
+    other = "p0.jpg" if twin == "dup.jpg" else "dup.jpg"
+    assert kept == sorted([twin, "p1.jpg"]) and set(rej) == {"corrupt.jpg", other}
+    assert f"identical to {twin}" in rej[other]

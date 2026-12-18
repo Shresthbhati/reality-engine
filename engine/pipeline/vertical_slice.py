@@ -731,6 +731,8 @@ def vertical_slice(
     options: Optional[VerticalSliceOptions] = None,
     *,
     stage_sink: Optional[dict] = None,
+    stage_admission=None,
+    stage_cancel=None,
 ) -> VerticalSliceResult:
     """Run photos -> SfM -> scale -> WorldIR. Raises VerticalSliceError
     (wrapping the underlying stage error) when a stage refuses honestly;
@@ -738,10 +740,19 @@ def vertical_slice(
 
     P108: this is the stage chain pose -> scale -> depth -> layout -> perception -> mesh -> dense -> detail -> finalize
     (``engine.pipeline.stages.ladder.run_fine_stages``, the one orchestration of the ``run_*`` functions below).
-    ``stage_sink``, when given, receives each stage's ``StageResult`` keyed by stage name as it finishes."""
+    ``stage_sink``, when given, receives each stage's ``StageResult`` keyed by stage name as it finishes.
+    ``stage_admission``, when given, is the rung's ``StageAdmission`` (measured fine-stage needs); when it is
+    None the process policy (``RE_MEMORY_ADMISSION``) is used over those needs, so direct CLI and development
+    callers are governed too. ``stage_cancel``, when given, is polled while an admission waits for memory."""
+    from engine.hardware.admission import StageAdmission, fine_stage_needs
     from engine.pipeline.stages.ladder import run_fine_stages
 
-    return run_fine_stages(evidence_items, options or VerticalSliceOptions(), stage_sink)
+    admission = stage_admission
+    if admission is None:
+        policy = StageAdmission.from_env()
+        admission = policy.for_needs(fine_stage_needs()) if policy is not None else None
+    return run_fine_stages(evidence_items, options or VerticalSliceOptions(), stage_sink,
+                           admission=admission, should_cancel=stage_cancel)
 
 
 @dataclass(frozen=True)

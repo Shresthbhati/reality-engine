@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec, current_cancel
+from engine.pipeline.stages.runner import StageCancelled
 
 
 @dataclass
@@ -56,9 +57,26 @@ def fine_chain() -> list:
     return [Pose, Scale, Depth, Layout, Perception, Mesh, Dense, Detail, Finalize]
 
 
-def run_fine_stages(evidence_items, options, sink: dict | None = None):
+def _refused(stage, adm) -> StageResult:
+    """The failed result of a stage admission refused. It is recorded (never a silent skip) and
+    carries the measured numbers that caused the refusal."""
+    now = datetime.now(timezone.utc)
+    return StageResult(
+        name=stage.spec.name, status="failed", inputs_hash="", outputs={},
+        metrics={**adm.metrics, "admission_refused": 1.0}, warnings=[],
+        error=f"admission refused: {adm.reason}", started_at=now, ended_at=now, peak_rss_mb=None,
+    )
+
+
+def run_fine_stages(evidence_items, options, sink: dict | None = None, admission=None, should_cancel=None):
     """The ladder's multi-view rung: ``vertical_slice(evidence_items, options)`` run as stages. Results land in ``sink``
-    keyed by stage name as each stage finishes."""
+    keyed by stage name as each stage finishes.
+
+    ``admission`` (engine.hardware.admission.StageAdmission), when given, is applied to each fine stage
+    with the measured fine-stage needs: a refused optional stage is recorded failed and the rung
+    continues without it, a refused required stage raises so the ladder falls back, and a degraded
+    decision is recorded with its quality effect (the stage becomes ``degraded``, never a silent
+    weaker success)."""
     clock: dict[str, float] = {}
     mark = [time.perf_counter()]
 
@@ -75,12 +93,31 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None):
     for cls in fine_chain():
         stage = cls()
         ctx.check_cancel()  # never start the next fine stage once abandoned
-        result = stage.run(ctx)
-        ctx.check_cancel()  # a stage that finished after abandonment is not published
-        if sink is not None:
-            sink[stage.spec.name] = result
-        for name in _LAPS_AFTER.get(stage.spec.name, ()):
-            lap(name)
+        adm = admission.admit(stage.spec.name, should_cancel) if admission is not None else None
+        if adm is not None and adm.decision == "cancelled":
+            raise StageCancelled(f"cancelled while waiting for memory before fine stage {stage.spec.name!r}")
+        try:
+            if adm is not None and adm.decision == "fail":
+                result = _refused(stage, adm)
+                if sink is not None:
+                    sink[stage.spec.name] = result
+                if stage.spec.required:
+                    raise RuntimeError(f"admission refused for required stage {stage.spec.name!r}: {adm.reason}")
+                continue
+            result = stage.run(ctx)
+            ctx.check_cancel()  # a stage that finished after abandonment is not published
+            if adm is not None and adm.decision == "degrade":
+                result.warnings.append(
+                    f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+                if result.status == "succeeded":
+                    result.status = "degraded"
+            if sink is not None:
+                sink[stage.spec.name] = result
+            for name in _LAPS_AFTER.get(stage.spec.name, ()):
+                lap(name)
+        finally:
+            if adm is not None:
+                adm.release()  # always: success, refusal, exception, cancellation
     return ctx.state["slice_result"]
 
 

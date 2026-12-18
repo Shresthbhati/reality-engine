@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import combine, facts_status
+from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
 class Dense:
@@ -23,15 +24,18 @@ class Dense:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_dense
 
+        ctx.check_cancel()  # before dense MVS / plane sweep / fusion
         started = datetime.now(timezone.utc)
         pose, layout = ctx.state["pose"], ctx.state["layout"]
-        outcome = run_dense(
-            pose.result, layout.world, layout.diagnostics, layout.compile_options, pose.evidence_items,
-            ctx.state["vertical_slice_options"], scale_state=ctx.state["scale"].scale_state,
-            meters_per_unit=ctx.state["scale"].meters_per_unit, frame_rotation=ctx.state["frame"].frame_record.rotation,
-            unit_k=ctx.state["frame"].unit_k, perception_facts=ctx.state["perception"].facts,
-            mesh_facts=ctx.state["mesh"].facts, lap=ctx.state.get("lap", lambda name: None),
-        )
+        with rollback_on_abandon(result=pose.result, world=layout.world):  # dense points and geometry are added in place
+            outcome = run_dense(
+                pose.result, layout.world, layout.diagnostics, layout.compile_options, pose.evidence_items,
+                ctx.state["vertical_slice_options"], scale_state=ctx.state["scale"].scale_state,
+                meters_per_unit=ctx.state["scale"].meters_per_unit, frame_rotation=ctx.state["frame"].frame_record.rotation,
+                unit_k=ctx.state["frame"].unit_k, perception_facts=ctx.state["perception"].facts,
+                mesh_facts=ctx.state["mesh"].facts, lap=ctx.state.get("lap", lambda name: None),
+            )
+            ctx.check_cancel()  # abandoned: appended points/geometry are removed, the layout world is never replaced
         ctx.state["dense"] = outcome
         ctx.state["layout"] = dataclasses.replace(layout, world=outcome.world, diagnostics=outcome.diagnostics)
         parts = [facts_status(outcome.dense_mvs_facts, "dense_mvs"),

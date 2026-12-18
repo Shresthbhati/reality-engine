@@ -344,6 +344,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 ### system
 
+- **`GET /api/system/process-metrics`**: Get Process Metrics
 - **`GET /api/system/tools`**: Get Tools
 - **`PUT /api/system/tools/colmap`**: Set Colmap Path
 - **`GET /api/system/verification`**: Get Verification

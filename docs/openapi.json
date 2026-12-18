@@ -8445,6 +8445,30 @@
         }
       }
     },
+    "/api/system/process-metrics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Process Metrics",
+        "description": "Peak/current process RSS and (where available) VRAM for this backend process.\n\nLocal-machine only. Returns nulls when psutil/torch are unavailable rather\nthan fabricating values.",
+        "operationId": "get_process_metrics_api_system_process_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Process Metrics Api System Process Metrics Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/intent": {
       "put": {
         "tags": [
@@ -20747,6 +20771,19 @@
             "exclusiveMinimum": 0.0,
             "title": "Time Budget S",
             "default": 30.0
+          },
+          "vram_budget_mb": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 24576.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vram Budget Mb"
           }
         },
         "type": "object",

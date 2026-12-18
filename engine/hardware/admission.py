@@ -2,7 +2,9 @@
 
 Before a stage runs, ``StageAdmission.admit`` reads available system RAM and free VRAM and compares them with the stage's
 declared estimate (``STAGE_NEEDS``; estimates, to be replaced by measured values from ``job_stage_runs`` -- see
-``scripts/profile_stage_rss.py``). The outcome is always explicit and recorded on the stage result:
+``scripts/profile_stage_rss.py``). Both readings are machine-wide and both comparisons keep headroom for everything else
+running on it (``RE_MEMORY_RESERVE_MB``, ``RE_VRAM_RESERVE_MB``): Reality Engine never assumes it owns the host. The
+outcome is always explicit and recorded on the stage result:
 
 * ``admit``  -- enough memory; the stage runs.
 * ``degrade`` -- not enough for the normal path but enough for the DECLARED fallback; the fallback and its quality effect are
@@ -25,6 +27,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable
+
+from engine.hardware.reservations import Reservation, ReservationBook, global_reservation_book
 
 MB = 1024 * 1024
 
@@ -50,6 +54,42 @@ STAGE_NEEDS: dict[str, StageNeed] = {
     "changeset_commit": StageNeed(ram_mb=200),
 }
 
+#: GPU memory the COLMAP patch-match dense stage was measured to use on the RTX 4050
+#: ("at most about 0.4 GiB of GPU memory", docs/audits/RTX4050_APPLICATION_COMPATIBILITY.md).
+DENSE_MVS_MEASURED_VRAM_MB = 391.0
+
+
+def fine_stage_needs() -> dict[str, StageNeed]:
+    """VRAM needs of the fine stages that run INSIDE the ``reconstruct`` rung.
+
+    ``engine.pipeline.stages.ladder.run_fine_stages`` executes depth, perception,
+    dense, ... in-process, so that is where they are admitted; the top-level
+    stages of the same names only REPORT the rung's results and do no work.
+
+    Every value is derived from an existing measurement, never estimated here:
+
+    * ``depth`` -- the larger depth backend's weights: ``MEASURED_VRAM_MB``
+      (``dpt_hybrid`` 680 MB, the default; ``depth_anything_v2_small_fp16`` 420 MB).
+    * ``perception`` -- the default grounded detector AND the SAM 2 mask source
+      are resident during the same pass, so their measured footprints add up:
+      ``grounding_dino_tiny_fp16`` 1700 MB + ``sam2_1_hiera_small_fp32`` 1670 MB.
+      The COCO Mask R-CNN path (``mask_rcnn`` 1550 MB) is smaller.
+    * ``dense`` -- no torch model; the measured COLMAP dense MVS figure above.
+
+    Only models with a measured entry are counted; activations and not-yet
+    measured models (e.g. the opt-in attribute pass) are not, so these are a
+    measured FLOOR for the stage, not a claim about its true peak.
+    """
+    from engine.hardware.model_pool import MEASURED_VRAM_MB
+
+    return {
+        "depth": StageNeed(vram_mb=max(MEASURED_VRAM_MB["dpt_hybrid"], MEASURED_VRAM_MB["depth_anything_v2_small_fp16"])),
+        "perception": StageNeed(
+            vram_mb=MEASURED_VRAM_MB["grounding_dino_tiny_fp16"] + MEASURED_VRAM_MB["sam2_1_hiera_small_fp32"]
+        ),
+        "dense": StageNeed(vram_mb=DENSE_MVS_MEASURED_VRAM_MB),
+    }
+
 
 @dataclass
 class MemorySnapshot:
@@ -62,13 +102,21 @@ class MemorySnapshot:
 @dataclass
 class Admission:
     stage: str
-    decision: str  # admit | degrade | fail   (``defer`` is internal: it resolves to one of these)
+    decision: str  # admit | degrade | cancelled | fail (``defer`` is internal: it resolves to one of these)
     reason: str
     fallback: str | None = None
     quality_effect: str | None = None
     waited_s: float = 0.0
     snapshot: MemorySnapshot | None = None
     metrics: dict[str, float] = field(default_factory=dict)
+    #: The atomic claim on memory this admission granted, if any. The caller MUST
+    #: release it when the stage ends -- on every path (success, refusal,
+    #: exception, timeout, cancellation).
+    reservation: Reservation | None = None
+
+    def release(self) -> bool:
+        """Release the reservation (idempotent). True only for the call that released it."""
+        return self.reservation.release() if self.reservation is not None else False
 
 
 # ---- readers (never raise; None = unknown) ----------------------------------------------------------------------------
@@ -141,20 +189,84 @@ def read_available_ram_mb() -> float | None:
     return None
 
 
-def read_free_vram_mb() -> tuple[float | None, str]:
-    """(free MB, source). Never imports torch; an already-imported CUDA torch wins, else nvidia-smi, else unknown."""
-    torch = sys.modules.get("torch")
+def _visible_gpu_indices() -> list[int] | None:
+    """CUDA_VISIBLE_DEVICES as physical indices, or None when unset/opaque (UUIDs, MIG).
+
+    The device the process will actually use is the FIRST visible one; reading GPU 0
+    blindly would report another card's free memory when the order is remapped.
+    """
+    raw = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if raw is None:
+        return None
+    parts = [p.strip() for p in raw.split(",") if p.strip()]
+    if not parts or any(not p.isdigit() for p in parts):
+        return None
+    return [int(p) for p in parts]
+
+
+def _select_free_vram(rows: dict[int, float], visible: list[int] | None) -> float | None:
+    """Free MB of the GPU this process would use: the first visible one, else GPU 0 (min index)."""
+    if not rows:
+        return None
+    if visible:
+        for idx in visible:
+            if idx in rows:
+                return rows[idx]
+    return rows[min(rows)]
+
+
+def _torch_free_vram_mb(torch) -> float | None:
     try:
         if torch is not None and torch.cuda.is_available():
-            return torch.cuda.mem_get_info()[0] / MB, "torch"
+            return torch.cuda.mem_get_info()[0] / MB
     except Exception:  # noqa: BLE001
         pass
+    return None
+
+
+def _nvidia_smi_free_vram_mb() -> float | None:
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=3, check=True).stdout.strip().splitlines()
-        return float(out[0].strip()), "nvidia-smi"
+        rows: dict[int, float] = {}
+        for line in out:
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 2 and parts[0].isdigit():
+                try:
+                    rows[int(parts[0])] = float(parts[1])
+                except ValueError:
+                    continue
+        return _select_free_vram(rows, _visible_gpu_indices())
     except Exception:  # noqa: BLE001 -- no NVIDIA driver / tool: unknown, not zero
-        return None, "unknown"
+        return None
+
+
+def read_free_vram_mb() -> tuple[float | None, str]:
+    """(free MB, source). Never imports torch.
+
+    Free memory is the DEVICE's free memory, so other processes' allocations are already
+    excluded -- and with several GPUs the reading follows CUDA_VISIBLE_DEVICES instead of
+    always reporting card 0.
+
+    Under Windows WDDM, ``torch.cuda.mem_get_info`` was measured to report the same free
+    VRAM whether another process held 0 or 5.5 GiB (RTX 4050 audit), so there nvidia-smi --
+    which sees the other process -- is preferred. Elsewhere an already-imported CUDA torch
+    is the cheapest accurate source.
+    """
+    torch = sys.modules.get("torch")
+    prefer_torch = sys.platform != "win32"
+    if prefer_torch:
+        free = _torch_free_vram_mb(torch)
+        if free is not None:
+            return free, "torch"
+    free = _nvidia_smi_free_vram_mb()
+    if free is not None:
+        return free, "nvidia-smi"
+    if not prefer_torch:
+        free = _torch_free_vram_mb(torch)
+        if free is not None:
+            return free, "torch"
+    return None, "unknown"
 
 
 def snapshot(want_vram: bool = True) -> MemorySnapshot:
@@ -208,26 +320,37 @@ class RssSampler:
 
 # ---- policy -----------------------------------------------------------------------------------------------------------
 
-def _shortfall(need_ram: float, need_vram: float, snap: MemorySnapshot, reserve_mb: float) -> list[str]:
+def _shortfall(need_ram: float, need_vram: float, snap: MemorySnapshot, reserve_mb: float,
+               vram_reserve_mb: float = 0.0) -> list[str]:
+    """The reasons the stage does not fit, with the measured numbers.
+
+    Both reserves exist because this process shares the machine: `reserve_mb` keeps
+    the OS/other processes alive, `vram_reserve_mb` leaves room for the display and
+    other GPU clients that may grow while the stage runs.
+    """
     out = []
     if need_ram > 0 and snap.avail_ram_mb is not None and snap.avail_ram_mb - reserve_mb < need_ram:
         out.append(f"RAM: need {need_ram:.0f} MB + {reserve_mb:.0f} MB reserve, {snap.avail_ram_mb:.0f} MB available")
     if need_vram > 0:
         if snap.free_vram_mb is None:
             out.append(f"VRAM: need {need_vram:.0f} MB but no GPU memory reading is available ({snap.vram_source})")
-        elif snap.free_vram_mb < need_vram:
-            out.append(f"VRAM: need {need_vram:.0f} MB, {snap.free_vram_mb:.0f} MB free")
+        elif snap.free_vram_mb - vram_reserve_mb < need_vram:
+            out.append(f"VRAM: need {need_vram:.0f} MB + {vram_reserve_mb:.0f} MB reserve, {snap.free_vram_mb:.0f} MB free")
     return out
 
 
 class StageAdmission:
     def __init__(self, *, mode: str = "enforce", needs: dict[str, StageNeed] | None = None, reserve_mb: float = 768.0,
+                 vram_reserve_mb: float = 512.0,
                  max_wait_s: float = 30.0, poll_s: float = 2.0, reader: Callable[[], MemorySnapshot] | None = None,
                  sleep: Callable[[float], None] = time.sleep, release: Callable[[], None] = release_resources,
-                 sampler_interval_s: float = 0.1) -> None:
+                 sampler_interval_s: float = 0.1, book: ReservationBook | None = None) -> None:
         self.mode, self.needs, self.reserve_mb = mode, STAGE_NEEDS if needs is None else needs, reserve_mb
+        self.vram_reserve_mb = vram_reserve_mb
         self.max_wait_s, self.poll_s, self._reader, self._sleep, self.release = max_wait_s, poll_s, reader, sleep, release
         self.sampler_interval_s = sampler_interval_s
+        # One ledger per process by default, so every job's admission spends from the same pool.
+        self.book = book if book is not None else global_reservation_book()
 
     @classmethod
     def from_env(cls, **kw) -> "StageAdmission | None":
@@ -243,7 +366,16 @@ class StageAdmission:
             except ValueError:
                 return default
 
-        return cls(mode=mode, reserve_mb=num("RE_MEMORY_RESERVE_MB", 768.0), max_wait_s=num("RE_ADMISSION_MAX_WAIT_S", 30.0), **kw)
+        return cls(mode=mode, reserve_mb=num("RE_MEMORY_RESERVE_MB", 768.0), vram_reserve_mb=num("RE_VRAM_RESERVE_MB", 512.0), max_wait_s=num("RE_ADMISSION_MAX_WAIT_S", 30.0), **kw)
+
+    def for_needs(self, needs: dict[str, StageNeed]) -> StageAdmission:
+        """A second policy over another need map (e.g. the rung's fine stages), sharing this
+        one's mode, reserves and limits -- so every admission in a job obeys one policy."""
+        return StageAdmission(
+            mode=self.mode, needs=needs, reserve_mb=self.reserve_mb, vram_reserve_mb=self.vram_reserve_mb,
+            max_wait_s=self.max_wait_s, poll_s=self.poll_s, reader=self._reader, sleep=self._sleep,
+            release=self.release, sampler_interval_s=self.sampler_interval_s, book=self.book,
+        )
 
     def after_stage(self, stage: str, rss_before: float | None, rss_after: float | None, failed: bool) -> bool:
         """Release resources after a stage. A full ``gc.collect`` holds the GIL (it stalls the API's event loop for hundreds of ms on
@@ -256,36 +388,108 @@ class StageAdmission:
             return True
         return False
 
-    def admit(self, stage: str) -> Admission:
+    def _headroom_after_reserve(self, snap: MemorySnapshot, reservation: Reservation) -> bool:
+        """Re-check live availability with the claim held: did memory shrink between the reading and
+        the reservation (another process grew)? The claim counts against the snapshot, so the
+        reserves must still be intact."""
+        if reservation.ram_mb > 0 and snap.avail_ram_mb is not None:
+            if snap.avail_ram_mb - self.book.reserved_ram_mb - self.reserve_mb < 0:
+                return False
+        if reservation.vram_mb > 0:
+            if snap.free_vram_mb is None:
+                return False
+            if snap.free_vram_mb - self.book.reserved_vram_mb - self.vram_reserve_mb < 0:
+                return False
+        return True
+
+    def admit(self, stage: str, should_cancel: Callable[[], bool] | None = None,
+              owner: str | None = None) -> Admission:
+        """Decide whether ``stage`` may run, and atomically claim its memory if so.
+
+        The claim is taken from the process-wide book, so simultaneous admissions
+        cannot all pass on the same reported free memory. Waiting is bounded by
+        ``max_wait_s``, re-reads live availability every poll, and stops as soon as
+        ``should_cancel`` reports true (decision ``cancelled``, no claim). A claim
+        is re-checked against a fresh reading before it is kept: if availability
+        shrank in between, it is released and the wait continues -- a stale good
+        reading never turns into a false admit.
+
+        The caller owns the returned ``Admission.reservation`` and must release it
+        when the stage ends, on every path.
+        """
         need = self.needs.get(stage, StageNeed())
         self._read = self._reader or (lambda: snapshot(want_vram=need.vram_mb > 0 or need.fallback_vram_mb > 0))
+        owner = owner or stage
         snap = self._read()
         waited = 0.0
-        problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb)
+        problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb, self.vram_reserve_mb)
         metrics = {"admission_need_ram_mb": need.ram_mb, "admission_need_vram_mb": need.vram_mb}
-        if self.mode == "record" or not problems:
-            adm = Admission(stage, "admit", "within budget" if not problems else f"record mode, would refuse: {'; '.join(problems)}")
-        else:
-            adm = None
-            while adm is None:
-                if need.fallback and not _shortfall(need.fallback_ram_mb, need.fallback_vram_mb, snap, self.reserve_mb):
-                    adm = Admission(stage, "degrade", f"normal path does not fit ({'; '.join(problems)}); using fallback {need.fallback!r}",
-                                    need.fallback, need.quality_effect or "reduced quality; see fallback")
-                    break
-                if waited >= self.max_wait_s:
-                    adm = Admission(stage, "fail", f"insufficient memory after waiting {waited:.0f}s: {'; '.join(problems)}")
-                    break
-                self.release()                       # a stage that just ended may still hold memory
-                self._sleep(self.poll_s)
-                waited += self.poll_s
-                snap = self._read()
-                problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb)
-                if not problems:
-                    adm = Admission(stage, "admit", f"admitted after waiting {waited:.0f}s for memory")
+        adm: Admission | None = None
+        while adm is None:
+            if should_cancel is not None and should_cancel():
+                adm = Admission(stage, "cancelled", "cancelled while waiting for memory")
+                break
+            fallback_fits = bool(need.fallback) and not _shortfall(
+                need.fallback_ram_mb, need.fallback_vram_mb, snap, self.reserve_mb, self.vram_reserve_mb)
+            if self.mode == "record":
+                # Measurement mode: never refuses, never waits. It still claims when
+                # it can, so the ledger shows what the work would have held.
+                adm = Admission(
+                    stage, "admit",
+                    "within budget" if not problems else f"record mode, would refuse: {'; '.join(problems)}",
+                    reservation=self.book.try_reserve(
+                        owner=owner, stage=stage, ram_mb=need.ram_mb, vram_mb=need.vram_mb, snapshot=snap,
+                        reserve_ram_mb=self.reserve_mb, reserve_vram_mb=self.vram_reserve_mb),
+                )
+                break
+            if not problems or fallback_fits:
+                use_fallback = bool(problems)
+                ram = need.fallback_ram_mb if use_fallback else need.ram_mb
+                vram = need.fallback_vram_mb if use_fallback else need.vram_mb
+                reservation = self.book.try_reserve(
+                    owner=owner, stage=stage, ram_mb=ram, vram_mb=vram, snapshot=snap,
+                    reserve_ram_mb=self.reserve_mb, reserve_vram_mb=self.vram_reserve_mb)
+                if reservation is not None:
+                    fresh = self._read()
+                    if self._headroom_after_reserve(fresh, reservation):
+                        snap = fresh
+                        if use_fallback:
+                            adm = Admission(
+                                stage, "degrade",
+                                f"normal path does not fit ({'; '.join(problems)}); using fallback {need.fallback!r}",
+                                need.fallback, need.quality_effect or "reduced quality; see fallback",
+                                reservation=reservation)
+                        else:
+                            reason = (f"admitted after waiting {waited:.0f}s for memory" if waited > 0 and not problems
+                                      else "within budget" if not problems
+                                      else f"record mode, would refuse: {'; '.join(problems)}")
+                            adm = Admission(stage, "admit", reason, reservation=reservation)
+                        break
+                    # Availability shrank between the reading and the claim: give it
+                    # back and keep waiting -- never keep a claim the machine lost.
+                    reservation.release()
+                    snap = fresh
+                    problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb, self.vram_reserve_mb)
+                # else: another admission holds the memory; the bounded wait decides.
+            if waited >= self.max_wait_s:
+                adm = Admission(stage, "fail", f"insufficient memory after waiting {waited:.0f}s: {'; '.join(problems)}")
+                break
+            self.release()                       # a stage that just ended may still hold memory
+            self._sleep(self.poll_s)
+            waited += self.poll_s
+            snap = self._read()
+            problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb, self.vram_reserve_mb)
         adm.waited_s, adm.snapshot = waited, snap
         for k, v in (("avail_ram_before_mb", snap.avail_ram_mb), ("rss_before_mb", snap.rss_mb), ("free_vram_before_mb", snap.free_vram_mb)):
             if v is not None:
                 metrics[k] = round(v, 1)
+        ledger = self.book.snapshot()
+        metrics["admission_reserved_ram_mb"] = ledger["reserved_ram_mb"]
+        metrics["admission_reserved_vram_mb"] = ledger["reserved_vram_mb"]
+        if snap.avail_ram_mb is not None:
+            metrics["admission_headroom_ram_mb"] = round(snap.avail_ram_mb - ledger["reserved_ram_mb"], 1)
+        if snap.free_vram_mb is not None:
+            metrics["admission_headroom_vram_mb"] = round(snap.free_vram_mb - ledger["reserved_vram_mb"], 1)
         metrics["admission_waited_s"] = waited
         adm.metrics = metrics
         return adm

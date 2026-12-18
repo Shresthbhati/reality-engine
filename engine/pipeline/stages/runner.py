@@ -5,7 +5,7 @@ import contextlib
 from datetime import datetime, timezone
 from typing import Callable, Mapping, Protocol, Sequence
 
-from engine.hardware.admission import RssSampler, StageAdmission, read_rss_mb
+from engine.hardware.admission import RssSampler, StageAdmission, read_available_ram_mb, read_rss_mb
 from engine.pipeline.stages.base import (
     RunManifest,
     Stage,
@@ -51,6 +51,15 @@ def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None)
         raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
+
+
+def _memory_exhaustion(exc: BaseException) -> bool:
+    """Whether this exception is the process running out of RAM/VRAM (availability changed
+    while the stage ran), not a logic error. Classified, never swallowed: the stage stays failed."""
+    if isinstance(exc, MemoryError):  # also numpy's _ArrayMemoryError
+        return True
+    text = str(exc).lower()
+    return "out of memory" in text or "bad_alloc" in text
 
 
 def _cache_result_valid(hit, spec, declared, ctx, inputs_hash: str, manifest) -> bool:
@@ -140,51 +149,75 @@ def run_stages(
             if on_start:
                 on_start(spec)
             started = datetime.now(timezone.utc)
-            adm = admission.admit(spec.name) if admission is not None else None  # memory-aware admission (engine.hardware.admission)
+            adm = (admission.admit(spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}")
+                   if admission is not None else None)  # memory-aware admission with an atomic reservation
             if adm is not None:
                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
-            attempt = 1
-            rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
-            if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip
-                result = StageResult(
-                    name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={**adm.metrics, "admission_refused": 1.0},
-                    warnings=[], error=f"admission refused: {adm.reason}", started_at=started,
-                    ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
-                )
-            else:
-                attempts = 1 + (max(0, spec.retries) if spec.idempotent else 0)  # a non-idempotent stage is never re-run
-                sampler = RssSampler(admission.sampler_interval_s) if admission is not None else contextlib.nullcontext()
-                with sampler:
-                    for attempt in range(1, attempts + 1):
-                        try:
-                            result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name))
-                            result.inputs_hash = inputs_hash
-                            break
-                        except Exception as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
-                            result = StageResult(
-                                name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
-                                warnings=[], error=repr(exc), started_at=started,
-                                ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
-                            )
-                            if isinstance(exc, StageTimeout):
-                                result.metrics["timed_out"] = 1.0
-                                break  # an abandoned stage is never retried
-                            if should_cancel():
+                if adm.decision == "cancelled":
+                    raise StageCancelled(f"cancelled while waiting for memory before stage {spec.name!r}")
+            try:
+                attempt = 1
+                rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
+                if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip
+                    result = StageResult(
+                        name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={**adm.metrics, "admission_refused": 1.0},
+                        warnings=[], error=f"admission refused: {adm.reason}", started_at=started,
+                        ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
+                    )
+                else:
+                    attempts = 1 + (max(0, spec.retries) if spec.idempotent else 0)  # a non-idempotent stage is never re-run
+                    sampler = RssSampler(admission.sampler_interval_s) if admission is not None else contextlib.nullcontext()
+                    with sampler:
+                        for attempt in range(1, attempts + 1):
+                            try:
+                                result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name))
+                                result.inputs_hash = inputs_hash
                                 break
+                            except Exception as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
+                                if isinstance(exc, StageCancelled):
+                                    raise  # a cancellation is not a stage failure: the job must stop as cancelled
+                                result = StageResult(
+                                    name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
+                                    warnings=[], error=repr(exc), started_at=started,
+                                    ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
+                                )
+                                if isinstance(exc, StageTimeout):
+                                    result.metrics["timed_out"] = 1.0
+                                    break  # an abandoned stage is never retried
+                                if _memory_exhaustion(exc):
+                                    # Another process can take memory while this stage runs.
+                                    # Record that as a resource failure with the measured
+                                    # numbers -- never as a generic crash, never as success.
+                                    result.metrics["memory_exhausted"] = 1.0
+                                    avail = read_available_ram_mb()
+                                    if avail is not None:
+                                        result.metrics["avail_ram_at_failure_mb"] = round(avail, 1)
+                                    result.error = (
+                                        f"memory exhausted during stage {spec.name!r} (available RAM "
+                                        f"{'unknown' if avail is None else f'{avail:.0f} MB'}): {exc!r}"
+                                    )
+                                if should_cancel():
+                                    break
+                    if adm is not None:
+                        rss_after = read_rss_mb()
+                        admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
+                        rss_after = read_rss_mb()
+                        result.metrics.update(adm.metrics)
+                        if rss_after is not None:
+                            result.metrics["rss_after_mb"] = round(rss_after, 1)
+                        result.peak_rss_mb = sampler.peak_mb
+                        if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
+                            result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+                            if result.status == "succeeded":
+                                result.status = "degraded"
+                if attempt > 1:
+                    result.metrics["attempts"] = float(attempt)
+            finally:
+                # The claim is given back on every path: success, refusal, exception,
+                # timeout, cancellation. A timed-out stage's thread is abandoned (it
+                # cannot be killed), which is documented in _run_with_deadline.
                 if adm is not None:
-                    rss_after = read_rss_mb()
-                    admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
-                    rss_after = read_rss_mb()
-                    result.metrics.update(adm.metrics)
-                    if rss_after is not None:
-                        result.metrics["rss_after_mb"] = round(rss_after, 1)
-                    result.peak_rss_mb = sampler.peak_mb
-                    if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
-                        result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
-                        if result.status == "succeeded":
-                            result.status = "degraded"
-            if attempt > 1:
-                result.metrics["attempts"] = float(attempt)
+                    adm.release()
             missing = [n for n in spec.requires_outputs if n not in result.outputs]
             if result.status in ("succeeded", "degraded") and missing:  # success is never reported with required outputs absent
                 result.status, result.error = "failed", f"required outputs missing: {', '.join(missing)}"

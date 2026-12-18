@@ -1,0 +1,246 @@
+{
+  "benchmark": "concurrent_admission",
+  "timestamp": "2026-12-18T11:21:20Z",
+  "workers": 6,
+  "rounds": 5,
+  "workload": "perception",
+  "quality_profile": {
+    "dense_display_tier": "fast (product default)",
+    "REALITY_DENSE_QUALITY": null,
+    "RE_MEMORY_ADMISSION": "enforce",
+    "note": "admission needs do not depend on this tier; it is recorded so results are comparable"
+  },
+  "need_source": "engine.hardware.admission.fine_stage_needs() -> MEASURED_VRAM_MB + RTX 4050 dense-MVS audit",
+  "rounds_data": [
+    {
+      "round": 0,
+      "workload": "perception",
+      "need": {
+        "ram_mb": 0.0,
+        "vram_mb": 3370.0
+      },
+      "reading": {
+        "ram_mb": 977.1171875,
+        "ram_scope": "system-wide available RAM (all processes excluded already)",
+        "vram_mb": 5846.0,
+        "vram_scope": "whole-device free VRAM via nvidia-smi (all processes excluded already)"
+      },
+      "governed": {
+        "granted": 1,
+        "refused": 5,
+        "decisions": {
+          "fail": 5,
+          "admit": 1
+        },
+        "latency_ms": {
+          "min": 56.655,
+          "median": 58.265,
+          "max": 58.777,
+          "stdev": 0.769
+        }
+      },
+      "naive": {
+        "granted": 6,
+        "refused": 0,
+        "decisions": {
+          "admit": 6
+        },
+        "latency_ms": {
+          "min": 0.003,
+          "median": 0.005,
+          "max": 0.012,
+          "stdev": 0.004
+        }
+      }
+    },
+    {
+      "round": 1,
+      "workload": "perception",
+      "need": {
+        "ram_mb": 0.0,
+        "vram_mb": 3370.0
+      },
+      "reading": {
+        "ram_mb": 987.54296875,
+        "ram_scope": "system-wide available RAM (all processes excluded already)",
+        "vram_mb": 5812.0,
+        "vram_scope": "whole-device free VRAM via nvidia-smi (all processes excluded already)"
+      },
+      "governed": {
+        "granted": 1,
+        "refused": 5,
+        "decisions": {
+          "fail": 5,
+          "admit": 1
+        },
+        "latency_ms": {
+          "min": 59.331,
+          "median": 60.025,
+          "max": 60.36,
+          "stdev": 0.384
+        }
+      },
+      "naive": {
+        "granted": 6,
+        "refused": 0,
+        "decisions": {
+          "admit": 6
+        },
+        "latency_ms": {
+          "min": 0.002,
+          "median": 0.003,
+          "max": 0.007,
+          "stdev": 0.002
+        }
+      }
+    },
+    {
+      "round": 2,
+      "workload": "perception",
+      "need": {
+        "ram_mb": 0.0,
+        "vram_mb": 3370.0
+      },
+      "reading": {
+        "ram_mb": 926.078125,
+        "ram_scope": "system-wide available RAM (all processes excluded already)",
+        "vram_mb": 5810.0,
+        "vram_scope": "whole-device free VRAM via nvidia-smi (all processes excluded already)"
+      },
+      "governed": {
+        "granted": 1,
+        "refused": 5,
+        "decisions": {
+          "fail": 5,
+          "admit": 1
+        },
+        "latency_ms": {
+          "min": 65.789,
+          "median": 66.327,
+          "max": 72.408,
+          "stdev": 2.551
+        }
+      },
+      "naive": {
+        "granted": 6,
+        "refused": 0,
+        "decisions": {
+          "admit": 6
+        },
+        "latency_ms": {
+          "min": 0.003,
+          "median": 0.006,
+          "max": 0.008,
+          "stdev": 0.002
+        }
+      }
+    },
+    {
+      "round": 3,
+      "workload": "perception",
+      "need": {
+        "ram_mb": 0.0,
+        "vram_mb": 3370.0
+      },
+      "reading": {
+        "ram_mb": 901.2890625,
+        "ram_scope": "system-wide available RAM (all processes excluded already)",
+        "vram_mb": 5810.0,
+        "vram_scope": "whole-device free VRAM via nvidia-smi (all processes excluded already)"
+      },
+      "governed": {
+        "granted": 1,
+        "refused": 5,
+        "decisions": {
+          "fail": 5,
+          "admit": 1
+        },
+        "latency_ms": {
+          "min": 59.853,
+          "median": 60.403,
+          "max": 60.809,
+          "stdev": 0.338
+        }
+      },
+      "naive": {
+        "granted": 6,
+        "refused": 0,
+        "decisions": {
+          "admit": 6
+        },
+        "latency_ms": {
+          "min": 0.003,
+          "median": 0.004,
+          "max": 0.008,
+          "stdev": 0.002
+        }
+      }
+    },
+    {
+      "round": 4,
+      "workload": "perception",
+      "need": {
+        "ram_mb": 0.0,
+        "vram_mb": 3370.0
+      },
+      "reading": {
+        "ram_mb": 836.96875,
+        "ram_scope": "system-wide available RAM (all processes excluded already)",
+        "vram_mb": 5810.0,
+        "vram_scope": "whole-device free VRAM via nvidia-smi (all processes excluded already)"
+      },
+      "governed": {
+        "granted": 1,
+        "refused": 5,
+        "decisions": {
+          "admit": 1,
+          "fail": 5
+        },
+        "latency_ms": {
+          "min": 50.817,
+          "median": 62.881,
+          "max": 63.364,
+          "stdev": 4.965
+        }
+      },
+      "naive": {
+        "granted": 6,
+        "refused": 0,
+        "decisions": {
+          "admit": 6
+        },
+        "latency_ms": {
+          "min": 0.002,
+          "median": 0.004,
+          "max": 0.008,
+          "stdev": 0.002
+        }
+      }
+    }
+  ],
+  "summary": {
+    "governed_granted_mean": 1,
+    "naive_granted_mean": 6,
+    "overcommit_prevented_mean": 5,
+    "governed_granted_range": [
+      1,
+      1
+    ],
+    "timing_variability_ms": {
+      "governed_stdev_by_round": [
+        0.769,
+        0.384,
+        2.551,
+        0.338,
+        4.965
+      ],
+      "naive_stdev_by_round": [
+        0.004,
+        0.002,
+        0.002,
+        0.002,
+        0.002
+      ]
+    }
+  }
+}

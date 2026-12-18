@@ -145,6 +145,12 @@ async def status(db: AsyncSession = Depends(get_db)) -> dict:
 
     storage_info = measure_storage_usage()
 
+    import asyncio
+    from engine.hardware.admission import read_resource_snapshot
+
+    resources = await asyncio.to_thread(read_resource_snapshot)
+    resources["measured_at"] = utcnow().isoformat()
+
     reconstruction = False
     try:
         import reconstruction.orchestrator  # noqa: F401
@@ -156,6 +162,7 @@ async def status(db: AsyncSession = Depends(get_db)) -> dict:
         "worker": "running",
         "counts": counts,
         "storage": storage_info,
+        "resources": resources,
         "backends": {"reconstruction": reconstruction},
     }
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from threading import Event
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +49,8 @@ class StageContext:
     params: dict
     state: dict = field(default_factory=dict)  # in-memory objects shared within one process
     log: Callable[[str], None] = lambda msg: None
+    cancellation_event: Event = field(default_factory=Event)
+    """Thread-safe cooperative cancellation signal; stages poll ``is_set()`` at safe boundaries."""
 
 
 class Stage(Protocol):

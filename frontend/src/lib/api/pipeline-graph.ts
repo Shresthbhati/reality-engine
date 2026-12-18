@@ -20,6 +20,8 @@ export type NodeStatus =
   | "skipped"
   | "not-run";
 
+import type { JobAdmissionDto } from "./types";
+
 /** The job fields the view-model reads (GET /api/jobs/{id}). */
 export interface PipelineJob {
   id: string;
@@ -28,7 +30,8 @@ export interface PipelineJob {
   created_at?: string | null;
   started_at?: string | null;
   completed_at?: string | null;
-  payload?: { adopted?: boolean; unchanged?: boolean; version_id?: string | null } | null;
+  admission?: JobAdmissionDto | null;
+  payload?: { adopted?: boolean; unchanged?: boolean; version_id?: string | null; recovered_from?: string | null } | null;
 }
 
 export interface PipelineFact {

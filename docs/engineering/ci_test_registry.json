@@ -5646,11 +5646,11 @@
   },
   {
    "area": "apps",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_home_dashboard_status_task11_1.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -6122,6 +6122,22 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_job_lifecycle_fault_injection.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "-",
    "category": "native",
    "collected_in_default_run": true,
@@ -6243,6 +6259,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_jobs.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_jobs_abandoned_aw.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -10440,6 +10472,22 @@
    "datasets": [],
    "file": "tests/test_require_verified.py",
    "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_resource_admission_e2e.py",
+   "gpu": true,
    "lanes": [
     "full"
    ],

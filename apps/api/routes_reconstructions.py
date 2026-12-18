@@ -501,7 +501,14 @@ async def import_from_path(
     max_files = _max_files_per_session()
     source_files: list[Path] = []
     if p.is_dir():
-        for candidate in sorted(p.iterdir()):
+        # the folder and every folder below it (a room is often shot as one subfolder per wall); symlinked folders are not followed
+        def _walk_sorted(top: Path):
+            for root, dirs, files in os.walk(top, followlinks=False):
+                dirs.sort()
+                for name in sorted(files):
+                    yield Path(root) / name
+
+        for candidate in _walk_sorted(p):
             if candidate.is_symlink():
                 try:
                     resolved = candidate.resolve(strict=True)
@@ -610,6 +617,18 @@ async def import_from_path(
                 accepted.append((fr_name, "image/jpeg", jpeg, "photo", fr_digest, fr_facts, fr_meta))
         else:
             accepted.append((fpath.name, None, data, kind, digest, {}, {}))
+
+    # Byte-identical files (same sha256) are one piece of evidence: a second row would violate the per-session
+    # UNIQUE(team_id, session_id, checksum) and turn the whole import into a 500. Keep the first, report the rest.
+    seen_digest: dict[str, str] = {}
+    unique: list[tuple] = []
+    for a in accepted:
+        first = seen_digest.setdefault(a[4], a[0])
+        if first != a[0]:
+            rejected.append({"name": a[0], "reason": f"identical to {first} (same file content)"})
+        else:
+            unique.append(a)
+    accepted = unique
 
     if not accepted and oversized and len(oversized) == len(rejected):
         raise HTTPException(
@@ -923,6 +942,7 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
         "job": None if job is None else {
             "id": job.id, "status": job.status, "stage": job.stage,
             "session_id": job.entity_id,
+            "admission": (job.payload or {}).get("admission"),
             "created_at": job.created_at.isoformat() if job.created_at else None,
         },
         "has_model": head is not None,

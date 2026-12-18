@@ -12,7 +12,14 @@ import { readFileSync } from "node:fs";
 import { STAGE_LABEL, buildFlowSteps, stageLabel, type FlowStatusInput } from "../../src/lib/reconstruct/flow-model.ts";
 
 const jobsPy = readFileSync(new URL("../../../apps/api/jobs.py", import.meta.url), "utf8");
-const backendStages = [...new Set([...jobsPy.matchAll(/job\.stage\s*=\s*"([a-z_]+)"/g)].map((m) => m[1]))];
+const backendStages = [
+  ...new Set(
+    [
+      ...jobsPy.matchAll(/job\.stage\s*=\s*"([a-z_]+)"/g),
+      ...jobsPy.matchAll(/aw_commit_job_fields\([^)]*stage\s*=\s*"([a-z_]+)"/g),
+    ].map((m) => m[1]),
+  ),
+];
 
 test("the backend's stage names were found (guards the regex against a refactor)", () => {
   assert.ok(backendStages.length >= 5, `only found: ${backendStages.join(", ")}`);

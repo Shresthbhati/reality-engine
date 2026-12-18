@@ -80,6 +80,7 @@ async def list_jobs(
                 "stage": j.stage,
                 "stage_counts": (j.payload or {}).get("counts") or (j.payload or {}).get("compile") or {},
                 "failure_reason": (j.error or (j.payload or {}).get("reason")) if j.status == "failed" else None,
+                "admission": (j.payload or {}).get("admission"),
                 "attempts": j.attempts,
                 "error": j.error,
                 "worker_id": j.worker_id,
@@ -112,6 +113,7 @@ async def get_job(job_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         # Stage outputs (e.g. a reconstruction's world/version ids) so
         # terminal jobs carry their real result, not just a status.
         "payload": j.payload,
+        "admission": (j.payload or {}).get("admission"),
         # recorded timestamps (None until the job reaches that point) -- the pipeline view shows these, never invented durations
         "created_at": j.created_at.isoformat() if j.created_at else None,
         "started_at": j.started_at.isoformat() if j.started_at else None,

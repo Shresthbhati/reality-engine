@@ -6,6 +6,7 @@ import { RefreshCw, CheckCircle2, XCircle } from "lucide-react";
 import { reconstructSession, getJob, isApiError } from "@/lib/api";
 import type { JobDto } from "@/lib/api/types";
 import { toJobStatus, isTerminal, isUsableResult, type JobStatus } from "@/lib/api/job-status";
+import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
 
 /**
  * Starts a real reconstruction job for this Session (POST
@@ -148,6 +149,14 @@ export default function ReconstructPanel({
         <RefreshCw className={`w-3.5 h-3.5 ${starting || isRunning ? "animate-spin" : ""}`} />
         {isRunning ? `Reconstructing (${job?.stage ?? status})…` : "Start Reconstruction"}
       </button>
+
+      {(isRunning || status === "failed") && (
+        <ResourcePressurePanel
+          active={isRunning}
+          admission={job?.admission ?? null}
+          recoveredFrom={typeof job?.payload?.recovered_from === "string" ? job.payload.recovered_from : null}
+        />
+      )}
 
       {job && status !== null && renderOutcome(job, status)}
 

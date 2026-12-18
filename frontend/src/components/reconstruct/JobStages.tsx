@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { fetchJobStages, type JobStage } from "@/lib/api/job-stages";
+import { formatMemoryMb } from "@/lib/api/resource-pressure";
 
 /** The pipeline stages the worker actually ran for this job (read from the server, never inferred): name, outcome, duration, retries,
  * warnings and the failure text. Polls while the job is running; an empty list means no stage has recorded a result yet. */
@@ -41,6 +42,19 @@ export default function JobStages({ jobId, active }: { jobId: string; active: bo
           <span className={s.status === "failed" ? "text-error" : s.status === "degraded" ? "text-warning" : "text-fg-muted"}>{s.status}</span>
           {s.durationS !== null && <span className="text-fg-muted">{s.durationS.toFixed(1)}s</span>}
           {s.attempt > 1 && <span className="text-fg-muted">attempt {s.attempt}</span>}
+          {s.resources?.waitedS !== null && s.resources?.waitedS !== undefined && s.resources.waitedS > 0 && (
+            <span className="text-warning">deferred {s.resources.waitedS.toFixed(1)}s for memory</span>
+          )}
+          {s.resources?.peakRssMb !== null && s.resources?.peakRssMb !== undefined && (
+            <span className="text-fg-muted">peak RSS {formatMemoryMb(s.resources.peakRssMb)}</span>
+          )}
+          {s.resources?.refused && (
+            <span className="text-error">
+              memory admission refused
+              {s.resources.needRamMb ? ` (need ${formatMemoryMb(s.resources.needRamMb)} RAM)` : ""}
+              {s.resources.needVramMb ? ` (need ${formatMemoryMb(s.resources.needVramMb)} VRAM)` : ""}
+            </span>
+          )}
           {s.warnings.length > 0 && <span className="text-warning">{s.warnings.join("; ")}</span>}
           {s.error && <span className="text-error">{s.error}</span>}
         </li>

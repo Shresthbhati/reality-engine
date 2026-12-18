@@ -159,6 +159,8 @@ def run_stages(
     should_cancel: Callable[[], bool] = lambda: False,
     on_start: Callable[[StageSpec], None] | None = None,
     on_end: Callable[[StageResult], None] | None = None,
+    on_defer: Callable | None = None,
+    on_admit: Callable | None = None,
     pipeline_profile: str = "",
     pipeline_version: str = "",
     stage_timeouts: Mapping[str, float] | None = None,
@@ -189,10 +191,16 @@ def run_stages(
             if on_start:
                 on_start(spec)
             started = datetime.now(timezone.utc)
-            adm = (admission.admit(spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}")
-                   if admission is not None else None)  # memory-aware admission with an atomic reservation
-            if adm is not None:
+            adm = None
+            if admission is not None:  # memory-aware admission with an atomic reservation
+                adm = admission.admit(
+                    spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}", on_defer=on_defer,
+                )
+                if adm.decision == "cancelled":
+                    raise StageCancelled(adm.reason)
                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
+                if on_admit is not None:
+                    on_admit(adm)
                 if adm.decision == "cancelled":
                     raise StageCancelled(f"cancelled while waiting for memory before stage {spec.name!r}")
             try:

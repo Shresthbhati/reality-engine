@@ -4,12 +4,17 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Literal, Mapping, Protocol
+from typing import Literal, Protocol
 
-from engine.core.cancel import StageAbandoned, bind_cancel, current_cancel  # noqa: F401  (re-exported: the stage-contract API)
+from engine.core.cancel import (  # noqa: F401  (re-exported: the stage-contract API)
+    StageAbandoned,
+    bind_cancel,
+    current_cancel,
+)
 from engine.pipeline.stages.lineage import LineageGraph
 
 ResourceClass = Literal["cpu", "gpu", "highmem", "export"]

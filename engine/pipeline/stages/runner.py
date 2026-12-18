@@ -4,16 +4,17 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import threading
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
-from typing import Callable, Mapping, Protocol, Sequence
+from typing import Protocol
 
 from engine.hardware.admission import RssSampler, StageAdmission, read_rss_mb
 from engine.pipeline.stages.base import (
     RunManifest,
     Stage,
+    StageAbandoned,
     StageContext,
     StageResult,
-    StageAbandoned,
     StageSpec,
     bind_cancel,
     compute_inputs_hash,
@@ -148,7 +149,7 @@ def run_stages(
     on_end: Callable[[StageResult], None] | None = None,
     pipeline_profile: str = "",
     pipeline_version: str = "",
-    stage_timeouts: "Mapping[str, float] | None" = None,
+    stage_timeouts: Mapping[str, float] | None = None,
     admission: StageAdmission | None = None,
     abort: threading.Event | None = None,
 ) -> RunManifest:

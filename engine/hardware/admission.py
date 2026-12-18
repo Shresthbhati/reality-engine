@@ -26,6 +26,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from engine.hardware.model_pool import MEASURED_VRAM_MB
+
 MB = 1024 * 1024
 
 
@@ -40,15 +42,91 @@ class StageNeed:
     quality_effect: str | None = None
 
 
-#: ESTIMATES (MB) for the coarse in-process stages. ``reconstruct`` carries the multi-view rung and the ladder's fine stages
-#: (the fine-stage rows only report), and a real run peaked at 3.69 GB RSS in total. Replace with measured numbers.
+#: ESTIMATES (MB) for the coarse and fine stages. ``reconstruct`` carries the multi-view rung and the ladder's fine stages
+#: (the fine-stage rows only report), and a real run peaked at 3.69 GB RSS in total. GPU VRAM estimates are populated
+#: by ``build_workload_needs`` from ``MEASURED_VRAM_MB`` when CUDA/GPU is active on the machine.
 STAGE_NEEDS: dict[str, StageNeed] = {
     "evidence_resolve": StageNeed(ram_mb=150),
     "evidence_quality": StageNeed(ram_mb=400),
     "reconstruct": StageNeed(ram_mb=2500),
+    "depth": StageNeed(ram_mb=900),
+    "perception": StageNeed(ram_mb=1200),
+    "dense": StageNeed(ram_mb=1600),
+    "mesh": StageNeed(ram_mb=800),
+    "detail": StageNeed(ram_mb=900),
+    "spatial_global": StageNeed(ram_mb=1200),
     "compile_validate": StageNeed(ram_mb=600),
     "changeset_commit": StageNeed(ram_mb=200),
 }
+
+
+def build_workload_needs(
+    *,
+    photo_count: int | None = None,
+    quality_profile: str | None = None,
+    gpu_available: bool | None = None,
+) -> tuple[dict[str, StageNeed], dict[str, str]]:
+    """Derive defensible stage RAM/VRAM needs from workload size, quality profile, and measured model profiles.
+
+    Uncertainty & precision rules:
+    - VRAM estimates come from ``MEASURED_VRAM_MB`` (measured on 6 GB RTX 4050) only when GPU is available;
+      fine stages run sequentially and unload between models, so the peak VRAM need is the largest single model
+      (``grounding_dino_tiny_fp16`` = 1700 MB), never the sum across models.
+    - When ``photo_count`` is unknown (``None``), unscaled base estimates are kept without inventing a count.
+    - Quality profiles never silently downgrade: higher-precision profiles may increase estimated headroom
+      margin, but never lower quality to fit.
+    """
+    if gpu_available is None:
+        _, _, vram_src = read_vram_mb()
+        gpu_available = vram_src in ("torch", "nvidia-smi")
+
+    extra_ram = 0.0
+    if photo_count is not None and photo_count > 10:
+        # Conservative working-set margin (~45 MB/photo above 10 photos, capped at 2500 MB)
+        extra_ram = min(2500.0, float(photo_count - 10) * 45.0)
+
+    profile_mult = 1.15 if (quality_profile or "").strip().lower() in ("high", "high_precision", "fine") else 1.0
+
+    peak_perception_vram = max(
+        MEASURED_VRAM_MB.get("grounding_dino_tiny_fp16", 1700.0),
+        MEASURED_VRAM_MB.get("sam2_1_hiera_small_fp32", 1670.0),
+        MEASURED_VRAM_MB.get("mask_rcnn", 1550.0),
+    )
+    depth_vram = MEASURED_VRAM_MB.get("dpt_hybrid", 680.0)
+
+    needs = dict(STAGE_NEEDS)
+    basis: dict[str, str] = {}
+
+    recon_ram = round((2500.0 + extra_ram) * profile_mult, 1)
+    recon_vram = peak_perception_vram if gpu_available else 0.0
+    needs["reconstruct"] = StageNeed(ram_mb=recon_ram, vram_mb=recon_vram)
+    basis["reconstruct"] = (
+        f"base 2500 MB RAM"
+        + (f" + {extra_ram:.0f} MB workload margin (N={photo_count})" if extra_ram > 0 else "")
+        + (f" x{profile_mult:.2f} ({quality_profile})" if profile_mult != 1.0 else "")
+        + (
+            f"; VRAM {recon_vram:.0f} MB from MEASURED_VRAM_MB sequential peak (whole-device estimate)"
+            if gpu_available
+            else "; GPU unavailable (CPU path, VRAM not gated)"
+        )
+    )
+
+    if gpu_available:
+        needs["depth"] = StageNeed(ram_mb=900.0, vram_mb=depth_vram)
+        basis["depth"] = f"VRAM {depth_vram:.0f} MB from MEASURED_VRAM_MB['dpt_hybrid'] (whole-device estimate)"
+        needs["perception"] = StageNeed(ram_mb=1200.0, vram_mb=peak_perception_vram)
+        basis["perception"] = (
+            f"VRAM {peak_perception_vram:.0f} MB from MEASURED_VRAM_MB['grounding_dino_tiny_fp16'] (whole-device estimate)"
+        )
+        needs["dense"] = StageNeed(ram_mb=round((1600.0 + extra_ram * 0.5) * profile_mult, 1), vram_mb=1024.0)
+        basis["dense"] = "1024 MB VRAM floor for GPU dense MVS (whole-device estimate)"
+    else:
+        basis["depth"] = "CPU path (VRAM not gated)"
+        basis["perception"] = "CPU path (VRAM not gated)"
+        needs["dense"] = StageNeed(ram_mb=round((1600.0 + extra_ram * 0.5) * profile_mult, 1), vram_mb=0.0)
+        basis["dense"] = "CPU dense/plane-sweep path (VRAM not gated)"
+
+    return needs, basis
 
 
 @dataclass
@@ -141,20 +219,74 @@ def read_available_ram_mb() -> float | None:
     return None
 
 
-def read_free_vram_mb() -> tuple[float | None, str]:
-    """(free MB, source). Never imports torch; an already-imported CUDA torch wins, else nvidia-smi, else unknown."""
-    torch = sys.modules.get("torch")
+def read_total_ram_mb() -> float | None:
     try:
-        if torch is not None and torch.cuda.is_available():
-            return torch.cuda.mem_get_info()[0] / MB, "torch"
+        import psutil  # type: ignore
+
+        return psutil.virtual_memory().total / MB
     except Exception:  # noqa: BLE001
         pass
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+        if sys.platform == "win32":
+            ctypes, _, MEMSTATUS = _win_counters()
+            st = MEMSTATUS()
+            st.dwLength = ctypes.sizeof(MEMSTATUS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return st.ullTotalPhys / MB
+            return None
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) / 1024
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def read_vram_mb() -> tuple[float | None, float | None, str]:
+    """(free MB, total MB, source). Never imports torch; an already-imported CUDA torch wins, else nvidia-smi, else unknown.
+    Note: both sources report whole-device VRAM shared across processes, not per-process usage."""
+    torch = sys.modules.get("torch")
+    try:
+        if torch is not None and torch.cuda.is_available():
+            free_b, total_b = torch.cuda.mem_get_info()
+            return free_b / MB, total_b / MB, "torch"
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=3, check=True).stdout.strip().splitlines()
-        return float(out[0].strip()), "nvidia-smi"
+        parts = [p.strip() for p in out[0].split(",")]
+        return float(parts[0]), float(parts[1]), "nvidia-smi"
     except Exception:  # noqa: BLE001 -- no NVIDIA driver / tool: unknown, not zero
-        return None, "unknown"
+        return None, None, "unknown"
+
+
+def read_free_vram_mb() -> tuple[float | None, str]:
+    """(free MB, source). Never imports torch; an already-imported CUDA torch wins, else nvidia-smi, else unknown."""
+    free_mb, _, source = read_vram_mb()
+    return free_mb, source
+
+
+def read_resource_snapshot() -> dict:
+    """Live machine RAM and VRAM readings for status endpoints; never invents missing values."""
+    avail_ram = read_available_ram_mb()
+    total_ram = read_total_ram_mb()
+    rss = read_rss_mb()
+    free_vram, total_vram, vram_source = read_vram_mb()
+    return {
+        "ram": {
+            "available_mb": round(avail_ram, 1) if avail_ram is not None else None,
+            "total_mb": round(total_ram, 1) if total_ram is not None else None,
+            "process_rss_mb": round(rss, 1) if rss is not None else None,
+        },
+        "vram": {
+            "free_mb": round(free_vram, 1) if free_vram is not None else None,
+            "total_mb": round(total_vram, 1) if total_vram is not None else None,
+            "source": vram_source,
+            "scope": "whole_device" if vram_source in ("torch", "nvidia-smi") else "unavailable",
+        },
+    }
 
 
 def snapshot(want_vram: bool = True) -> MemorySnapshot:
@@ -224,10 +356,13 @@ class StageAdmission:
     def __init__(self, *, mode: str = "enforce", needs: dict[str, StageNeed] | None = None, reserve_mb: float = 768.0,
                  max_wait_s: float = 30.0, poll_s: float = 2.0, reader: Callable[[], MemorySnapshot] | None = None,
                  sleep: Callable[[float], None] = time.sleep, release: Callable[[], None] = release_resources,
-                 sampler_interval_s: float = 0.1) -> None:
+                 sampler_interval_s: float = 0.1, preserve_quality: bool = False,
+                 basis_by_stage: dict[str, str] | None = None) -> None:
         self.mode, self.needs, self.reserve_mb = mode, STAGE_NEEDS if needs is None else needs, reserve_mb
         self.max_wait_s, self.poll_s, self._reader, self._sleep, self.release = max_wait_s, poll_s, reader, sleep, release
         self.sampler_interval_s = sampler_interval_s
+        self.preserve_quality = preserve_quality
+        self.basis_by_stage = basis_by_stage or {}
 
     @classmethod
     def from_env(cls, **kw) -> "StageAdmission | None":
@@ -243,7 +378,16 @@ class StageAdmission:
             except ValueError:
                 return default
 
-        return cls(mode=mode, reserve_mb=num("RE_MEMORY_RESERVE_MB", 768.0), max_wait_s=num("RE_ADMISSION_MAX_WAIT_S", 30.0), **kw)
+        preserve_quality = kw.pop("preserve_quality", os.environ.get("RE_ADMISSION_ALLOW_DOWNGRADE") != "1")
+        reserve_mb = kw.pop("reserve_mb", num("RE_MEMORY_RESERVE_MB", 768.0))
+        max_wait_s = kw.pop("max_wait_s", num("RE_ADMISSION_MAX_WAIT_S", 30.0))
+        return cls(
+            mode=mode,
+            reserve_mb=reserve_mb,
+            max_wait_s=max_wait_s,
+            preserve_quality=preserve_quality,
+            **kw,
+        )
 
     def after_stage(self, stage: str, rss_before: float | None, rss_after: float | None, failed: bool) -> bool:
         """Release resources after a stage. A full ``gc.collect`` holds the GIL (it stalls the API's event loop for hundreds of ms on
@@ -256,25 +400,40 @@ class StageAdmission:
             return True
         return False
 
-    def admit(self, stage: str) -> Admission:
+    def admit(
+        self,
+        stage: str,
+        *,
+        on_defer: Callable[[str, list[str], float, MemorySnapshot], None] | None = None,
+        should_cancel: Callable[[], bool] | None = None,
+    ) -> Admission:
         need = self.needs.get(stage, StageNeed())
         self._read = self._reader or (lambda: snapshot(want_vram=need.vram_mb > 0 or need.fallback_vram_mb > 0))
         snap = self._read()
         waited = 0.0
         problems = _shortfall(need.ram_mb, need.vram_mb, snap, self.reserve_mb)
-        metrics = {"admission_need_ram_mb": need.ram_mb, "admission_need_vram_mb": need.vram_mb}
+        metrics: dict[str, float] = {"admission_need_ram_mb": need.ram_mb, "admission_need_vram_mb": need.vram_mb}
         if self.mode == "record" or not problems:
             adm = Admission(stage, "admit", "within budget" if not problems else f"record mode, would refuse: {'; '.join(problems)}")
         else:
             adm = None
             while adm is None:
-                if need.fallback and not _shortfall(need.fallback_ram_mb, need.fallback_vram_mb, snap, self.reserve_mb):
+                if (
+                    not self.preserve_quality
+                    and need.fallback
+                    and not _shortfall(need.fallback_ram_mb, need.fallback_vram_mb, snap, self.reserve_mb)
+                ):
                     adm = Admission(stage, "degrade", f"normal path does not fit ({'; '.join(problems)}); using fallback {need.fallback!r}",
                                     need.fallback, need.quality_effect or "reduced quality; see fallback")
+                    break
+                if should_cancel is not None and should_cancel():
+                    adm = Admission(stage, "cancelled", f"cancelled while deferred for memory: {'; '.join(problems)}")
                     break
                 if waited >= self.max_wait_s:
                     adm = Admission(stage, "fail", f"insufficient memory after waiting {waited:.0f}s: {'; '.join(problems)}")
                     break
+                if on_defer is not None:
+                    on_defer(stage, problems, waited, snap)
                 self.release()                       # a stage that just ended may still hold memory
                 self._sleep(self.poll_s)
                 waited += self.poll_s
@@ -287,5 +446,7 @@ class StageAdmission:
             if v is not None:
                 metrics[k] = round(v, 1)
         metrics["admission_waited_s"] = waited
+        if waited > 0 and adm.decision == "admit":
+            metrics["admission_deferred_admitted"] = 1.0
         adm.metrics = metrics
         return adm

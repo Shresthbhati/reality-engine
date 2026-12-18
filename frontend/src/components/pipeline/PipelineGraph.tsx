@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Circle, CircleSlash, Clock, Loader2, Minus
 import { useApi } from "@/lib/api/hooks";
 import { fetchWorldReport } from "@/lib/api/worldir";
 import { useWorldStatus } from "@/lib/api/reconstructions";
+import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
 import {
   NOT_RECORDED,
   buildPipelineNodes,
@@ -225,6 +226,13 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
           ))}
         </dl>
       </section>
+      {(job?.status === "queued" || job?.status === "running" || job?.status === "failed" || status.in_progress) && (
+        <ResourcePressurePanel
+          active={job?.status === "queued" || job?.status === "running" || status.in_progress}
+          admission={job?.admission ?? status.job?.admission ?? null}
+          recoveredFrom={typeof job?.payload?.recovered_from === "string" ? job.payload.recovered_from : null}
+        />
+      )}
     </div>
   );
 }

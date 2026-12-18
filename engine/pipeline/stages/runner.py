@@ -37,17 +37,11 @@ def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None)
     except cf.TimeoutError:
         # Graceful cancellation: mark stage as timed out and terminate related processes
         ctx.state["stage_abandoned"] = stage.spec.name
-        ctx.state["cancellation_requested"] = True
-        # Signal cancellation to the stage if it supports it
-        if hasattr(stage.spec, "supports_cancellation") and stage.spec.supports_cancellation:
-            # The stage should check ctx.cancellation_token.check() at safe boundaries
-            pass
-        # Clean up any GPU resources if the stage has a cleanup callback
-        if hasattr(stage.spec, "cleanup") and callable(stage.spec.cleanup):
-            try:
-                stage.spec.cleanup(ctx)
-            except Exception:
-                pass  # Cleanup failures should not mask the timeout
+        ctx.cancellation_event.set()
+        ctx.state["cancellation_requested"] = True  # compatibility for existing diagnostics
+        # StageSpec is immutable pipeline metadata, not a resource owner.
+        # Stages may poll cancellation_event.is_set() at safe boundaries. The worker thread is
+        # abandoned below rather than waiting indefinitely for it to stop.
         raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
@@ -114,6 +108,8 @@ def run_stages(
     should_cancel: Callable[[], bool] = lambda: False,
     on_start: Callable[[StageSpec], None] | None = None,
     on_end: Callable[[StageResult], None] | None = None,
+    on_defer: Callable | None = None,
+    on_admit: Callable | None = None,
     pipeline_profile: str = "",
     pipeline_version: str = "",
     stage_timeouts: "Mapping[str, float] | None" = None,
@@ -122,7 +118,7 @@ def run_stages(
     manifest = RunManifest(pipeline_profile=pipeline_profile, pipeline_version=pipeline_version, stages=[])
     for stage in stages:
         spec = stage.spec
-        if should_cancel():
+        if should_cancel() or ctx.cancellation_event.is_set():
             raise StageCancelled(f"cancelled before stage {spec.name!r}")
         # Deterministic input hashing: only DECLARED inputs contribute to the key,
         # so unrelated artifacts do not spuriously invalidate a stage.
@@ -140,9 +136,22 @@ def run_stages(
             if on_start:
                 on_start(spec)
             started = datetime.now(timezone.utc)
-            adm = admission.admit(spec.name) if admission is not None else None  # memory-aware admission (engine.hardware.admission)
-            if adm is not None:
+            if admission is not None:
+                if on_defer is not None:
+                    adm = admission.admit(
+                        spec.name,
+                        on_defer=on_defer,
+                        should_cancel=lambda: should_cancel() or ctx.cancellation_event.is_set(),
+                    )
+                else:
+                    adm = admission.admit(spec.name)
+                if adm.decision == "cancelled":
+                    raise StageCancelled(adm.reason)
                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
+                if on_admit is not None:
+                    on_admit(adm)
+            else:
+                adm = None
             attempt = 1
             rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
             if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip

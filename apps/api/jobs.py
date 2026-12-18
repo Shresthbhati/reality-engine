@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import logging
 import os
 import tempfile
@@ -18,6 +19,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 from sqlalchemy import event, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -652,16 +654,88 @@ class DurableJobCheckpointStore:
 _RecordOnlyStore = DurableJobCheckpointStore
 
 
+def _make_abandoned_aw(
+    loop: asyncio.AbstractEventLoop,
+    abandoned: threading.Event,
+    aw_lock: threading.Lock,
+    inflight_futures: set,
+    get_stage_cancelled: Callable[[], threading.Event | None] = lambda: None,
+):
+    """Build a thread-safe `aw(coro)` bridge from the stage worker thread to `loop`.
+
+    Holding `aw_lock` across the abandonment check and `run_coroutine_threadsafe` submission
+    plus re-checking on `loop` before awaiting `coro` closes the race where abandonment occurs
+    between the check and scheduling onto `loop`.
+    """
+
+    def _is_abandoned() -> bool:
+        if abandoned.is_set():
+            return True
+        ev = get_stage_cancelled()
+        return ev is not None and ev.is_set()
+
+    def _close_if_unstarted(coro) -> None:
+        try:
+            if inspect.getcoroutinestate(coro) == inspect.CORO_CREATED:
+                coro.close()
+        except Exception:  # noqa: BLE001 -- best-effort cleanup for unawaited coroutine
+            pass
+
+    def aw(coro):
+        """Await a coroutine on the job's event loop from the stage worker thread."""
+
+        async def _run_guarded():
+            if _is_abandoned():
+                _close_if_unstarted(coro)
+                raise RuntimeError("job handler abandoned; stage thread stopped")
+            return await coro
+
+        with aw_lock:
+            if _is_abandoned():
+                _close_if_unstarted(coro)
+                raise RuntimeError("job handler abandoned; stage thread stopped")
+            try:
+                fut = asyncio.run_coroutine_threadsafe(_run_guarded(), loop)
+            except BaseException:
+                _close_if_unstarted(coro)
+                raise
+            inflight_futures.add(fut)
+        try:
+            return fut.result()
+        finally:
+            with aw_lock:
+                inflight_futures.discard(fut)
+            _close_if_unstarted(coro)
+
+    return aw
+
+
 async def _run_reconstruct_session(db: AsyncSession, job: Job) -> str:
     """Wrapper that owns the world's persistent COLMAP session lifecycle: whatever happens
     inside, an exception leaves the COMMITTED COLMAP state untouched (staging is discarded),
     so a failed or rejected run can never poison the next incremental registration."""
-    holder: dict = {"abandoned": threading.Event()}
+    holder: dict = {
+        "abandoned": threading.Event(),
+        "aw_lock": threading.Lock(),
+        "inflight_futures": set(),
+    }
     try:
         return await _run_reconstruct_session_inner(db, job, holder)
     except BaseException:
         # a timed-out/cancelled handler leaves its stage thread running; stop it touching the session again
-        holder["abandoned"].set()
+        with holder["aw_lock"]:
+            holder["abandoned"].set()
+            pending = list(holder["inflight_futures"])
+        if pending:
+            loop = asyncio.get_running_loop()
+            wrapped = [asyncio.wrap_future(f, loop=loop) for f in pending]
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*wrapped, return_exceptions=True),
+                    timeout=5.0,
+                )
+            except BaseException:  # noqa: BLE001 -- best-effort drain; never mask the original exception
+                pass
         session = holder.get("session")
         if session is not None:
             session.discard()
@@ -684,13 +758,35 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
 
     loop = asyncio.get_running_loop()
     abandoned = holder.setdefault("abandoned", threading.Event())
+    aw_lock = holder.setdefault("aw_lock", threading.Lock())
+    inflight_futures = holder.setdefault("inflight_futures", set())
+    aw = _make_abandoned_aw(
+        loop,
+        abandoned,
+        aw_lock,
+        inflight_futures,
+        get_stage_cancelled=lambda: holder.get("stage_cancelled"),
+    )
 
-    def aw(coro):
-        """Await a coroutine on the job's event loop from the stage worker thread."""
-        if abandoned.is_set():  # the handler was cancelled or timed out: never touch the session again
-            coro.close()
-            raise RuntimeError("job handler abandoned; stage thread stopped")
-        return asyncio.run_coroutine_threadsafe(coro, loop).result()
+    def aw_commit_job_fields(
+        *,
+        stage: str | None = None,
+        heartbeat: bool = False,
+        payload: dict | None = None,
+        admission: dict | None = None,
+    ) -> None:
+        async def _apply_and_commit():
+            if stage is not None:
+                job.stage = stage
+            if heartbeat:
+                job.heartbeat_at = utcnow()
+            if payload is not None:
+                job.payload = payload
+            if admission is not None:
+                job.payload = {**(job.payload or {}), "admission": admission}
+            await db.commit()
+
+        aw(_apply_and_commit())
 
     def _inline(fn, *args):
         # was `await asyncio.to_thread(fn, *args)`; the segments already run inside the stage worker thread
@@ -760,9 +856,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 f"world {world.id} belongs to {world.team_id!r}"
             )
 
-        job.stage = "checking_reconstruction_backend"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="checking_reconstruction_backend", heartbeat=True)
 
         # Licence Gate (BUILD_SPEC rule 3 & RE-SEC-000001):
         # Refuse to run any model with a non-commercial or undeclared licence in the pipeline path.
@@ -817,9 +911,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     f"Reconstruction failed: test backend {backend_spec!r} unavailable: {exc}"
                 ) from exc
 
-        job.stage = "resolving_evidence"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="resolving_evidence", heartbeat=True)
         # Progressive refinement: the model is built from ALL photo evidence of
         # every session attached to this world (compile(A+B) IS the definition
         # of V2), never just the newest session's batch.
@@ -882,9 +974,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # are not images must never reach COLMAP (measured: 3 garbage "photos"
         # wedged the pipeline for >90 s), and non-photographic material is kept
         # out of observed geometry.
-        job.stage = "analyzing_evidence"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="analyzing_evidence", heartbeat=True)
         if test_backend is not None:
             # The offline deterministic-backend seam never reads pixels (its
             # placeholder "photos" are the point of the seam), so there is nothing
@@ -940,10 +1030,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     def seg_reconstruct(ctx) -> SegmentReport:
         nonlocal artifact_store, baselines, basis_from_note, dimension_state_for_basis, intrinsics_record, options, prog, scale_ref_notes, world_ir
         # user-facing stage: what the engine is actually about to do
-        job.stage = ("building_rough_model" if len(items) <= 1
-                     else "refining" if prior_ids else "reconstructing")
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(
+            stage=("building_rough_model" if len(items) <= 1 else "refining" if prior_ids else "reconstructing"),
+            heartbeat=True,
+        )
         artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
         # Operator-measured distances between two of this world's photographs (POST /api/worlds/{id}/scale):
         # the ONLY source of metric scale. Without one the world stays RELATIVE -- meters are never assumed.
@@ -1202,15 +1292,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     Session.status == "processing")))).scalars().all():
                 other.status = "complete"
                 other.processing_completed_at = utcnow()
-            job.payload = {
-                "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
-                "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
-                "changes": ["No change: this evidence is already fully reflected in the current version."],
-                "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
-                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
-                "scene_identity": scene_info,
-            }
-            aw(db.commit())
+            aw_commit_job_fields(
+                payload={
+                    "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
+                    "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
+                    "changes": ["No change: this evidence is already fully reflected in the current version."],
+                    "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
+                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+                    "scene_identity": scene_info,
+                },
+            )
             finished_early = True  # payload and sessions are already final; the tail is skipped
             return SegmentReport()
         # Every geometry-eligible photo records THIS attempt, adopted or not: a photo
@@ -1235,22 +1326,21 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 for other in others.scalars().all():
                     other.status = "complete"
                     other.processing_completed_at = utcnow()
-            job.payload = {
-                "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
-                "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
-                "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
-                "kept_version_id": world.current_version_id, "level": prog.level,
-                "level_name": prog.level_name, "model_state": prog.model_state,
-                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
-                "scene_identity": scene_info,
-            }
-            aw(db.commit())
+            aw_commit_job_fields(
+                payload={
+                    "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
+                    "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
+                    "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
+                    "kept_version_id": world.current_version_id, "level": prog.level,
+                    "level_name": prog.level_name, "model_state": prog.model_state,
+                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+                    "scene_identity": scene_info,
+                },
+            )
             finished_early = True
             return SegmentReport(warnings=[f"candidate not adopted ({decision['verdict']}); the kept version stands"])
 
-        job.stage = "committing_version"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="committing_version", heartbeat=True)
         # Opt-in evidence-to-world stage (RE_EVIDENCE_WORLD=1): real engines -> Evidence Matrix -> canonical entities. It records
         # its facts under stages.evidence_world and NEVER changes the job's grade; only an operator cancel stops the job.
         ew_facts = None
@@ -1410,7 +1500,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 f"adopted version '{version_row.id}' failed read-back verification: {reasons}"
             )
 
-        if holder.get("evidence_world"):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
+        if holder.get("evidence_world") and not (abandoned.is_set() or ctx.cancellation_event.is_set()):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
             try:
                 _evw.record_committed_version(world.team_id, world.id, job.id, version_row.id)
             except Exception as exc:  # noqa: BLE001 -- bookkeeping only: without it the evidence world simply cannot be proposed to HEAD
@@ -1419,7 +1509,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # The version is adopted AND reads back cleanly: only now does this run's COLMAP state become
         # the base for the next incremental registration. A failure to persist it is not a job
         # failure (the next run simply falls back to a full reconstruction).
-        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id"):
+        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id") and not (abandoned.is_set() or ctx.cancellation_event.is_set()):
             try:
                 _inline(
                     _commit_scene_result, world.id, scene_info,
@@ -1456,7 +1546,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     from apps.api.db import get_sessionmaker
     from apps.api.stage_checkpoints import DbCheckpointStore
     from engine.pipeline.stages.base import StageContext
-    from engine.hardware.admission import StageAdmission
+    from engine.hardware.admission import StageAdmission, build_workload_needs
     from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
     from engine.pipeline.stages.runner import StageCancelled, run_stages
 
@@ -1483,6 +1573,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             ),
         },
     )
+    holder["stage_cancelled"] = ctx.cancellation_event
     ended = [0]
 
     cancel_before = {"evidence_resolve", "evidence_quality", "reconstruct", "compile_validate"}
@@ -1497,6 +1588,73 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         aw(db.refresh(job, attribute_names=["cancel_requested"]))
         return bool(job.cancel_requested)
 
+    quality_profile = (job.payload or {}).get("quality_profile") if isinstance(job.payload, dict) else None
+    init_needs, init_basis = build_workload_needs(photo_count=None, quality_profile=quality_profile)
+    admission = StageAdmission.from_env(needs=init_needs, basis_by_stage=init_basis)
+
+    def _vram_scope(source: str | None) -> str:
+        return "whole_device" if source in ("torch", "nvidia-smi") else "unavailable"
+
+    def _on_defer(stage_name: str, problems: list[str], waited_s: float, snap) -> None:
+        if admission is None:
+            return
+        need = admission.needs.get(stage_name)
+        aw_commit_job_fields(
+            stage=f"deferred_memory:{stage_name}",
+            heartbeat=True,
+            admission={
+                "state": "deferred",
+                "stage": stage_name,
+                "reason": "; ".join(problems),
+                "waited_s": round(waited_s, 1),
+                "need_ram_mb": need.ram_mb if need else None,
+                "need_vram_mb": need.vram_mb if need else None,
+                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap.avail_ram_mb is not None else None,
+                "free_vram_mb": round(snap.free_vram_mb, 1) if snap.free_vram_mb is not None else None,
+                "vram_source": snap.vram_source,
+                "vram_scope": _vram_scope(snap.vram_source),
+                "basis": admission.basis_by_stage.get(stage_name),
+            },
+        )
+
+    def _on_admit(adm) -> None:
+        if admission is None:
+            return
+        snap = adm.snapshot
+        need = admission.needs.get(adm.stage)
+        if adm.decision == "fail":
+            state = "refused"
+        elif adm.waited_s > 0 or (job.payload or {}).get("admission", {}).get("state") == "deferred":
+            state = "admitted"
+        else:
+            return
+        aw_commit_job_fields(
+            heartbeat=True,
+            admission={
+                "state": state,
+                "stage": adm.stage,
+                "reason": adm.reason,
+                "waited_s": round(adm.waited_s, 1),
+                "need_ram_mb": need.ram_mb if need else None,
+                "need_vram_mb": need.vram_mb if need else None,
+                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap and snap.avail_ram_mb is not None else None,
+                "free_vram_mb": round(snap.free_vram_mb, 1) if snap and snap.free_vram_mb is not None else None,
+                "vram_source": snap.vram_source if snap else "unknown",
+                "vram_scope": _vram_scope(snap.vram_source if snap else None),
+                "basis": admission.basis_by_stage.get(adm.stage),
+            },
+        )
+
+    def _on_stage_end(r) -> None:
+        ended.__setitem__(0, ended[0] + 1)
+        if admission is not None and r.name == "evidence_resolve" and resolved is not None:
+            updated_needs, updated_basis = build_workload_needs(
+                photo_count=len(resolved),
+                quality_profile=quality_profile,
+            )
+            admission.needs = updated_needs
+            admission.basis_by_stage = updated_basis
+
     def drive():
         return run_stages(
             stages, ctx,
@@ -1504,10 +1662,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 DbCheckpointStore(get_sessionmaker(), job.team_id, loop=loop,
                                   versions={s.name: s.version for s in specs}),
                 abandoned),
-            should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
+            should_cancel=should_cancel, on_end=_on_stage_end,
+            on_defer=_on_defer, on_admit=_on_admit,
             pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
             stage_timeouts=_stage_timeouts(),
-            admission=StageAdmission.from_env(),  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+            admission=admission,  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
         )
 
     try:
@@ -1985,9 +2144,12 @@ async def _cas_recover(db: AsyncSession, seen: tuple, why: str, *extra_where) ->
         entry = ("recovered", "WARNING",
                  f"Worker shut down mid-job (attempt {seen_attempts}/{max_attempts}); requeued" if why == "shutdown"
                  else f"Recovered stale job from crashed worker (attempt {seen_attempts}/{max_attempts}); requeued")
-    fixed = _withdrawn_payload((await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none(), values["status"])
+    cur_payload = (await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none()
+    fixed = _withdrawn_payload(cur_payload, values["status"])
     if fixed is not None:  # a dead worker's success claim must not outlive the requeue/failure that voids it
         values["payload"] = fixed
+    elif values["status"] == JOB_QUEUED:
+        values["payload"] = {**(cur_payload or {}), "recovered_from": why, "recovered_attempts": seen_attempts}
     res = await db.execute(
         update(Job).where(Job.id == seen_id, Job.status == JOB_RUNNING, Job.worker_id == seen_worker,
                           Job.attempts == seen_attempts, *extra_where)
@@ -2057,6 +2219,15 @@ async def claim_next_job(db: AsyncSession, worker_id: str | None = None) -> Job 
     return job
 
 
+async def _reset_session_for_finalization(db: AsyncSession, job: Job) -> None:
+    """Discard any uncommitted ORM mutations left by an aborted/timed-out handler and
+    reload `job` from the database before grading and finalizing."""
+    await db.rollback()
+    db.expire_all()
+    if job in db:
+        await db.refresh(job)
+
+
 async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Job | None:
     """Claim and run one queued job. Returns the job, or None if queue empty."""
     job = await claim_next_job(db, worker_id=worker_id)
@@ -2102,7 +2273,7 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
             outcome = await _run_with_lease(handler(db, job), lease_lost, _job_timeout_seconds())
         except TimeoutError as exc:
             terminate_job_procs(job.id)
-            await db.refresh(job, attribute_names=["cancel_requested"])
+            await _reset_session_for_finalization(db, job)
             if job.cancel_requested:
                 # Timeout and cancel raced: the operator's explicit
                 # cancel wins over the timeout failure.
@@ -2151,6 +2322,11 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
             await asyncio.shield(_release_interrupted(seen))
         except BaseException:  # noqa: BLE001 -- the reaper recovers it from the stale heartbeat if this write cannot land
             log.warning("job %s: could not hand the job back on shutdown; the reaper will recover it", job_id, exc_info=True)
+        try:
+            await db.rollback()
+            db.expire_all()
+        except BaseException:  # noqa: BLE001
+            pass
         set_current_job(None)
         unregister_worker(job_id)
         discard_job(job_id)
@@ -2161,10 +2337,12 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         log.warning("job %s: %s; abandoning this attempt without writing state", job_id, exc)
         terminate_job_procs(job_id)
         await db.rollback()
+        db.expire_all()
         abandoned = True
     except _JobCancelled as exc:
         log.warning("job %s cancelled: %s", job.id, exc)
         terminate_job_procs(job.id)
+        await _reset_session_for_finalization(db, job)
         job.status = JOB_CANCELLED
         job.error = f"cancelled by operator: {exc}"
         job.completed_at = utcnow()
@@ -2182,6 +2360,11 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         log.exception("job %s failed", job.id)
         import traceback
 
+        terminate_job_procs(job.id)
+        try:
+            await _reset_session_for_finalization(db, job)
+        except Exception:
+            log.warning("job %s: could not reset session before failure grading", job.id, exc_info=True)
         # Log full traceback internally; store safe concise message on job row (T-6.8 / T-1.3)
         job.error = f"{type(exc).__name__}: {str(exc).strip() or 'Internal processing failure'}"
         job.payload = {**(job.payload or {}), "traceback_logged": True}
@@ -2259,6 +2442,7 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         set_current_job(None)
         unregister_worker(job_id)
         discard_job(job_id)
+        db.expire_all()
     return await db.get(Job, job_id, populate_existing=True)  # the row as it stands now (not this worker's stale copy)
 
 

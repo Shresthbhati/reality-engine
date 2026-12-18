@@ -2142,6 +2142,24 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_cancellation_e2e.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "psutil"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "perception",
    "category": "gpu",
    "collected_in_default_run": true,
@@ -12098,6 +12116,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_stage_cache_integrity.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_stage_cancellation.py",
    "gpu": false,
    "lanes": [
     "full"

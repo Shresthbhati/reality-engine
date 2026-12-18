@@ -1017,8 +1017,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
                                         else combined_furniture_detector),
                     layout_analyzer=layout_analyzer,
-                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(
-                        evidence, vs_opts, stage_sink=fine,
+                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts,
+                        stage_sink=fine,
                         stage_admission=ctx.state.get("stage_admission"),
                         stage_cancel=should_cancel),
                 )

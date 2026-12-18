@@ -42,7 +42,7 @@ def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None,
         with bind_cancel(sctx.cancel):
             return stage.run(sctx)
 
-    has_deadline = bool(timeout_s) and timeout_s > 0
+    has_deadline = timeout_s is not None and timeout_s > 0
     if not has_deadline and abort is None:
         return _bound_run()
     import concurrent.futures as cf
@@ -50,7 +50,7 @@ def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None,
 
     ex = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"stage-{stage.spec.name}")
     fut = ex.submit(_bound_run)
-    deadline = time.monotonic() + timeout_s if has_deadline else None
+    deadline = time.monotonic() + timeout_s if timeout_s is not None and timeout_s > 0 else None
     try:
         while True:
             if abort is not None and abort.is_set():
@@ -60,9 +60,12 @@ def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None,
             remaining = None if deadline is None else deadline - time.monotonic()
             if remaining is not None and remaining <= 0:
                 raise cf.TimeoutError()
-            wait = _POLL_S if abort is not None else remaining
-            if abort is not None and remaining is not None:
-                wait = min(wait, remaining)
+            if abort is not None:
+                wait = _POLL_S if remaining is None else min(_POLL_S, remaining)
+            elif remaining is not None:
+                wait = remaining
+            else:
+                wait = _POLL_S  # unreachable: without abort there is a deadline
             try:
                 return fut.result(timeout=wait)
             except cf.TimeoutError:

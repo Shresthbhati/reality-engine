@@ -1017,7 +1017,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
                                         else combined_furniture_detector),
                     layout_analyzer=layout_analyzer,
-                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts, stage_sink=fine),
+                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts,
+                        stage_sink=fine,
+                        stage_admission=ctx.state.get("stage_admission"),
+                        stage_cancel=should_cancel),
                 )
             )
         finally:
@@ -1456,7 +1459,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     from apps.api.db import get_sessionmaker
     from apps.api.stage_checkpoints import DbCheckpointStore
     from engine.pipeline.stages.base import StageContext
-    from engine.hardware.admission import StageAdmission
+    from engine.hardware.admission import StageAdmission, fine_stage_needs
     from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
     from engine.pipeline.stages.runner import StageCancelled, run_stages
 
@@ -1498,6 +1501,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         return bool(job.cancel_requested)
 
     def drive():
+        admission = StageAdmission.from_env()  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+        # The rung's fine stages run INSIDE `reconstruct`, so they are admitted
+        # there over their own measured needs (fine_stage_needs); the top-level
+        # report stages of the same names do no work. One policy, two need maps.
+        ctx.state["stage_admission"] = admission.for_needs(fine_stage_needs()) if admission is not None else None
         return run_stages(
             stages, ctx,
             checkpoints=DurableJobCheckpointStore(
@@ -1507,7 +1515,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
             pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
             stage_timeouts=_stage_timeouts(),
-            admission=StageAdmission.from_env(),  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+            admission=admission,
         )
 
     try:
@@ -1547,6 +1555,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     # manifest.grade() is the one grading rule; `degraded` only supplies the reasons recorded on the payload
     outcome = manifest.grade(specs)
 
+    # Resource admission is part of the outcome's audit trail. Refusals already
+    # failed the job above; degradations grade PARTIAL; record-mode notes are
+    # kept for diagnostics. The measured reason is carried verbatim -- it is
+    # never rewritten into a success claim.
+    resource_admission = {
+        name: {k: v for k, v in entry.items() if v is not None}
+        for name, entry in (ctx.state.get("admission") or {}).items()
+        if entry.get("decision") != "admit"
+    }
+
     # The completed reconstruction is a real product event: link it into
     # the application model (session complete + attached world), carry
     # the measured result on the job payload (never invented numbers),
@@ -1584,6 +1602,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "model_state": prog.model_state,
         "outcome": outcome,
         "degraded": degraded,
+        "resource_admission": resource_admission,
         "validated": True,
         "adopted": True,
         "verdict": decision["verdict"],
@@ -1965,6 +1984,13 @@ async def reap_stale_jobs(db: AsyncSession) -> int:
                     reaped += 1
             # Process cleanup is independent of who won the row: the dead worker's children are orphans either way.
             await recover_orphaned_jobs(db, dead_id)
+            # A dead worker cannot release its memory claims: recover them with the job,
+            # or every later admission in this process would keep paying for them.
+            from engine.hardware.reservations import global_reservation_book
+
+            released = global_reservation_book().release_owner(f"{dead_id}:")
+            if released:
+                log.warning("Released %d stale resource reservation(s) for recovered job %s", released, dead_id)
     return reaped
 
 

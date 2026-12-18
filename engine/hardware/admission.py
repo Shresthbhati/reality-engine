@@ -23,8 +23,8 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 from engine.hardware.model_pool import MEASURED_VRAM_MB
 
@@ -101,7 +101,7 @@ def build_workload_needs(
     recon_vram = peak_perception_vram if gpu_available else 0.0
     needs["reconstruct"] = StageNeed(ram_mb=recon_ram, vram_mb=recon_vram)
     basis["reconstruct"] = (
-        f"base 2500 MB RAM"
+        "base 2500 MB RAM"
         + (f" + {extra_ram:.0f} MB workload margin (N={photo_count})" if extra_ram > 0 else "")
         + (f" x{profile_mult:.2f} ({quality_profile})" if profile_mult != 1.0 else "")
         + (
@@ -320,7 +320,7 @@ class RssSampler:
         if v is not None and (self.peak_mb is None or v > self.peak_mb):
             self.peak_mb = v
 
-    def __enter__(self) -> "RssSampler":
+    def __enter__(self) -> RssSampler:
         self._sample()
 
         def loop() -> None:
@@ -365,7 +365,7 @@ class StageAdmission:
         self.basis_by_stage = basis_by_stage or {}
 
     @classmethod
-    def from_env(cls, **kw) -> "StageAdmission | None":
+    def from_env(cls, **kw) -> StageAdmission | None:
         mode = (os.environ.get("RE_MEMORY_ADMISSION") or "enforce").strip().lower()
         if mode == "off":
             return None

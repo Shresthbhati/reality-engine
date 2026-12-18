@@ -10,9 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api import jobs as jobrunner
-from apps.api.db import get_db
 from apps.api.auth import AuthContext, get_auth_context
-from apps.api.tenancy import session_scope, team_stamp, visible
+from apps.api.db import get_db
 from apps.api.models import (
     ActivityEvent,
     Evidence,
@@ -24,6 +23,7 @@ from apps.api.models import (
     utcnow,
 )
 from apps.api.storage import measure_storage_usage
+from apps.api.tenancy import session_scope, team_stamp, visible
 
 # --------------------------------------------------------------------------
 # Schemas (API DTOs — distinct from domain types and UI state)
@@ -146,6 +146,7 @@ async def status(db: AsyncSession = Depends(get_db)) -> dict:
     storage_info = measure_storage_usage()
 
     import asyncio
+
     from engine.hardware.admission import read_resource_snapshot
 
     resources = await asyncio.to_thread(read_resource_snapshot)
@@ -497,7 +498,7 @@ async def deduplicate_session(
     If dry_run is False, marks near_duplicate metadata on duplicate Evidence records."""
     from apps.api.models import Evidence
     from apps.api.storage import resolve_artifact
-    from evidence.dedup import deduplicate_images, DEFAULT_PHASH_THRESHOLD, DEFAULT_DHASH_THRESHOLD
+    from evidence.dedup import DEFAULT_DHASH_THRESHOLD, DEFAULT_PHASH_THRESHOLD, deduplicate_images
 
     cfg = body or DeduplicateSessionIn()
     s = await db.get(Session, session_id)

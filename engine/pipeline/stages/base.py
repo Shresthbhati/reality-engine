@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from threading import Event
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Literal, Mapping, Protocol
+from threading import Event
+from typing import Literal, Protocol
 
 from engine.pipeline.stages.lineage import LineageGraph
 

@@ -35,6 +35,23 @@ export function apiBaseUrl(): string {
   return (raw && raw.length > 0 ? raw : DEFAULT_API_BASE_URL).replace(/\/+$/, "");
 }
 
+/**
+ * Resolve a backend-relative asset/media URL (such as `/api/worlds/:id/thumbnail`)
+ * for browser elements (`<img>`, `<a>`) without baking SSR backend hosts into HTML:
+ * - web browser: stays relative (`/api/...`) so requests go through the Next.js proxy
+ * - Electron desktop: prefixed with `window.__REALITY_API_BASE__`
+ * - absolute (`http(s):`, `data:`, `blob:`): returned as-is
+ */
+export function resolveApiUrl(pathOrUrl: string | null | undefined): string | null {
+  const trimmed = pathOrUrl?.trim();
+  if (!trimmed) return null;
+  if (/^(https?:\/\/|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (typeof window === "undefined") return trimmed;
+  const base = apiBaseUrl();
+  if (!base) return trimmed;
+  return `${base}${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`;
+}
+
 /** Bearer token for server-side calls only. In the browser this is always empty (the proxy adds the token), and the
  *  `typeof window` guard lets the bundler drop this branch from client code so no token value is inlined there. */
 function authHeaders(): Record<string, string> {

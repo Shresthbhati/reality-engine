@@ -15,8 +15,8 @@ from engine.quality.autonomous_correction_loop import RefinementKind, Refinement
 from perception.availability import real_models_by_name
 from perception.detection.redetect_crop_engine import _load_crop_evidence
 from perception.model_registry import LicenceNotAllowedError, assert_production_licences
-from perception.segmentation.mask_topology import MaskState, extract_mask_topology
 from perception.segmentation.sam2_box_prompter import Sam2BoxPrompter, Sam2Unavailable
+from perception.specialists.segment import MaskState, extract_mask_topology
 
 _PROMPTER: Sam2BoxPrompter | None = None
 
@@ -57,8 +57,8 @@ def sam2_segment_engine(
         return False
 
     ef = ent.extra_fields if getattr(ent, "extra_fields", None) is not None else {}
-    mask_ref = ef.get("mask_ref")
-    has_mask = (isinstance(mask_ref, (int, float)) and mask_ref >= 0) or bool(ef.get("has_mask", False))
+    _mask_ref = ef.get("mask_ref")
+    has_mask = (isinstance(_mask_ref, (int, float)) and not isinstance(_mask_ref, bool) and _mask_ref >= 0) or bool(ef.get("has_mask", False))
     if has_mask:
         return False
 

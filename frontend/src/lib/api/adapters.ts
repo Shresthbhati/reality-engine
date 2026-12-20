@@ -190,6 +190,7 @@ export function toWorldRow(dto: WorldDto, evidenceCount = 0): WorldRow {
     timeRangeStart: null,
     timeRangeEnd: null,
     currentVersionId: dto.current_version_id,
+    thumbnailUrl: dto.thumbnail_url?.trim() || null,
     updatedAt: formatTimestamp(dto.created_at),
   };
 }

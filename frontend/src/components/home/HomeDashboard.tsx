@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Box, CheckCircle2, CircleAlert, Globe, Loader2, Play } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, CircleAlert, Globe, Loader2, Play } from "lucide-react";
 import { useWorlds, useApi, listJobs } from "@/lib/api";
 import { attentionItems, type AttentionItem, type AttentionKind } from "@/lib/dashboard/attention-model";
 import { relativeTime } from "@/lib/shell/shell-logic";
 import type { WorldRow } from "@/lib/types";
+import WorldPreview from "@/components/ui/WorldPreview";
 
 /**
  * Home (plan U.4): one primary action, one secondary, what needs attention, and the worlds you were last in.
@@ -213,12 +214,9 @@ function RecentWorlds({
               <li key={w.id} className="min-w-0">
                 <Link
                   href={`/worlds/${encodeURIComponent(w.id)}`}
-                  className="block overflow-hidden rounded-lg border border-line bg-elevated transition-colors hover:border-accent"
+                  className="block overflow-hidden rounded-lg border border-line bg-elevated transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <div className="flex h-20 flex-col items-center justify-center gap-1 bg-base text-fg-subtle">
-                    <Box className="h-5 w-5" aria-hidden="true" />
-                    <span className="text-[11px]">No preview yet</span>
-                  </div>
+                  <WorldPreview src={w.thumbnailUrl} className="h-20" />
                   <div className="p-2.5">
                     <p className="truncate text-sm font-semibold text-fg">{w.name}</p>
                     <p className="truncate text-xs text-fg-muted">{when ? `Updated ${when}` : "Update time unknown"}</p>

@@ -118,6 +118,8 @@ class MiDaSDepthBackend(IDepthBackend):
         self._device = device or select_device().device
         self._model = None
         self._transform = None
+        #: How the model graph was acquired (cache / pinned ref / downloaded), for diagnostics; None before load.
+        self.acquisition = None
 
     def unload(self) -> None:
         drop_models(self, "_model", "_transform")
@@ -140,29 +142,23 @@ class MiDaSDepthBackend(IDepthBackend):
         if self._model is not None:
             return
 
-        # Load model via torch.hub (downloads on first use) or from local checkpoint
+        # Load model via torch.hub (cache first; downloads only on first use, through the pinned ref with bounded
+        # retries) or from local checkpoint. intel-isl/MiDaS is the official Intel ISL repository (MIT license; see
+        # docs/TECHNOLOGY_REGISTRY.md) -- the trust decision is made once, in perception.model_acquisition.
+        from perception.model_acquisition import MIDAS_HUB_REF, MIDAS_HUB_REPO, acquire_hub_model
+
         if self._checkpoint_path and Path(self._checkpoint_path).exists():
             # Local checkpoint loading - MiDaS uses a specific state dict format
-            self._model = torch.hub.load(
-                "intel-isl/MiDaS",
-                self._model_type,
-                source="local" if Path(self._checkpoint_path).parent.name == "MiDaS" else "github",
-                pretrained=False,
+            self._model, self.acquisition = acquire_hub_model(
+                MIDAS_HUB_REPO, self._model_type, ref=MIDAS_HUB_REF, pretrained=False,
             )
             from perception.model_registry import require_verified
             require_verified(Path(self._checkpoint_path))
             state_dict = torch.load(self._checkpoint_path, map_location=self._device, weights_only=True)
             self._model.load_state_dict(state_dict)
         else:
-            # Download via torch.hub (requires internet on first run).
-            # trust_repo must be explicit: torch.hub otherwise prompts
-            # interactively, which hangs headless runs. intel-isl/MiDaS is
-            # the official Intel ISL repository (MIT license; see
-            # docs/TECHNOLOGY_REGISTRY.md) -- the trust decision is made
-            # here, once, in code, not silently at runtime.
-            self._model = torch.hub.load(
-                "intel-isl/MiDaS", self._model_type,
-                pretrained=True, trust_repo=True,
+            self._model, self.acquisition = acquire_hub_model(
+                MIDAS_HUB_REPO, self._model_type, ref=MIDAS_HUB_REF, pretrained=True,
             )
 
         self._model.to(self._device)

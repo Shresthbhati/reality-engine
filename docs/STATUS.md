@@ -2,7 +2,7 @@
 
 Generated from `docs/status.yaml` by `scripts/render_status.py`. Do not edit by hand.
 
-Baseline: 8208d0ab
+Baseline: 65e8f9de
 
 | ID | Capability | Status | Gate | Evidence | Tests | Updated | Next |
 |---|---|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Baseline: 8208d0ab
 | S5-10 | VIO / IMU | FOUNDATION | G3 | evidence/sensors.py parsers, no consumer |  | 2026-11-10 | C601–C606 |
 | S5-11 | Provenance classes | CONTRACT-VERIFIED | G3 | F10 |  | 2026-11-10 | W401 |
 | S5-12 | Not-observed vs removed | MISSING | G3 |  |  | 2026-11-10 | W402–W405 (F10, F11) |
-| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI | tests/test_world_adoption_api.py | 2026-11-10 | W406–W410 |
+| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING. | tests/test_world_adoption_api.py, tests/test_adoption_sim3_scale.py, tests/test_world_ir_similarity.py | 2026-12-21 | W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py |
 | S5-14 | Typed edit commands + undo | IMPL-UNVERIFIED | G3 | engine/commands/; WorldEditCommand model |  | 2026-11-10 | U509 |
 | S5-15 | CAD/BIM export | IMPL-UNVERIFIED | G2 | exporters/; IfcOpenShell + ezdxf extras |  | 2026-11-10 | E211–E212 [H] |
 | S5-16 | Specialist tools (MEP, clash, takeoff, life-safety, thermal) | IMPL-UNVERIFIED | G0 | F8, F9; not in CI |  | 2026-11-10 | T003–T006, U512 |

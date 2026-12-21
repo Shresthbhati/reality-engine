@@ -7381,6 +7381,22 @@
    "slow": false
   },
   {
+   "area": "perception",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_model_acquisition.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "engine",
    "category": "unit",
    "collected_in_default_run": true,

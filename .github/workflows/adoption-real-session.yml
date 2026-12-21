@@ -50,8 +50,10 @@ jobs:
           colmap help > /dev/null   # hard gate: a non-zero exit fails the job here, not 9 minutes into the journey
       - name: Install package (editable, with perception models)
         run: pip install -e ".[dev,perception]"
-      - name: Pre-download the MiDaS checkpoint (torch.hub cache)
-        run: python -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid', pretrained=True, trust_repo=True)"
+      - name: Pre-download the MiDaS checkpoint (torch.hub cache, pinned ref)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # torch.hub sends it to the GitHub API, avoiding the 403 rate limit
+        run: python -m perception.model_acquisition midas --model DPT_Hybrid
       - name: Engine gate (executable checks, never PATH presence) and machine report
         run: |
           free -m

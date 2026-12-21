@@ -73,6 +73,26 @@ def test_rejected_candidate_grades_partial_through_the_manifest(client, tmp_path
     assert {i["name"]: i["status"] for i in _stages(client, again)}["changeset_commit"] == "degraded"
 
 
+def test_refused_optional_stage_does_not_fail_an_adopted_reconstruction(client, tmp_path, monkeypatch):
+    """A fine stage refused by memory admission is recorded failed (never hidden), but the rung
+    continued without it and the adopted version is durable: the job grades PARTIAL, not FAILED,
+    and the payload keeps the adopted version (a failed job made it un-proposable: the
+    real-session adoption journey hit exactly that on a GPU-less runner)."""
+    import engine.hardware.admission as admission_mod
+    from engine.hardware.admission import MemorySnapshot
+
+    monkeypatch.setenv("RE_MEMORY_ADMISSION", "enforce")
+    monkeypatch.setenv("RE_ADMISSION_MAX_WAIT_S", "0")
+    monkeypatch.setattr(admission_mod, "snapshot", lambda want_vram=False: MemorySnapshot(
+        avail_ram_mb=65536.0, rss_mb=100.0, free_vram_mb=None, vram_source="unknown"))
+    _, job = _first_run(client, tmp_path, monkeypatch, expect="partial")
+    assert job["payload"]["adopted"] is True and job["payload"]["version_id"], job["payload"]
+    assert job["payload"]["outcome"] == "partial"
+    by = {i["name"]: i for i in _stages(client, job)}
+    assert by["depth"]["status"] == "failed" and "admission refused" in by["depth"]["error"], by["depth"]
+    assert any("optional stage depth failed" in d for d in job["payload"]["degraded"]), job["payload"]["degraded"]
+
+
 def test_failing_required_stage_fails_the_job_with_the_stage_error(client):
     """A .ply-only session has no photo evidence: evidence_resolve fails, nothing after it runs, and the job
     carries the original (deterministic, non-retried) error."""

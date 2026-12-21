@@ -138,6 +138,30 @@ def test_formats_for_unknown_world_is_404(client):
     assert client.get("/api/worlds/does-not-exist/export/formats").status_code == 404
 
 
+def test_the_exporter_runs_off_the_event_loop(client, tmp_path, monkeypatch):
+    """The real exporters are CPU-bound (seconds to minutes on a big world). Run on the event loop they
+    freeze every other API request; the route must hand them to the threadpool. Detected exactly: a
+    running asyncio loop exists only on the loop thread, never in a worker thread."""
+    import sdk.reality as reality_mod
+
+    wid, _ = _world_with_geometry(client, tmp_path)
+    seen: dict = {}
+    real_export = reality_mod.export
+
+    def spy(world, fmt, artifact_store=None):
+        try:
+            asyncio.get_running_loop()
+            seen["on_event_loop"] = True
+        except RuntimeError:
+            seen["on_event_loop"] = False
+        return real_export(world, fmt, artifact_store=artifact_store)
+
+    monkeypatch.setattr(reality_mod, "export", spy)
+    r = client.post(f"/api/worlds/{wid}/export", json={"format": "gltf"})
+    assert r.status_code == 200, r.text
+    assert seen.get("on_event_loop") is False, "the exporter ran on the event-loop thread and blocks the whole API"
+
+
 def test_gltf_and_ply_both_download_non_empty_from_one_compiled_world(client, tmp_path):
     wid, _ = _world_with_geometry(client, tmp_path)
     body = client.post(f"/api/worlds/{wid}/export", json={"format": "gltf"}).json()

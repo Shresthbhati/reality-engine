@@ -14,14 +14,15 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from apps.api import worldstore_service
-from apps.api.db import get_db
-from apps.api.tenancy import world_scope
 from apps.api.auth import AuthContext, enforce_project_isolation, get_auth_context, is_global_admin
-from apps.api.routes_worlds import _load_world_or_409, _version_row
+from apps.api.db import get_db
 from apps.api.models import ExportRecord, World, new_id
+from apps.api.routes_worlds import _load_world_or_409, _version_row
 from apps.api.storage import resolve_artifact, store_bytes
+from apps.api.tenancy import world_scope
 from sdk import reality
 from world_ir.artifact_store import FileArtifactStore
 
@@ -162,11 +163,15 @@ async def export_world(
 
     artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
     try:
+        # The real exporters are CPU-bound (seconds to minutes on a large world). Run them in the
+        # threadpool: on the event loop they would freeze every other API request for the duration.
         if body.format in reality.EXPORT_PROFILES:
-            files, report = reality.export_profile(world, body.format, artifact_store=artifact_store)
+            files, report = await run_in_threadpool(
+                reality.export_profile, world, body.format, artifact_store=artifact_store)
             content = _bundle_json(files)
         else:
-            content, report = reality.export(world, body.format, artifact_store=artifact_store)
+            content, report = await run_in_threadpool(
+                reality.export, world, body.format, artifact_store=artifact_store)
     except reality.UnsupportedExportFormatError as exc:
         raise HTTPException(422, f"{exc}; profiles: {sorted(reality.EXPORT_PROFILES)}") from exc
     except ImportError as exc:      # an optional exporter dependency (IFC: IfcOpenShell) is not installed here
@@ -274,7 +279,8 @@ async def export_package(
     world = _load_world_or_409(row)
 
     artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
-    zip_bytes = export_world_package_zip(world, artifact_store=artifact_store)
+    # Zipping every artifact of a world is CPU/IO-heavy: never on the event loop (see export_world).
+    zip_bytes = await run_in_threadpool(export_world_package_zip, world, artifact_store=artifact_store)
     w = await db.get(World, world_id)
     team_id = (w.team_id if w else None) or (auth.tenant_id if auth.tenant_id != "default" else None)
     export_rec = ExportRecord(
@@ -338,8 +344,8 @@ async def export_options_compare(
         elements = _element_report(world, rep.entities_exported)
         return digest, rep, elements
 
-    digest_a, rep_a, elem_a = _do_export(world_a)
-    digest_b, rep_b, elem_b = _do_export(world_b)
+    digest_a, rep_a, elem_a = await run_in_threadpool(_do_export, world_a)
+    digest_b, rep_b, elem_b = await run_in_threadpool(_do_export, world_b)
 
     w = await db.get(World, world_id)
     team_id = (w.team_id if w else None) or (auth.tenant_id if auth.tenant_id != "default" else None)

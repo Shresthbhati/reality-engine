@@ -15,7 +15,6 @@ geometry is worse than an honest absence.
 
 from __future__ import annotations
 
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -39,7 +38,7 @@ class MeshingError(RuntimeError):
 
 
 def _find_colmap(binary: str) -> str:
-    from reconstruction.backend import locate
+    from engine.core import tool_locate as locate
 
     resolved = locate.which(binary)
     if resolved is None:

@@ -184,7 +184,7 @@ class TestPreprocess:
 
 class TestSurfaceUnavailability:
     def test_missing_binary_raises_unavailable(self, monkeypatch):
-        from reconstruction.backend import locate
+        from engine.core import tool_locate as locate
 
         monkeypatch.setattr(locate, "_common_dirs", lambda: [])  # a machine that has COLMAP installed must not change this
         for name in locate.ENV_VARS:

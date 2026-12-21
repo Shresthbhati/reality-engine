@@ -30,7 +30,6 @@ Design rules:
 from __future__ import annotations
 
 import importlib.util
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -333,7 +332,7 @@ def _report_mask_rcnn() -> ModelAvailability:
 
 def _report_colmap() -> ModelAvailability:
     spec = REAL_MODEL_SPECS["colmap"]
-    from reconstruction.backend import locate
+    from engine.core import tool_locate as locate
 
     path = locate.which("colmap")
     if path is None:

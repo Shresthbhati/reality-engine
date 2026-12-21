@@ -411,7 +411,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_lighting_estimator.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_living_room_acceptance_12_steps.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  | aiosqlite, fastapi, sqlalchemy | full |
 | `tests/test_local_import_and_tools.py` | @Shresthbhati | reconstruction | native |  |  | yes |  |  | aiosqlite, cv2, fastapi, sqlalchemy | full |
-| `tests/test_local_import_security.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  | aiosqlite, cv2, fastapi, sqlalchemy | full |
+| `tests/test_local_import_security.py` | @Shresthbhati | engine | unit |  |  |  |  |  | aiosqlite, cv2, fastapi, sqlalchemy | full |
 | `tests/test_local_only_proxy_auth.py` | @Shresthbhati | apps | unit |  |  |  |  |  |  | full |
 | `tests/test_local_only_proxy_security.py` | @Shresthbhati | apps | unit |  |  |  |  |  |  | full |
 | `tests/test_locality_instrumentation.py` | @Shresthbhati | worldstore | unit |  |  |  |  |  |  | full |

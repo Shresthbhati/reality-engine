@@ -903,6 +903,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_adoption_sim3_scale.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_adoption_transaction.py",
    "gpu": false,
    "lanes": [
@@ -14274,6 +14290,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_world_ir_incremental.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_world_ir_similarity.py",
    "gpu": false,
    "lanes": [
     "full"

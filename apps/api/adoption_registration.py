@@ -53,6 +53,18 @@ from world_ir.compose import (  # the same rigid re-basing used when composing w
 from world_ir.geometry_data import _MAGIC as POINTCLOUD_MAGIC
 from world_ir.geometry_data import MeshData, PointCloudData
 from world_ir.schema_v1 import Entity, Geometry, Vector3
+from world_ir.similarity import (
+    Kind,
+    Similarity,
+    SimilarityError,
+    TransformReport,
+    rebase_up_coordinates,
+    refuse_if_metric_scale_contradicted,
+    transform_entity_evidence,
+    transform_properties,
+    transform_quality_metrics,
+)
+from world_ir.similarity import aabb as _sim_aabb
 from world_ir.world_v1 import WorldIR
 
 _ORIENTATION_KEYS = ("rotation", "quaternion", "orientation", "rotation_euler", "rotation_deg")
@@ -207,6 +219,53 @@ def matrix_of(measured: MeasuredRegistration) -> np.ndarray:
     return m
 
 
+#: A measured scale is applied only if its own standard error is below this fraction of the scale (a loose estimate would
+#: re-scale every length by a number the registration itself does not trust).
+SCALE_REL_STD_ERROR_MAX = 0.02
+#: The refined Sim(3) matrix and the independently estimated Umeyama scale must agree to this relative difference.
+SCALE_CONSISTENCY = 0.02
+#: Repeated registrations of the same pair must agree on the scale to this relative spread, else the scale is not trusted.
+SCALE_SPREAD_TOLERANCE = 0.02
+
+
+def scale_spread(scales: list[float]) -> float:
+    """Relative spread (max-min)/mean of repeated scale measurements of the same pair. Needs >= 2 finite values."""
+    vals = [float(v) for v in scales if v is not None and math.isfinite(v) and v > 0]
+    if len(vals) < 2:
+        raise ValueError("a spread needs at least two finite positive scale measurements")
+    return (max(vals) - min(vals)) / (sum(vals) / len(vals))
+
+
+def similarity_of(measured: MeasuredRegistration, record: StoredRecord, *, repeat_scales: list[float] | None = None) -> Similarity:
+    """The measured Sim(3) of source -> target as a validated :class:`Similarity`, or a 422 refusal naming exactly why not.
+
+    Requires: a converged Sim(3) refinement (``sim3_transform``), a measured scale whose std error is small, agreement between the
+    refined matrix's scale and the Umeyama estimate, and -- when repeated measurements are supplied -- a spread within tolerance.
+    Nothing is defaulted: an unmeasured scale never becomes 1.0 here (the caller keeps UNKNOWN / rigid for that case)."""
+    sc = measured.scale
+    if sc is None or sc.value is None or measured.sim3_transform is None:
+        raise HTTPException(422, "Automatic cross-session alignment refused: the Sim(3) scale was not measured, so no similarity can be applied. "
+                                 f"Evidence record: {record.record_id}.")
+    if sc.std_error is None or sc.std_error / sc.value > SCALE_REL_STD_ERROR_MAX:
+        raise HTTPException(422, f"Automatic cross-session alignment refused: the measured scale {sc.value:.4f} is too uncertain to apply "
+                                 f"(std error {sc.std_error}, limit {SCALE_REL_STD_ERROR_MAX:.0%} of the scale). Evidence record: {record.record_id}.")
+    try:
+        sim = Similarity.from_matrix(np.asarray(measured.sim3_transform, dtype=np.float64), scale_std_error=sc.std_error,
+                                     method="umeyama_sim3_v1", evidence_ref=record.record_id)
+    except SimilarityError as exc:
+        raise HTTPException(422, f"Automatic cross-session alignment refused: the measured transform is not a similarity ({exc}). "
+                                 f"Evidence record: {record.record_id}.") from exc
+    if abs(sim.scale - sc.value) / sc.value > SCALE_CONSISTENCY:
+        raise HTTPException(422, f"Automatic cross-session alignment refused: the refined transform's scale {sim.scale:.4f} disagrees with the "
+                                 f"measured scale {sc.value:.4f}. Evidence record: {record.record_id}.")
+    if repeat_scales:
+        spread = scale_spread([sc.value, *repeat_scales])
+        if spread > SCALE_SPREAD_TOLERANCE:
+            raise HTTPException(422, f"Automatic cross-session alignment refused: repeated registrations disagree on the scale (relative spread "
+                                     f"{spread:.1%}, tolerance {SCALE_SPREAD_TOLERANCE:.0%}). Evidence record: {record.record_id}.")
+    return sim
+
+
 # ------------------------------------------------------------------------------------------------- re-framing
 
 
@@ -230,8 +289,17 @@ def _unsupported(what: str) -> HTTPException:
     return HTTPException(409, f"cannot re-express {what} in the target frame without distorting it; refusing this adoption")
 
 
-def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
-    ident = bool(np.allclose(m, np.eye(4), atol=1e-9))
+def _reframe_geometry(g: Geometry, sim: Similarity, artifacts: Any, up: str = "y", report: TransformReport | None = None) -> None:
+    """Re-express one geometry (payload, bounds, quality metrics) under ``sim`` -- a rigid transform when ``sim.is_rigid``."""
+    report = report if report is not None else TransformReport()
+    m = sim.matrix()  # [[s R, t], [0, 1]]: p' = m p moves points exactly; directions use the unit rotation sim.rotation
+    ident = sim.is_identity
+    rot_id = bool(np.allclose(sim.rotation, np.eye(3), atol=1e-9))
+    if g.quality_metrics and not ident:
+        extent = [g.bounds_max.x - g.bounds_min.x, g.bounds_max.y - g.bounds_min.y, g.bounds_max.z - g.bounds_min.z] \
+            if g.bounds_min is not None and g.bounds_max is not None else None
+        g.quality_metrics = transform_quality_metrics(g.quality_metrics, sim, up, where=f"geometry '{g.id}'.quality_metrics", report=report,
+                                                      extent=extent)
     if g.data_uri:
         try:
             raw = artifacts.get(g.data_uri)
@@ -253,24 +321,24 @@ def _reframe_geometry(g: Geometry, m: np.ndarray, artifacts: Any) -> None:
                 raise _unsupported(f"geometry '{g.id}' ({g.type.value}, undecodable artifact)") from exc
             pts = np.array(mesh.vertices, dtype=np.float64).reshape(-1, 3) @ rot.T + trans
             normals = None
-            if mesh.normals is not None:
-                normals = tuple(map(tuple, (np.array(mesh.normals, dtype=np.float64).reshape(-1, 3) @ rot.T).tolist()))
+            if mesh.normals is not None:  # normals are directions: the UNIT rotation, never the scaled linear part
+                normals = tuple(map(tuple, (np.array(mesh.normals, dtype=np.float64).reshape(-1, 3) @ sim.rotation.T).tolist()))
             new = MeshData(vertices=tuple(map(tuple, pts.tolist())), faces=mesh.faces, normals=normals, uvs=mesh.uvs,
                            units=mesh.units, frame=mesh.frame)
         g.data_uri, g.data_hash = artifacts.put(new.to_bytes())
         if len(pts):
             g.bounds_min, g.bounds_max = Vector3(*map(float, pts.min(axis=0))), Vector3(*map(float, pts.max(axis=0)))
+        report.note(Kind.POINTS)
         return
     if g.bounds_min is None or g.bounds_max is None or ident:
         return
-    # Bounds-only geometry (planes, boxes, regions of interest): the extent is an axis-aligned box. A translation moves it
+    # Bounds-only geometry (planes, boxes, regions of interest): the extent is an axis-aligned box. A scale + translation moves it
     # exactly; under a rotation the exact image of a box is not axis-aligned, so the re-framed bound is the ENCLOSING axis-aligned
     # box of the rotated corners -- still a valid containing bound, but looser, and recorded as such rather than passed off as tight.
-    lo, hi = np.array([g.bounds_min.x, g.bounds_min.y, g.bounds_min.z]), np.array([g.bounds_max.x, g.bounds_max.y, g.bounds_max.z])
-    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-    moved = corners @ m[:3, :3].T + m[:3, 3]
-    g.bounds_min, g.bounds_max = Vector3(*map(float, moved.min(axis=0))), Vector3(*map(float, moved.max(axis=0)))
-    if not _is_identity_rotation(m):
+    lo, hi = _sim_aabb([g.bounds_min.x, g.bounds_min.y, g.bounds_min.z], [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z], sim)
+    g.bounds_min, g.bounds_max = Vector3(*lo), Vector3(*hi)
+    report.note(Kind.POINTS)
+    if not rot_id:
         g.quality_metrics = {**(g.quality_metrics or {}), "bounds_reframing": {
             "method": "enclosing_aabb_of_rotated_box", "tight": False,
             "note": "re-framed by a registration rotation; the box contains the true region but is larger than it"}}
@@ -330,33 +398,109 @@ def _reframe_orientation(e: Entity, m: np.ndarray, yaw: float | None, up: str) -
             cp[key] = float(cp[key]) + yaw * unit
 
 
+def _reframe_surfaces(cand: WorldIR, sim: Similarity, up: str, report: TransformReport) -> None:
+    for sid, sf in cand.surfaces.items():
+        if sf.area is not None and not sim.is_rigid:
+            unit = (sf.area.unit or "").strip().lower()
+            if unit not in ("m2", "model_units2"):
+                raise _unsupported(f"the area of surface '{sid}' (unit {sf.area.unit!r} is not a declared area unit)")
+            sf.area.precision = sim.propagate_sigma(sf.area.value, sf.area.precision, 2) if sf.area.precision is not None else sf.area.precision
+            sf.area.value = sim.area(sf.area.value)
+            if sf.area.uncertain is not None and sf.area.uncertain.sigma is not None:
+                raise _unsupported(f"the formal uncertainty of the area of surface '{sid}' (UncertainScalar re-expression is not declared)")
+            report.note(Kind.AREA)
+        if sf.normal_direction is not None:
+            n = sim.direction([sf.normal_direction.x, sf.normal_direction.y, sf.normal_direction.z])
+            sf.normal_direction = Vector3(*n)
+            report.note(Kind.DIRECTION)
+        if sf.custom_attributes and not sim.is_rigid:
+            transform_properties(sf.custom_attributes, sim, up, where=f"surface '{sid}'.custom_attributes", report=report)
+
+
+def reframe_candidate_reported(cand: WorldIR, m: np.ndarray, artifacts: Any) -> tuple[WorldIR, TransformReport]:
+    """Re-express ``cand`` (a private copy) in the target frame by the 4x4 ``m`` (p_target = M p_source), where ``M`` is a rigid transform
+    or a similarity ``[[sR, t], [0, 1]]`` (issue #507), then keep only the geometries the candidate's entities reference and transform every
+    one of them.
+
+    Under a non-unit scale EVERY schema-declared length is multiplied by ``s``, every area by ``s^2``, every volume by ``s^3`` and every
+    up-axis coordinate by ``s`` plus the up translation (world_ir.similarity); a metric-looking field the schema does not declare, a world
+    that declares a metric scale, or anything else that cannot be moved faithfully raises 409, so a partially re-framed candidate is never
+    adopted. Returns the candidate and a :class:`TransformReport` of what moved."""
+    try:
+        sim = Similarity.from_matrix(m)
+    except SimilarityError as exc:
+        raise HTTPException(409, f"cannot re-express the candidate: the registration transform is not a similarity ({exc})") from exc
+    report = TransformReport()
+    ident = sim.is_identity
+    rot_id = bool(np.allclose(sim.rotation, np.eye(3), atol=1e-9))
+    try:
+        up = _up_axis(cand, "candidate")  # always from the candidate: a Z-up world's elevations move by t_z, not t_y
+    except ValueError as exc:
+        raise HTTPException(409, f"cannot re-express the candidate: {exc}") from exc
+    if not ident and cand.transforms:
+        raise _unsupported("the world-level entity transforms (georeferencing / adapters) of the candidate")
+    try:
+        if not sim.is_rigid:
+            refuse_if_metric_scale_contradicted(cand.metadata, sim)
+    except SimilarityError as exc:
+        raise HTTPException(409, f"cannot re-express the candidate: {exc}") from exc
+    m_rigid = np.eye(4)
+    m_rigid[:3, :3] = sim.rotation
+    yaw = _pure_yaw(m_rigid)
+    ftf = _FrameTf(sim.rotation, sim.translation, "")
+    sm = sim.matrix()
+    try:
+        for e in cand.entities.values():
+            tf = getattr(e, "transform", None)
+            if not rot_id:
+                _reframe_orientation(e, m_rigid, yaw, up)
+            if isinstance(tf, dict) and "position" in tf:
+                tf["position"] = _move(tf["position"], sm)
+                report.note(Kind.POINT)
+            cp = e.custom_properties
+            if cp and not ident:
+                transform_entity_evidence(cp, sim, where=f"entity '{e.id}'", report=report)
+                if sim.is_rigid:
+                    warn: list = []
+                    _props(cp, ftf, None, warn)
+                    if warn:
+                        raise _unsupported(f"entity '{e.id}': {'; '.join(warn)}")
+                    rebase_up_coordinates(cp, sim, up, where=f"entity '{e.id}'", report=report)
+                else:
+                    plan = [k for k in cp if k in ("footprint_polygon_m", "polygon_m", "plan_obb_centre_m")]
+                    if plan:
+                        raise _unsupported(f"entity '{e.id}': 2D plan field '{plan[0]}' needs the footprint basis")
+                    transform_properties(cp, sim, up, where=f"entity '{e.id}'", report=report)
+            if not sim.is_rigid and isinstance(tf, dict):
+                extra = {k: v for k, v in tf.items() if k not in ("position", *_ORIENTATION_KEYS)}
+                transform_properties(extra, sim, up, where=f"entity '{e.id}'.transform", report=report)
+                tf.update(extra)
+            if not sim.is_rigid:
+                for r in e.relationships:
+                    if r.metadata:
+                        transform_properties(r.metadata, sim, up, where=f"entity '{e.id}' relationship", report=report)
+        if not sim.is_rigid:
+            for oid, ob in cand.observations.items():
+                if ob.metadata:
+                    transform_properties(ob.metadata, sim, up, where=f"observation '{oid}'", report=report)
+        if not ident:
+            _reframe_surfaces(cand, sim, up, report)
+        wanted = {gid for e in cand.entities.values() for gid in (e.geometry_ids or [])}
+        missing = sorted(wanted - set(cand.geometries))
+        if missing:
+            raise HTTPException(409, f"the reconstruction references geometries it does not contain: {missing[:5]}")
+        cand.geometries = {gid: g for gid, g in cand.geometries.items() if gid in wanted}
+        for g in cand.geometries.values():
+            _reframe_geometry(g, sim, artifacts, up, report)
+    except SimilarityError as exc:
+        raise HTTPException(409, f"cannot re-express the candidate in the target frame without distorting it; refusing this adoption: {exc}") from exc
+    if not ident:  # lineage: what was applied to this candidate, newest last
+        cand.metadata = {**(cand.metadata or {}), "transform_history": [*((cand.metadata or {}).get("transform_history") or []), {
+            "kind": "session_adoption_similarity" if not sim.is_rigid else "session_adoption_rigid", "applied": sim.to_dict(),
+            "rigid": sim.is_rigid, "report": report.to_dict()}]}
+    return cand, report
+
+
 def reframe_candidate(cand: WorldIR, m: np.ndarray, artifacts: Any) -> WorldIR:
-    """Re-express ``cand`` (a private copy) in the target frame by the 4x4 ``m`` (p_target = M p_source), then keep only
-    the geometries the candidate's entities reference and transform every one of them. Positions, direction/point/bounds
-    fields of ``custom_properties`` (via world_ir.compose), and orientations are all moved; anything that cannot be moved
-    faithfully raises 409 so a partially re-framed candidate is never adopted."""
-    ident = bool(np.allclose(m, np.eye(4), atol=1e-9))
-    rot_id = _is_identity_rotation(m)
-    up = _up_axis(cand, "candidate") if not rot_id else "y"
-    yaw = _pure_yaw(m)
-    ftf = _FrameTf(m[:3, :3], m[:3, 3], "")
-    for e in cand.entities.values():
-        tf = getattr(e, "transform", None)
-        if not rot_id:
-            _reframe_orientation(e, m, yaw, up)
-        if isinstance(tf, dict) and "position" in tf:
-            tf["position"] = _move(tf["position"], m)
-        cp = e.custom_properties
-        if cp and not ident:
-            warn: list = []
-            _props(cp, ftf, None, warn)
-            if warn:
-                raise _unsupported(f"entity '{e.id}': {'; '.join(warn)}")
-    wanted = {gid for e in cand.entities.values() for gid in (e.geometry_ids or [])}
-    missing = sorted(wanted - set(cand.geometries))
-    if missing:
-        raise HTTPException(409, f"the reconstruction references geometries it does not contain: {missing[:5]}")
-    cand.geometries = {gid: g for gid, g in cand.geometries.items() if gid in wanted}
-    for g in cand.geometries.values():
-        _reframe_geometry(g, m, artifacts)
-    return cand
+    """:func:`reframe_candidate_reported` without the report (the original signature)."""
+    return reframe_candidate_reported(cand, m, artifacts)[0]

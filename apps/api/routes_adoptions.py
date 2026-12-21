@@ -101,6 +101,8 @@ class AdoptionProposalOut(BaseModel):
     created_at: str
     summary: dict[str, Any] = Field(default_factory=dict)
     registration: dict[str, Any] = Field(default_factory=dict)
+    applied_similarity: dict[str, Any] | None = None  # the Sim(3) applied to the candidate; None = rigid (scale within tolerance / unmeasured)
+    transform_report: dict[str, Any] = Field(default_factory=dict)  # what the transform changed, per quantity kind
 
 
 class CommitAdoptionIn(BaseModel):
@@ -127,7 +129,8 @@ def _out(d: dict[str, Any]) -> AdoptionProposalOut:
         source_version_id=d.get("source_version_id"), registration_record_id=d.get("registration_record_id"),
         alignment_confidence=d.get("alignment_confidence"), alignment_tier=d.get("alignment_tier", "UNKNOWN"),
         automatic=bool(d.get("automatic", False)), change_set=ChangeSetModel(**d["change_set"]), status=d["status"],
-        created_at=d["created_at"], summary=d.get("summary", {}), registration=d.get("registration", {}))
+        created_at=d["created_at"], summary=d.get("summary", {}), registration=d.get("registration", {}),
+        applied_similarity=d.get("applied_similarity"), transform_report=d.get("transform_report", {}))
 
 
 def _load_proposal(world_id: str, adoption_id: str) -> tuple[Path, dict[str, Any]]:
@@ -358,17 +361,14 @@ async def propose_adoption(
             detail=("Automatic cross-session alignment refused: registration could not be measured "
                     f"({measured.status}: {measured.status_reason}). System offers manual 3-point correspondence alignment "
                     "or creation of a separate room cluster."))
-    # Incompatible gauges: the adoption re-frames RIGIDLY (rotation + translation). If the registration measured a Sim(3) scale away from
-    # 1, applying that transform would silently mis-scale every adopted position, geometry and bound; refuse rather than distort.
-    # An UNMEASURED scale (None) is not evidence of a mismatch and stays UNKNOWN (explicit acceptance still required).
+    # Gauge difference (issue #507). Two relative-gauge sessions differ by a scale, so a measured Sim(3) scale away from 1 is applied as a
+    # SIMILARITY (every declared length x s, area x s^2, positions s R p + t) instead of being refused. It is applied only when the scale was
+    # measured with a small standard error from a converged Sim(3) refinement (areg.similarity_of); an UNMEASURED scale (None) is not evidence of
+    # a mismatch and stays UNKNOWN (explicit acceptance still required) with the rigid transform, exactly as before.
     measured_scale = measured.scale.value if measured.scale is not None else None
+    similarity = None
     if measured_scale is not None and abs(measured_scale - 1.0) > SCALE_TOLERANCE:
-        raise HTTPException(
-            status_code=422,
-            detail=(f"Automatic cross-session alignment refused: incompatible gauges -- the registration measured a Sim(3) scale of "
-                    f"{measured_scale:.4f} between this session and the world (tolerance {SCALE_TOLERANCE:.2f}). A rigid adoption would "
-                    f"mis-scale the candidate by about {abs(measured_scale - 1.0) * 100:.0f}%. Provide a scale reference (manual 3-point "
-                    f"alignment) or keep the session as a separate room cluster. Evidence record: {record.record_id}."))
+        similarity = areg.similarity_of(measured, record)
     ev = measured.to_registration_evidence(transform_ref=record.record_id)
     c_align, tier = ev.confidence(), ev.tier()
     if c_align is not None and c_align < payload.min_confidence:
@@ -384,8 +384,9 @@ async def propose_adoption(
         source_world = store.load_version(recon.version.id)
     except Exception as exc:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} cannot be loaded: {exc}") from exc
-    cand_world = areg.reframe_candidate(WorldIR.from_dict(source_world.to_dict()), areg.matrix_of(measured),
-                                         areg.source_artifact_store(recon, store))
+    cand_world, transform_report = areg.reframe_candidate_reported(
+        WorldIR.from_dict(source_world.to_dict()), similarity.matrix() if similarity is not None else areg.matrix_of(measured),
+        areg.source_artifact_store(recon, store))
     if not cand_world.entities:
         raise HTTPException(status_code=409, detail=f"source reconstruction {recon.version.id} contains no entities to adopt")
 
@@ -412,9 +413,12 @@ async def propose_adoption(
         "status": "PROPOSED",
         "created_at": now,
         "summary": summary,
+        "applied_similarity": similarity.to_dict() if similarity is not None else None,  # None: the rigid transform was applied
+        "transform_report": transform_report.to_dict(),
         "candidate_world": cand_world.to_dict(),
         "audit": [{"event": "proposed", "at": now, "by": auth.user_id, "tenant": auth.tenant_id,
-                   "registration_record_id": record.record_id, "automatic": automatic}],
+                   "registration_record_id": record.record_id, "automatic": automatic,
+                   "applied_scale": similarity.scale if similarity is not None else 1.0}],
     }
     _write_proposal(_proposals_dir() / f"{adoption_id}.json", proposal_data)
     return _out(proposal_data)

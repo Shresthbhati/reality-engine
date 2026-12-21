@@ -2012,6 +2012,15 @@ tasks:
       - "Phase 1 reopens if the user supplies the original geometries symptom"
       - "Phases 2-6: output validation, contract baseline, test_release_gate.py (x2), integration, Studio walkthrough"
 
+  - id: ADOPT-507
+    name: multi-session scale adoption (issue #507) - Sim(3) adoption of relative-gauge sessions
+    status: PARTIAL
+    basis: "2026-12-21 branch feat/worldir-sim3-scale-adoption. SYNTHETICALLY VERIFIED: regression tests/test_adoption_sim3_scale.py was RED (422 incompatible gauges, measured 1.1491 for true 1.15), now green; tests/test_world_ir_similarity.py unit coverage; independent sonnet review findings fixed."
+    verification:
+      - "see PR for exact commands/exit codes"
+    open: >-
+      EXTERNAL VERIFICATION PENDING: real-photo two-session journey (.github/workflows/adoption-real-session.yml) and registration repeatability across several real runs are NOT run. Known limits: 180-degree symmetric rooms are ambiguous to geometric registration; Entity/Geometry observation metadata and TemporalEvents are not re-expressed; confidence tier cannot reach HIGH after a scale correction (Decision 027 scale term).
+
 # 1M wave-1 recorded; see docs/engineering/OPENCODE_DELIVERY_LEDGER.yaml wave_1m_backend_infra
 
 

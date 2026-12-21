@@ -102,10 +102,10 @@
   capability: "Session → World adoption"
   status: IMPL-UNVERIFIED
   gate: G3
-  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI"
-  tests: ["tests/test_world_adoption_api.py"]
-  updated: "2026-11-10"
-  next: "W406–W410"
+  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING."
+  tests: ["tests/test_world_adoption_api.py", "tests/test_adoption_sim3_scale.py", "tests/test_world_ir_similarity.py"]
+  updated: "2026-12-21"
+  next: "W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py"
 - id: S5-14
   capability: "Typed edit commands + undo"
   status: IMPL-UNVERIFIED

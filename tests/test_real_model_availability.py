@@ -120,10 +120,10 @@ def test_colmap_probe_distinguishes_every_failure_mode(monkeypatch):
 
     import perception.availability as av
 
-    from reconstruction.backend import locate
+    from engine.core import tool_locate as locate
 
     def run_with(result=None, raises=None, which="/usr/bin/colmap"):
-        monkeypatch.setattr(av.shutil, "which", lambda _n: which)
+        monkeypatch.setattr(locate.shutil, "which", lambda _n: which)
         # only PATH may answer: a COLMAP installed in a common dir / env / settings must not change this test
         monkeypatch.setattr(locate, "_common_dirs", lambda: [])
         for name in locate.ENV_VARS:

@@ -43,7 +43,7 @@ def _photos(folder: Path, n=4) -> Path:
 @pytest.fixture()
 def isolated(tmp_path, monkeypatch):
     """An isolated temp dir with no COLMAP anywhere."""
-    import reconstruction.backend.locate as locate
+    from engine.core import tool_locate as locate
 
     for v in locate.ENV_VARS:
         monkeypatch.delenv(v, raising=False)

@@ -242,17 +242,38 @@ def _with_scale(monkeypatch, value):
     monkeypatch.setattr(areg, "measure_and_store", wrapped)
 
 
-def test_measured_scale_mismatch_is_refused_not_rigidly_adopted(client, tmp_path, monkeypatch):  # noqa: F811
-    """Real run 49313294633 measured a Sim(3) scale of 1.308 and the rigid adoption went ahead (31% mis-scaled). Refuse instead."""
+def test_inconsistent_scale_measurement_is_refused_not_applied(client, tmp_path, monkeypatch):  # noqa: F811
+    """Real run 49313294633 measured a Sim(3) scale of 1.308 and the rigid adoption went ahead (31% mis-scaled). Since #507 a measured scale is
+    APPLIED as a similarity -- but only when the refined transform and the measured scale agree. Here the reported scale (1.308) contradicts the
+    refined pose (~1.0): that is an inconsistent measurement, so nothing is adopted and nothing is guessed."""
     wid = _target(client, tmp_path, monkeypatch)
     sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
     _with_scale(monkeypatch, 1.308)
     res = _propose(client, wid, sid, min_confidence=0.0)
     assert res.status_code == 422, res.text
     d = res.json()["detail"]
-    assert "incompatible gauges" in d and "1.3080" in d and "31%" in d and "Evidence record" in d
+    assert "disagrees with the measured scale 1.3080" in d and "Evidence record" in d
     import apps.api.worldstore_service as ws
-    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json")), "no proposal on a gauge mismatch"
+    assert not list((ws.worldstore_root() / "adoption-proposals").glob("*.json")), "no proposal on an inconsistent scale measurement"
+
+
+def test_a_scale_that_is_measured_but_too_uncertain_is_refused(client, tmp_path, monkeypatch):  # noqa: F811
+    import dataclasses
+
+    import apps.api.adoption_registration as areg
+    from adoption.registration.measures import ScaleEstimate
+
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_new", _s((3, 3, 1.3)))])
+    real = areg.measure_and_store
+
+    def loose(*a, **k):
+        m, rec = real(*a, **k)
+        return dataclasses.replace(m, scale=ScaleEstimate(1.308, 0.5, 0.5, 100, 5.0)), rec
+
+    monkeypatch.setattr(areg, "measure_and_store", loose)
+    res = _propose(client, wid, sid, min_confidence=0.0)
+    assert res.status_code == 422 and "too uncertain to apply" in res.json()["detail"]
 
 
 def test_scale_within_tolerance_or_unmeasured_is_not_refused(client, tmp_path, monkeypatch):  # noqa: F811

@@ -166,21 +166,74 @@ def _finite(v: float) -> float | None:
     return float(v) if v is not None and math.isfinite(v) else None
 
 
+#: A moment-ratio scale hypothesis is only tried when it differs from 1 by more than this (else the rigid start is already adequate).
+SEED_MIN_DEVIATION = 0.05
+
+
+def _rms_spread(points: np.ndarray) -> float:
+    return float(np.sqrt(((points - points.mean(axis=0)) ** 2).sum(axis=1).mean()))
+
+
+def _scale_seeded_start(source: SessionCloud, target: SessionCloud, solver: AlignmentSolver) -> np.ndarray | None:
+    """A rigid (scale-blind) solver cannot align two clouds in different gauges: ICP's inlier/RMSE gates fail on a 1.3-1.5x size mismatch
+    (issue #507: real sessions measured 1.31 and 1.53). Hypothesis: the RMS-spread ratio ``k`` is roughly the gauge ratio (approximate under
+    partial overlap -- it is only a START). Run the same solver on ``k * source`` and fold ``k`` back into the pose, so ``refine_sim3`` can
+    converge on the true scale. None when no hypothesis is worth trying or the solver still refuses; nothing is defaulted."""
+    ss, st = _rms_spread(source.points), _rms_spread(target.points)
+    if not (math.isfinite(ss) and math.isfinite(st)) or ss <= 0 or st <= 0:
+        return None
+    k = st / ss
+    if abs(k - 1.0) < SEED_MIN_DEVIATION:
+        return None
+    res = solver(list(map(_Pt._make, (source.points * k).tolist())), list(map(_Pt._make, target.points.tolist())),
+                 source.session_id, target.session_id)
+    if res.status != "accepted" or res.transform is None:
+        return None
+    a = _matrix(res.transform)
+    a[:3, :3] *= k  # a maps k*p -> R k p + t, so source -> target is (k R, t)
+    return a
+
+
+def _rigid_part(a: np.ndarray) -> np.ndarray:
+    out = a.copy()
+    out[:3, :3] = a[:3, :3] / float(np.cbrt(np.linalg.det(a[:3, :3])))
+    return out
+
+
 def measure_pair(source: SessionCloud, target: SessionCloud, solver: AlignmentSolver) -> MeasuredRegistration:
     res = solver(list(map(_Pt._make, source.points.tolist())), list(map(_Pt._make, target.points.tolist())), source.session_id, target.session_id)
     summary = SolverSummary(res.status, res.method, _finite(res.rmse), _finite(res.inlier_fraction), res.reason)
     base = {"source": CloudProvenance.of(source), "target": CloudProvenance.of(target), "solver": summary}
-    if res.status != "accepted" or res.transform is None:
+    accepted = res.status == "accepted" and res.transform is not None
+    tol = measures.derive_tolerance(source.points, target.points)
+    a0 = _matrix(res.transform) if accepted else None
+    # Candidate Sim(3) poses, each with the rigid pose it came from. The rigid solver is scale-blind, so a wrong pose can be "accepted" and
+    # refined to a wrong scale (observed: true 1.5 measured as 0.76). Whenever the clouds' size ratio suggests a gauge difference a scale-aware
+    # start is evaluated too, and the pose with the greatest MEASURED overlap wins -- never a default, never the first that converges.
+    cands: list[tuple[np.ndarray, measures.Overlap, np.ndarray, bool]] = []
+    if tol is not None and a0 is not None:
+        r0 = measures.refine_sim3(source.points, target.points, a0, tol[0])
+        if r0 is not None:
+            cands.append((r0[0], r0[1], a0, False))
+    if tol is not None:
+        seed = _scale_seeded_start(source, target, solver)
+        if seed is not None:
+            r1 = measures.refine_sim3(source.points, target.points, seed, tol[0])
+            if r1 is not None:
+                cands.append((r1[0], r1[1], _rigid_part(seed), True))
+    refined, seeded = None, False
+    if cands:
+        best = max(cands, key=lambda c: c[1].ratio)
+        refined, seeded = (best[0], best[1]), best[3]
+        a0 = best[2]
+    if a0 is None:
         return MeasuredRegistration(STATUS_REFUSED, f"solver refused: {res.reason}", transform=None, overlap=None, overlap_pose=None,
                                     geometric_inlier_fraction=None, scale=None, sim3_transform=None, **base)
-    a0 = _matrix(res.transform)
-    tol = measures.derive_tolerance(source.points, target.points)
     if tol is None:
         return MeasuredRegistration(STATUS_UNMEASURABLE, "a cloud has no spread (all points coincide): tolerance undefined", transform=_rows(a0),
                                     overlap=None, overlap_pose=None, geometric_inlier_fraction=None, scale=None, sim3_transform=None, **base)
     tolerance, basis = tol
     pose, pose_name, sim3, scale = a0, "solver_rigid", None, None
-    refined = measures.refine_sim3(source.points, target.points, a0, tolerance)
     if refined is None:
         scale = measures.ScaleEstimate(None, None, None, 0, None, "Sim(3) refinement did not converge from the solver pose")
     else:
@@ -189,7 +242,7 @@ def measure_pair(source: SessionCloud, target: SessionCloud, solver: AlignmentSo
         if scale.value is not None:
             pose, pose_name, sim3 = a_ref, "sim3_refined", _rows(a_ref)
     return MeasuredRegistration(
-        STATUS_MEASURED, "measured",
+        STATUS_MEASURED, "measured (scale-seeded start: the rigid solver alone refused or did not converge)" if seeded else "measured",
         transform=_rows(a0),
         overlap=measures.geometric_overlap_ratio(source.points, target.points, pose, tolerance, basis),
         overlap_pose=pose_name,

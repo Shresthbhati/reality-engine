@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -133,7 +134,15 @@ def _out(d: dict[str, Any]) -> AdoptionProposalOut:
         applied_similarity=d.get("applied_similarity"), transform_report=d.get("transform_report", {}))
 
 
+#: An adoption id becomes a file name: a single plain path component, never a separator or a dot segment
+#: (on Windows a backslash is a separator inside one URL segment, so "..\\..\\x" would escape the store).
+_ADOPTION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
 def _load_proposal(world_id: str, adoption_id: str) -> tuple[Path, dict[str, Any]]:
+    if not _ADOPTION_ID_RE.match(adoption_id):
+        # Same answer as a missing proposal: an invalid id names nothing, and nothing outside the store is touched.
+        raise HTTPException(status_code=404, detail=f"Adoption proposal '{adoption_id}' not found")
     path = _proposals_dir() / f"{adoption_id}.json"
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Adoption proposal '{adoption_id}' not found")

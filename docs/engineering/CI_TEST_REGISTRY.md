@@ -614,7 +614,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_raycast_coverage_task5_3.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_real_data_recovery_pipeline.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_real_image_integration.py` | @Shresthbhati | worldstore | physical-data |  |  |  | real_room_capture | torch, transformers | cv2, torch, transformers | full |
-| `tests/test_real_model_availability.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  |  | full |
+| `tests/test_real_model_availability.py` | @Shresthbhati | perception | unit |  |  |  |  |  |  | full |
 | `tests/test_real_perception_benchmark.py` | @Shresthbhati | world_ir | physical-data |  | yes |  | real_room_capture |  |  | full |
 | `tests/test_real_specialist_executors.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | core, full |
 | `tests/test_reality_benchmark.py` | @Shresthbhati | benchmarks | unit |  |  |  |  |  | jsonschema | full |

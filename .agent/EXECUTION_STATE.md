@@ -237,3 +237,33 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+
+## Session 2026-12-21 - OpenCode: CI repair, refused-stage state, hub acquisition (all merged)
+
+Three PRs merged into main on 2026-12-21:
+- #579 (b4fcddc9): moved the shared COLMAP locator from reconstruction/backend/locate.py to
+  engine/core/tool_locate.py (dependency-neutral infrastructure: engine.core and perception no longer import
+  reconstruction), removed the four dead `import shutil` left by #578 (the four Ruff per-file budget
+  regressions), regenerated the test registry. All previously failing CI checks on main pass.
+- #580 (d79321b5): a refused optional fine stage now publishes its honest skipped outcome
+  (on_refused -> depth/perception/mesh/detail/dense). Root cause of the adoption journey's
+  `KeyError: 'depth'` and the silent fallback to the single-image bootstrap. Red-first tests:
+  tests/test_stage_admission.py 26 passed; ladder/runner/contract 40 passed.
+- #581 (131f06a0): perception/model_acquisition.py -- cache-first torch.hub acquisition, MiDaS pinned to
+  commit 454597711a62eabcbf7d1e89f3fb9f569051ac9b, bounded retries, rate-limit 403 not retried and named
+  with GITHUB_TOKEN/cache remediation, registry-declared sha256 enforced when present. midAS_backend wired;
+  adoption workflow pre-download uses it; 14 tests.
+
+Follow-up merged as a registry refresh: #581's registry snapshot was generated before #579 landed, so the
+squash merge restored #579's stale entry for tests/test_real_model_availability.py; regenerated on main
+(the file now imports engine.core and perception -> deterministic tie -> perception).
+
+Known findings not fixed this session:
+- DISK detector weights (kornia.feature.DISK.from_pretrained('depth')) fail under torch>=2.6
+  weights_only=True; kornia warns and continues. Local torch 2.14 loads the cached checkpoint, so it could
+  not be reproduced here (CI-only environment difference).
+- Adoption journey E2E still depends on reconstruction quality (COLMAP registration count) after the
+  KeyError fix.
+
+Next action: confirm main CI is green after the registry refresh, and read the adoption journey run on
+the #581 merge commit.

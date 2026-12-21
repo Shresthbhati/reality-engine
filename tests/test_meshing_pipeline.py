@@ -183,8 +183,14 @@ class TestPreprocess:
 # ----------------------------------------------------------------- surface
 
 class TestSurfaceUnavailability:
-    def test_missing_binary_raises_unavailable(self):
-        with pytest.raises(MeshingUnavailableError, match="not found on PATH"):
+    def test_missing_binary_raises_unavailable(self, monkeypatch):
+        from reconstruction.backend import locate
+
+        monkeypatch.setattr(locate, "_common_dirs", lambda: [])  # a machine that has COLMAP installed must not change this
+        for name in locate.ENV_VARS:
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setattr(locate, "read_settings", lambda: {})
+        with pytest.raises(MeshingUnavailableError, match="COLMAP was not found.*PATH"):
             reconstruct_surface(
                 [(0, 0, 0)], [(0, 0, 1)],
                 colmap_binary="definitely-not-a-real-colmap-binary-xyz",

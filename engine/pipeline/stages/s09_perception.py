@@ -72,6 +72,12 @@ def _attribute_pass(table, evidence_items) -> dict:
 class Perception:
     spec =StageSpec(name="perception", version="1", resource_class="gpu", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the dense and finalize stages read."""
+        from engine.pipeline.vertical_slice import PerceptionOutcome
+
+        ctx.state["perception"] = PerceptionOutcome(facts={"status": "skipped", "note": reason})
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_perception
 

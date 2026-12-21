@@ -21,6 +21,18 @@ from engine.pipeline.stages.rollback import rollback_on_abandon
 class Dense:
     spec = StageSpec(name="dense", version="1", resource_class="highmem", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the finalize stage reads. The world stays the
+        compiled layout world (nothing was densified), so finalize still assembles an honest result."""
+        from engine.pipeline.vertical_slice import DenseOutcome
+
+        layout = ctx.state["layout"]
+        skipped = {"status": "skipped", "note": reason}
+        ctx.state["dense"] = DenseOutcome(
+            world=layout.world, diagnostics=layout.diagnostics, dense_mvs_facts=None, dense_gate_facts=None,
+            structure_facts=None, plane_sweep_facts=dict(skipped), fusion_facts=dict(skipped),
+        )
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_dense
 

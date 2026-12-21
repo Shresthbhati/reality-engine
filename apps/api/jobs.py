@@ -1707,9 +1707,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     if fatal:
         # the ORIGINAL exception (type, message, failure_kind, retryable) drives process_next_job's grading
         raise ctx.state.get("stage_exc") or RuntimeError(fatal[0].error or f"required stage {fatal[0].name!r} failed")
-    # A failed OPTIONAL stage (e.g. a fine stage refused by memory admission) does not abort an
-    # adopted, verified reconstruction: the rung continued without it and the version is durable.
-    # It grades the job PARTIAL through manifest.grade() and its reasons are kept below.
+    # A failed OPTIONAL stage never aborts an adopted, verified reconstruction: the rung can
+    # continue without a fine stage refused by memory admission, and a failed spatial/global
+    # pass is documented to grade the job PARTIAL, never FAILED. manifest.grade() is the one
+    # grading rule; the failure reasons are kept below.
     if finished_early:  # unchanged / not-adopted: the segment already wrote the payload and sessions
         return manifest.grade(specs)
 
@@ -1732,7 +1733,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     if skipped_evidence:
         degraded.append(f"{len(skipped_evidence)} skipped evidence item(s)")
     degraded.extend(_stage_facts_degraded(prog.stage_facts))
-    degraded.extend(f"optional stage {r.name} failed: {r.error}" for r in manifest.stages
+    degraded.extend(f"optional stage {r.name} failed: {r.error or 'no error recorded'}" for r in manifest.stages
                     if r.status == "failed" and not required.get(r.name, True))
     if colmap_commit_fault:
         degraded.append(f"COLMAP state not persisted ({colmap_commit_fault}); the next run rebuilds from the evidence")

@@ -415,7 +415,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             # Resolve through the single COLMAP locator (env > settings > PATH >
             # common dirs). An explicitly passed path keeps caller precedence.
             try:
-                from reconstruction.backend.locate import locate_colmap
+                from engine.core.tool_locate import locate_colmap
                 _located = locate_colmap()
                 self._colmap_binary = _located.path or colmap_binary
             except Exception:
@@ -503,7 +503,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             colmap_path = shutil.which(self._colmap_binary)
         if colmap_path is None:
             try:
-                from reconstruction.backend.locate import not_found_message
+                from engine.core.tool_locate import not_found_message
                 detail = not_found_message()
             except Exception:
                 detail = (

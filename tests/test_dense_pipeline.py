@@ -184,9 +184,9 @@ class TestContract:
 
 
 def _no_colmap_anywhere(monkeypatch):
-    """COLMAP is looked up on PATH *and* in common install dirs / env / saved settings (reconstruction.backend.locate):
+    """COLMAP is looked up on PATH *and* in common install dirs / env / saved settings (engine.core.tool_locate):
     a test that means "no COLMAP" must hide all of them, or it fails on a machine that has one installed."""
-    from reconstruction.backend import locate
+    from engine.core import tool_locate as locate
 
     monkeypatch.setattr(dp.shutil, "which", lambda n: None)
     monkeypatch.setattr(locate, "_common_dirs", lambda: [])

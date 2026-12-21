@@ -18,11 +18,10 @@ available AND runnable (has an adapter).
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence, Tuple
 
-from reconstruction.backend import locate
+from engine.core import tool_locate as locate
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
 from reconstruction.backend.interface import IReconstructionBackend
 

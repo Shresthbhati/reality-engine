@@ -16,6 +16,12 @@ from engine.pipeline.stages.rollback import rollback_on_abandon
 class Detail:
     spec = StageSpec(name="detail", version="1", resource_class="cpu", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the finalize stage reads."""
+        from engine.pipeline.vertical_slice import DetailOutcome
+
+        ctx.state["detail"] = DetailOutcome(facts={"status": "skipped", "note": reason})
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_detail
 

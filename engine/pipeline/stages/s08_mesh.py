@@ -18,6 +18,12 @@ from engine.pipeline.stages.rollback import rollback_on_abandon
 class Mesh:
     spec = StageSpec(name="mesh", version="1", resource_class="highmem", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the dense and finalize stages read."""
+        from engine.pipeline.vertical_slice import MeshOutcome
+
+        ctx.state["mesh"] = MeshOutcome(facts={"status": "skipped", "note": reason})
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_mesh
 

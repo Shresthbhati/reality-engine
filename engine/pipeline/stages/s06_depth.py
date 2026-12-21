@@ -52,6 +52,12 @@ def refine_frame_from_dense(ctx: StageContext, result) -> dict | None:
 class Depth:
     spec = StageSpec(name="depth", version="1", resource_class="gpu", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the perception and finalize stages read."""
+        from engine.pipeline.vertical_slice import DepthOutcome
+
+        ctx.state["depth"] = DepthOutcome(facts={"status": "skipped", "note": reason}, metric_maps=[])
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_depth
 

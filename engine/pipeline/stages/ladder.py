@@ -103,6 +103,11 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None, admission
                     sink[stage.spec.name] = result
                 if stage.spec.required:
                     raise RuntimeError(f"admission refused for required stage {stage.spec.name!r}: {adm.reason}")
+                # The rung continues without the stage, so it must leave the state later stages read: a stage that
+                # skipped without publishing its outcome made finalize die with KeyError and lost the whole rung.
+                on_refused = getattr(stage, "on_refused", None)
+                if on_refused is not None:
+                    on_refused(ctx, f"admission refused: {adm.reason}")
                 continue
             result = stage.run(ctx)
             ctx.check_cancel()  # a stage that finished after abandonment is not published

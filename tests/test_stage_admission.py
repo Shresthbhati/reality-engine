@@ -261,6 +261,53 @@ def test_rung_admission_refuses_depth_when_vram_is_low(monkeypatch):
     assert sink["depth"].metrics["admission_refused"] == 1.0
 
 
+def test_rung_admission_refusal_of_optional_stage_leaves_the_state_later_stages_read(monkeypatch):
+    """Refusing an optional stage must not leave a hole in ctx.state: finalize reads depth, perception, mesh, dense and
+    detail. Before the fix a refused depth stage made finalize die with KeyError('depth') and the whole multi-view rung
+    fell back to the single-image bootstrap (the real adoption-journey failure)."""
+    from engine.pipeline.stages import ladder as ladder_mod
+    from engine.pipeline.stages.s06_depth import Depth
+
+    class FinalizeReadsDepth:
+        spec = StageSpec(name="finalize", version="1", resource_class="cpu", required=True)
+        seen = None
+
+        def run(self, ctx):
+            self.seen = ctx.state["depth"]
+            ctx.state["slice_result"] = "done"
+            t = _now()
+            return StageResult(self.spec.name, "succeeded", "", {}, {}, [], None, t, t, None)
+
+    final = FinalizeReadsDepth()
+    monkeypatch.setattr(ladder_mod, "fine_chain", lambda: [Depth, lambda: final])
+    sink = {}
+    assert ladder_mod.run_fine_stages([], object(), sink, admission=_rung_admission(_snap(vram=200))) == "done"
+    assert sink["depth"].status == "failed" and "admission refused" in sink["depth"].error
+    assert final.seen.facts["status"] == "skipped" and "admission refused" in final.seen.facts["note"]
+
+
+def test_every_optional_fine_stage_leaves_its_state_when_refused(tmp_path):
+    """Each optional fine stage publishes the outcome its downstream stages read, even when admission refuses it."""
+    from types import SimpleNamespace
+
+    from engine.pipeline.stages.s06_depth import Depth
+    from engine.pipeline.stages.s07_dense import Dense
+    from engine.pipeline.stages.s08_mesh import Mesh
+    from engine.pipeline.stages.s09_perception import Perception
+    from engine.pipeline.stages.s10_detail import Detail
+
+    layout = SimpleNamespace(world="world", diagnostics="diagnostics")
+    ctx = StageContext(job_id="j", workdir=tmp_path, artifacts={}, params={}, state={"layout": layout})
+    for cls, key in ((Depth, "depth"), (Dense, "dense"), (Mesh, "mesh"), (Perception, "perception"),
+                     (Detail, "detail")):
+        cls().on_refused(ctx, "admission refused: not enough memory")
+        outcome = ctx.state[key]
+        if key == "dense":
+            assert outcome.world == "world" and outcome.plane_sweep_facts["status"] == "skipped"
+        else:
+            assert outcome.facts["status"] == "skipped" and "admission refused" in outcome.facts["note"]
+
+
 def test_rung_admission_runs_depth_with_sufficient_vram(monkeypatch):
     from engine.pipeline.stages import ladder as ladder_mod
 

@@ -9930,7 +9930,7 @@
    "slow": false
   },
   {
-   "area": "reconstruction",
+   "area": "perception",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],

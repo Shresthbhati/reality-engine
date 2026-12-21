@@ -2019,3 +2019,10 @@ tasks:
 #   DONE: baseline doc, 15 D-category PRs closed, P0 #467/#471 repaired, PR #479 (main P0 regressions)
 #   ACTIVE: remaining open PRs (#443/#444/#445/#448/#451/#452/#453/#462)
 #   BLOCKED: full 11-phase mandate (P2-P6) not completed; see final report
+
+# 2026-12-21 OpenCode infrastructure session (all merged):
+#   DONE #579: COLMAP locator -> engine/core/tool_locate.py (import boundary), 4 dead shutil imports, registry.
+#   DONE #580: refused optional fine stages publish honest state (adoption journey KeyError: 'depth').
+#   DONE #581: reproducible torch.hub acquisition (pinned MiDaS commit, cache-first, bounded retries, no 403 retry).
+#   FOLLOW-UP: registry refresh after the squash merges (main registry was stale again).
+#   OPEN FINDING: kornia DISK weights fail under torch>=2.6 weights_only=True (not reproducible on local torch 2.14).

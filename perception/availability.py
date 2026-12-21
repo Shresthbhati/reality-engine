@@ -333,15 +333,17 @@ def _report_mask_rcnn() -> ModelAvailability:
 
 def _report_colmap() -> ModelAvailability:
     spec = REAL_MODEL_SPECS["colmap"]
-    path = shutil.which("colmap")
+    from reconstruction.backend import locate
+
+    path = locate.which("colmap")
     if path is None:
         return ModelAvailability(
             name="colmap", status="blocked", adapter=spec["adapter"],
             task=spec["task"],
-            reason="binary not found on PATH; COLMAPBackend's availability "
-                   "probe would report unavailable",
-            remediation="install COLMAP (CUDA build for GPU MVS) and ensure "
-                        "'colmap' is on PATH",
+            reason="binary not found on PATH or in known COLMAP locations; COLMAPBackend's availability "
+                   f"probe would report unavailable. {locate.not_found_message('colmap')}",
+            remediation="install COLMAP (CUDA build for GPU MVS), then put it on PATH or set "
+                        "REALITY_COLMAP_PATH to colmap.exe",
         )
     # A binary on PATH is not a working binary: a distro package with an unresolved shared library exists but cannot start,
     # and every reconstruction then silently degrades to the single-image hypothesis. Prove it runs.

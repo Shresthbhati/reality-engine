@@ -530,6 +530,18 @@ async def commit_adoption(
         if resolutions.get(eid) == "accept" and eid in cand_world.entities:
             updated_entities.append(cand_world.entities[eid])
 
+    # An adoption that adopts nothing is not an adoption. Minting a version identical to HEAD and reporting
+    # ADOPTED (all-zero stats) hid the fact that every candidate was kept as the existing state; the caller must
+    # resolve the conflicts/uncertain entities or reject the proposal instead.
+    if not updated_entities:
+        counts = ", ".join(f"{k}={len(v)}" for k, v in cs.items())
+        raise HTTPException(
+            status_code=409,
+            detail=(f"Adoption '{adoption_id}' would change nothing: no candidate entity is adopted "
+                    f"(change set: {counts}; {preserved_edits_count} existing edit(s) kept). Resolve the "
+                    "conflicting/uncertain entities with 'accept_reconstruction' or reject the proposal."),
+        )
+
     # The geometry the adopted entities reference travels with them (already re-framed in the candidate). A geometry id
     # that already names different geometry in the base for another entity is a clash: refuse rather than overwrite it.
     geometries: dict[str, Any] = {}

@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from provenance import Provenance
+from exporters.floorplan import _arc_pieces
 from world_ir.schema_v1 import (
     Entity,
     EntityType,
@@ -376,12 +377,40 @@ def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry):
     return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
 
 
+def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: float, pad: float = 0.0):
+    """Extrusion of the plan ring of a curved wall between arc offsets ``s0``..``s1`` and heights ``z0``..``z1``, as
+    short straight pieces; ``pad`` widens it radially so a cut goes clean through."""
+    arc = ws["arc"]
+    r, start, sweep = float(arc["radius_m"]), float(arc["start_angle_rad"]), float(arc["sweep_rad"])
+    centre, e1, up = arc["center_xyz_m"], arc["e1"], ws["up"]
+    length = r * abs(sweep)
+    mid = start + sweep / 2.0
+    radial = [math.cos(mid) * a + math.sin(mid) * b for a, b in zip(e1, arc["e2"])]
+    side = 1.0 if sum(a * b for a, b in zip(ws["outward"], radial)) > 0 else -1.0    # thickness away from the centre?
+    pts = _arc_pieces({**arc, "start_angle_rad": start + math.copysign(s0 / r, sweep),
+                       "sweep_rad": math.copysign((min(s1, length) - s0) / r, sweep)})
+    u = [sum((p - c) * e for p, c, e in zip(point, centre, e1)) for point in pts]
+    v = [sum((p - c) * e for p, c, e in zip(point, centre, arc["e2"])) for point in pts]
+    inner = [((r - side * pad) / r * x, (r - side * pad) / r * y) for x, y in zip(u, v)]
+    far = r + side * (float(ws["thickness_m"]) + pad)
+    outer = [(far / r * x, far / r * y) for x, y in zip(u, v)]
+    profile = builder.profile(builder.polyline(inner + outer[::-1], closed=True))
+    # local frame (e1, up x e1 = e2, up), so any up axis works
+    return builder.extrude(profile, magnitude=float(z1 - z0),
+                           position=tuple(float(c + z0 * n) for c, n in zip(centre, up)),
+                           position_z_axis=tuple(float(x) for x in up), position_x_axis=tuple(float(x) for x in e1),
+                           extrusion_vector=(0.0, 0.0, 1.0))
+
+
 def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
     """Construct an opening cutout solid from wall_slab parameters and in-wall opening rect."""
     offset = float(op.get("offset_m", 0.0))
     sill = float(op.get("sill_m", 0.0))
     width = float(op.get("width_m", 0.9))
     height = float(op.get("height_m", 2.1))
+
+    if ws.get("arc"):
+        return _make_arc_solid(builder, ws, offset, offset + width, sill, sill + height, pad=0.02)
 
     start = ws.get("start_xyz_m")
     d = ws.get("direction")
@@ -495,6 +524,12 @@ def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, exten
             "GrossSideArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
             "NominalThickness": float(round(min(extent[0], extent[1]), 3)),
         })
+        slab = props.get("wall_slab") or {}
+        if slab.get("arc"):                      # the bounding box of a curve is neither its length nor its thickness
+            ifc_api.run("pset.edit_pset", model, pset=p_wall, properties={
+                "GrossSideArea": float(round(slab["length_m"] * slab["height_m"], 3)),
+                "NominalThickness": float(round(slab["thickness_m"], 3)),
+            })
 
     # 2. Pset_SpaceCommon (Rooms)
     elif ifc_class == "IfcSpace":
@@ -789,7 +824,10 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 or geom_props.get("footprint")
             )
 
-        if polygon_2d and len(polygon_2d) >= 3:
+        slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
+        if isinstance(slab, dict) and slab.get("arc"):
+            solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
+        elif polygon_2d and len(polygon_2d) >= 3:
             pts_2d = [(float(p[0]), float(p[1])) for p in polygon_2d]
             if (
                 len(pts_2d) > 2
@@ -850,7 +888,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 opening_elem.GlobalId = _deterministic_guid(f"{world.id}/opening/{entity.id}")
 
                 e_geom = entity_geoms[entity_id]
-                cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
+                slab = world.entities[host_wall_id].custom_properties.get("wall_slab") or {}
+                op = next((o for o in slab.get("openings", []) if o.get("entity_id") == entity_id), None)
+                if slab.get("arc") and op:            # the box cut below would slice the whole curve
+                    cut_solid = _make_slab_opening_solid(builder, slab, op, host_wall_geom)
+                else:
+                    cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
                 rep = builder.get_representation(context=body_ctx, items=cut_solid)
                 ifc_api.run("geometry.assign_representation", model,
                             product=opening_elem, representation=rep)

@@ -197,6 +197,43 @@ def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bo
     return False
 
 
+def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_id: str, user_edited_ids: set[str] | None) -> WorldIR:
+    """A copy of the candidate in which an id that only REPEATS a base id no longer claims to be that object.
+
+    Every session numbers its entities from the same start, so an equal id across two reconstructions is not identity.
+    Repeated id + different type, or > 0.15 apart (the "ambiguous" limit of `_compute_change_set`; WORLD units, which are
+    metres only in a metric world) -> a new session-qualified id. A user-edited base entity keeps the id: Rule 18 must see it."""
+    out = WorldIR.from_dict(candidate_world.to_dict())
+    prefix = f"s-{session_id[:8]}-"
+    renamed: dict[str, str] = {}
+    for eid, cand in out.entities.items():
+        base = base_world.entities.get(eid)
+        if base is None or _is_user_edit(base, user_edited_ids):
+            continue
+        base_pos, cand_pos = _get_entity_pos_3d(base), _get_entity_pos_3d(cand)
+        if base.type != cand.type or (base_pos is not None and cand_pos is not None and math.dist(base_pos, cand_pos) > 0.15):
+            renamed[eid] = prefix + eid
+
+    geom_ids = {gid: prefix + gid for eid in renamed for gid in out.entities[eid].geometry_ids if gid in out.geometries}
+    for old, new in geom_ids.items():
+        out.geometries[new] = out.geometries.pop(old)
+        out.geometries[new].id = new
+    for g in out.geometries.values():
+        g.derived_from = geom_ids.get(g.derived_from, g.derived_from)
+    for surface in out.surfaces.values():
+        surface.geometry_id = geom_ids.get(surface.geometry_id, surface.geometry_id)
+    for old, new in renamed.items():
+        entity = out.entities.pop(old)
+        entity.id = new
+        entity.custom_properties = {**(entity.custom_properties or {}), "source_entity_id": old}
+        out.entities[new] = entity
+    for entity in out.entities.values():
+        entity.geometry_ids = [geom_ids.get(g, g) for g in entity.geometry_ids]
+        for rel in entity.relationships:
+            rel.target_id = renamed.get(rel.target_id, rel.target_id)
+    return out
+
+
 def _compute_change_set(
     base_world: WorldIR,
     candidate_world: WorldIR,
@@ -401,7 +438,9 @@ async def propose_adoption(
 
     res_cmds = await db.execute(
         select(WorldEditCommand.entity_id).where(WorldEditCommand.world_id == world_id, WorldEditCommand.undone.is_(False)))
-    cs, summary = _compute_change_set(base_world, cand_world, user_edited_ids=set(res_cmds.scalars().all()))
+    user_edited_ids = set(res_cmds.scalars().all())
+    cand_world = _separate_reused_ids(base_world, cand_world, payload.session_id, user_edited_ids)
+    cs, summary = _compute_change_set(base_world, cand_world, user_edited_ids=user_edited_ids)
 
     adoption_id = f"adp_{uuid.uuid4().hex[:12]}"
     now = utcnow().isoformat()

@@ -14,9 +14,18 @@ from __future__ import annotations
 import numpy as np
 from fastapi.testclient import TestClient
 
+from apps.api.routes_adoptions import _compute_change_set, _separate_reused_ids
 from tests.test_adoption_safety import SESSION_PTS, _propose, _s, _target, _wall, second_session
 from tests.test_reconstruction_lifecycle_semantics import client  # noqa: F401
-from world_ir.schema_v1 import Entity, EntityType
+from world_ir.schema_v1 import (
+    Entity,
+    EntityType,
+    Geometry,
+    GeometryType,
+    Relationship,
+    RelationshipKind,
+)
+from world_ir.world_v1 import WorldIR
 
 
 def test_propose_and_commit_world_adoption_lifecycle(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
@@ -111,3 +120,38 @@ def test_reject_adoption_flow(client: TestClient, tmp_path, monkeypatch):  # noq
 
     commit_res = client.post(f"/api/worlds/{wid}/adoptions/{aid}/commit", json={"accept_unverified_alignment": True})
     assert commit_res.status_code == 409 and "rejected" in commit_res.json()["detail"]
+
+
+def _one_wall_world(x: float, **wall_kw) -> WorldIR:
+    wall = Entity(id="wall-1", type=EntityType.STRUCTURE, transform={"position": {"x": x, "y": 0.0, "z": 0.0}}, **wall_kw)
+    return WorldIR(id="w", name="w", entities={"wall-1": wall})
+
+
+def test_same_id_from_another_session_is_not_treated_as_the_same_object():
+    base, cand = _one_wall_world(0.0), _one_wall_world(6.0, geometry_ids=["geom-1"])
+    cand.geometries["geom-1"] = Geometry(id="geom-1", type=GeometryType.BOX)
+    cand.entities["door-1"] = Entity(id="door-1", type=EntityType.FURNITURE,
+                                     relationships=[Relationship(kind=RelationshipKind.ATTACHED_TO, target_id="wall-1")])
+    cand = _separate_reused_ids(base, cand, "sessionB", user_edited_ids=set())
+    cs, _ = _compute_change_set(base, cand)
+    new_id = "s-sessionB-wall-1"
+    assert cs.conflicting == []
+    assert new_id in cs.new and "wall-1" not in cs.new
+    wall = cand.entities[new_id]
+    assert wall.id == new_id and wall.custom_properties["source_entity_id"] == "wall-1"
+    assert wall.geometry_ids == ["s-sessionB-geom-1"] and cand.geometries["s-sessionB-geom-1"].id == "s-sessionB-geom-1"
+    assert "geom-1" not in cand.geometries
+    assert cand.entities["door-1"].relationships[0].target_id == new_id
+
+
+def test_same_id_same_place_still_matches():
+    base, cand = _one_wall_world(0.0), _one_wall_world(0.01)
+    cs, _ = _compute_change_set(base, _separate_reused_ids(base, cand, "sessionB", user_edited_ids=set()))
+    assert cs.matched == ["wall-1"]
+
+
+def test_user_edited_object_is_still_protected():
+    base, cand = _one_wall_world(0.0), _one_wall_world(0.03)
+    cand = _separate_reused_ids(base, cand, "sessionB", user_edited_ids={"wall-1"})
+    cs, _ = _compute_change_set(base, cand, user_edited_ids={"wall-1"})
+    assert cs.conflicting and cs.new == []

@@ -20,6 +20,7 @@ import {
   type HybridRenderMode,
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
+import { installLighting, presetFor } from "./lighting";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
@@ -197,6 +198,7 @@ export interface CameraInfo {
 export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
+  private lighting: ReturnType<typeof installLighting>;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
@@ -379,18 +381,6 @@ export class WorldSceneController {
     this.annotationGroup = new THREE.Group();
     this.root.add(this.annotationGroup);
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    this.scene.add(ambientLight);
-
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight1.position.set(6, 14, 5);
-    this.scene.add(dirLight1);
-
-    const dirLight2 = new THREE.DirectionalLight(hex(this.palette.textSecondary), 0.4);
-    dirLight2.position.set(-6, -8, -5);
-    this.scene.add(dirLight2);
-
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
 
@@ -401,6 +391,10 @@ export class WorldSceneController {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
+
+    // Lighting
+    this.lighting = installLighting(this.renderer, this.scene);
+    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -1182,6 +1176,7 @@ export class WorldSceneController {
     } else if (this.layerVisibility.topology) {
       this.renderSpatialTopology(null);
     }
+    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3().setFromObject(this.root));
   }
 
   private isCoveredByShell(e: { type: string; semantic_labels?: string[] }): boolean {
@@ -1212,6 +1207,9 @@ export class WorldSceneController {
       if (part.texture) geo.setAttribute("uv", new THREE.Float32BufferAttribute(part.texture.uvs, 2));
       geo.computeVertexNormals();
       const solid = new THREE.Mesh(geo, this.shellMaterial(part));
+      const receivesOnly = part.kind === "ceiling" || part.kind === "false_ceiling" || part.kind === "ceiling_step" || part.kind === "window_glass";
+      solid.castShadow = !receivesOnly;
+      solid.receiveShadow = true;
       solid.userData = { entityId: part.entityId, shellKind: part.kind };
       const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({
         color: WIRE[part.kind], transparent: part.kind === "window_glass", opacity: part.kind === "window_glass" ? 0.8 : 1,
@@ -1550,6 +1548,7 @@ export class WorldSceneController {
 
   private applyRenderMode() {
     // solid = coloured; wireframe = edges only; both = coloured + edges; confidence = confidence-coloured + faint edges
+    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3().setFromObject(this.root));
     this.shellSolid.forEach((o, i) => {
       const mesh = o as THREE.Mesh;
       (mesh.material as THREE.Material).dispose();
@@ -3593,6 +3592,7 @@ export class WorldSceneController {
       this.transformGizmo = null;
     }
     this.disposeSplats();
+    this.lighting.dispose();
     this.controls.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement) {

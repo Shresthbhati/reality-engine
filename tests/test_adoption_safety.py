@@ -479,6 +479,23 @@ def test_tampered_registration_evidence_blocks_commit(client, tmp_path, monkeypa
     assert res.status_code == 409 and "evidence" in res.json()["detail"]
 
 
+def test_a_commit_that_adopts_nothing_is_refused_not_reported_adopted(client, tmp_path, monkeypatch):  # noqa: F811
+    """When every candidate entity is CONFLICTING and kept as the existing state, the commit used to mint a new
+    version identical to HEAD and report ADOPTED with all-zero stats. It must refuse instead: HEAD unchanged,
+    proposal still PROPOSED (so the user can resolve the conflicts and retry)."""
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("w_same", (0.0, 0.0, 1.3))])
+    sid, *_ = second_session(client, entities=[_wall("w_same", _s((5.0, 5.0, 1.3)))])
+    prop = _propose(client, wid, sid).json()
+    assert prop["change_set"]["conflicting"] == ["w_same"], prop["change_set"]
+    head = _head(client, wid)
+    res = client.post(f"/api/worlds/{wid}/adoptions/{prop['adoption_id']}/commit", json={"accept_unverified_alignment": True})
+    assert res.status_code == 409 and "would change nothing" in res.json()["detail"], res.text
+    assert _head(client, wid) == head, "a no-op adoption must not move HEAD"
+    import apps.api.worldstore_service as ws
+    stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{prop['adoption_id']}.json").read_text("utf-8"))
+    assert stored["status"] == "PROPOSED" and "committed_version_id" not in stored
+
+
 def test_commit_claims_the_parent_atomically(client, tmp_path, monkeypatch):  # noqa: F811
     """The HEAD move is claimed against the proposal's parent (expect_parent), and losing that race is a 409 that
     leaves the proposal unadopted. (The conditional-UPDATE semantics are covered by test_adoption_transaction.)"""

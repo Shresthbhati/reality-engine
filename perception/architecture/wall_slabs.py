@@ -189,7 +189,7 @@ def _outline(w) -> np.ndarray:
     return arc_points(w.arc.center_ab, w.arc.radius_m, w.arc.start_angle_rad, w.arc.sweep_rad)
 
 
-def _host_opening(cabh, walls) -> Optional[InWallRect]:
+def _host_opening(cabh, walls) -> InWallRect | None:
     """``host_opening_on_wall`` for the straight walls, the same rule along the arc for the curved ones."""
     straight = [k for k, w in enumerate(walls) if w.arc is None]
     best = host_opening_on_wall(cabh, [walls[k] for k in straight])

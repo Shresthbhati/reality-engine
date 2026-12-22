@@ -263,7 +263,9 @@ def test_promoted_curved_wall_carries_its_arc_and_door():
 
 
 def test_floor_and_ceiling_outlines_follow_the_wall_base():
-    from shapely.geometry import LinearRing, Point as P2
+    from shapely.geometry import LinearRing
+    from shapely.geometry import Point as P2
+
     from world_ir.geometry_data import MeshData
 
     world, _, (wall,), store = _promoted()
@@ -288,7 +290,10 @@ def _on_circle(x, y, radius=2.0, tol=0.02):
 
 
 def test_plan_and_dxf_draw_the_curve_as_short_pieces():
-    from exporters.floorplan import export_to_floorplan_dxf_with_report, export_to_floorplan_svg_with_report
+    from exporters.floorplan import (
+        export_to_floorplan_dxf_with_report,
+        export_to_floorplan_svg_with_report,
+    )
 
     world, *_ = _promoted()
     svg, _ = export_to_floorplan_svg_with_report(world)
@@ -309,9 +314,10 @@ def test_plan_and_dxf_draw_the_curve_as_short_pieces():
 
 
 def test_ifc_curved_wall_is_not_a_box(tmp_path):
-    ifcopenshell = pytest.importorskip("ifcopenshell")
+    pytest.importorskip("ifcopenshell")
     import ifcopenshell.geom
     import ifcopenshell.util.unit
+
     from exporters.ifc_bridge import export_world_to_ifc
 
     world, _, (wall,), _ = _promoted()

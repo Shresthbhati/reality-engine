@@ -44,8 +44,8 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from provenance import Provenance
 from exporters.floorplan import _arc_pieces
+from provenance import Provenance
 from world_ir.schema_v1 import (
     Entity,
     EntityType,

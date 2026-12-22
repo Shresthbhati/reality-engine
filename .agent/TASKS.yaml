@@ -2035,3 +2035,7 @@ tasks:
 #   DONE #581: reproducible torch.hub acquisition (pinned MiDaS commit, cache-first, bounded retries, no 403 retry).
 #   FOLLOW-UP: registry refresh after the squash merges (main registry was stale again).
 #   OPEN FINDING: kornia DISK weights fail under torch>=2.6 weights_only=True (not reproducible on local torch 2.14).
+
+# 2026-12-21 adoption journey after #584 (E2E run 50789829163): levels 2/2, measured proposal,
+# refused fail-closed for Sim(3) scale 1.2778 vs 0.02 tolerance (independent COLMAP gauges).
+# Remaining blocker: gauge/scale adoption policy (geometry owner), not infrastructure.

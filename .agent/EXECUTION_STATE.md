@@ -268,6 +268,18 @@ Known findings not fixed this session:
 Next action: confirm main CI is green after the registry refresh, and read the adoption journey run on
 the #581 merge commit.
 
+### Adoption journey after the optional-stage fix (#584), dispatched E2E run 50789829163
+- Both sessions now reach LEVEL 2 (sparse photogrammetric reconstruction) and the reconstruct job
+  grades PARTIAL with an adopted, verified version (no more 409 "no persisted reconstruction").
+- The adoption proposal is measured (ICP accepted: overlap 0.69, rmse 0.044, 85.8% solver inliers)
+  and then REFUSED fail-closed: "incompatible gauges -- the registration measured a Sim(3) scale
+  of 1.2778 (tolerance 0.02)". The two independent COLMAP runs are each in their own arbitrary
+  gauge; a rigid adoption would mis-scale by ~28%.
+- Classification: the remaining blocker is the per-run reconstruction gauge / adoption scale
+  policy (geometry + adoption owners), NOT infrastructure. The refusal is honest and safe.
+- Evidence: run 50789829163 artifact adoption-journey-evidence (summary.json), registration
+  record c285ff3b7b06f8b8923e6204f847d16dde1d94657d1e069c8f24ab4e684ea59b.
+
 ## Session 2026-12-22 - OpenCode: Mandate 6 (reliability, persistence, lifecycle, security)
 
 Repository state verified at session start: main be468fe5; #579/#580/#581/#583/#585 MERGED;

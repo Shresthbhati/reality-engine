@@ -17,7 +17,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 |---|---|---|---|---|---|
 | IG-A1 | `Observation.confidence` defaulted to `0.5` (fabricated "half-confident") | `world_ir/observations.py:75`, `:115` | Observations with no measurement read as 0.5 confident | P0 | FIXED (→ `Optional[float] = None`; `association._fuse`/`_new_entity` guard None) |
 | IG-A2 | `WorldIR.global_confidence` defaulted to `0.5` | `world_ir/world_v1.py:212`, `:301`, `:364` | World with no measured confidence reads as 0.5 confident | P0 | OPEN (legacy contract — preserve 0.5 on load; new worlds use None) |
-| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:198` | Manufactured precision where none measured | P1 | OPEN |
+| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:201` | Manufactured precision where none measured | P1 | OPEN (default now `float \| None = None`; `from_dict` keeps absent/null unknown. Blocked: `tests/test_world_ir_v1.py:63` still asserts `0.01` -- file outside card FX04, needs the one-line contract update) |
 | IG-A4 | `make_rigid_transform` default uncertainty `confidence=1.0` | `world_ir/coordinates.py:218` | Transform with no stated confidence reads as certain | P1 | OPEN |
 | IG-A5 | `EntityTrack.confidence` default `0.0` | `perception/instances/association.py:84` | Track with no measurements reads as 0.0 (acceptable as "no confidence" initializer, but not a measurement) | P2 | OPEN (kept as initializer) |
 | IG-A6 | `compose.py` `confidence=0.5` on inferred entities/relationships | `world_ir/compose.py:262,267,269` | Manufactured confidence on INFERRED provenance | P1 | OPEN |

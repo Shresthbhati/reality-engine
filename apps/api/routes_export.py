@@ -9,23 +9,63 @@ points.ply/cameras.json already are (apps/api/storage.py).
 
 from __future__ import annotations
 
+import asyncio
+import os
+import weakref
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from apps.api import worldstore_service
-from apps.api.db import get_db
-from apps.api.tenancy import world_scope
 from apps.api.auth import AuthContext, enforce_project_isolation, get_auth_context, is_global_admin
-from apps.api.routes_worlds import _load_world_or_409, _version_row
+from apps.api.db import get_db
 from apps.api.models import ExportRecord, World, new_id
+from apps.api.routes_worlds import _load_world_or_409, _version_row
 from apps.api.storage import resolve_artifact, store_bytes
+from apps.api.tenancy import world_scope
 from sdk import reality
 from world_ir.artifact_store import FileArtifactStore
 
 export = APIRouter(prefix="/api/worlds/{world_id}/export", tags=["export"], dependencies=[Depends(world_scope)])
+
+
+def _export_concurrency() -> int:
+    try:
+        return max(1, int(os.environ.get("REALITY_EXPORT_CONCURRENCY", "2")))
+    except ValueError:
+        return 2
+
+
+#: How many CPU-bound exports may run at once in one process. Each one holds a whole world plus its rendered
+#: output in memory, so the threadpool alone (anyio's default 40 threads) is far too generous a bound; this gate
+#: bounds memory. Waiting is bounded by the request itself; no thread is created per waiter.
+EXPORT_CONCURRENCY = _export_concurrency()
+
+#: One gate per event loop: a module-global asyncio.Semaphore would be shared across loops (tests create one
+#: loop per app instance) and waiters of one loop would hang another.
+_gates: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _export_gate() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    gate = _gates.get(loop)
+    if gate is None:
+        gate = asyncio.Semaphore(EXPORT_CONCURRENCY)
+        _gates[loop] = gate
+    return gate
+
+
+async def _run_export(fn, *args, **kwargs):
+    """Run one exporter inside the bounded gate, in the threadpool -- never on the event loop.
+
+    A cancelled request releases the gate only after the worker thread finishes (anyio does not
+    abandon a running thread), so a later export never overlaps a half-finished one."""
+    async with _export_gate():
+        return await run_in_threadpool(fn, *args, **kwargs)
 
 _MEDIA_TYPES = {
     "gltf": "model/gltf+json",
@@ -162,11 +202,15 @@ async def export_world(
 
     artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
     try:
+        # The real exporters are CPU-bound (seconds to minutes on a large world). Run them in the
+        # threadpool: on the event loop they would freeze every other API request for the duration.
         if body.format in reality.EXPORT_PROFILES:
-            files, report = reality.export_profile(world, body.format, artifact_store=artifact_store)
+            files, report = await _run_export(
+                reality.export_profile, world, body.format, artifact_store=artifact_store)
             content = _bundle_json(files)
         else:
-            content, report = reality.export(world, body.format, artifact_store=artifact_store)
+            content, report = await _run_export(
+                reality.export, world, body.format, artifact_store=artifact_store)
     except reality.UnsupportedExportFormatError as exc:
         raise HTTPException(422, f"{exc}; profiles: {sorted(reality.EXPORT_PROFILES)}") from exc
     except ImportError as exc:      # an optional exporter dependency (IFC: IfcOpenShell) is not installed here
@@ -274,7 +318,8 @@ async def export_package(
     world = _load_world_or_409(row)
 
     artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
-    zip_bytes = export_world_package_zip(world, artifact_store=artifact_store)
+    # Zipping every artifact of a world is CPU/IO-heavy: never on the event loop (see export_world).
+    zip_bytes = await _run_export(export_world_package_zip, world, artifact_store=artifact_store)
     w = await db.get(World, world_id)
     team_id = (w.team_id if w else None) or (auth.tenant_id if auth.tenant_id != "default" else None)
     export_rec = ExportRecord(
@@ -338,8 +383,8 @@ async def export_options_compare(
         elements = _element_report(world, rep.entities_exported)
         return digest, rep, elements
 
-    digest_a, rep_a, elem_a = _do_export(world_a)
-    digest_b, rep_b, elem_b = _do_export(world_b)
+    digest_a, rep_a, elem_a = await _run_export(_do_export, world_a)
+    digest_b, rep_b, elem_b = await _run_export(_do_export, world_b)
 
     w = await db.get(World, world_id)
     team_id = (w.team_id if w else None) or (auth.tenant_id if auth.tenant_id != "default" else None)

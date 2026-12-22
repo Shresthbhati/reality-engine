@@ -259,15 +259,20 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
             assert reg["overlap_ratio"] is not None and reg["scale_factor"] is not None
             rec = evidence_store().get(wid, prop["source_version_id"], head, prop["registration_record_id"])
             assert rec is not None and rec.measurement["source"]["session_id"] == sid
-            M = np.asarray(rec.measurement["transform"], dtype=float)
+            M_rigid = np.asarray(rec.measurement["transform"], dtype=float)
             summary["solver_inputs"] = _solver_inputs(wid, sid)
             summary["registration"] = {k: reg[k] for k in ("overlap_ratio", "scale_factor", "geometric_inlier_fraction", "solver_method", "method")}
-            summary["registration"].update({"transform": M.tolist(), "record_id": prop["registration_record_id"],
+            summary["registration"].update({"transform": M_rigid.tolist(), "record_id": prop["registration_record_id"],
                                             "alignment_tier": prop["alignment_tier"], "automatic": prop["automatic"]})
 
             # the candidate is the source session's real reconstruction, every position re-framed by the measured transform
             summary["stage_reached"] = "verify_candidate"
             stored = json.loads((ws.worldstore_root() / "adoption-proposals" / f"{prop['adoption_id']}.json").read_text("utf-8"))
+            # Issue #507: when a well-conditioned gauge scale was measured, the candidate is re-expressed by the
+            # SIMILARITY (the evidence record keeps the rigid pose separately). Assert against what was applied.
+            applied = stored.get("applied_similarity")
+            M = np.asarray(applied["matrix"], dtype=float) if applied else M_rigid
+            summary["registration"].update({"applied_transform": M.tolist(), "applied_similarity": applied})
             source_world = _worldir(c, b["world_id"], prop["source_version_id"])
             cand = stored["candidate_world"]
             assert set(cand["entities"]) == set(source_world["entities"]) and cand["entities"]

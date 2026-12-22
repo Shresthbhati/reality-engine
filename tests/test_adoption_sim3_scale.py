@@ -90,6 +90,10 @@ def test_two_relative_gauge_sessions_are_adopted_with_the_measured_similarity(cl
     # position: the session position carried by the measured similarity lands on the target-frame position
     p = e["transform"]["position"]
     assert [p["x"], p["y"], p["z"]] == pytest.approx([3.0, 3.0, 1.3], abs=0.15)
+    # ...and exactly by the recorded similarity: no second, hidden transform moved the candidate
+    applied = np.asarray(body["applied_similarity"]["matrix"], dtype=float)
+    src_p = np.array([*_to_session((3.0, 3.0, 1.3)), 1.0])
+    assert np.array([p["x"], p["y"], p["z"]]) == pytest.approx((applied @ src_p)[:3], abs=1e-9)
     # declared length x s (4.0/S * s ~ 4.0), declared area x s^2 ((4.0/S) * s^2 ~ 4.0 * S)
     assert e["custom_properties"]["length_m"] == pytest.approx(4.0, rel=0.03)
     assert e["custom_properties"]["floor_area_m2"] == pytest.approx(4.0 * S, rel=0.04)

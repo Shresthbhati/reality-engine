@@ -64,6 +64,31 @@ def test_propose_and_commit_world_adoption_lifecycle(client: TestClient, tmp_pat
     assert abs(k["x"] - 7.0) < 0.2 and abs(k["y"] - 2.0) < 0.2
 
 
+def test_proposal_ids_are_validated_before_touching_the_filesystem(tmp_path, monkeypatch):
+    """The adoption id becomes a file name. A separator or dot segment must be refused BEFORE any filesystem
+    access -- on Windows a backslash is a separator inside one URL segment, so \"..\\\\outside\" would read a
+    file outside the proposal store (and the commit path would write to it)."""
+    import json
+
+    import pytest
+    from fastapi import HTTPException
+
+    import apps.api.routes_adoptions as ra
+
+    proposals = tmp_path / "adoption-proposals"
+    proposals.mkdir()
+    monkeypatch.setattr(ra, "_proposals_dir", lambda: proposals)
+    (tmp_path / "outside.json").write_text(json.dumps({"world_id": "wld_x"}), encoding="utf-8")
+    (proposals / "adp_0123456789ab.json").write_text(json.dumps({"world_id": "wld_x"}), encoding="utf-8")
+
+    for bad in (r"..\outside", "../outside", "..", r"C:\outside", ".hidden"):
+        with pytest.raises(HTTPException) as ei:
+            ra._load_proposal("wld_x", bad)
+        assert ei.value.status_code == 404, bad
+    path, data = ra._load_proposal("wld_x", "adp_0123456789ab")  # a real id still resolves
+    assert path.name == "adp_0123456789ab.json" and data["world_id"] == "wld_x"
+
+
 def test_refuse_unmeasurable_registration_with_422(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
     """A session with no shared structure with HEAD is refused with 422 (A11, A19) -- no confidence is invented."""
     wid = _target(client, tmp_path, monkeypatch)

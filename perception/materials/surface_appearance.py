@@ -353,6 +353,53 @@ def _png_rgba(rgba: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
+def _blend_texels(tex_s: np.ndarray, lab_s: np.ndarray, wt_s: np.ndarray, outlier_delta_e: float
+                  ) -> Tuple[np.ndarray, np.ndarray]:
+    """Robust per-texel Lab blend, vectorised over texels by grouping them by sample count k.
+
+    Same rule as the old per-texel loop, with each group held as (m, k, 3):
+      k >= 3: compare with the per-texel median, keep samples within ``outlier_delta_e``, weight-average them
+              (fall back to the median when no sample is inside the gate);
+      k == 2: if the two samples disagree by more than ``outlier_delta_e``, keep the better-weighted one;
+      k == 1: keep the sample.
+    Returns (texel ids ascending, blended Lab (n_texels, 3)).
+    """
+    tex_s = np.asarray(tex_s)
+    lab_s = np.asarray(lab_s, dtype=np.float64)
+    wt_s = np.asarray(wt_s, dtype=np.float64)
+    if len(tex_s) == 0:
+        return np.empty(0, dtype=tex_s.dtype), np.empty((0, 3), np.float64)
+    order = np.argsort(tex_s, kind="stable")
+    tex_s, lab_s, wt_s = tex_s[order], lab_s[order], wt_s[order]
+    starts = np.flatnonzero(np.r_[True, tex_s[1:] != tex_s[:-1]])
+    counts = np.diff(np.r_[starts, len(tex_s)])
+    ids = tex_s[starts]
+    out = np.empty((len(ids), 3), np.float64)
+    for k in np.unique(counts):
+        sel = np.flatnonzero(counts == k)
+        idx = starts[sel][:, None] + np.arange(k)
+        L, W = lab_s[idx], wt_s[idx]                       # (m, k, 3), (m, k)
+        if k >= 3:
+            med = np.median(L, axis=1)                     # (m, 3)
+            inl = np.linalg.norm(L - med[:, None, :], axis=2) <= outlier_delta_e
+            w_inl = np.where(inl, W, 0.0)
+            w_sum = w_inl.sum(axis=1)
+            keep = inl.any(axis=1) & (w_sum > 0)
+            mean = (L * w_inl[:, :, None]).sum(axis=1) / np.where(keep, w_sum, 1.0)[:, None]
+            out[sel] = np.where(keep[:, None], mean, med)
+        elif k == 2:
+            disagree = np.linalg.norm(L[:, 0] - L[:, 1], axis=1) > outlier_delta_e
+            best = np.argmax(W, axis=1)                    # argmax keeps the first on ties
+            Lb = L[np.arange(len(sel)), best]
+            Wb = W[np.arange(len(sel)), best]
+            chosen = (Lb * Wb[:, None]) / Wb[:, None]
+            mean = (L * W[:, :, None]).sum(axis=1) / W.sum(axis=1)[:, None]
+            out[sel] = np.where(disagree[:, None], chosen, mean)
+        else:                                              # k == 1
+            out[sel] = (L[:, 0] * W[:, 0:1]) / W[:, 0:1]
+    return ids, out
+
+
 def _finish_surface(surface: PlanarSurface, fr: dict, grid: dict, obs_list: List[_Obs], views: Sequence[SurfaceView],
                     gains: np.ndarray, store, outlier_delta_e: float) -> SurfaceAppearance:
     total = int(grid["inside"].sum())
@@ -384,23 +431,16 @@ def _finish_surface(surface: PlanarSurface, fr: dict, grid: dict, obs_list: List
     spread = float(np.median(np.linalg.norm(lab[ok] - surf_lab, axis=1)))
     rgb = tuple(int(round(v)) for v in np.clip(lab_to_srgb255(surf_lab), 0, 255))
 
-    # --- atlas: per texel robust blend
+        # --- atlas: per texel robust blend (vectorised; see _blend_texels)
     order = np.argsort(tex, kind="stable")
-    tex_s, lab_s, wt_s, lin_s = tex[order], lab[order], wt[order], lin[order]
+    tex_s = tex[order]
     starts = np.flatnonzero(np.r_[True, tex_s[1:] != tex_s[:-1]])
-    ends = np.r_[starts[1:], len(tex_s)]
+    counts = np.diff(np.r_[starts, len(tex_s)])
+    texel_ids, blended_lab = _blend_texels(tex, lab, wt, outlier_delta_e)
+    n_obs[texel_ids] = np.minimum(counts, 255)
     flat = rgba.reshape(-1, 4)
-    for a, b in zip(starts, ends):
-        t, L, W = tex_s[a], lab_s[a:b], wt_s[a:b]
-        n_obs[t] = min(b - a, 255)
-        if b - a >= 3:
-            m = np.median(L, axis=0)
-            inl = np.linalg.norm(L - m, axis=1) <= outlier_delta_e
-            L, W = (L[inl], W[inl]) if inl.any() else (m[None], np.ones(1))
-        elif b - a == 2 and np.linalg.norm(L[0] - L[1]) > outlier_delta_e:
-            L, W = L[[int(np.argmax(W))]], W[[int(np.argmax(W))]]          # two photos disagree: keep the better view
-        flat[t, :3] = np.clip(lab_to_srgb255((L * W[:, None]).sum(axis=0) / W.sum()), 0, 255).round().astype(np.uint8)
-        flat[t, 3] = 255
+    flat[texel_ids, :3] = np.clip(lab_to_srgb255(blended_lab), 0, 255).round().astype(np.uint8)
+    flat[texel_ids, 3] = 255
     coverage = float((n_obs[grid["inside"]] > 0).sum() / total)
 
     uri = h = None

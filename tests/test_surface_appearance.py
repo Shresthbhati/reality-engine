@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 
 from engine.math import Quat, Vec3
 from perception.materials.surface_appearance import (
-    LIGHTING_NOTE, PlanarSurface, SurfaceView, attach_appearance, linear_to_lab, linear_to_srgb,
+    LIGHTING_NOTE, PlanarSurface, SurfaceView, _blend_texels, attach_appearance, linear_to_lab, linear_to_srgb,
     measure_surface_appearance, srgb_to_linear, views_from_poses,
 )
 from reconstruction.calibration.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
@@ -250,3 +250,48 @@ def test_views_from_poses_skips_poses_without_photos():
              ReconstructedCameraPose("b", (1.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0))]
     out = views_from_poses(poses, INTR, {"a": np.zeros((H, W, 3), np.uint8)})
     assert [v.view_id for v in out] == ["a"]
+
+
+def _reference_blend(tex_s, lab_s, wt_s, outlier_delta_e):
+    """Copy of the per-texel Python blend loop that _finish_surface used before TX01 (returns Lab, not sRGB)."""
+    order = np.argsort(tex_s, kind="stable")
+    tex_s, lab_s, wt_s = tex_s[order], lab_s[order], wt_s[order]
+    starts = np.flatnonzero(np.r_[True, tex_s[1:] != tex_s[:-1]])
+    ends = np.r_[starts[1:], len(tex_s)]
+    ids = tex_s[starts].copy()
+    out = np.empty((len(starts), 3), np.float64)
+    for i, (a, b) in enumerate(zip(starts, ends)):
+        L, W = lab_s[a:b], wt_s[a:b]
+        if b - a >= 3:
+            m = np.median(L, axis=0)
+            inl = np.linalg.norm(L - m, axis=1) <= outlier_delta_e
+            L, W = (L[inl], W[inl]) if inl.any() else (m[None], np.ones(1))
+        elif b - a == 2 and np.linalg.norm(L[0] - L[1]) > outlier_delta_e:
+            L, W = L[[int(np.argmax(W))]], W[[int(np.argmax(W))]]
+        out[i] = (L * W[:, None]).sum(axis=0) / W.sum()
+    return ids, out
+
+
+def test_blend_texels_matches_the_reference_loop_without_a_per_texel_loop():
+    rng = np.random.default_rng(20261222)
+    n_tex = 20_000
+    counts = rng.integers(1, 13, size=n_tex)                     # 1..12 samples per texel
+    counts[:4] = [1, 2, 2, 4]                                    # explicit: 1, 2 agreeing, 2 disagreeing, 4 with an outlier
+    starts = np.r_[0, np.cumsum(counts)[:-1]]
+    tex = np.repeat(np.arange(n_tex, dtype=np.int64), counts)
+    centre = rng.uniform([20.0, -20.0, -20.0], [80.0, 20.0, 20.0], size=(n_tex, 3))
+    lab = np.repeat(centre, counts, axis=0) + rng.normal(0.0, 1.5, size=(int(counts.sum()), 3))
+    wt = rng.uniform(0.1, 2.0, size=int(counts.sum()))
+    s = starts[1]
+    lab[s:s + 2] = centre[1] + np.array([[0.4, -0.3, 0.2], [-0.5, 0.2, -0.1]])            # 2 agree
+    s = starts[2]
+    lab[s] = centre[2]
+    lab[s + 1] = centre[2] + np.array([40.0, 0.0, 0.0])                                     # 2 disagree
+    s = starts[3]
+    lab[s:s + 4] = centre[3] + np.array([[0.3, 0.1, -0.2], [-0.2, 0.4, 0.1],
+                                         [0.1, -0.3, 0.3], [60.0, -45.0, 20.0]])            # 3+ with an outlier
+    ids_ref, lab_ref = _reference_blend(tex, lab, wt, 12.0)
+    ids_new, lab_new = _blend_texels(tex, lab, wt, 12.0)
+    assert np.array_equal(ids_new, ids_ref)
+    assert lab_new.shape == lab_ref.shape
+    assert np.allclose(lab_new, lab_ref, rtol=0.0, atol=1e-9), np.abs(lab_new - lab_ref).max()

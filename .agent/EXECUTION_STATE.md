@@ -267,3 +267,46 @@ Known findings not fixed this session:
 
 Next action: confirm main CI is green after the registry refresh, and read the adoption journey run on
 the #581 merge commit.
+
+## Session 2026-12-22 - OpenCode: Mandate 6 (reliability, persistence, lifecycle, security)
+
+Repository state verified at session start: main be468fe5; #579/#580/#581/#583/#585 MERGED;
+#584 (optional-stage abort) still OPEN and reconciled with main (merge e8a8cabc); model
+acquisition and cooperative cancellation are on main. #586 carries this session's fixes.
+
+Delivered in #586 (each red-first):
+- Exporters (gltf/ifc/pdf/zip, single/profile/package/compare) ran CPU-bound on the API event
+  loop and froze every other request: now run_in_threadpool. Thread-spy test was red before.
+- Adoption journey asserted the pre-#507 RIGID re-framing; it now uses the proposal's recorded
+  applied_similarity. Pinned exactly (1e-9) in test_adoption_sim3_scale.
+- adoption_id from the URL was joined into a path unvalidated (Windows backslash traversal on
+  read AND commit-write): allowlist single path component, 404 before any FS access. Red before.
+
+Audit evidence (current main, this machine):
+- Job lifecycle: 47 reliability tests passed (reconstruction_reliability, job_failure_injection,
+  job_lifecycle_fault_injection); 68 persistence/lifecycle tests passed (worldstore atomicity and
+  concurrency, commit validation, lease recovery, durable queue, cancellation e2e) with 1 local
+  teardown error under load that passes alone.
+- Cancellation/subprocess ownership: benchmark shows 0 leaked children, 0 leaked threads;
+  graceful stop 41.5 ms, forced 975.6 ms, cooperative stage release 0.1 ms.
+- Golden persistence journey (F): tests/test_golden_loop.py passed (V1 -> restart -> reload ->
+  correction -> V2 -> diff -> export); backup/restore/restart lifecycle + pipeline matrix 16 passed;
+  golden e2e workflow + golden world flow 6 passed. tests/integration/test_release_gate.py could
+  not complete locally: DINOv2 weights are not cached (appearance embedding degrades -> job
+  partial) and one guidance-kind assertion fails; nightly CI is the authority for that file.
+- Security boundary (E): bearer tokens + HMAC scoped tokens (REALITY_SIGNING_KEY required in
+  production), RBAC viewer<editor<admin<system_admin, tenant/project isolation, world share tokens
+  (revocable, survive restart), API keys; token-bucket rate limiting per PROCESS and per peer host
+  (100 rps / 150 burst defaults, env-tunable, 10k bucket cap). NOT present: distributed rate
+  limiting, per-user quota, SSO in-app.
+- Validation (D): commit allowlist rejects unknown mutation fields (no generic setattr); artifact
+  digests are sha256-validated before path joins; upload size/count/JSON limits enforced; NaN/Inf
+  rejected at commit, measurements, procedural and option boundaries; no shell=True / os.system /
+  string subprocess commands in production code; torch.load is weights_only=True everywhere.
+
+Adoption journey chain (not infrastructure, reported not fixed):
+- #584 removes the post-adoption FAILED abort (409 "no persisted reconstruction").
+- After #584 + the journey Sim(3) fix: levels 2/2, proposal measured, commit succeeds, restart
+  succeeds; the post-restart assertion fails because the change set is 2x CONFLICTING (aligned
+  candidate entities sit 5-15 cm from base entities), so the default commit keeps the base and
+  adopts nothing. Change-set classification is the adoption/geometry workstream's.

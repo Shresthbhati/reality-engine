@@ -2035,3 +2035,8 @@ tasks:
 #   DONE #581: reproducible torch.hub acquisition (pinned MiDaS commit, cache-first, bounded retries, no 403 retry).
 #   FOLLOW-UP: registry refresh after the squash merges (main registry was stale again).
 #   OPEN FINDING: kornia DISK weights fail under torch>=2.6 weights_only=True (not reproducible on local torch 2.14).
+
+# 2026-12-22 OpenCode Mandate 6 audit: state verified (main be468fe5; #584 open, #583/#585 merged).
+# #586 fixes: exporters off the event loop; journey asserts the applied Sim(3); adoption_id path
+# validation. Adoption journey chain: 409 gone after #584; now fails on a 2x CONFLICTING change set
+# (adoption classification, not infrastructure). See EXECUTION_STATE.md.

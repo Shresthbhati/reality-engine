@@ -162,6 +162,68 @@ def test_the_exporter_runs_off_the_event_loop(client, tmp_path, monkeypatch):
     assert seen.get("on_event_loop") is False, "the exporter ran on the event-loop thread and blocks the whole API"
 
 
+async def test_run_export_bounds_concurrent_exports(monkeypatch):
+    """Exports are memory-heavy: at most EXPORT_CONCURRENCY run at once, every caller still completes."""
+    import threading
+    import time
+
+    import apps.api.routes_export as ra
+
+    monkeypatch.setattr(ra, "EXPORT_CONCURRENCY", 2)
+    ra._gates.clear()
+    running = peak = 0
+    lock = threading.Lock()
+
+    def work():
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return "ok"
+
+    results = await asyncio.gather(*(ra._run_export(work) for _ in range(6)))
+    assert results == ["ok"] * 6, "the gate must not deadlock or drop work"
+    assert peak <= 2, f"{peak} exports ran at once (limit 2)"
+
+
+async def test_run_export_releases_the_gate_on_cancel(monkeypatch):
+    """A client disconnect cancels the awaiting request. The worker thread cannot be stopped (it finishes
+    its content-addressed write -- measured: anyio abandons the thread on the asyncio backend), but the gate
+    must be released so later exports are not blocked by a request nobody is waiting for."""
+    import threading
+    import time
+
+    import apps.api.routes_export as ra
+
+    monkeypatch.setattr(ra, "EXPORT_CONCURRENCY", 1)
+    ra._gates.clear()
+    finished: list[bool] = []
+    started = threading.Event()
+
+    def slow():
+        started.set()
+        time.sleep(0.3)
+        finished.append(True)
+        return "slow"
+
+    task = asyncio.ensure_future(ra._run_export(slow))
+    for _ in range(200):
+        if started.is_set():
+            break
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await asyncio.wait_for(ra._run_export(lambda: "next"), timeout=2.0) == "next", "the gate was released"
+    deadline = time.time() + 2.0
+    while not finished and time.time() < deadline:
+        await asyncio.sleep(0.02)
+    assert finished, "the abandoned worker still runs to completion (nothing is torn down mid-write)"
+
+
 def test_gltf_and_ply_both_download_non_empty_from_one_compiled_world(client, tmp_path):
     wid, _ = _world_with_geometry(client, tmp_path)
     body = client.post(f"/api/worlds/{wid}/export", json={"format": "gltf"}).json()

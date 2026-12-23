@@ -81,6 +81,15 @@ _ENTITY_IFC_CLASS = {
     EntityType.CORRIDOR.value: "IfcSpace",
 }
 
+#: Where IFC2X3 names an occurrence differently (or only generically) than IFC4.
+_IFC2X3_CLASS = {
+    "IfcOutlet": "IfcFlowTerminal",
+    "IfcLightFixture": "IfcFlowTerminal",
+    "IfcSanitaryTerminal": "IfcFlowTerminal",
+    "IfcSwitchingDevice": "IfcFlowController",
+    "IfcElectricDistributionBoard": "IfcElectricDistributionPoint",
+}
+
 _IMPORT_ERROR_MESSAGE = (
     "ifcopenshell is required for the IFC bridge "
     "(pip install ifcopenshell, LGPL-3.0); refusing to fake BIM output"
@@ -472,7 +481,7 @@ def _resolve_ifc_class(entity: Entity) -> str:
     if "socket" in path or "plug" in path:
         return "IfcOutlet"
     if "switchboard" in path or "distribution_board" in path:
-        return "IfcDistributionBoard"
+        return "IfcElectricDistributionBoard"
     if "switch" in path:
         return "IfcSwitchingDevice"
     if "light" in path:
@@ -483,9 +492,10 @@ def _resolve_ifc_class(entity: Entity) -> str:
     return "IfcBuildingElementProxy"
 
 
-def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float]) -> None:
-    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1)."""
-    ifc_class = element.is_a()
+def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float],
+                                  ifc_class: str) -> None:
+    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1). `ifc_class` is the IFC4 meaning,
+    which IFC2X3 may write under a more general class."""
     name = entity.name or entity.id
     props = entity.custom_properties
 
@@ -718,6 +728,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         default_storey = storey
         created_storeys["_default"] = (storey, 0.0)
 
+    # Spatial tree: project > site > building > storeys. IFC is invalid without it and tools may list nothing.
+    ifc_api.run("aggregate.assign_object", model, products=[site], relating_object=project)
+    ifc_api.run("aggregate.assign_object", model, products=[building], relating_object=site)
+    ifc_api.run("aggregate.assign_object", model, products=[s for s, _ in created_storeys.values()],
+                relating_object=building)
+
     builder = shape_builder.ShapeBuilder(model)
     written: list = []
     skipped: Dict[str, str] = {}
@@ -748,9 +764,17 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             continue
 
         name = f"{entity.id} {entity.name}".strip()
+        written_class = _IFC2X3_CLASS.get(ifc_class, ifc_class) if schema_ver == "IFC2X3" else ifc_class
         element = ifc_api.run("root.create_entity", model,
-                              ifc_class=ifc_class, name=name)
+                              ifc_class=written_class, name=name)
         element.GlobalId = _deterministic_guid(f"{world.id}/entity/{entity.id}")
+        if schema_ver == "IFC2X3":    # attributes IFC2X3 requires and IFC4 does not
+            if written_class == "IfcSpace":
+                element.InteriorOrExteriorSpace = "NOTDEFINED"
+            elif written_class == "IfcStair":
+                element.ShapeType = "NOTDEFINED"
+            elif written_class == "IfcElectricDistributionPoint":
+                element.DistributionPointFunction = "DISTRIBUTIONBOARD"
 
         target_storey = _resolve_target_storey(world, entity, created_storeys, default_storey)
 
@@ -820,7 +844,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                                     items=solid)
         ifc_api.run("geometry.assign_representation", model,
                     product=element, representation=representation)
-        _enrich_element_property_sets(ifc_api, model, element, entity, extent)
+        _enrich_element_property_sets(ifc_api, model, element, entity, extent, ifc_class)
         written.append(entity_id)
         created_products[entity_id] = element
         entity_geoms[entity_id] = geometry
@@ -906,6 +930,14 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             voided_openings.add(op_key)
             written.append(f"opening-{wall_id}-{idx + 1:02d}")
 
+    # IFC allows an opening only as a hole in an element: one with no host wall is reported, not written.
+    for entity_id, elem in list(created_products.items()):
+        if elem.is_a("IfcOpeningElement") and not elem.VoidsElements:
+            ifc_api.run("root.remove_product", model, product=elem)
+            del created_products[entity_id]
+            written.remove(entity_id)
+            skipped[entity_id] = "opening has no host wall to cut"
+
     # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19)
     for entity_id in written:
         entity = world.entities.get(entity_id)
@@ -933,6 +965,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             "no entities were exportable to IFC -- the world has no "
             "BOX/PLANE geometry with real bounds; refusing to write an "
             "empty BIM file")
+
+    # IFC requires a placement on anything with a shape. Solids carry world coordinates, so each is the origin.
+    for product in model.by_type("IfcProduct"):
+        if product.Representation and product.ObjectPlacement is None:
+            ifc_api.run("geometry.edit_object_placement", model, product=product)
+    if schema_ver == "IFC2X3":    # some API calls leave OwnerHistory empty, which IFC2X3 forbids
+        history = ifc_api.run("owner.create_owner_history", model)
+        for root in model.by_type("IfcRoot"):
+            if root.OwnerHistory is None:
+                root.OwnerHistory = history
 
     _reassign_relationship_guids(model, world.id)
     _normalize_unit_order(model)

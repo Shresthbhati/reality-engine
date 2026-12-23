@@ -891,6 +891,9 @@ def export_mep_to_ifc4x3(
     building.GlobalId = _deterministic_guid(f"{topology.world_id}/building")
     storey = ifc_api.run("root.create_entity", model, ifc_class="IfcBuildingStorey", name="Level 1")
     storey.GlobalId = _deterministic_guid(f"{topology.world_id}/storey")
+    # Spatial tree: project > site > building > storey. IFC is invalid without it.
+    for child, parent in ((site, project), (building, site), (storey, building)):
+        ifc_api.run("aggregate.assign_object", model, products=[child], relating_object=parent)
 
     builder = shape_builder.ShapeBuilder(model)
 

@@ -8,7 +8,7 @@ what the API would answer a person.
     python -m apps.mcp.server            # stdio transport
 
 Settings (environment):
-    REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000)
+    REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000); no user name or password in it
     REALITY_API_TOKEN  bearer token, sent as Authorization; never printed
 
 The working loop for an agent is look -> propose -> preview -> confirm -> look
@@ -18,11 +18,13 @@ again; this card only exposes the read half (MC03 adds the writing half).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
+from typing import Literal
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Image
 
 #: The API this server talks to when REALITY_API_URL is unset.
 DEFAULT_API_URL = "http://127.0.0.1:8000"
@@ -37,7 +39,12 @@ MAX_ERROR_CHARS = 500
 
 
 def api_url() -> str:
-    return (os.environ.get("REALITY_API_URL") or DEFAULT_API_URL).rstrip("/")
+    url = (os.environ.get("REALITY_API_URL") or DEFAULT_API_URL).rstrip("/")
+    # Checked on the raw text: a password with an unescaped "/" parses as a port, and the parser's error quotes it.
+    if "@" in url:
+        raise RuntimeError("REALITY_API_URL must not contain a user name or password ('@'); "
+                           "use REALITY_API_TOKEN")
+    return url
 
 
 def api_token() -> str | None:
@@ -52,11 +59,7 @@ def default_client() -> httpx.AsyncClient:
     """The real HTTP client. The token lives only in the header, never in a return value or an error."""
     token = api_token()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    # A password in the URL is sent the same way (Basic auth) but kept out of base_url, which errors and logs print.
-    url = httpx.URL(api_url())
-    auth = (url.username, url.password) if url.userinfo else None
-    return httpx.AsyncClient(base_url=url.copy_with(userinfo=b""), headers=headers, auth=auth,
-                             timeout=REQUEST_TIMEOUT_S)
+    return httpx.AsyncClient(base_url=api_url(), headers=headers, timeout=REQUEST_TIMEOUT_S)
 
 
 def _world_path(world_id: str, tail: str) -> str:
@@ -81,12 +84,49 @@ def _capped(items: list, total: int | None = None) -> dict:
     return {"items": items[:MAX_ITEMS], "truncated": total > MAX_ITEMS, "total": total}
 
 
+#: Direction from the middle of the world to the camera for each preset (Y is up).
+#: render_service takes its sideways axis from world up, so "top" leans slightly instead of looking straight down.
+PRESET_DIRECTIONS = {"iso": (1.0, 1.0, -1.0), "top": (0.0, 1.0, -0.02),
+                     "front": (0.0, 0.0, -1.0), "side": (1.0, 0.0, 0.0)}
+
+
+def _vec(value) -> list[float]:
+    if isinstance(value, dict):
+        return [float(value.get(axis) or 0.0) for axis in "xyz"]
+    return [float(c) for c in value]
+
+
+def _preset_camera(world: dict, view: str) -> dict:
+    """eye/look_at framing the world's bounds; {} for an empty world (the render route then says why)."""
+    geometries = world.get("geometries") or {}
+    points: list[list[float]] = []
+    for entity in (world.get("entities") or {}).values():
+        box = next((g for g in (geometries.get(i) for i in entity.get("geometry_ids") or [])
+                    if g and g.get("bounds_min") and g.get("bounds_max")), None)
+        if box:
+            points += [_vec(box["bounds_min"]), _vec(box["bounds_max"])]
+        else:
+            # ponytail: no stored bounds, so frame 1.5 units around the position the renderer draws it at
+            at = _vec((entity.get("transform") or {}).get("position") or {})
+            points += [[c - 1.5 for c in at], [c + 1.5 for c in at]]
+    if not points:
+        return {}
+    low = [min(p[i] for p in points) for i in range(3)]
+    high = [max(p[i] for p in points) for i in range(3)]
+    middle = [(a + b) / 2 for a, b in zip(low, high)]
+    distance = max(1.0, 1.1 * math.dist(low, high))  # 2.2 bounding radii: the whole sphere fits a 60 degree view
+    direction = PRESET_DIRECTIONS[view]
+    length = math.hypot(*direction)
+    eye = [m + d / length * distance for m, d in zip(middle, direction)]
+    return {"eye": ",".join(map(str, eye)), "look_at": ",".join(map(str, middle))}
+
+
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     """The MCP server. ``client`` is injected by tests (an ASGI transport over the app)."""
     http = client if client is not None else default_client()
     mcp = FastMCP("reality-engine")
 
-    async def _api(method: str, path: str, **kwargs) -> dict:
+    async def _request(method: str, path: str, **kwargs) -> httpx.Response:
         try:
             response = await http.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
@@ -103,7 +143,10 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
             message = str(detail if detail is not None else response.text)
             raise RuntimeError(f"API {response.status_code}: "
                                f"{_safe_error(message, http.headers.get('authorization', ''))}")
-        return response.json()
+        return response
+
+    async def _api(method: str, path: str, **kwargs) -> dict:
+        return (await _request(method, path, **kwargs)).json()
 
     async def _assistant(world_id: str, tool: str, args: dict) -> dict:
         body = await _api("POST", _world_path(world_id, "/assistant/call"), json={"tool": tool, "args": args})
@@ -159,6 +202,28 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     async def explain(world_id: str, entity_id: str) -> dict:
         """Plain-text account of where an entity's facts came from (unrecorded facts stay unknown)."""
         return await _assistant(world_id, "explain_provenance", {"entity_id": entity_id})
+
+    @mcp.tool()
+    async def snapshot(world_id: str, view: Literal["iso", "top", "front", "side", "custom"] = "iso",
+                       eye: list[float] | None = None, look_at: list[float] | None = None,
+                       version: str | None = None):
+        """A PNG picture of a world: simplified shapes; textures and curves are not shown, so do not judge colour from it.
+
+        view is a preset framed on the world's bounds, or "custom" with eye and look_at as [x, y, z] (Y is up).
+        """
+        if view == "custom":
+            if eye is None or look_at is None:
+                raise RuntimeError("view='custom' needs eye and look_at, each [x, y, z]")
+        elif eye is not None or look_at is not None:
+            raise RuntimeError("eye and look_at are only used with view='custom'")
+        params: dict = {} if version is None else {"version": version}
+        if view == "custom":
+            params.update(eye=",".join(map(str, eye)), look_at=",".join(map(str, look_at)))
+        else:
+            world = await _api("GET", _world_path(world_id, "/worldir"), params=params)
+            params.update(_preset_camera(world, view))
+        response = await _request("GET", _world_path(world_id, "/render"), params=params)
+        return Image(data=response.content, format="png")
 
     return mcp
 

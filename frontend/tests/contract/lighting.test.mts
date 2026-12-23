@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   LIGHTING,
   presetFor,
+  shadowFlags,
 } from "../../src/lib/viewport/lighting.ts";
 
 test("LIGHTING specs match studio and flat presets", () => {
@@ -29,4 +30,16 @@ test("presetFor maps confidence to flat and all other modes to studio", () => {
   assert.equal(presetFor("solid"), "studio");
   assert.equal(presetFor("wireframe"), "studio");
   assert.equal(presetFor("both"), "studio");
+});
+
+test("walls, floors, furniture and structural solids cast and receive", () => {
+  for (const kind of ["wall", "floor", "furniture", "column", "beam", "stairs", "stair"]) {
+    assert.deepEqual(shadowFlags(kind), { castShadow: true, receiveShadow: true }, kind);
+  }
+});
+
+test("ceilings, glass, room volumes and anything unclassified only receive", () => {
+  for (const kind of ["ceiling", "window", "window_glass", "door", "opening", "room", "corridor", "space", "building", "reconstructed_mesh", "unknown"]) {
+    assert.deepEqual(shadowFlags(kind), { castShadow: false, receiveShadow: true }, kind);
+  }
 });

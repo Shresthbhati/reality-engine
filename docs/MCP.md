@@ -49,11 +49,11 @@ Claude Desktop / any MCP client that reads a JSON config:
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `list_worlds` | - | id, name, current version per world (cut at 50) |
+| `list_worlds` | - | id, name, current version per world (cut at 50; `total` is `null` when the API's 200-row limit is reached) |
 | `list_entities` | `world_id`, `type?`, `limit=50` | entities, total, `truncated` (cut at 50) |
 | `get_entity` | `world_id`, `entity_id` | full record: provenance, confidence, evidence, bounds, spec |
 | `find` | `world_id`, `name` | exact/partial name matches (cut at 50) |
-| `measure` | `world_id`, `kind`, `points`, `scale_state?` | value, unit, `scale_state` (metres only when metric) |
+| `measure` | `world_id`, `kind`, `points` | value, unit, `scale_state` (metres only when the world's scale is metric) |
 | `explain` | `world_id`, `entity_id` | plain-text provenance account |
 
 Unknown data stays unknown: a world without a metric scale answers with `scale_state: "unknown"` and a

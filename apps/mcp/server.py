@@ -28,6 +28,8 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 MAX_ITEMS = 50
 #: A tool call is a local HTTP round trip; a long reconstruction is NOT done here, so this is generous.
 REQUEST_TIMEOUT_S = 60.0
+#: GET /api/worlds returns at most this many rows and gives no count or next page.
+API_WORLD_LIMIT = 200
 
 
 def api_url() -> str:
@@ -35,7 +37,11 @@ def api_url() -> str:
 
 
 def api_token() -> str | None:
-    return os.environ.get("REALITY_API_TOKEN") or None
+    token = (os.environ.get("REALITY_API_TOKEN") or "").strip()
+    if not (token.isascii() and token.isprintable()):
+        # Say what is wrong, never the value: the HTTP stack's own error would quote it.
+        raise RuntimeError("REALITY_API_TOKEN is not a valid header value (control or non-ASCII characters)")
+    return token or None
 
 
 def default_client() -> httpx.AsyncClient:
@@ -60,10 +66,10 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         try:
             response = await http.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
-            # Never echo headers (the token) -- only where we tried to reach.
+            # Never echo headers (the token), and drop the chain: the httpx error can carry them.
             raise RuntimeError(
                 f"Reality Engine API is unreachable at {http.base_url} ({type(exc).__name__})"
-            ) from exc
+            ) from None
         if response.status_code >= 400:
             # The API's own message is the one the caller must see (404 "World not found", 422 ...).
             try:
@@ -83,6 +89,8 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         body = await _api("GET", "/api/worlds")
         rows = [{"id": w.get("id"), "name": w.get("name"), "version": w.get("current_version_id")}
                 for w in body.get("items", [])]
+        if len(rows) >= API_WORLD_LIMIT:
+            return {"items": rows[:MAX_ITEMS], "truncated": True, "total": None}
         return _capped(rows)
 
     @mcp.tool()
@@ -113,16 +121,13 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
                 **_capped(matches)}
 
     @mcp.tool()
-    async def measure(world_id: str, kind: str, points: list, scale_state: str | None = None) -> dict:
+    async def measure(world_id: str, kind: str, points: list) -> dict:
         """Measure distance/height/area/elevation_difference between points: value, unit and scale_state.
 
-        The unit is metres ONLY when the world's scale is metric (or the caller declares one);
-        otherwise the value is in model units and scale_state says so.
+        The unit is metres ONLY when the world's own scale is metric; a caller cannot declare it.
+        Otherwise the value is in model units and scale_state says so.
         """
-        args: dict = {"kind": kind, "points": points}
-        if scale_state is not None:
-            args["scale_state"] = scale_state
-        return await _assistant(world_id, "measure", args)
+        return await _assistant(world_id, "measure", {"kind": kind, "points": points})
 
     @mcp.tool()
     async def explain(world_id: str, entity_id: str) -> dict:

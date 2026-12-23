@@ -9,6 +9,9 @@ must see.
 from __future__ import annotations
 
 import json
+import socket
+import threading
+import traceback
 
 import httpx
 import pytest
@@ -105,3 +108,68 @@ async def test_the_api_token_never_appears_in_output_or_errors(monkeypatch):
     with pytest.raises(ToolError) as ei:
         await server.call_tool("list_worlds", {})
     assert "tok-secret-do-not-leak" not in str(ei.value)
+
+
+def _one_shot_server():
+    """A real socket that records one request and hangs up, so the real HTTP stack builds real headers."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    seen: list[bytes] = []
+
+    def serve():
+        try:
+            conn, _ = listener.accept()
+        except OSError:
+            return
+        with conn:
+            conn.settimeout(2)
+            try:
+                seen.append(conn.recv(65536))
+            except OSError:
+                pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener, seen
+
+
+async def test_a_token_with_a_trailing_newline_is_stripped_and_never_reaches_a_traceback(monkeypatch):
+    listener, seen = _one_shot_server()
+    monkeypatch.setenv("REALITY_API_TOKEN", "tok-secret-do-not-leak\n")
+    monkeypatch.setenv("REALITY_API_URL", f"http://127.0.0.1:{listener.getsockname()[1]}")
+    try:
+        with pytest.raises(ToolError) as ei:
+            await build_server().call_tool("list_worlds", {})
+    finally:
+        listener.close()
+    text = "".join(traceback.format_exception(ei.value))
+    assert "tok-secret-do-not-leak" not in text
+    assert "httpx." not in text, "the httpx error must not be chained"
+    assert b"Bearer tok-secret-do-not-leak\r\n" in b"".join(seen)
+
+
+@pytest.mark.parametrize("token", ["tok-secret\ndo-not-leak", "tok-secret-é-do-not-leak"])
+def test_a_token_that_is_not_a_header_value_is_refused_without_its_value(monkeypatch, token):
+    monkeypatch.setenv("REALITY_API_TOKEN", token)
+    with pytest.raises(RuntimeError, match="REALITY_API_TOKEN") as ei:
+        build_server()
+    text = "".join(traceback.format_exception(ei.value))
+    assert "tok-secret" not in text and "do-not-leak" not in text
+
+
+async def test_measure_cannot_be_told_the_world_is_metric(client, wall_world):  # noqa: F811
+    async with _Harness(client) as h:
+        tool = next(t for t in await h.server.list_tools() if t.name == "measure")
+        out = await h.call("measure", {"world_id": wall_world, "kind": "distance", "scale_state": "metric",
+                                       "points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]})
+    assert "scale_state" not in tool.inputSchema["properties"]
+    assert out["scale_state"] == "unknown" and out["unit"] != "m"
+
+
+@pytest.mark.parametrize("rows, total, truncated", [(199, 199, True), (200, None, True), (3, 3, False)])
+async def test_list_worlds_never_reports_the_api_row_limit_as_the_total(rows, total, truncated):
+    body = {"items": [{"id": f"w{i}", "name": "n", "current_version_id": None} for i in range(rows)]}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+        out = _payload(await build_server(client=http).call_tool("list_worlds", {}))
+    assert out["total"] == total and out["truncated"] is truncated

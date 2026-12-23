@@ -594,10 +594,14 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
                 "groups": [{"group_id": g.group_id, "members": g.members} for g in groups],
                 "unlinked": grouping.unlinked, "uncertain_links": grouping.uncertain_links,
                 "declared_conflicts": grouping.declared_conflicts, "verified_pairs": grouping.verified_pairs,
+                "matcher_name": getattr(verifier, "matcher_name", None),
+                "fallback_reason": getattr(verifier, "fallback_reason", None),
                 "excluded": excluded}
     except Exception as exc:  # noqa: BLE001 -- the gate is advisory infrastructure; its failure is recorded, not hidden
         log.warning("scene gate unavailable for world %s: %s", world_id, exc)
-        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {}}
+        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {},
+                "matcher_name": getattr(verifier, "matcher_name", None),
+                "fallback_reason": getattr(verifier, "fallback_reason", None)}
     finally:
         # The LightGlue/ALIKED verifier holds model weights + cached descriptors on the GPU; COLMAP starts next and
         # needs that VRAM. Drop the reference and release the allocator cache on success AND failure.

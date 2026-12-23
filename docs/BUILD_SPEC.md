@@ -553,15 +553,15 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 
 **What is known.** `make_pair_verifier(paths, "auto")` picks `lightglue`, which defaults to DISK weights. In CI they fail to load (`UnpicklingError … weights_only`). On the owner's machine they load. Weights load on first use, so the error appears inside the first match, not at construction. `ALIKED` weights are already registered and licensed (`lightglue_aliked` in `perception/model_registry.py`).
 
-**Decided 2026-12-23, from measurement.** The scene check always uses SIFT. Two photo sets of different rooms (28 and 8 photos), current thresholds:
+**Decided 2026-12-23, from measurement.** The scene check always uses SIFT. Two sets of **rendered** images (28 and 8) of one room layout with different surface textures, current thresholds:
 
 | Matcher | Most inliers on a wrong pair | Wrong pairs accepted | Groups found |
 |---|---|---|---|
 | SIFT | 7 | 0 of 75 | the two sets, kept apart (4 photos unlinked) |
-| ALIKED | 41 | 16 of 75 | both sets merged into one |
+| ALIKED | 41 | 16 of 75 | most of both sets mixed in one group |
 | LightGlue + DISK (today's `auto`) | 108 | 21 of 75 | both sets merged into one |
 
-Two photo sets only: evidence for this choice, not an accuracy figure.
+Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 16. No real photos were used, so this is a reason to choose, not an accuracy figure. The card merges only after a check on real photos shows that SIFT does not split one real place into two groups.
 
 - [ ] 1. Failing test: with the learned matchers available, the scene check still uses SIFT and records that name; missing learned weights never make it "unavailable".
 - [ ] 2. The scene check in `apps/api/jobs.py` asks for SIFT by name. Matching for camera positions does not change.

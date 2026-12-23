@@ -855,6 +855,13 @@ def detect_mep_elements_from_world(world: Any) -> MepFacilityTopology:
 # IFC4 / IFC4x3 Building Services Exporter
 # =========================================================================
 
+def _attach_solids(ifc_api: Any, model: Any, builder: Any, context: Any, product: Any, solids: list) -> None:
+    """Give `product` its solids. IFC draws them only inside a shape representation, on a placed product."""
+    representation = builder.get_representation(context=context, items=solids)
+    ifc_api.run("geometry.assign_representation", model, product=product, representation=representation)
+    ifc_api.run("geometry.edit_object_placement", model, product=product)
+
+
 def export_mep_to_ifc4x3(
     topology: MepFacilityTopology,
     world: Optional[Any] = None,
@@ -926,9 +933,10 @@ def export_mep_to_ifc4x3(
             ifc_api.run("spatial.assign_container", model, relating_structure=storey, products=[prod])
 
             # Terminal geometry (box profile)
-            box_prof = builder.rectangle(size=(0.15, 0.15), position=(term.position[0], term.position[1]))
-            box_body = builder.extrude(box_prof, magnitude=0.15, position=(0.0, 0.0, term.position[2]))
-            ifc_api.run("geometry.assign_representation", model, product=prod, representation=box_body)
+            x, y, z = (float(c) for c in term.position)    # the device centre
+            box_prof = builder.rectangle(size=(0.15, 0.15), position=(x - 0.075, y - 0.075))
+            box_body = builder.extrude(box_prof, magnitude=0.15, position=(0.0, 0.0, z - 0.075))
+            _attach_solids(ifc_api, model, builder, body_ctx, prod, [box_body])
 
             # Assign ports for terminal
             for port_data in term.ports:
@@ -950,20 +958,26 @@ def export_mep_to_ifc4x3(
             system_products.append(prod)
             ifc_api.run("spatial.assign_container", model, relating_structure=storey, products=[prod])
 
-            # 3D Extruded geometry for segment
-            start_p = seg.start_point
-            end_p = seg.end_point
-            mag = max(seg.length_m, 0.1)
-
+            # One extrusion per leg of the route, the cross-section centred on it
             if seg.cross_section == CrossSectionKind.CIRCULAR:
-                r = (seg.diameter_mm / 2000.0)
-                curve = builder.circle(center=(start_p[0], start_p[1]), radius=r)
+                profile = builder.circle(radius=seg.diameter_mm / 2000.0)
             else:
                 w, h = (seg.width_mm / 1000.0), (seg.height_mm / 1000.0)
-                curve = builder.rectangle(size=(w, h), position=(start_p[0], start_p[1]))
+                profile = builder.rectangle(size=(w, h), position=(-w / 2, -h / 2))
 
-            body = builder.extrude(curve, magnitude=mag, position=(0.0, 0.0, start_p[2]))
-            ifc_api.run("geometry.assign_representation", model, product=prod, representation=body)
+            legs = []
+            for p0, p1 in zip(seg.waypoints, seg.waypoints[1:]):
+                length = math.dist(p0, p1)
+                if length < 1e-6:
+                    continue
+                d = tuple(float(b - a) / length for a, b in zip(p0, p1))
+                flat = math.hypot(d[0], d[1])
+                # local x level (so width stays horizontal); any level axis does for a riser
+                x_axis = (-d[1] / flat, d[0] / flat, 0.0) if flat > 1e-6 else (1.0, 0.0, 0.0)
+                legs.append(builder.extrude(profile, magnitude=length, position=tuple(float(c) for c in p0),
+                                            position_z_axis=d, position_x_axis=x_axis))
+            if legs:
+                _attach_solids(ifc_api, model, builder, body_ctx, prod, legs)
 
             # Assign ports
             for port_data in seg.ports:

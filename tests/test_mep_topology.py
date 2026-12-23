@@ -409,3 +409,41 @@ def test_mep_ifc_sizes_are_true_in_the_declared_unit():
     assert [round(v * scale, 6) for v in (max(xs) - min(xs), max(ys) - min(ys), solid.Depth)] == [0.4, 0.2, 3.0]
     assert calculate_unit_scale(model, "AREAUNIT") == 1.0
     assert calculate_unit_scale(model, "VOLUMEUNIT") == 1.0
+
+
+def test_mep_ifc_geometry_is_drawable_and_follows_the_route():
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+
+    route = [(1.0, 0.0, 1.0), (1.0, 0.0, 2.6), (4.0, 0.0, 2.6), (4.0, 2.0, 2.6)]
+    duct = MepSegment(segment_id="duct-1", name="Duct", system_type=MepSystemType.HVAC, element_type=MepElementType.DUCT,
+                      start_point=route[0], end_point=route[-1], waypoints=route,
+                      cross_section=CrossSectionKind.RECTANGULAR, width_mm=400.0, height_mm=200.0)
+    outlet = MepTerminal(terminal_id="outlet-1", name="Outlet", system_type=MepSystemType.HVAC,
+                         element_type=MepElementType.AIR_TERMINAL, position=(4.0, 2.0, 2.6))
+    network = MepDistributionNetwork(system_id="s", name="Supply", system_type=MepSystemType.HVAC,
+                                     segments=[duct], terminals=[outlet])
+
+    model = ifcopenshell.file.from_string(export_mep_to_ifc4x3(MepFacilityTopology(world_id="w", systems=[network])))
+
+    def solids(ifc_class):
+        (element,) = model.by_type(ifc_class)
+        (representation,) = element.Representation.Representations
+        assert representation.is_a("IfcShapeRepresentation") and element.ObjectPlacement
+        return representation.Items
+
+    def box(solid):
+        xs, ys = zip(*solid.SweptArea.OuterCurve.Points.CoordList)
+        return tuple(round(v, 6) for v in (min(xs), max(xs), min(ys), max(ys)))
+
+    legs = solids("IfcDuctSegment")
+    assert [(s.Position.Location.Coordinates, s.Position.Axis.DirectionRatios, round(s.Depth, 6)) for s in legs] == [
+        ((1.0, 0.0, 1.0), (0.0, 0.0, 1.0), 1.6),
+        ((1.0, 0.0, 2.6), (1.0, 0.0, 0.0), 3.0),
+        ((4.0, 0.0, 2.6), (0.0, 1.0, 0.0), 2.0),
+    ]
+    assert {box(s) for s in legs} == {(-0.2, 0.2, -0.1, 0.1)}              # centred on the route
+    assert [s.Position.RefDirection.DirectionRatios[2] for s in legs] == [0.0, 0.0, 0.0]   # width stays level
+
+    (cube,) = solids("IfcAirTerminal")
+    assert box(cube) == (3.925, 4.075, 1.925, 2.075)
+    assert (round(cube.Position.Location.Coordinates[2], 6), round(cube.Depth, 6)) == (2.525, 0.15)

@@ -21,6 +21,7 @@ import {
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
 import { installLighting, presetFor } from "./lighting";
+import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
@@ -862,6 +863,11 @@ export class WorldSceneController {
     }
   }
 
+  private disposeAtlases() {
+    for (const tex of this.atlasCache.values()) if (tex instanceof THREE.Texture) tex.dispose();
+    this.atlasCache.clear();
+  }
+
   private clearSceneLayers() {
     this.disposePointLayer();
     this.disposeSplats();
@@ -977,7 +983,7 @@ export class WorldSceneController {
 
     // 1.5 Real room shell from measured interior semantics (replaces the faint per-entity boxes where it applies).
     // Not drawn when the photos could not be placed in one space: it would present unplaced geometry as a room.
-    this.atlasCache.clear();
+    this.disposeAtlases();
     this.shellParts = this.suppressLegacy ? [] : buildRoomShellParts(this.world);
     this.buildShell();
     this.buildOutdoorLayer();
@@ -1159,12 +1165,7 @@ export class WorldSceneController {
 
       this.layers.mesh = new THREE.Mesh(
         geo,
-        new THREE.MeshLambertMaterial({
-          color: 0x8fb8d8,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.6,
-        })
+        this.meshMaterial()
       );
       this.layers.mesh.visible = this.layerVisibility.mesh;
       this.root.add(this.layers.mesh);
@@ -1243,6 +1244,8 @@ export class WorldSceneController {
       new THREE.TextureLoader().load(
         url,
         (tex) => {
+          // the cache was cleared while this was loading (or another load of the same atlas already won): drop it
+          if (this.atlasCache.get(uri) !== "loading") { tex.dispose(); return; }
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
           this.atlasCache.set(uri, tex);
@@ -1255,22 +1258,28 @@ export class WorldSceneController {
     return null;
   }
 
-  private shellMaterial(part: ShellPart): THREE.MeshLambertMaterial {
+  /** The reconstructed mesh has no surface kind, so it draws with the wall default. */
+  private meshMaterial(): SurfaceMaterial {
+    return surfaceMaterial("wall", { color: 0x8fb8d8, side: THREE.DoubleSide, transparent: true, opacity: 0.6 }, this.renderMode === "confidence");
+  }
+
+  private shellMaterial(part: ShellPart): SurfaceMaterial {
     // Textured only once its atlas is actually loaded; until then / on failure the honest flat (striped) fallback shows.
     const atlas = part.texture && this.renderMode !== "confidence" ? this.atlasFor(part) : null;
     const m = partMaterial(atlas ? part : { ...part, texture: undefined }, this.renderMode, this.palette.conf);
     if (atlas) {
       // alpha=0 atlas texels are unobserved: they stay transparent (alphaTest), never inpainted or tinted
-      return new THREE.MeshLambertMaterial({
+      // a textured part is never confidence mode (no atlas is used there)
+      return surfaceMaterial(part.kind, {
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
         polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      });
+      }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
-    const mat = new THREE.MeshLambertMaterial({
+    const mat = surfaceMaterial(part.kind, {
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
       depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-    });
+    }, this.renderMode === "confidence");
     if (m.hatch) {
       // diagonal dark stripes in world space (0.25 m period): "not measured" / "inferred" overlay
       mat.onBeforeCompile = (shader) => {
@@ -1405,11 +1414,7 @@ export class WorldSceneController {
       geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(col), 3));
       geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
       geo.computeVertexNormals();
-      const opacity = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
-      b.solid = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-        vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated",
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      }));
+      b.solid = new THREE.Mesh(geo, this.outdoorMaterial(tier));
       b.solid.frustumCulled = false;
       const wgeo = new THREE.BufferGeometry();
       wgeo.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(wpos), 3));
@@ -1467,6 +1472,15 @@ export class WorldSceneController {
       this.camera.far = far;
       this.camera.updateProjectionMatrix();
     }
+  }
+
+  /** One material per outdoor batch; a batch mixes walls, roofs, roads and trees, so it draws with the wall default. */
+  private outdoorMaterial(tier: string): SurfaceMaterial {
+    const opacity = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
+    return surfaceMaterial("wall", {
+      vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated",
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    }, this.renderMode === "confidence");
   }
 
   /** Mode colours + selection tint + outline. Realistic = kind colours; Confidence = green/red/grey; Wireframe = edges only. */
@@ -1554,6 +1568,14 @@ export class WorldSceneController {
       (mesh.material as THREE.Material).dispose();
       mesh.material = this.shellMaterial(this.shellParts[i]);
     });
+    for (const b of this.outdoorBatches) {
+      (b.solid.material as THREE.Material).dispose();
+      b.solid.material = this.outdoorMaterial(b.tier);
+    }
+    if (this.layers.mesh) {
+      (this.layers.mesh.material as THREE.Material).dispose();
+      this.layers.mesh.material = this.meshMaterial();
+    }
     this.refreshShellVisibility();
     this.refreshDimensions();
     this.applyOutdoorMode();
@@ -3562,6 +3584,7 @@ export class WorldSceneController {
       this.resizeObserver = null;
     }
     this.clearSceneLayers();
+    this.disposeAtlases();
     this.disposeDimensions();
     if (this.gridHelper) {
       this.scene.remove(this.gridHelper);

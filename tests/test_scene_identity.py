@@ -285,15 +285,21 @@ def test_gained_camera_without_independent_verified_links_is_not_trusted():
 
 
 def test_make_pair_verifier_creates_lightglue_verifier_when_available(tmp_path):
-    from PIL import Image
+    from PIL import Image, ImageDraw
     from reconstruction.scene_identity import make_pair_verifier, MatcherPairVerifier
 
+    # Structured texture, not uniform noise: the auto matcher is ALIKED, which finds no keypoints in pure noise.
     rng = np.random.default_rng(123)
-    arr = (rng.random((120, 160, 3)) * 255).astype(np.uint8)
+    img = Image.new("RGB", (480, 360), (30, 30, 30))
+    draw = ImageDraw.Draw(img)
+    for _ in range(160):
+        x, y = int(rng.integers(0, 450)), int(rng.integers(0, 330))
+        r = int(rng.integers(3, 14))
+        draw.ellipse([x, y, x + r, y + r], fill=tuple(int(v) for v in rng.integers(60, 255, 3)))
     p1 = tmp_path / "img1.png"
     p2 = tmp_path / "img2.png"
-    Image.fromarray(arr).save(p1)
-    Image.fromarray(arr).save(p2)
+    img.save(p1)
+    img.save(p2)
     paths = {"img1": p1, "img2": p2}
 
     verifier = make_pair_verifier(paths, matcher_name="auto")
@@ -301,3 +307,58 @@ def test_make_pair_verifier_creates_lightglue_verifier_when_available(tmp_path):
     ev = verifier("img1", "img2")
     assert ev.matches > 0 and ev.inliers > 0
     assert ev.a == "img1" and ev.b == "img2"
+
+
+def _fake_matchers(monkeypatch, sift_fails_later=False):
+    import reconstruction.matching as matching
+    from reconstruction.matching import MatchResult
+
+    class Broken:
+        def match(self, a, b):
+            raise RuntimeError("weights")
+
+    class Works:
+        calls = 0
+
+        def match(self, a, b):
+            type(self).calls += 1
+            if sift_fails_later and type(self).calls > 1:
+                raise RuntimeError("later")
+            empty = np.zeros((0, 2))
+            return MatchResult(a=a, b=b, points_a=empty, points_b=empty, matches=50, inliers=40,
+                               inlier_ratio=0.8, runtime_s=0.0, matcher="sift")
+
+    monkeypatch.setattr(matching, "get_matcher",
+                        lambda name, paths, **kw: Works() if name == "sift" else Broken())
+
+
+def test_auto_matcher_falls_back_to_sift_when_the_first_match_fails(monkeypatch):
+    from reconstruction.scene_identity import make_pair_verifier
+
+    _fake_matchers(monkeypatch)
+    v = make_pair_verifier({}, "auto")
+    ev = v("a", "b")
+    assert ev.inliers == 40
+    assert v.matcher_name == "sift"
+    assert "weights" in v.fallback_reason
+
+
+def test_named_matcher_never_falls_back(monkeypatch):
+    from reconstruction.scene_identity import make_pair_verifier
+
+    _fake_matchers(monkeypatch)
+    v = make_pair_verifier({}, "aliked")
+    with pytest.raises(RuntimeError, match="weights"):
+        v("a", "b")
+    assert v.matcher_name == "aliked" and v.fallback_reason is None
+
+
+def test_auto_matcher_does_not_switch_after_the_first_match(monkeypatch):
+    from reconstruction.scene_identity import make_pair_verifier
+
+    _fake_matchers(monkeypatch, sift_fails_later=True)
+    v = make_pair_verifier({}, "auto")
+    v("a", "b")
+    with pytest.raises(RuntimeError, match="later"):
+        v("a", "c")
+    assert v.matcher_name == "sift"

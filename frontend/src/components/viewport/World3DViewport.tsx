@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { Euler, Quaternion } from "three";
 import {
   Maximize2,
   Eye,
@@ -208,6 +209,16 @@ interface World3DViewportProps {
   onSelectTemporalEntity?: (entityId: string) => void;
   /** Spatial intelligence summary (georeference, building envelope, architectural style, physics, lighting). */
   spatialIntelligence?: SpatialIntelligenceSummary | null;
+  /** When true, the viewport is displaying an immutable historical version; editing gizmos are disabled. */
+  isHistoricalVersion?: boolean;
+  /** Commits a 3D transform-gizmo drag through WorldStore. Rejections trigger mesh rollback + error alert. */
+  onCommitTransform?: (
+    entityId: string,
+    transform: {
+      position: { x: number; y: number; z: number };
+      rotation: { w: number; x: number; y: number; z: number };
+    },
+  ) => Promise<unknown>;
 }
 
 function IconButton({
@@ -270,6 +281,8 @@ export default function World3DViewport({
   initialLayers = null,
   bandOverlay = null,
   frameSignal = 0,
+  isHistoricalVersion = false,
+  onCommitTransform,
 }: World3DViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<WorldSceneController | null>(null);
@@ -323,7 +336,46 @@ export default function World3DViewport({
 
   // Studio Intelligence state fallbacks (from props or world.metadata)
   const resolvedCapturePlan = capturePlanProp ?? ((world?.metadata as Record<string, unknown> | undefined)?.capture_plan as CapturePlanSummary | null) ?? null;
-  const resolvedStoreys = storeysProp ?? ((world?.metadata as Record<string, unknown> | undefined)?.storeys as StoreyLevelItem[] | null) ?? (((world?.metadata as Record<string, unknown> | undefined)?.vertical_topology as Record<string, unknown> | undefined)?.storeys as StoreyLevelItem[] | null) ?? null;
+  const resolvedStoreys = useMemo<StoreyLevelItem[] | null>(() => {
+    if (storeysProp && storeysProp.length > 0) return storeysProp;
+    const meta = world?.metadata as Record<string, unknown> | undefined;
+    const direct = (meta?.storeys as StoreyLevelItem[] | undefined) ??
+      ((meta?.vertical_topology as Record<string, unknown> | undefined)?.storeys as StoreyLevelItem[] | undefined);
+    if (direct && direct.length > 0) return direct;
+    const spaceLevels = ((meta?.interior_space_graph as Record<string, unknown> | undefined)?.levels as Array<Record<string, unknown>> | undefined) ?? [];
+    if (spaceLevels.length > 0) {
+      return spaceLevels.map((lvl, idx) => ({
+        storey_id: String(lvl.level_id ?? `level-${idx}`),
+        name: String(lvl.name ?? `Level ${idx}`),
+        level_index: typeof lvl.level_index === "number" ? lvl.level_index : idx,
+        floor_elevation_m: typeof lvl.elevation_m === "number" ? lvl.elevation_m : idx * 3,
+        ceiling_elevation_m: typeof lvl.ceiling_elevation_m === "number" ? lvl.ceiling_elevation_m : idx * 3 + 2.8,
+        height_m: typeof lvl.height_m === "number" ? lvl.height_m : 2.8,
+        room_ids: Array.isArray(lvl.room_ids) ? (lvl.room_ids as string[]) : [],
+        entity_ids: Array.isArray(lvl.corridor_ids) ? (lvl.corridor_ids as string[]) : [],
+      }));
+    }
+    const entLevels = Object.values(world?.entities ?? {}).filter((e) => {
+      const t = String(e.type ?? "").toLowerCase();
+      return t === "storey" || t === "level" || t === "floor_level";
+    });
+    if (entLevels.length === 0) return null;
+    return entLevels.map((e, idx) => {
+      const cp = (e.custom_properties ?? {}) as Record<string, unknown>;
+      const elev = typeof cp.elevation_m === "number" ? cp.elevation_m : idx * 3;
+      const height = typeof cp.height_m === "number" ? cp.height_m : 2.8;
+      return {
+        storey_id: e.id,
+        name: e.name || e.id,
+        level_index: typeof cp.level_index === "number" ? cp.level_index : idx,
+        floor_elevation_m: elev,
+        ceiling_elevation_m: elev + height,
+        height_m: height,
+        room_ids: [],
+        entity_ids: [e.id],
+      };
+    });
+  }, [storeysProp, world]);
   const resolvedTemporalDiff = temporalDiffProp ?? ((world?.metadata as Record<string, unknown> | undefined)?.temporal_diff as TemporalDiffSummary | null) ?? null;
 
   const [showCapturePlan, setShowCapturePlan] = useState(false);
@@ -567,10 +619,15 @@ export default function World3DViewport({
 
   const handleDownloadCertificate = useCallback(async () => {
     if (!world?.id) return;
+    setTransformError(null);
     try {
       await downloadSurfaceCertificatePdf(world.id, world.name || "Surface Quality Audit");
     } catch (err) {
-      console.warn("Failed to download certificate:", err);
+      setTransformError(
+        err instanceof Error
+          ? `Surface quality certificate download failed: ${err.message}`
+          : "Surface quality certificate download failed.",
+      );
     }
   }, [world]);
 
@@ -617,8 +674,12 @@ export default function World3DViewport({
 
   const handleExportBcf = useCallback(async () => {
     if (!world?.id) return;
+    setTransformError(null);
     try {
       const blob = await downloadBcfZip(world.id);
+      if (blob.size === 0) {
+        throw new Error("Server returned an empty BCF archive.");
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -628,7 +689,11 @@ export default function World3DViewport({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.warn("Failed to export BCF:", err);
+      setTransformError(
+        err instanceof Error
+          ? `BCF export failed: ${err.message}`
+          : "BCF export failed.",
+      );
     }
   }, [world]);
 
@@ -734,6 +799,14 @@ export default function World3DViewport({
   // Map-imported worlds (metadata.geo) are metric by construction: OSM coordinates are metres from the anchor.
   const metersKnown = resolveUnitContext(world).basis !== "unknown" || Boolean((world?.metadata as { geo?: unknown } | undefined)?.geo);
 
+  const [transformError, setTransformError] = useState<string | null>(null);
+  const isHistoricalVersionRef = useRef(isHistoricalVersion);
+  const onCommitTransformRef = useRef(onCommitTransform);
+  useEffect(() => {
+    isHistoricalVersionRef.current = isHistoricalVersion;
+    onCommitTransformRef.current = onCommitTransform;
+  }, [isHistoricalVersion, onCommitTransform]);
+
   // Initialize Three.js Controller (once; callbacks go through refs)
   useEffect(() => {
     if (!containerRef.current) return;
@@ -751,6 +824,28 @@ export default function World3DViewport({
       onContextLossChange: (lost) => {
         setIsContextLost(lost);
       },
+      onTransformCommit: (entityId, before, after) => {
+        if (isHistoricalVersionRef.current || !onCommitTransformRef.current) {
+          controller.revertEntityTransform(entityId, before);
+          if (isHistoricalVersionRef.current) {
+            setTransformError("Viewing a historical version (read-only). Return to the current version to transform entities.");
+          }
+          return;
+        }
+        setTransformError(null);
+        const q = new Quaternion().setFromEuler(new Euler(after.rotation[0], after.rotation[1], after.rotation[2]));
+        void onCommitTransformRef.current(entityId, {
+          position: { x: after.position[0], y: after.position[1], z: after.position[2] },
+          rotation: { w: q.w, x: q.x, y: q.y, z: q.z },
+        }).catch((err: unknown) => {
+          controller.revertEntityTransform(entityId, before);
+          setTransformError(
+            err instanceof Error
+              ? `Transform could not be saved and was reverted: ${err.message}`
+              : "Transform could not be saved and was reverted.",
+          );
+        });
+      },
     });
 
     return () => {
@@ -758,6 +853,42 @@ export default function World3DViewport({
       controllerRef.current = null;
     };
   }, []);
+
+  // Sync StoreySelector active storey & isolation into 3D scene (entities + shell parts)
+  useEffect(() => {
+    const controller = controllerRef.current;
+    if (!controller) return;
+    if (!activeStorey || activeStorey === "all" || !resolvedStoreys) {
+      controller.setStoreyFilter(null, false);
+      return;
+    }
+    const target = resolvedStoreys.find((s) => s.storey_id === activeStorey);
+    if (!target) {
+      controller.setStoreyFilter(null, false);
+      return;
+    }
+    const members = new Set<string>([target.storey_id, ...target.room_ids, ...target.entity_ids]);
+    const entities = world?.entities ?? {};
+    let added = true;
+    while (added) {
+      added = false;
+      for (const e of Object.values(entities)) {
+        if (members.has(e.id)) continue;
+        const cp = (e.custom_properties ?? {}) as Record<string, unknown>;
+        const roomId = typeof cp.room_id === "string" ? cp.room_id : null;
+        const hostWallId = typeof cp.host_wall_id === "string" ? cp.host_wall_id : null;
+        if (
+          (e.parent_id && members.has(e.parent_id)) ||
+          (roomId && members.has(roomId)) ||
+          (hostWallId && members.has(hostWallId))
+        ) {
+          members.add(e.id);
+          added = true;
+        }
+      }
+    }
+    controller.setStoreyFilter(members, isolateStorey);
+  }, [activeStorey, isolateStorey, resolvedStoreys, world]);
 
   // mode derives from modeProp ?? modeState
 
@@ -1159,6 +1290,10 @@ export default function World3DViewport({
     let animationFrameId: number;
     let lastTime = performance.now();
     let lastStateUpdateTime = 0;
+    let lastX = NaN;
+    let lastY = NaN;
+    let lastZ = NaN;
+    let lastYaw = NaN;
     let elapsedTour = tourElapsedSeconds;
 
     const loop = (currentTime: number) => {
@@ -1195,11 +1330,23 @@ export default function World3DViewport({
           if (currentTime - lastStateUpdateTime > 50) {
             lastStateUpdateTime = currentTime;
             const pose = controller.getWalkPose();
-            setWalkPlayerPos(pose.position);
-            setWalkPlayerYaw(pose.yawRad);
-            if (navData?.rooms && navData.rooms.length > 0) {
-              const detected = detectActiveRoom(pose.position, navData.rooms);
-              setActiveRoomName(detected ? detected.name : "");
+            const moved =
+              !Number.isFinite(lastX) ||
+              Math.abs(pose.position[0] - lastX) > 1e-4 ||
+              Math.abs(pose.position[1] - lastY) > 1e-4 ||
+              Math.abs(pose.position[2] - lastZ) > 1e-4 ||
+              Math.abs(pose.yawRad - lastYaw) > 1e-4;
+            if (moved) {
+              lastX = pose.position[0];
+              lastY = pose.position[1];
+              lastZ = pose.position[2];
+              lastYaw = pose.yawRad;
+              setWalkPlayerPos(pose.position);
+              setWalkPlayerYaw(pose.yawRad);
+              if (navData?.rooms && navData.rooms.length > 0) {
+                const detected = detectActiveRoom(pose.position, navData.rooms);
+                setActiveRoomName(detected ? detected.name : "");
+              }
             }
           }
         }
@@ -1685,8 +1832,23 @@ export default function World3DViewport({
           )}
         </div>
 
+        {/* Transform commit rollback error alert */}
+        {transformError && (
+          <div
+            role="alert"
+            data-testid="transform-error-banner"
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-md border border-[var(--error)]/50 bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--error)] shadow-lg pointer-events-auto"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>{transformError}</span>
+            <button type="button" onClick={() => setTransformError(null)} className="ml-1 opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss transform error">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Interactive 3D Transform Gizmo Toolbar */}
-        {selectedEntityId && tool === "select" && (
+        {selectedEntityId && tool === "select" && !isHistoricalVersion && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
             <TransformGizmoToolbar
               mode={gizmoMode}

@@ -84,17 +84,7 @@ export function TransformGizmoToolbar({
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        handleRedo();
-      } else if (selectedEntityId && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (selectedEntityId && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key.toLowerCase() === "w") {
           onModeChange("translate");
         } else if (e.key.toLowerCase() === "e") {
@@ -107,7 +97,7 @@ export function TransformGizmoToolbar({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo, onModeChange, selectedEntityId]);
+  }, [onModeChange, selectedEntityId]);
 
   if (!selectedEntityId) {
     return null;

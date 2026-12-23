@@ -1,5 +1,53 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-22 — KiloCode Adversarial QA / P0 fixes (Mega Mandate 6.2)
+
+Branch `opencode/ci-boundary-and-locator` at `65e8f9de` (= local main), 160 commits behind origin/main (#579-#585 not in local main).
+
+P0 Bug 1 — CONFIRMED and FIXED:
+- `apps/api/jobs.py:1705`: `any(r.status == "failed")` fails job on ANY failed stage including optional ones refused by memory admission.
+- Fix: Changed to `required.get(r.name, True)` check matching `RunManifest.grade()` (base.py:90). Only required stage failures cause job FAIL; optional failures grade PARTIAL.
+- Verified: `RunManifest.grade()` returns "partial" for optional failure; fixed `jobs.py` logic produces zero fatal stages for optional failures.
+
+P0 Bug 2 — CONFIRMED and FIXED:
+- `apps/api/routes_export.py`: CPU-bound exporters (`reality.export_profile`, `reality.export`, `export_world_package_zip`, `_do_export`) called directly on FastAPI event loop, freezing all other API requests.
+- Fix: Added `from starlette.concurrency import run_in_threadpool`; wrapped all 4 exporter calls with `await run_in_threadpool(...)`.
+- Pattern matches established usage in `routes_completion.py` and `routes_procedural.py`.
+
+Both files parse OK. Tests that require COLMAP/GPU hang in this environment (not code defects).
+
+Open PRs not merged: #584 (optional stage), #586 (export threadpool) — fixes now applied directly.
+Local main behind origin/main by #579-#585 (including #585 Sim(3) scale adoption).
+
+BA integration: COLMAP is production default (only registered adapter). python_backend fallback uses engine.core.bundle_adjustment via BundleAdjustmentOptimizer — connected but not primary path.
+
+## Session 2026-12-21 — KiloCode CI & static analysis remediation (P-52W-00 governing programme)
+
+Branch `fix/interior-room-footprint` from `origin/fix/interior-room-footprint` (160 commits ahead of `main`, working tree clean at start).
+
+Completed:
+1. Fixed 35 Ruff static-analysis regressions across 5 files, bringing the static analysis gate back within budget:
+   - `engine/core/verification.py`: removed unused `shutil`/`dataclasses.field`, replaced deprecated `typing.Dict/List/Tuple` with `dict/list/tuple`
+   - `perception/availability.py`: removed unused `shutil`, replaced deprecated `typing.Dict/List` with `dict/list`
+   - `reconstruction/backend/colmap_backend.py`: fixed import sort (I001), replaced deprecated `typing.Dict/List/Tuple`, removed quoted annotation (UP037), fixed ambiguous var `l` (E741)
+   - `reconstruction/backend/registry.py`: removed unused `shutil`, imported `Callable`/`Sequence` from `collections.abc`, replaced `typing.Tuple` with `tuple`
+   - `reconstruction/meshing/surface.py`: removed unused `shutil`/`.preprocess.PreprocessError`, imported `Sequence` from `collections.abc`, replaced `typing.Tuple` with `tuple`
+   Verification: `scripts/ci_static_analysis_gate.py --fail-on-regression` → SUCCESS (Ruff 4285/4375, Mypy 0/416). All 5 modules import cleanly.
+
+2. Regenerated stale CI test registry:
+   - `docs/engineering/CI_TEST_REGISTRY.md` + `docs/engineering/ci_test_registry.json` (873 files)
+   - `python scripts/ci_test_registry.py --check` → exit 0 (was failing: `tests/test_leftover_registration.py` added, `tests/test_real_model_availability.py` changed)
+   - `tests/test_ci_test_registry.py`, `test_ci_tooling.py`, `test_ci_full_coverage.py` → 37 passed, 1 skipped
+
+3. Verified CI core test subsets (all passing, no regressions):
+   - test_stage_runner (18), evidence/session/entity/world_ir/promote/perception_interfaces (85), calibration/registration/trajectory/gltf/world_store (112), durable_job_queue/closed_windows/room_geometry_validator (145), architectural_constraints/non_rectangular_rooms (21), measured_room_accuracy/accuracy_report_adversarial (31), test_dependency_contract (4)
+
+4. Verified Room Fidelity Gate: `python scripts/room_fidelity_report.py --baseline ... --fail-on-regression` → "regression gate: pass"
+
+5. CI tests that require COLMAP binary / torch / GPU hang in this environment (not installed) — environment limitation, not code defect.
+
+Next action: Continue verifying remaining CI core test files that don't require COLMAP; consider B09/B10/B11-B14 completion status (all tested and passing); S5-25/S5-26 remain IMPL-UNVERIFIED pending real-room data.
+
 ## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
 
 Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).

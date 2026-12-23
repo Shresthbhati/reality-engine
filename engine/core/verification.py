@@ -24,10 +24,8 @@ verbatim (e.g. "SYNTHETIC RGB-D VERIFIED -- PHYSICAL DEVICE VERIFICATION PENDING
 from __future__ import annotations
 
 import importlib.util
-import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
 
 
 class Verification(str, Enum):
@@ -49,13 +47,13 @@ class Capability:
     label: str
     scope: str = "core"                       # core | optional | deferred
     #: outstanding verification that needs something this environment lacks (verbatim phrases)
-    pending: Tuple[str, ...] = ()
+    pending: tuple[str, ...] = ()
     #: test files that carry the verification (must exist)
-    evidence: Tuple[str, ...] = ()
+    evidence: tuple[str, ...] = ()
     #: for REAL-WORLD VERIFIED: the data / hardware / service it was verified against
     real_data: str = ""
     note: str = ""
-    ledger: Tuple[str, ...] = ()              # TASKS.yaml ids this capability belongs to
+    ledger: tuple[str, ...] = ()              # TASKS.yaml ids this capability belongs to
 
     def __post_init__(self):
         if self.level != Verification.REAL_WORLD_VERIFIED and self.real_data:
@@ -85,7 +83,7 @@ class Capability:
 
 SOUTH_BUILDING = "South Building (128 real photographs of a university building), real COLMAP 4.2.0 + MiDaS, CUDA"
 
-CAPABILITIES: Tuple[Capability, ...] = (
+CAPABILITIES: tuple[Capability, ...] = (
     Capability("sparse_reconstruction", "Photos -> registered cameras + sparse geometry (COLMAP)",
                Verification.REAL_WORLD_VERIFIED, "REAL-WORLD VERIFIED (South Building)",
                pending=("INDOOR ROOM / CORRIDOR PHOTO SET NOT AVAILABLE",),
@@ -146,13 +144,13 @@ CAPABILITIES: Tuple[Capability, ...] = (
 )
 
 
-def by_id() -> Dict[str, Capability]:
+def by_id() -> dict[str, Capability]:
     return {c.id: c for c in CAPABILITIES}
 
 
 def report() -> dict:
     """The whole registry as JSON-ready data, with a per-level tally."""
-    tally: Dict[str, int] = {v.value: 0 for v in Verification}
+    tally: dict[str, int] = {v.value: 0 for v in Verification}
     for c in CAPABILITIES:
         tally[c.level.value] += 1
     return {"levels": [v.value for v in Verification], "external_pending_label": EXTERNAL_PENDING,
@@ -180,10 +178,10 @@ def _module(name: str, label: str) -> Availability:
                         "" if found else f"python module {name!r} is not installed")
 
 
-def runtime_availability() -> List[Availability]:
+def runtime_availability() -> list[Availability]:
     """Probe-only: what this machine can run now. 3DCityDB reports AVAILABLE only when the ``citydb`` CLI starts; the
     database behind it is not contacted (it is known only at export time)."""
-    out: List[Availability] = []
+    out: list[Availability] = []
     from reconstruction.backend import locate
 
     colmap = locate.which("colmap")

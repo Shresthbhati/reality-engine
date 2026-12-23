@@ -106,7 +106,150 @@ def _load_gt_points(sm: SceneManifest, root: Path, n: int = 20_000) -> tuple[np.
     return pts * sm.frame.unit_to_metre, {"annotation": a.id, "kind": a.kind, "provenance_class": a.provenance_class}
 
 
-def _score(sm: SceneManifest, root: Path, result: Any, structure_extractor: Callable | None, dimension_extractor: Callable | None) -> dict[str, Any]:
+def _load_gt_mesh(sm: SceneManifest, root: Path) -> tuple[G.Mesh | None, dict[str, Any]]:
+    """Load ground-truth triangle mesh (scaled to metres). Returns (mesh | None, info)."""
+    cands = sorted(
+        [a for a in sm.annotations if a.kind == "mesh" and a.path],
+        key=lambda a: (a.provenance_class != "measured", a.id),
+    )
+    if not cands:
+        return None, {"reason": "no ground-truth mesh in the manifest"}
+    a = cands[0]
+    try:
+        import trimesh
+        g = trimesh.load(root / a.path, force="mesh")
+        if len(g.faces) == 0 or len(g.vertices) == 0:
+            return None, {"reason": f"GT mesh {a.path} has no vertices or faces"}
+        verts = np.asarray(g.vertices, float) * sm.frame.unit_to_metre
+        faces = np.asarray(g.faces, int)
+        return (verts, faces), {"annotation": a.id, "kind": a.kind, "provenance_class": a.provenance_class}
+    except Exception as exc:  # noqa: BLE001
+        return None, {"reason": f"GT mesh {a.path} could not be read: {type(exc).__name__}: {exc}"}
+
+
+def extract_predicted_mesh(result: Any) -> G.Mesh | None:
+    """Extract a triangle mesh ``(vertices, faces)`` from a pipeline result, or None if absent."""
+    mesh = getattr(result, "mesh", None)
+    if mesh is None:
+        return None
+    if isinstance(mesh, tuple) and len(mesh) == 2:
+        verts, faces = np.asarray(mesh[0], float), np.asarray(mesh[1], int)
+    elif hasattr(mesh, "vertices") and hasattr(mesh, "faces"):
+        verts, faces = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, int)
+    else:
+        return None
+    if verts.ndim != 2 or verts.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3:
+        return None
+    if len(verts) == 0 or len(faces) == 0 or not np.isfinite(verts).all():
+        return None
+    return (verts, faces)
+
+
+def extract_worldir_structure(result: Any) -> list[dict[str, Any]]:
+    """Extract planar structural elements (wall/floor/ceiling) and openings (door/window) from WorldIR."""
+    world = getattr(result, "world", None)
+    entities = getattr(world, "entities", None) or {}
+    geoms = getattr(world, "geometries", None) or {}
+    out: list[dict[str, Any]] = []
+    for eid, ent in entities.items():
+        etype = getattr(ent, "type", None)
+        kind = str(getattr(etype, "value", etype) or "").lower()
+        cp = getattr(ent, "custom_properties", None) or {}
+        if kind in ("wall", "floor", "ceiling"):
+            # Explicit wall_slab endpoints when available
+            slab = cp.get("wall_slab") if isinstance(cp, dict) else None
+            if kind == "wall" and isinstance(slab, dict) and slab.get("start_xyz_m") and slab.get("end_xyz_m"):
+                p0 = np.asarray(slab["start_xyz_m"], float)
+                p1 = np.asarray(slab["end_xyz_m"], float)
+                dx = p1 - p0
+                length = float(np.linalg.norm(dx))
+                height = float(slab.get("height_m", cp.get("height_m", 0.0)))
+                if length > 1e-6 and height > 1e-6 and np.isfinite(length) and np.isfinite(height):
+                    u = dx / length
+                    v = np.array([0.0, 0.0, 1.0])
+                    if abs(float(u @ v)) < 0.99:
+                        v = v - (v @ u) * u
+                        v = v / float(np.linalg.norm(v))
+                        center = 0.5 * (p0 + p1) + np.array([0.0, 0.0, 0.5 * height])
+                        out.append({"id": str(eid), "kind": kind, "center": center.tolist(),
+                                    "u": u.tolist(), "v": v.tolist(), "half_u": 0.5 * length, "half_v": 0.5 * height})
+                        continue
+            # Fallback to canonical geometry AABB only when all dimensions are finite & positive
+            gids = getattr(ent, "geometry_ids", None) or []
+            g = geoms.get(gids[0]) if gids else None
+            bmin, bmax = getattr(g, "bounds_min", None), getattr(g, "bounds_max", None)
+            if bmin is not None and bmax is not None:
+                lo = np.array([bmin.x, bmin.y, bmin.z], float) if hasattr(bmin, "x") else np.asarray(bmin, float)
+                hi = np.array([bmax.x, bmax.y, bmax.z], float) if hasattr(bmax, "x") else np.asarray(bmax, float)
+                span = hi - lo
+                if np.isfinite(lo).all() and np.isfinite(hi).all() and (span >= 0).all():
+                    # Choose the two largest axes as the plane's orthonormal basis
+                    order = np.argsort(span)[::-1]
+                    if span[order[0]] > 1e-6 and span[order[1]] > 1e-6:
+                        u = np.zeros(3); u[order[0]] = 1.0
+                        v = np.zeros(3); v[order[1]] = 1.0
+                        out.append({"id": str(eid), "kind": kind, "center": (0.5 * (lo + hi)).tolist(),
+                                    "u": u.tolist(), "v": v.tolist(), "half_u": 0.5 * float(span[order[0]]),
+                                    "half_v": 0.5 * float(span[order[1]])})
+        elif kind in ("door", "window"):
+            width = cp.get("width_m") if isinstance(cp, dict) else None
+            height = cp.get("height_m") if isinstance(cp, dict) else None
+            gids = getattr(ent, "geometry_ids", None) or []
+            g = geoms.get(gids[0]) if gids else None
+            bmin, bmax = getattr(g, "bounds_min", None), getattr(g, "bounds_max", None)
+            center = None
+            if bmin is not None and bmax is not None:
+                lo = np.array([bmin.x, bmin.y, bmin.z], float) if hasattr(bmin, "x") else np.asarray(bmin, float)
+                hi = np.array([bmax.x, bmax.y, bmax.z], float) if hasattr(bmax, "x") else np.asarray(bmax, float)
+                if np.isfinite(lo).all() and np.isfinite(hi).all():
+                    center = (0.5 * (lo + hi)).tolist()
+                    if width is None:
+                        width = float(max(hi[0] - lo[0], hi[1] - lo[1]))
+                    if height is None:
+                        height = float(hi[2] - lo[2])
+            if (
+                center is not None
+                and isinstance(width, (int, float)) and not isinstance(width, bool) and math.isfinite(width) and width > 0
+                and isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and height > 0
+            ):
+                out.append({"id": str(eid), "kind": kind, "center": center, "width_m": float(width), "height_m": float(height)})
+    return out
+
+
+def extract_worldir_dimensions(result: Any) -> dict[str, float]:
+    """Extract finite positive metric dimensions from WorldIR entities."""
+    world = getattr(result, "world", None)
+    entities = getattr(world, "entities", None) or {}
+    dims_out: dict[str, float] = {}
+    for eid, ent in entities.items():
+        cp = getattr(ent, "custom_properties", None) or {}
+        if not isinstance(cp, dict):
+            continue
+        dims = cp.get("dimensions")
+        if isinstance(dims, dict):
+            for key, entry in dims.items():
+                val = entry.get("value") if isinstance(entry, dict) else entry
+                unit = entry.get("unit") if isinstance(entry, dict) else None
+                if unit not in (None, "m", "m2"):
+                    continue
+                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                    dims_out[f"{eid}.{key}"] = float(val)
+                    dims_out.setdefault(str(key), float(val))
+        for key, val in cp.items():
+            if (key.endswith("_m") or key.endswith("_m2")) and isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                dims_out.setdefault(f"{eid}.{key}", float(val))
+                dims_out.setdefault(str(key), float(val))
+    return dims_out
+
+
+def _score(
+    sm: SceneManifest,
+    root: Path,
+    result: Any,
+    structure_extractor: Callable | None,
+    dimension_extractor: Callable | None,
+    mesh_extractor: Callable | None = None,
+) -> dict[str, Any]:
     m: dict[str, Any] = {}
     est = _estimated_poses(result)
     gt = {i.id: p for i in sm.images if (p := pose_c2w_opencv(i, sm.frame)) is not None}
@@ -139,28 +282,47 @@ def _score(sm: SceneManifest, root: Path, result: Any, structure_extractor: Call
                          "n_pred_points": int(len(aligned)), "n_gt_points": int(len(gt_pts)),
                          "caveat": "points aligned with the camera-centre Sim(3); GT geometry assumed to share the GT pose frame (UNVERIFIED per dataset); "
                                    "sampled, not exact surface distance"}
-    m["mesh_accuracy_completeness"] = _blocked("predicted-mesh extraction from the pipeline artifact store is not wired (point-cloud metrics above are used)")
+    # Mesh accuracy & completeness (uses real predicted + GT triangle meshes only)
+    pred_mesh = (mesh_extractor or extract_predicted_mesh)(result)
+    gt_mesh, gt_mesh_info = _load_gt_mesh(sm, root)
+    if pred_mesh is None:
+        m["mesh_accuracy_completeness"] = _blocked("no predicted triangle mesh present in pipeline result")
+    elif gt_mesh is None:
+        m["mesh_accuracy_completeness"] = _blocked(gt_mesh_info["reason"])
+    elif reg.get("status") != "OK":
+        m["mesh_accuracy_completeness"] = _blocked("needs Sim(3) alignment from camera registration to compare meshes")
+    else:
+        a = reg["alignment"]
+        aligned_verts = a["s"] * pred_mesh[0] @ np.asarray(a["R"]).T + np.asarray(a["t"])
+        m["mesh_accuracy_completeness"] = {
+            "status": "OK",
+            **G.mesh_accuracy_completeness((aligned_verts, pred_mesh[1]), gt_mesh),
+            "gt": gt_mesh_info,
+        }
     gt_struct = [e for a in sm.annotations_of("structure") for e in a.data.get("elements", [])]
-    if structure_extractor is None:
-        m["structure_completeness"] = _blocked("no extractor for WorldIR planar structure is wired")
-        m["opening_completeness"] = _blocked("no extractor for WorldIR openings is wired")
-    elif not gt_struct:
+    effective_struct_extractor = structure_extractor or extract_worldir_structure
+    if not gt_struct:
         m["structure_completeness"] = _blocked("no bounded ground-truth structural elements in the manifest")
         m["opening_completeness"] = _blocked("no ground-truth openings in the manifest")
     else:
-        pred = structure_extractor(result)
-        m["structure_completeness"] = {"status": "OK", **G.structural_completeness([e for e in pred if e["kind"] in ("wall", "floor", "ceiling")],
-                                                                                   [e for e in gt_struct if e["kind"] in ("wall", "floor", "ceiling")])}
-        m["opening_completeness"] = G.opening_completeness([e for e in pred if e["kind"] in ("door", "window")],
-                                                           [e for e in gt_struct if e["kind"] in ("door", "window")])
+        pred = effective_struct_extractor(result)
+        gt_planes = [e for e in gt_struct if e["kind"] in ("wall", "floor", "ceiling")]
+        gt_openings = [e for e in gt_struct if e["kind"] in ("door", "window")]
+        if gt_planes:
+            m["structure_completeness"] = {"status": "OK", **G.structural_completeness([e for e in pred if e["kind"] in ("wall", "floor", "ceiling")], gt_planes)}
+        else:
+            m["structure_completeness"] = _blocked("no ground-truth wall/floor/ceiling elements in the manifest")
+        if gt_openings:
+            m["opening_completeness"] = G.opening_completeness([e for e in pred if e["kind"] in ("door", "window")], gt_openings)
+        else:
+            m["opening_completeness"] = _blocked("no ground-truth openings in the manifest")
     dims = [{"name": a.data.get("name", a.id), "value_m": a.data.get("value_m"), "uncertainty_m": a.uncertainty_m, "provenance_class": a.provenance_class}
             for a in sm.annotations_of("dimension")]
+    effective_dim_extractor = dimension_extractor or extract_worldir_dimensions
     if not dims:
         m["dimension_error"] = _blocked("no independent dimension measurements exist for this scene")
-    elif dimension_extractor is None:
-        m["dimension_error"] = _blocked("no extractor for named WorldIR dimensions is wired")
     else:
-        m["dimension_error"] = G.dimension_errors(dimension_extractor(result), dims)
+        m["dimension_error"] = G.dimension_errors(effective_dim_extractor(result), dims)
     return m
 
 

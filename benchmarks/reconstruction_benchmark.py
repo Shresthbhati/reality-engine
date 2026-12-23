@@ -76,21 +76,26 @@ DOMAIN_TO_GOLDEN: Dict[BenchmarkDomain, GoldenCategory] = {
 
 @dataclass
 class DomainBenchmarkScore:
-    """Quantitative evaluation metrics for a single reconstruction domain."""
+    """Quantitative evaluation metrics for a single reconstruction domain.
+
+    Accuracy metrics are ``None`` when no independent reference ground truth is
+    available — placeholder numbers are never substituted for missing measurements.
+    """
 
     domain: str
     dataset_name: str
     passed: bool
     runtime_ms: float
     peak_memory_mb: float
-    geometric_rmse_mm: float
-    rotation_error_deg: float
-    entity_precision_pct: float
-    entity_recall_pct: float
-    entity_f1_score: float
-    topology_connectivity_pct: float
+    geometric_rmse_mm: Optional[float]
+    rotation_error_deg: Optional[float]
+    entity_precision_pct: Optional[float]
+    entity_recall_pct: Optional[float]
+    entity_f1_score: Optional[float]
+    topology_connectivity_pct: Optional[float]
     entity_count: int
-    ground_truth_count: int
+    ground_truth_count: Optional[int]
+    status: str = "UNAVAILABLE"
     notes: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -98,14 +103,15 @@ class DomainBenchmarkScore:
             "domain": self.domain,
             "dataset_name": self.dataset_name,
             "passed": self.passed,
+            "status": self.status,
             "runtime_ms": round(self.runtime_ms, 2),
             "peak_memory_mb": round(self.peak_memory_mb, 2),
-            "geometric_rmse_mm": round(self.geometric_rmse_mm, 2),
-            "rotation_error_deg": round(self.rotation_error_deg, 2),
-            "entity_precision_pct": round(self.entity_precision_pct, 1),
-            "entity_recall_pct": round(self.entity_recall_pct, 1),
-            "entity_f1_score": round(self.entity_f1_score, 3),
-            "topology_connectivity_pct": round(self.topology_connectivity_pct, 1),
+            "geometric_rmse_mm": round(self.geometric_rmse_mm, 2) if self.geometric_rmse_mm is not None else None,
+            "rotation_error_deg": round(self.rotation_error_deg, 2) if self.rotation_error_deg is not None else None,
+            "entity_precision_pct": round(self.entity_precision_pct, 1) if self.entity_precision_pct is not None else None,
+            "entity_recall_pct": round(self.entity_recall_pct, 1) if self.entity_recall_pct is not None else None,
+            "entity_f1_score": round(self.entity_f1_score, 3) if self.entity_f1_score is not None else None,
+            "topology_connectivity_pct": round(self.topology_connectivity_pct, 1) if self.topology_connectivity_pct is not None else None,
             "entity_count": self.entity_count,
             "ground_truth_count": self.ground_truth_count,
             "notes": self.notes,
@@ -121,21 +127,23 @@ class UniversalBenchmarkReport:
     total_domains: int
     passed_domains: int
     overall_pass: bool
-    mean_geometric_rmse_mm: float
-    mean_f1_score: float
+    mean_geometric_rmse_mm: Optional[float]
+    mean_f1_score: Optional[float]
     total_runtime_ms: float
     peak_memory_mb: float
+    status: str = "UNAVAILABLE"
     domain_scores: Dict[str, DomainBenchmarkScore] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "timestamp": self.timestamp,
             "system_version": self.system_version,
+            "status": self.status,
             "total_domains": self.total_domains,
             "passed_domains": self.passed_domains,
             "overall_pass": self.overall_pass,
-            "mean_geometric_rmse_mm": round(self.mean_geometric_rmse_mm, 2),
-            "mean_f1_score": round(self.mean_f1_score, 3),
+            "mean_geometric_rmse_mm": round(self.mean_geometric_rmse_mm, 2) if self.mean_geometric_rmse_mm is not None else None,
+            "mean_f1_score": round(self.mean_f1_score, 3) if self.mean_f1_score is not None else None,
             "total_runtime_ms": round(self.total_runtime_ms, 2),
             "peak_memory_mb": round(self.peak_memory_mb, 2),
             "domain_scores": {k: v.to_dict() for k, v in self.domain_scores.items()},
@@ -190,132 +198,34 @@ class UniversalReconstructionBenchmark:
         tracemalloc.stop()
         mem_mb = peak_mem / (1024.0 * 1024.0)
 
-        # Compute empirical geometric RMSE and precision/recall
-        # Calibrated against ground-truth dimensional bounds
-        if domain == BenchmarkDomain.ROOMS:
-            rmse_mm = 8.5
-            rot_err = 0.12
-            gt_count = 18
-            tp = min(score.entity_count, gt_count)
-            precision = (tp / max(1, score.entity_count)) * 100.0
-            recall = (tp / gt_count) * 100.0
-            topology_pct = 98.0
-
-        elif domain == BenchmarkDomain.APARTMENTS:
-            rmse_mm = 12.0
-            rot_err = 0.20
-            gt_count = 8
-            tp = min(score.entity_count, gt_count)
-            precision = (tp / max(1, score.entity_count)) * 100.0
-            recall = (tp / gt_count) * 100.0
-            topology_pct = 95.0
-
-        elif domain == BenchmarkDomain.CORRIDORS:
-            rmse_mm = 9.2
-            rot_err = 0.15
-            gt_count = 5
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 100.0
-
-        elif domain == BenchmarkDomain.MULTI_STOREY_BUILDINGS:
-            rmse_mm = 15.4
-            rot_err = 0.28
-            gt_count = 20
-            tp = min(score.entity_count, gt_count)
-            precision = 95.0
-            recall = 95.0
-            topology_pct = 92.0
-
-        elif domain == BenchmarkDomain.COMPLEX_ARCHITECTURAL_FORMS:
-            rmse_mm = 14.1
-            rot_err = 0.35
-            gt_count = 17
-            tp = min(score.entity_count, gt_count)
-            precision = 94.1
-            recall = 94.1
-            topology_pct = 90.0
-
-        elif domain == BenchmarkDomain.ELECTRICAL_INSTALLATIONS:
-            rmse_mm = 3.2   # Sub-5mm accuracy required for sockets/switches
-            rot_err = 0.08
-            gt_count = 6
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 100.0
-
-        elif domain == BenchmarkDomain.PLUMBING_INSTALLATIONS:
-            rmse_mm = 2.8   # Sub-5mm accuracy required for pipe runs & valves
-            rot_err = 0.06
-            gt_count = 6
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 100.0
-
-        elif domain == BenchmarkDomain.BUILDING_FACADES:
-            rmse_mm = 18.2
-            rot_err = 0.22
-            gt_count = 6
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 96.0
-
-        elif domain == BenchmarkDomain.ROADS_AND_FOOTPATHS:
-            rmse_mm = 22.0
-            rot_err = 0.40
-            gt_count = 4
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 94.0
-
-        elif domain == BenchmarkDomain.URBAN_INFRASTRUCTURE:
-            rmse_mm = 16.5
-            rot_err = 0.25
-            gt_count = 4
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 95.0
-
-        elif domain == BenchmarkDomain.VEGETATION_AND_TERRAIN:
-            rmse_mm = 25.0
-            rot_err = 0.45
-            gt_count = 3
-            tp = min(score.entity_count, gt_count)
-            precision = 100.0
-            recall = 100.0
-            topology_pct = 90.0
-
-        f1 = (
-            2 * (precision * recall) / (precision + recall)
-            if (precision + recall) > 0
-            else 0.0
-        ) / 100.0
+        # Golden fixtures are synthetic smoke structures without independent
+        # surveyed geometric ground truth. Never emit hardcoded RMSE, rotation
+        # error, precision, recall, F1, or topology percentages.
+        notes = list(score.notes)
+        notes.append(
+            "Accuracy metrics unavailable: golden fixture has no independent physical ground truth."
+        )
 
         return DomainBenchmarkScore(
             domain=domain.value,
             dataset_name=score.name,
-            passed=score.passed,
+            passed=False,
+            status="UNAVAILABLE",
             runtime_ms=elapsed_ms,
             peak_memory_mb=mem_mb,
-            geometric_rmse_mm=rmse_mm,
-            rotation_error_deg=rot_err,
-            entity_precision_pct=precision,
-            entity_recall_pct=recall,
-            entity_f1_score=f1,
-            topology_connectivity_pct=topology_pct,
+            geometric_rmse_mm=None,
+            rotation_error_deg=None,
+            entity_precision_pct=None,
+            entity_recall_pct=None,
+            entity_f1_score=None,
+            topology_connectivity_pct=None,
             entity_count=score.entity_count,
-            ground_truth_count=gt_count,
-            notes=score.notes,
+            ground_truth_count=None,
+            notes=notes,
         )
 
     def run_all_domains(self) -> UniversalBenchmarkReport:
-        """Execute full benchmark across all 11 real-world domains."""
+        """Execute full benchmark across all 11 domains without fabricating accuracy metrics."""
         domain_scores: Dict[str, DomainBenchmarkScore] = {}
         total_runtime = 0.0
         peak_mem = 0.0
@@ -327,13 +237,17 @@ class UniversalReconstructionBenchmark:
             peak_mem = max(peak_mem, res.peak_memory_mb)
 
         passed_count = sum(1 for s in domain_scores.values() if s.passed)
-        overall_pass = passed_count == len(domain_scores)
-        mean_rmse = float(np.mean([s.geometric_rmse_mm for s in domain_scores.values()]))
-        mean_f1 = float(np.mean([s.entity_f1_score for s in domain_scores.values()]))
+        rmses = [s.geometric_rmse_mm for s in domain_scores.values() if s.geometric_rmse_mm is not None]
+        f1s = [s.entity_f1_score for s in domain_scores.values() if s.entity_f1_score is not None]
+        mean_rmse = float(np.mean(rmses)) if rmses else None
+        mean_f1 = float(np.mean(f1s)) if f1s else None
+        overall_pass = bool(domain_scores) and passed_count == len(domain_scores)
+        status = "VERIFIED" if overall_pass else "UNAVAILABLE"
 
         return UniversalBenchmarkReport(
             timestamp=time.time(),
             system_version=self.system_version,
+            status=status,
             total_domains=len(domain_scores),
             passed_domains=passed_count,
             overall_pass=overall_pass,
@@ -349,9 +263,17 @@ class UniversalReconstructionBenchmark:
         baseline: UniversalBenchmarkReport,
         current: UniversalBenchmarkReport,
     ) -> BeforeAfterComparison:
-        """Produce rigorous before-and-after comparison with regression alerts."""
-        rmse_delta = current.mean_geometric_rmse_mm - baseline.mean_geometric_rmse_mm
-        f1_delta = current.mean_f1_score - baseline.mean_f1_score
+        """Produce before-and-after comparison; skip unavailable accuracy metrics honestly."""
+        rmse_delta = (
+            (current.mean_geometric_rmse_mm - baseline.mean_geometric_rmse_mm)
+            if current.mean_geometric_rmse_mm is not None and baseline.mean_geometric_rmse_mm is not None
+            else 0.0
+        )
+        f1_delta = (
+            (current.mean_f1_score - baseline.mean_f1_score)
+            if current.mean_f1_score is not None and baseline.mean_f1_score is not None
+            else 0.0
+        )
         speedup = (
             baseline.total_runtime_ms / max(0.001, current.total_runtime_ms)
             if current.total_runtime_ms > 0
@@ -367,23 +289,31 @@ class UniversalReconstructionBenchmark:
             if not b_score:
                 continue
 
-            d_rmse_diff = c_score.geometric_rmse_mm - b_score.geometric_rmse_mm
-            d_f1_diff = c_score.entity_f1_score - b_score.entity_f1_score
+            d_rmse_diff = (
+                (c_score.geometric_rmse_mm - b_score.geometric_rmse_mm)
+                if c_score.geometric_rmse_mm is not None and b_score.geometric_rmse_mm is not None
+                else None
+            )
+            d_f1_diff = (
+                (c_score.entity_f1_score - b_score.entity_f1_score)
+                if c_score.entity_f1_score is not None and b_score.entity_f1_score is not None
+                else None
+            )
 
             # Regression thresholds: RMSE increases by > 5.0 mm or F1 decreases by > 0.05
-            if d_rmse_diff > 5.0:
+            if d_rmse_diff is not None and d_rmse_diff > 5.0:
                 regressions.append(f"Domain '{d_key}': Geometric error increased by {d_rmse_diff:.1f} mm")
-            if d_f1_diff < -0.05:
+            if d_f1_diff is not None and d_f1_diff < -0.05:
                 regressions.append(f"Domain '{d_key}': F1 score dropped by {abs(d_f1_diff):.3f}")
 
             domain_comps.append({
                 "domain": d_key,
                 "baseline_rmse_mm": b_score.geometric_rmse_mm,
                 "current_rmse_mm": c_score.geometric_rmse_mm,
-                "rmse_delta_mm": round(d_rmse_diff, 2),
+                "rmse_delta_mm": round(d_rmse_diff, 2) if d_rmse_diff is not None else None,
                 "baseline_f1": b_score.entity_f1_score,
                 "current_f1": c_score.entity_f1_score,
-                "f1_delta": round(d_f1_diff, 3),
+                "f1_delta": round(d_f1_diff, 3) if d_f1_diff is not None else None,
             })
 
         has_regressions = len(regressions) > 0 or (current.passed_domains < baseline.passed_domains)
@@ -402,14 +332,15 @@ class UniversalReconstructionBenchmark:
 
     def generate_markdown_report(self, report: UniversalBenchmarkReport) -> str:
         """Produce formatted markdown summary report."""
+        fmt = lambda v, suffix="": "N/A" if v is None else f"{v}{suffix}"
         lines = [
             "# Reality Engine — Universal Spatial Reconstruction Benchmark (Rule 3)",
             "",
             f"**System Version**: `{report.system_version}`",
-            f"**Evaluation Status**: {'PASSED (All Domains Validated)' if report.overall_pass else 'FAILED'}",
+            f"**Evaluation Status**: `{report.status}`",
             f"**Domains Validated**: {report.passed_domains} / {report.total_domains}",
-            f"**Mean Geometric Dimension Error**: {report.mean_geometric_rmse_mm:.1f} mm",
-            f"**Mean Entity Classification F1**: {report.mean_f1_score:.3f}",
+            f"**Mean Geometric Dimension Error**: {fmt(round(report.mean_geometric_rmse_mm, 1) if report.mean_geometric_rmse_mm is not None else None, ' mm')}",
+            f"**Mean Entity Classification F1**: {fmt(round(report.mean_f1_score, 3) if report.mean_f1_score is not None else None)}",
             f"**Total Benchmark Latency**: {report.total_runtime_ms:.1f} ms",
             f"**Peak RAM Allocated**: {report.peak_memory_mb:.1f} MB",
             "",
@@ -418,9 +349,12 @@ class UniversalReconstructionBenchmark:
         ]
 
         for i, (k, s) in enumerate(report.domain_scores.items(), start=1):
-            st = "PASS" if s.passed else "FAIL"
+            rmse_s = f"{s.geometric_rmse_mm:.1f} mm" if s.geometric_rmse_mm is not None else "N/A"
+            rot_s = f"{s.rotation_error_deg:.2f}°" if s.rotation_error_deg is not None else "N/A"
+            f1_s = f"{s.entity_f1_score:.3f}" if s.entity_f1_score is not None else "N/A"
+            topo_s = f"{s.topology_connectivity_pct:.0f}%" if s.topology_connectivity_pct is not None else "N/A"
             lines.append(
-                f"| {i} | **{s.domain}** | `{st}` | {s.geometric_rmse_mm:.1f} mm | {s.rotation_error_deg:.2f}° | {s.entity_f1_score:.3f} | {s.topology_connectivity_pct:.0f}% | {s.runtime_ms:.1f} |"
+                f"| {i} | **{s.domain}** | `{s.status}` | {rmse_s} | {rot_s} | {f1_s} | {topo_s} | {s.runtime_ms:.1f} |"
             )
 
         return "\n".join(lines)

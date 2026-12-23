@@ -21,13 +21,13 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+from evidence.session import EvidenceItem, EvidenceKind
 from provenance import Uncertainty
 
-from evidence.session import EvidenceItem, EvidenceKind
 from .colmap_config import ColmapConfig
 from .interface import (
     IReconstructionBackend,
@@ -50,7 +50,7 @@ class ReconstructionBackendUnavailableError(RuntimeError):
 #: FeatureMatching.*, COLMAP >= 3.13 / 4.x); older releases (e.g. Ubuntu's 3.12.x) call the same options SiftExtraction.* /
 #: SiftMatching.* and reject the new names outright ("unrecognised option"), which made every reconstruction on such a binary
 #: fail at its first step and silently degrade to the single-image hypothesis.
-_LEGACY_OPTION_NAMES: Dict[str, str] = {
+_LEGACY_OPTION_NAMES: dict[str, str] = {
     "--FeatureExtraction.use_gpu": "--SiftExtraction.use_gpu",
     "--FeatureExtraction.max_image_size": "--SiftExtraction.max_image_size",
     "--FeatureMatching.use_gpu": "--SiftMatching.use_gpu",
@@ -68,7 +68,7 @@ def uses_legacy_option_names(feature_extractor_help: str) -> bool:
     return "--SiftExtraction.use_gpu" in feature_extractor_help and "--FeatureExtraction.use_gpu" not in feature_extractor_help
 
 
-def translate_options(args: List[str], legacy: bool) -> List[str]:
+def translate_options(args: list[str], legacy: bool) -> list[str]:
     """Rewrite the renamed option names for an older COLMAP; values and every other argument are untouched."""
     return [_LEGACY_OPTION_NAMES.get(a, a) for a in args] if legacy else list(args)
 
@@ -81,8 +81,8 @@ class ReconstructionStepError(RuntimeError):
     build or the `output_path is not a directory` contract of the mapper.
     """
 
-    def __init__(self, step: str, proc: "subprocess.CompletedProcess[str]",
-                 command: List[str]):
+    def __init__(self, step: str, proc: subprocess.CompletedProcess[str],
+                 command: list[str]):
         tail = (proc.stderr or "").strip().splitlines()[-15:]
         detail = "\n".join(tail) if tail else (proc.stdout or "").strip()[-800:]
         super().__init__(
@@ -122,7 +122,7 @@ def _uri_to_path(uri: str) -> Path:
     return Path(uri)
 
 
-def _uniform_image_size(paths: List[Path]) -> bool:
+def _uniform_image_size(paths: list[Path]) -> bool:
     """True when there are >= 2 readable images and all share one pixel size (a header read; nothing is decoded).
     Unreadable images make this False, so the default per-image behaviour is kept rather than guessed."""
     from PIL import Image
@@ -137,7 +137,7 @@ def _uniform_image_size(paths: List[Path]) -> bool:
     return len(paths) >= 2 and len(sizes) == 1
 
 
-def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
+def _size_folders(paths: list[Path]) -> dict[Path, str] | None:
     """Map each image to its per-pixel-size folder name, or None when there is nothing to split.
 
     Mixed image sizes cannot share one COLMAP camera (the focal is in pixels), so tests and callers
@@ -147,7 +147,7 @@ def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
     """
     from PIL import Image
 
-    sizes: Dict[Path, tuple[int, int]] = {}
+    sizes: dict[Path, tuple[int, int]] = {}
     try:
         for p in paths:
             with Image.open(p) as im:
@@ -159,7 +159,7 @@ def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
     return {p: f"size_{w}x{h}" for p, (w, h) in sizes.items()}
 
 
-def _grouped_image_names(names: Dict[str, Path], folders: Dict[Path, str] | None) -> Dict[str, str]:
+def _grouped_image_names(names: dict[str, Path], folders: dict[Path, str] | None) -> dict[str, str]:
     """Map each flat workspace name to the relative name COLMAP must see.
 
     With ``folders`` (mixed pixel sizes) an image becomes ``size_<w>x<h>/<name>`` so
@@ -171,7 +171,7 @@ def _grouped_image_names(names: Dict[str, Path], folders: Dict[Path, str] | None
     return {name: (f"{folders[src]}/{name}" if src in folders else name) for name, src in names.items()}
 
 
-def _trusted_intrinsics(evidence: List[EvidenceItem]):
+def _trusted_intrinsics(evidence: list[EvidenceItem]):
     """Per-image trusted intrinsics from evidence metadata, or None.
 
     Recognizes metadata["intrinsics"] = {fx, fy, cx, cy} (pixels). Returns
@@ -197,7 +197,7 @@ def _trusted_intrinsics(evidence: List[EvidenceItem]):
     return first
 
 
-def _qvec_to_rotmat(q: Tuple[float, float, float, float]) -> np.ndarray:
+def _qvec_to_rotmat(q: tuple[float, float, float, float]) -> np.ndarray:
     """COLMAP quaternion (w, x, y, z) -> 3x3 rotation matrix."""
     w, x, y, z = q
     return np.array([
@@ -218,13 +218,13 @@ def _confidence_from_reprojection_error(error_px: float) -> float:
     return max(0.01, 1.0 / (1.0 + error_px))
 
 
-def _parse_images_txt(text: str, evidence_id_by_name: Dict[str, str]) -> List[ReconstructedCameraPose]:
+def _parse_images_txt(text: str, evidence_id_by_name: dict[str, str]) -> list[ReconstructedCameraPose]:
     """Parse COLMAP's images.txt. Each image occupies two lines; only the
     first (pose) line is needed here -- the second (2D point) line is
     skipped since points3D.txt already carries the reconstructed points.
     """
     poses = []
-    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
     for i in range(0, len(lines), 2):
         parts = lines[i].split()
         qw, qx, qy, qz = (float(x) for x in parts[1:5])
@@ -258,7 +258,7 @@ def _parse_images_txt(text: str, evidence_id_by_name: Dict[str, str]) -> List[Re
     return poses
 
 
-def _parse_points3d_txt(text: str, image_id_to_evidence_id: Dict[str, str]) -> List[ReconstructedPoint]:
+def _parse_points3d_txt(text: str, image_id_to_evidence_id: dict[str, str]) -> list[ReconstructedPoint]:
     """Parse COLMAP's points3D.txt into ReconstructedPoint list."""
     points = []
     for line in text.splitlines():
@@ -304,7 +304,7 @@ DEFAULT_GUIDED_MATCHING = False
 #: and absolute-pose thresholds (weak-texture or low-parallax captures).
 COLMAP_SEED = 0
 
-MAPPER_ATTEMPTS: Tuple[Tuple[str, ...], ...] = (
+MAPPER_ATTEMPTS: tuple[tuple[str, ...], ...] = (
     ("--Mapper.random_seed", str(COLMAP_SEED)),
     ("--Mapper.random_seed", "1"),
     ("--Mapper.random_seed", "2", "--Mapper.init_min_tri_angle", "8", "--Mapper.abs_pose_min_num_inliers", "20",
@@ -313,8 +313,119 @@ MAPPER_ATTEMPTS: Tuple[Tuple[str, ...], ...] = (
 #: registering at least this share of the photographs ends the retries
 WEAK_REGISTRATION_SHARE = 0.8
 
+#: Leftover registration (CAMERA_REGISTRATION_AUDIT.md follow-up 1): after the mapper, photographs it did not place
+#: are offered to the finished sparse model with image_registrator -> point_triangulator -> bundle_adjuster. The
+#: candidate is ACCEPTED ONLY through the gate below; otherwise the mapper's model is kept and the attempt recorded.
+#: Thresholds are EXPERIMENTAL (one real dataset: South Building, 32 photographs).
+LEFTOVER_MIN_OBSERVATIONS = 30          # triangulated points that must observe every newly placed camera
+LEFTOVER_MAX_MEAN_REPROJECTION_PX = 2.0  # model mean reprojection error limit after adding photographs
+LEFTOVER_MAX_REPROJECTION_RISE_PX = 0.5  # allowed rise of mean reprojection error vs the mapper's model
+LEFTOVER_MAX_ROTATION_DRIFT_DEG = 5.0    # median orientation drift of already-placed cameras
+LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG = 10.0  # no single already-placed camera may turn more than this
+LEFTOVER_MAX_CENTER_DRIFT_FRACTION = 0.02  # median centre drift of already-placed cameras / scene extent
+LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION = 0.10  # no single already-placed camera may move more than this
 
-def _sift_extraction_args(robust: bool = DEFAULT_ROBUST_SIFT) -> List[str]:
+
+def verify_leftover_candidate(baseline, candidate) -> dict:
+    """Measure whether a leftover-registration candidate is a real improvement over the mapper's model.
+
+    A candidate is accepted only when it places MORE photographs, drops NONE, gives every newly placed camera enough
+    triangulated support, leaves no newly placed camera in a weakly bridged covisibility group, keeps the model's
+    reprojection error bounded, and leaves the already-placed cameras' poses essentially where they were. Returns a
+    JSON-serialisable dict (``accepted`` plus the measurements and every rejection reason); never guesses.
+    """
+    base_ids = {p.evidence_id for p in baseline.camera_poses}
+    cand_ids = {p.evidence_id for p in candidate.camera_poses}
+    new_ids = sorted(cand_ids - base_ids)
+    lost_ids = sorted(base_ids - cand_ids)
+    facts: dict[str, object] = {
+        "baseline_registered": len(base_ids), "candidate_registered": len(cand_ids),
+        "newly_registered": len(new_ids), "lost_cameras": len(lost_ids),
+    }
+    reasons: list[str] = []
+    if candidate.registration_status == "failed" or not candidate.points:
+        return {**facts, "accepted": False, "reasons": ["candidate model has no usable structure"]}
+    if lost_ids:
+        reasons.append(f"the leftover pass dropped {len(lost_ids)} already-registered camera(s)")
+    if not new_ids:
+        reasons.append("no previously unregistered photograph was placed")
+
+    from reconstruction import diagnostics as _diag
+
+    sparse = _diag.sparse_points(candidate.points)
+    support = {eid: 0 for eid in cand_ids}
+    for pt in sparse:
+        for eid in (getattr(pt, "source_evidence_ids", None) or []):
+            if eid in support:
+                support[eid] += 1
+    thin_new = [eid for eid in new_ids if support[eid] < LEFTOVER_MIN_OBSERVATIONS]
+    if thin_new:
+        reasons.append(f"{len(thin_new)} newly placed camera(s) observe fewer than "
+                       f"{LEFTOVER_MIN_OBSERVATIONS} triangulated points")
+    facts["new_camera_min_observations"] = min((support[i] for i in new_ids), default=None)
+
+    bridged = _diag.bridged_groups(candidate.points, cand_ids)
+    new_set = set(new_ids)
+    new_in_bridged = sorted({eid for g in bridged for eid in g["cameras"] if eid in new_set})
+    if new_in_bridged:
+        reasons.append(f"{len(new_in_bridged)} newly placed camera(s) sit in a weakly bridged covisibility group "
+                       f"(< {_diag.BRIDGE_MIN_SHARED_POINTS} shared points to the rest)")
+    facts["new_cameras_in_bridged_group"] = len(new_in_bridged)
+
+    cand_err = (candidate.registration_stats or {}).get("mean_reprojection_error_px")
+    base_err = (baseline.registration_stats or {}).get("mean_reprojection_error_px")
+    facts["baseline_mean_reprojection_error_px"] = base_err
+    facts["mean_reprojection_error_px"] = cand_err
+    if isinstance(cand_err, (int, float)) and cand_err > LEFTOVER_MAX_MEAN_REPROJECTION_PX:
+        reasons.append(f"mean reprojection error {cand_err:.2f} px exceeds {LEFTOVER_MAX_MEAN_REPROJECTION_PX:.1f} px")
+    if isinstance(cand_err, (int, float)) and isinstance(base_err, (int, float)) \
+            and cand_err > base_err + LEFTOVER_MAX_REPROJECTION_RISE_PX:
+        reasons.append(f"mean reprojection error rose by {cand_err - base_err:.2f} px "
+                       f"(limit {LEFTOVER_MAX_REPROJECTION_RISE_PX:.1f} px)")
+
+    common = sorted(base_ids & cand_ids)
+    if common:
+        from reconstruction.evaluation import quat_angle_deg
+
+        base_by = {p.evidence_id: p for p in baseline.camera_poses}
+        cand_by = {p.evidence_id: p for p in candidate.camera_poses}
+        rot_drift = [quat_angle_deg(base_by[i].rotation, cand_by[i].rotation) for i in common]
+        base_sparse = [p for p in _diag.sparse_points(baseline.points)
+                       if len(getattr(p, "position", ()) or ()) >= 3]
+        if base_sparse:
+            arr = np.asarray([p.position for p in base_sparse], dtype=float)
+            extent = float(np.linalg.norm(arr.max(axis=0) - arr.min(axis=0)))
+        else:
+            extent = 0.0
+        center_drift = [float(np.linalg.norm(np.asarray(base_by[i].position, dtype=float)
+                                             - np.asarray(cand_by[i].position, dtype=float))) for i in common]
+        med_rot = float(np.median(rot_drift))
+        max_rot = float(np.max(rot_drift))
+        med_center = float(np.median(center_drift))
+        facts["established_rotation_drift_deg_median"] = round(med_rot, 4)
+        facts["established_rotation_drift_deg_max"] = round(max_rot, 4)
+        facts["scene_extent"] = extent
+        facts["established_center_drift_median"] = med_center
+        facts["established_center_drift_fraction"] = round(med_center / extent, 5) if extent > 0 else None
+        if med_rot > LEFTOVER_MAX_ROTATION_DRIFT_DEG:
+            reasons.append(f"median rotation drift of already-placed cameras is {med_rot:.2f} deg "
+                           f"(limit {LEFTOVER_MAX_ROTATION_DRIFT_DEG:.1f} deg)")
+        if max_rot > LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG:
+            reasons.append(f"an already-placed camera has rotation drift {max_rot:.2f} deg "
+                           f"(limit {LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG:.1f} deg)")
+        if extent > 0 and med_center / extent > LEFTOVER_MAX_CENTER_DRIFT_FRACTION:
+            reasons.append(f"median centre drift of already-placed cameras is {med_center / extent:.4f} of the scene "
+                           f"extent (limit {LEFTOVER_MAX_CENTER_DRIFT_FRACTION:.3f})")
+        max_center = float(np.max(center_drift))
+        facts["established_center_drift_max"] = max_center
+        if extent > 0 and max_center / extent > LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION:
+            reasons.append(f"an already-placed camera has centre drift {max_center / extent:.4f} of the scene extent "
+                           f"(limit {LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION:.3f})")
+
+    return {**facts, "accepted": not reasons, "reasons": reasons or ["every left-over verification gate passed"]}
+
+
+def _sift_extraction_args(robust: bool = DEFAULT_ROBUST_SIFT) -> list[str]:
     """SiftExtraction flags. Affine-shape estimation and domain-size
     pooling make SIFT robust to the viewpoint/scale variation that
     defeats baseline descriptors on repetitive architecture (measured:
@@ -327,7 +438,7 @@ def _sift_extraction_args(robust: bool = DEFAULT_ROBUST_SIFT) -> List[str]:
     ]
 
 
-def _sift_matching_args(guided: bool = DEFAULT_GUIDED_MATCHING) -> List[str]:
+def _sift_matching_args(guided: bool = DEFAULT_GUIDED_MATCHING) -> list[str]:
     """FeatureMatching flags. Guided matching is OPT-IN ONLY: measured
     on real repetitive-architecture data it registers more cameras but
     corrupts the model (see DEFAULT_GUIDED_MATCHING comment). Callers
@@ -361,7 +472,7 @@ def _convert_model_to_txt(run_fn, model_dir: Path) -> None:
             "--output_type", "TXT"])
 
 
-def _subprocess_env(colmap_path: str) -> Dict[str, str]:
+def _subprocess_env(colmap_path: str) -> dict[str, str]:
     """COLMAP's Windows CLI builds still construct a QApplication (for GUI
     code paths compiled into the same binary) and abort with a Qt platform
     plugin dialog unless QT_QPA_PLATFORM is forced headless -- verified by
@@ -399,10 +510,10 @@ def _check_workspace_path(ws: Path) -> None:
 
 
 class ColmapReconstructionBackend(IReconstructionBackend):
-    def __init__(self, colmap_binary: str = "colmap", use_gpu: Optional[bool] = None,
-                 robust_sift: Optional[bool] = None, guided_matching: Optional[bool] = None,
-                 dense_mvs: Optional[bool] = None, artifact_store=None, session=None,
-                 config: Optional[ColmapConfig] = None, deterministic: Optional[bool] = None):
+    def __init__(self, colmap_binary: str = "colmap", use_gpu: bool | None = None,
+                 robust_sift: bool | None = None, guided_matching: bool | None = None,
+                 dense_mvs: bool | None = None, artifact_store=None, session=None,
+                 config: ColmapConfig | None = None, deterministic: bool | None = None):
         # Explicit kwargs win over the config file/defaults (None = "not given"); ignoring them
         # silently turned dense_mvs=True into a sparse-only run.
         base = config if config is not None else ColmapConfig.from_file()
@@ -430,16 +541,28 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         self.session = session
         #: what the last reconstruct() actually did (mode, counts, timings); {} for the
         #: sessionless path. Surfaced in the version report -- never inferred.
-        self.last_run_info: Dict[str, object] = {}
+        self.last_run_info: dict[str, object] = {}
         #: Optional engine.pipeline.candidate_selection.WorldArbiter (assess(result, tag) / choose(a, b)).
         #: When set, incremental-vs-full is decided by how each candidate evolves the WORLD, not by how
         #: many photographs it registered. None keeps the registration-count rule.
         self.candidate_arbiter: WorldArbiter | None = None
-        # Default False: the official Windows release used here is a
-        # no-GPU build ("without GPU support" per its own version banner);
-        # passing use_gpu=1 against it fails every step. A CUDA build
-        # should pass use_gpu=True explicitly.
-        self._use_gpu = self._config.use_gpu if use_gpu is None else bool(use_gpu)
+        # Resolve the GPU decision ONCE: RE_COLMAP_GPU override > explicit kwarg > config > auto-detect.
+        # Previously _use_gpu was computed and never read: reconstruct() consulted the raw config value
+        # (None by default), so automatic GPU selection never happened and every COLMAP step ran on CPU
+        # even on a CUDA build with free VRAM. A binary without CUDA (or too little free VRAM) still
+        # resolves to CPU, with the measured reason recorded in _gpu_decision / last_run_info["gpu"].
+        env_gpu = os.environ.get("RE_COLMAP_GPU", "").strip().lower()
+        requested = use_gpu if use_gpu is not None else self._config.use_gpu
+        if env_gpu in ("0", "1", "true", "false"):
+            decision = self._detect_gpu()
+        elif requested is not None:
+            decision = {"use_gpu": bool(requested), "source": "explicit", "free_vram_mb": None,
+                        "reason": f"use_gpu={bool(requested)} set by caller/config"}
+        else:
+            decision = self._detect_gpu()
+        self._use_gpu = bool(decision.get("use_gpu"))
+        #: Measured basis for the GPU decision (source, reason, free VRAM); recorded in last_run_info.
+        self._gpu_decision: dict[str, object] = dict(decision)
         #: Affine-shape + domain-size-pooling SIFT. Measured default ON:
         #: +22% verified points at unchanged fidelity on the committed
         #: real 32-photo subset. Costs ~3x extraction time (CPU-only in
@@ -471,6 +594,15 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         #: still travels on dense_points, and the report says no
         #: artifact was persisted.
         self.artifact_store = artifact_store
+
+    def _detect_gpu(self) -> dict[str, object]:
+        """Auto-detect COLMAP GPU capability; any detection failure is an honest CPU fallback."""
+        try:
+            from reconstruction.backend.colmap_config import detect_colmap_gpu
+            return dict(detect_colmap_gpu(self._colmap_binary))
+        except Exception as exc:  # noqa: BLE001 -- detection must not break reconstruction
+            return {"use_gpu": False, "source": "auto", "free_vram_mb": None,
+                    "reason": f"GPU detection failed ({type(exc).__name__}: {exc}): CPU"}
 
     def _get_colmap_version(self) -> str:
         """Query COLMAP binary version string (BUILD_SPEC B12)."""
@@ -518,7 +650,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
     # accepts: COLMAP's mapper is iterative SfM over imagery; refuse below
     # the two-view floor so the orchestrator records a DECLINE (try the
     # next backend) rather than a failed registration run.
-    def _accepts_evidence(self, evidence: List[EvidenceItem]):
+    def _accepts_evidence(self, evidence: list[EvidenceItem]):
         image_evidence = [
             e for e in evidence
             if e.kind in (EvidenceKind.PHOTO, EvidenceKind.VIDEO)
@@ -531,7 +663,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
     accepts = _accepts_evidence
 
-    def reconstruct(self, evidence: List[EvidenceItem]) -> ReconstructionResult:
+    def reconstruct(self, evidence: list[EvidenceItem]) -> ReconstructionResult:
         image_evidence = [e for e in evidence if e.kind in (EvidenceKind.PHOTO, EvidenceKind.VIDEO)]
         if len(image_evidence) < 2:
             return ReconstructionResult(points=[], camera_poses=[], registration_status="failed")
@@ -543,7 +675,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 "to run real reconstruction (see docs/RECONSTRUCTION_BACKEND_DECISION.md)"
             )
         env = _subprocess_env(colmap_path)
-        gpu_flag = "1" if self._config.use_gpu else "0"
+        gpu_flag = "1" if self._use_gpu else "0"
 
         # Dense continuation is an explicit opt-in, and its capability
         # precondition is checked BEFORE any compute is spent: a binary
@@ -572,7 +704,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             image_dir.mkdir()
             evidence_id_by_name = {}
             trusted_intrinsics = _trusted_intrinsics(image_evidence)
-            extractor_args: List[str] = []
+            extractor_args: list[str] = []
             if trusted_intrinsics is not None:
                 fx, fy, cx, cy = trusted_intrinsics
                 extractor_args = [
@@ -595,15 +727,16 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 shutil.copy(src, image_dir / rel_name)
                 evidence_id_by_name[rel_name] = dest_name.split(".", 1)[0]
 
-            def _run(step: str, args: List[str]) -> None:
+            def _run(step: str, args: list[str]) -> None:
                 self._run_step(step, args, env)
 
             db_path = workspace / "database.db"
             # Affine-shape SIFT is CPU-only in COLMAP: when robust SIFT
             # is on, extraction/matching run on CPU (the measured
             # configuration); GPU stays available for the baseline.
+            # Affine-shape/DSP SIFT extraction is CPU-only inside COLMAP; matching can still use the GPU.
             extraction_gpu = "0" if self.robust_sift else gpu_flag
-            matching_gpu = "0" if self.robust_sift else gpu_flag
+            matching_gpu = gpu_flag
             _run("feature_extractor",
                  ["--database_path", str(db_path), "--image_path", str(image_dir),
                   *extractor_args, "--FeatureExtraction.use_gpu", extraction_gpu])
@@ -644,6 +777,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 "colmap_version": self._get_colmap_version(),
                 "seed": 0,
                 "deterministic": is_det,
+                "gpu": dict(self._gpu_decision),
             }
 
             if not self.dense_mvs:
@@ -655,7 +789,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             )
 
     # ------------------------------------------------------------------ shared steps
-    def _legacy_option_names(self, env: Dict[str, str]) -> bool:
+    def _legacy_option_names(self, env: dict[str, str]) -> bool:
         """Does this COLMAP binary spell the renamed options the old way? Probed once per backend from its own ``-h`` output."""
         cached = getattr(self, "_legacy_names", None)
         if cached is None:
@@ -668,7 +802,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             self._legacy_names = cached
         return cached
 
-    def _run_step(self, step: str, args: List[str], env: Dict[str, str]) -> None:
+    def _run_step(self, step: str, args: list[str], env: dict[str, str]) -> None:
         # Bounded, OWNED subprocess lifecycle: a hung COLMAP step
         # must fail explicitly instead of outliving its job, and a
         # cancelled/timed-out job must not leave the child behind.
@@ -705,8 +839,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if proc.returncode != 0:
             raise ReconstructionStepError(step, proc, [self._colmap_binary, step, *args])
 
-    def _parse_model_dir(self, model_dir: Path, evidence_id_by_name: Dict[str, str],
-                         n_input: int, env: Dict[str, str]) -> ReconstructionResult:
+    def _parse_model_dir(self, model_dir: Path, evidence_id_by_name: dict[str, str],
+                         n_input: int, env: dict[str, str]) -> ReconstructionResult:
         """One COLMAP model directory -> ReconstructionResult (converts binary -> TXT in place)."""
         self._run_step("model_converter",
                        ["--input_path", str(model_dir), "--output_path", str(model_dir),
@@ -756,8 +890,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         return ReconstructionResult(points=points, camera_poses=poses, registration_status=status,
                                     registration_stats=stats)
 
-    def _parse_sparse_dir(self, sparse_dir: Path, evidence_id_by_name: Dict[str, str],
-                          n_input: int, env: Dict[str, str]):
+    def _parse_sparse_dir(self, sparse_dir: Path, evidence_id_by_name: dict[str, str],
+                          n_input: int, env: dict[str, str]):
         """The mapper's output directory -> (merged ReconstructionResult, model dirs, reference name).
 
         The mapper may split the capture into MULTIPLE sub-models (sparse/0, sparse/1, ...). Reading
@@ -801,7 +935,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         return replace(merged, registration_stats=stats), model_dirs, reference
 
     # ------------------------------------------------------- incremental registration
-    def _reconstruct_in_session(self, image_evidence: List[EvidenceItem], env: Dict[str, str],
+    def _reconstruct_in_session(self, image_evidence: list[EvidenceItem], env: dict[str, str],
                                 gpu_flag: str) -> ReconstructionResult:
         """Reconstruct inside the persistent per-world COLMAP session.
 
@@ -821,7 +955,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         import time
 
         t_start = time.time()
-        timings: Dict[str, float] = {}
+        timings: dict[str, float] = {}
 
         def timed(label, fn):
             t0 = time.time()
@@ -833,7 +967,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         n_input = len(image_evidence)
         is_det = self.is_deterministic(n_input)
         trusted = _trusted_intrinsics(image_evidence)
-        by_name: Dict[str, Tuple[EvidenceItem, Path]] = {}
+        by_name: dict[str, tuple[EvidenceItem, Path]] = {}
         items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
         for item in items:
             src = _uri_to_path(item.source_uri)
@@ -865,7 +999,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             (image_dir / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(by_name[n][1], image_dir / n)
         db_path = ws / "database.db"
-        extractor_args: List[str] = []
+        extractor_args: list[str] = []
         if trusted is not None:
             fx, fy, cx, cy = trusted
             extractor_args = ["--ImageReader.camera_model", "PINHOLE",
@@ -875,9 +1009,12 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if folders is not None:
             extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
         extractor_args += _sift_extraction_args(robust=self.robust_sift)
-        # Affine-shape SIFT is CPU-only in COLMAP (see reconstruct()).
-        cpu_or_gpu = "0" if self.robust_sift else gpu_flag
+        # Affine-shape SIFT extraction is CPU-only in COLMAP (see reconstruct()); matching can use the GPU.
+        extraction_gpu = "0" if self.robust_sift else gpu_flag
+        matching_gpu = gpu_flag
         pinned = ["--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"] \
+            if trusted is not None else []
+        ba_pinned = ["--BundleAdjustment.refine_focal_length", "0", "--BundleAdjustment.refine_extra_params", "0"] \
             if trusted is not None else []
 
         def run(step, args):
@@ -885,17 +1022,17 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
         def extract_and_match(only_new: bool):
             args = ["--database_path", str(db_path), "--image_path", str(image_dir), *extractor_args,
-                    "--FeatureExtraction.use_gpu", cpu_or_gpu]
+                    "--FeatureExtraction.use_gpu", extraction_gpu]
             if only_new:
                 lst = ws / "new_images.txt"
                 lst.write_text("\n".join(new_names) + "\n")
                 args += ["--image_list_path", str(lst)]
             run("feature_extractor", args)
             matcher_extra = ["--FeatureMatching.num_threads", "1"] if is_det else []
-            run("exhaustive_matcher", ["--database_path", str(db_path), "--FeatureMatching.use_gpu", cpu_or_gpu,
+            run("exhaustive_matcher", ["--database_path", str(db_path), "--FeatureMatching.use_gpu", matching_gpu,
                                        *_sift_matching_args(guided=self.guided_matching), *matcher_extra])
 
-        mapper_attempts_log: List[Dict[str, object]] = []
+        mapper_attempts_log: list[dict[str, object]] = []
 
         def full_mapper():
             """Mapper with a PINNED seed (COLMAP's default seed is -1 = random every run, so identical photos registered
@@ -924,13 +1061,14 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 shutil.rmtree(ws / f"sparse_full_try{k}", ignore_errors=True)
             return best[1]
 
-        info: Dict[str, object] = {
+        info: dict[str, object] = {
             "prior_images": len(prior["images"]) if prior else 0,
             "new_images": [evidence_id_by_name[n] for n in new_names],
             "prior_registered": len(prior["registered"]) if prior else 0,
             "colmap_version": self._get_colmap_version(),
             "seed": 0,
             "deterministic": is_det,
+            "gpu": dict(self._gpu_decision),
         }
         chosen_dir: Path
         incremental_ok = True
@@ -943,6 +1081,19 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             incremental_ok = len(dirs) == 1        # a merged multi-model result cannot be extended faithfully
             info.update(mode="full", reason=("no usable prior COLMAP state" if self.session.committed_manifest() is None
                                              else "prior state unusable (settings changed, evidence removed, or not extendable)"))
+            # Fresh run left photographs unplaced: offer them to the finished single model and keep the candidate
+            # only when verify_leftover_candidate accepts it (recorded either way).
+            if incremental_ok and len(result.camera_poses) < n_input:
+                cand_result, cand_dir, leftover_facts = timed(
+                    "leftover_registration",
+                    lambda: self._register_leftovers(
+                        ws=ws, db_path=db_path, image_dir=image_dir, model_dir=chosen_dir,
+                        baseline=result, evidence_id_by_name=evidence_id_by_name, n_input=n_input,
+                        env=env, pinned=pinned, ba_pinned=ba_pinned, run=run),
+                )
+                info["leftover_registration"] = leftover_facts
+                if cand_result is not None and cand_dir is not None:
+                    result, chosen_dir = cand_result, cand_dir
         else:
             if new_names:
                 timed("extract_match", lambda: extract_and_match(only_new=True))
@@ -972,8 +1123,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                         "--output_path", str(inc_root / "triangulated"), "--clear_points", "0"]))
                     timed("bundle_adjuster", lambda: run("bundle_adjuster", [
                         "--input_path", str(inc_root / "triangulated"), "--output_path", str(inc_root / "adjusted"),
-                        *(["--BundleAdjustment.refine_focal_length", "0", "--BundleAdjustment.refine_extra_params", "0"]
-                          if trusted is not None else [])]))
+                        *ba_pinned]))
                     inc_result = self._parse_model_dir(inc_root / "adjusted", evidence_id_by_name, n_input, env)
                     if inc_result.registration_status == "failed":
                         info["incremental_error"] = "incremental model has no points"
@@ -1042,7 +1192,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             shutil.rmtree(ws / "sparse", ignore_errors=True)
             (ws / "sparse").mkdir()
             os.replace(staged, canonical)
-        for scratch in ("inc", "sparse_full", "new_images.txt"):
+        for scratch in ("inc", "sparse_full", "leftover", "new_images.txt"):
             p = ws / scratch
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
 
@@ -1069,9 +1219,57 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         return self._continue_dense(workspace=ws, image_dir=image_dir, sparse_result=result,
                                     evidence_id_by_name=evidence_id_by_name)
 
+    def _register_leftovers(self, *, ws: Path, db_path: Path, image_dir: Path, model_dir: Path,
+                            baseline: ReconstructionResult, evidence_id_by_name: dict[str, str],
+                            n_input: int, env: dict[str, str], pinned: list[str], ba_pinned: list[str],
+                            run) -> tuple[ReconstructionResult | None, Path | None, dict]:
+        """Offer the photographs the mapper left unplaced to its finished model.
+
+        image_registrator places cameras from 2D-3D correspondences against the existing model,
+        point_triangulator adds their structure while keeping the established points (--clear_points 0),
+        and bundle_adjuster refines the merged model. The candidate is put through
+        verify_leftover_candidate; anything short of a verified improvement returns (None, None, facts)
+        so the caller keeps the mapper's model unchanged, with the attempt recorded.
+        """
+        facts: dict[str, object] = {"status": "attempted", "baseline_registered": len(baseline.camera_poses),
+                                    "input": n_input}
+        if not any((model_dir / n).is_file() for n in ("images.txt", "images.bin")):
+            facts.update(status="failed", error=f"model directory has no readable model files: {model_dir}")
+            return None, None, facts
+        inc_root = ws / "leftover"
+        shutil.rmtree(inc_root, ignore_errors=True)
+        (inc_root / "registered").mkdir(parents=True)
+        (inc_root / "triangulated").mkdir()
+        (inc_root / "adjusted").mkdir()
+        try:
+            run("image_registrator", ["--database_path", str(db_path), "--input_path", str(model_dir),
+                                      "--output_path", str(inc_root / "registered"), *pinned])
+            run("point_triangulator", ["--database_path", str(db_path), "--image_path", str(image_dir),
+                                       "--input_path", str(inc_root / "registered"),
+                                       "--output_path", str(inc_root / "triangulated"), "--clear_points", "0"])
+            run("bundle_adjuster", ["--input_path", str(inc_root / "triangulated"),
+                                    "--output_path", str(inc_root / "adjusted"), *ba_pinned])
+            candidate = self._parse_model_dir(inc_root / "adjusted", evidence_id_by_name, n_input, env)
+        except ReconstructionStepError as exc:
+            details = str(exc).splitlines()
+            facts.update(status="failed", error=f"{exc.step}: {details[0] if details else type(exc).__name__}")
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        except (OSError, ValueError) as exc:
+            # a malformed candidate model must not lose the mapper's valid result
+            facts.update(status="failed", error=f"candidate model unreadable: {type(exc).__name__}: {exc}")
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        verdict = verify_leftover_candidate(baseline, candidate)
+        facts.update(status="accepted" if verdict["accepted"] else "rejected", **verdict)
+        if not verdict["accepted"]:
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        return candidate, inc_root / "adjusted", facts
+
     def _continue_dense(self, *, workspace: Path, image_dir: Path,
                         sparse_result: ReconstructionResult,
-                        evidence_id_by_name: Dict[str, str]) -> ReconstructionResult:
+                        evidence_id_by_name: dict[str, str]) -> ReconstructionResult:
         """Continue the mapper's sparse model through the canonical dense
         chain IN THE SAME WORKSPACE and attach the fused cloud to the
         result. Honesty rules:
@@ -1124,7 +1322,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             binary=self._colmap_binary,
             # Dense stereo honors the same GPU decision as sparse; the
             # CPU Windows build must not be handed use_gpu=1.
-            use_gpu=True if self._config.use_gpu else False,
+            use_gpu=True if self._use_gpu else False,
         )
 
         fused_bytes = Path(run.fused_ply_path).read_bytes()
@@ -1145,8 +1343,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # that this method's caller is about to delete. Refusal (not
         # fallback) when the cloud would be untraceable.
         if self.artifact_store is not None:
-            from world_ir.artifact_store import ArtifactStore
             from reconstruction.dense_ingest import ingest_fused_ply
+            from world_ir.artifact_store import ArtifactStore
             if not isinstance(self.artifact_store, ArtifactStore):
                 raise TypeError(
                     "artifact_store must be a world_ir.artifact_store."

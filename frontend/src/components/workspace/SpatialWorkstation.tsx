@@ -106,6 +106,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
+  const [selectedEntityIds, setSelectedEntityIds] = useState<string[]>(initialEntityId ? [initialEntityId] : []);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
@@ -272,6 +273,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
 
   const handleSelectEntity = useCallback((id: string | null) => {
     setSelectedEntityId(id);
+    setSelectedEntityIds(id ? [id] : []);
     if (id !== null) {
       setInspectorOpen(true);
     }
@@ -295,8 +297,17 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
 
   const handleClearSelection = useCallback(() => {
     setSelectedEntityId(null);
+    setSelectedEntityIds([]);
     setSelectedEvidenceId(null);
   }, []);
+
+  const handleSelectEntities = useCallback((ids: string[]) => {
+    setSelectedEntityIds(ids);
+    setSelectedEntityId(ids.length > 0 ? ids[ids.length - 1] : null);
+    if (ids.length > 0 && layout === "desktop") {
+      setInspectorOpen(true);
+    }
+  }, [layout]);
 
   const handleTraceEvidence = useCallback((evidenceId: string) => {
     setSelectedEvidenceId(evidenceId);
@@ -420,6 +431,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   if (resetForWorldId !== worldId) {
     setResetForWorldId(worldId);
     setSelectedEntityId(null);
+    setSelectedEntityIds([]);
     setSelectedEvidenceId(null);
     setActiveQuery(null);
     setSelectedVersionId(null);
@@ -645,7 +657,9 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       activeVersion={(selectedVersionId ?? currentModel?.version_id ?? currentVersionId) ?? undefined}
       isHistoricalVersion={!viewingCurrent}
       selectedEntityId={selectedEntityId}
+      selectedEntityIds={selectedEntityIds}
       onSelectEntity={handleSelectEntity}
+      onSelectEntities={handleSelectEntities}
       onFrameEntity={handleFrameEntity}
       onTraceEvidence={handleTraceEvidence}
       onCommitCorrection={handleCommitCorrection}
@@ -818,13 +832,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               structurePoints={structurePoints}
               captureQuality={captureQuality}
               selectedEntityId={selectedEntityId}
+              selectedEntityIds={selectedEntityIds}
               onSelectEntity={handleSelectEntity}
+              onSelectEntities={handleSelectEntities}
               highlightedEvidenceId={selectedEvidenceId}
               onSelectEvidence={setSelectedEvidenceId}
               queryMatchingIds={queryMatchingIds}
               hiddenEntityIds={hiddenIds}
               activeStoreyId={selectedStoreyId ?? undefined}
               onSelectStorey={setSelectedStoreyId}
+              isHistoricalVersion={!viewingCurrent}
+              onCommitTransform={(eid, transform) =>
+                handleCommitCorrection(eid, { transform }, `Transform ${eid} in 3D viewport`)
+              }
               isLoading={isIrLoading}
               hasNoWorldData={!has3DContent}
               onMeasurementChange={setMeasurement}
@@ -853,13 +873,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
                   structurePoints={structurePoints}
                   captureQuality={captureQuality}
                   selectedEntityId={selectedEntityId}
+                  selectedEntityIds={selectedEntityIds}
                   onSelectEntity={handleSelectEntity}
+                  onSelectEntities={handleSelectEntities}
                   highlightedEvidenceId={selectedEvidenceId}
                   onSelectEvidence={setSelectedEvidenceId}
                   queryMatchingIds={queryMatchingIds}
                   hiddenEntityIds={hiddenIds}
                   activeStoreyId={selectedStoreyId ?? undefined}
                   onSelectStorey={setSelectedStoreyId}
+                  isHistoricalVersion={!viewingCurrent}
+                  onCommitTransform={(eid, transform) =>
+                    handleCommitCorrection(eid, { transform }, `Transform ${eid} in 3D viewport`)
+                  }
                   isLoading={isIrLoading}
                   hasNoWorldData={!has3DContent}
                   onMeasurementChange={setMeasurement}
@@ -901,7 +927,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             />
           )}
 
-          {!has3DContent && viewMode === "3d" && (
+          {!has3DContent && !irError && viewMode === "3d" && (
             <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />
           )}
 
@@ -1133,7 +1159,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         worldId={worldId}
         isOpen={diffModalOpen}
         onClose={() => setDiffModalOpen(false)}
-        baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
+        baseVersion={diffVersions.base || (diffVersions.head ? versions.find((v) => v.id === diffVersions.head)?.parentVersionId : versions[0]?.parentVersionId) || ""}
         headVersion={diffVersions.head || versions[0]?.id || ""}
         versions={versions.map((v) => ({
           id: v.id,

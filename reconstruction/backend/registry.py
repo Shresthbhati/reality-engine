@@ -18,9 +18,8 @@ available AND runnable (has an adapter).
 
 from __future__ import annotations
 
-import shutil
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence, Tuple
 
 from reconstruction.backend import locate
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
@@ -36,9 +35,9 @@ class BackendDescriptor:
     an honest MISSING, not a silently-skipped entry."""
 
     name: str
-    binary_names: Tuple[str, ...]
+    binary_names: tuple[str, ...]
     license: str
-    adapter_factory: Optional[Callable[[], IReconstructionBackend]] = None
+    adapter_factory: Callable[[], IReconstructionBackend] | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +53,7 @@ class BackendAvailability:
 
 #: Declared candidates in the spec's order. Only COLMAP has a real
 #: adapter; the rest are discovery-only until one is built.
-DEFAULT_REGISTRY: Tuple[BackendDescriptor, ...] = (
+DEFAULT_REGISTRY: tuple[BackendDescriptor, ...] = (
     BackendDescriptor("colmap", ("colmap",), "BSD-3-Clause", ColmapReconstructionBackend),
     BackendDescriptor("openmvs", ("OpenMVS", "DensifyPointCloud"), "AGPL-3.0"),
     BackendDescriptor("alicevision_meshroom", ("meshroom_batch", "aliceVision_cameraInit"), "MPL-2.0"),
@@ -74,7 +73,7 @@ def _resolve(descriptor: BackendDescriptor) -> str:
 
 def discover_backends(
     registry: Sequence[BackendDescriptor] = DEFAULT_REGISTRY,
-) -> Tuple[BackendAvailability, ...]:
+) -> tuple[BackendAvailability, ...]:
     """Check PATH for every declared candidate. Never raises -- a
     missing binary is a normal, expected result, reported honestly."""
     results = []
@@ -94,7 +93,7 @@ def discover_backends(
 
 def select_backends(
     registry: Sequence[BackendDescriptor] = DEFAULT_REGISTRY,
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     """Ranked, RUNNABLE candidate names: available on this machine AND
     this repo has an adapter for it, in the registry's declared
     preference order. Installed-but-no-adapter and adapter-but-not-

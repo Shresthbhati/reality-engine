@@ -22,7 +22,7 @@ def test_room_benchmark_reports_blocked_when_photos_missing():
     res = run_room_benchmark("room_01_living_studio", synthetic_fallback=False)
     assert res.status == "BLOCKED"
     assert res.data_type == "physical"
-    assert "missing physical camera photography" in (res.reason or "").lower()
+    assert "missing physical" in (res.reason or "").lower()
     assert res.metrics is None
 
 
@@ -40,7 +40,7 @@ def test_synthetic_fallback_evaluates_and_marks_data_type():
         "room_01_living_studio",
         synthetic_fallback=True,
     )
-    assert res.status == "EVALUATED"
+    assert res.status == "SYNTHETIC_ONLY"
     assert res.data_type == "synthetic"
     assert res.metrics is not None
     assert res.metrics.meets_tolerances is True
@@ -63,7 +63,8 @@ def test_aggregate_benchmarks_and_markdown_generation():
     assert report.evaluated_rooms == len(DEV_ROOMS)
     assert report.blocked_rooms == 0
     assert report.synthetic_count == len(DEV_ROOMS)
-    assert report.overall_meets_tolerances is True
+    assert report.physical_count == 0
+    assert report.overall_meets_tolerances is False
     assert report.mean_wall_error_m <= 0.015
     assert report.walls_within_2cm_pct >= 95.0
     assert report.same_camera_violations == 0

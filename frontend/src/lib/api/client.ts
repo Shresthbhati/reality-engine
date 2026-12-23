@@ -136,6 +136,7 @@ function retryableForStatus(status: number): boolean {
 interface ErrorBody {
   detail?: unknown;
   message?: string;
+  error?: string;
   code?: string;
   entity?: string;
   request_id?: string;
@@ -147,6 +148,7 @@ interface ErrorBody {
 function messageFromBody(body: ErrorBody | null, fallback: string): string {
   if (!body) return fallback;
   if (typeof body.message === "string" && body.message.trim()) return body.message;
+  if (typeof body.error === "string" && body.error.trim()) return body.error;
   const detail = body.detail;
   if (typeof detail === "string" && detail.trim()) return detail;
   if (Array.isArray(detail) && detail.length > 0) {

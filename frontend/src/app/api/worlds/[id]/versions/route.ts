@@ -30,7 +30,14 @@ export async function GET(
     );
 
     const text = await response.text();
-    const data = text ? (JSON.parse(text) as { items?: unknown; detail?: string }) : null;
+    let data: { items?: unknown; detail?: string } | null = null;
+    if (text) {
+      try {
+        data = JSON.parse(text) as { items?: unknown; detail?: string };
+      } catch {
+        data = null;
+      }
+    }
 
     if (!response.ok) {
       return NextResponse.json(
@@ -40,6 +47,17 @@ export async function GET(
           available: false,
         },
         { status: response.status }
+      );
+    }
+
+    if (data === null) {
+      return NextResponse.json(
+        {
+          detail: "API returned a non-JSON version lineage response",
+          world_id: id,
+          available: false,
+        },
+        { status: 502 }
       );
     }
 

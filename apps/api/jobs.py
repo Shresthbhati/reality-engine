@@ -1702,9 +1702,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         manifest = await asyncio.to_thread(drive)
     except StageCancelled:
         raise _JobCancelled(f"job {job.id} cancelled by operator") from None
-    if any(r.status == "failed" for r in manifest.stages):
+    required = {s.name: s.required for s in specs}
+    fatal = [r for r in manifest.stages if r.status == "failed" and required.get(r.name, True)]
+    if fatal:
         # the ORIGINAL exception (type, message, failure_kind, retryable) drives process_next_job's grading
-        raise ctx.state.get("stage_exc") or RuntimeError(next(r.error for r in manifest.stages if r.status == "failed"))
+        raise ctx.state.get("stage_exc") or RuntimeError(fatal[0].error or f"required stage {fatal[0].name!r} failed")
     if finished_early:  # unchanged / not-adopted: the segment already wrote the payload and sessions
         return manifest.grade(specs)
 

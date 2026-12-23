@@ -55,6 +55,7 @@ export function InspectorContainerInterior({
   const [editing, setEditing] = useState(false);
   const [statedText, setStatedText] = useState(userStated);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Find any observed entities contained inside this container
   const containedIds: string[] = [];
@@ -78,6 +79,7 @@ export function InspectorContainerInterior({
   const handleSaveStated = async () => {
     if (!onCommitCorrection) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const trimmed = statedText.trim();
       const updatedCp = {
@@ -91,8 +93,8 @@ export function InspectorContainerInterior({
         `User stated contents of ${entity.name || entity.id}: ${trimmed || "none"}`
       );
       setEditing(false);
-    } catch {
-      // error handled by parent commit banner
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save interior contents.");
     } finally {
       setSaving(false);
     }
@@ -171,11 +173,17 @@ export function InspectorContainerInterior({
               placeholder="e.g. Snack boxes, utensils, towels..."
               className="w-full rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
             />
+            {saveError && (
+              <p className="text-[11px] text-[var(--error)]" role="alert" data-testid="container-interior-error">
+                {saveError}
+              </p>
+            )}
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   setStatedText(userStated);
+                  setSaveError(null);
                   setEditing(false);
                 }}
                 disabled={saving}

@@ -1202,6 +1202,8 @@ _COMMIT_MUTABLE_FIELDS = (
     "boundary_element_ids",
     "connected_level_ids",
     "connected_room_ids",
+    "footprint_polygon_xyz_m",
+    "host_wall_id",
     "reclassify",
     "split",
     "merge",
@@ -1391,6 +1393,31 @@ def _validate_commit_changes(changes: dict) -> dict:
                     422, f"field '{key}' must be a list of at most 100 non-empty strings <= 300 chars"
                 )
             validated[key] = list(value)
+        elif key == "footprint_polygon_xyz_m":
+            if (
+                not isinstance(value, list)
+                or len(value) < 3
+                or len(value) > 256
+            ):
+                raise HTTPException(
+                    422, "field 'footprint_polygon_xyz_m' must be a list of 3 to 256 [x, y, z] vertices"
+                )
+            verts = []
+            for pt in value:
+                if (
+                    not isinstance(pt, (list, tuple))
+                    or len(pt) != 3
+                    or any(isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c) for c in pt)
+                ):
+                    raise HTTPException(
+                        422, "each vertex in 'footprint_polygon_xyz_m' must be [x, y, z] finite numbers"
+                    )
+                verts.append([float(pt[0]), float(pt[1]), float(pt[2])])
+            validated[key] = verts
+        elif key == "host_wall_id":
+            if not isinstance(value, str) or not value or len(value) > 300:
+                raise HTTPException(422, "field 'host_wall_id' must be a non-empty string <= 300 chars")
+            validated[key] = value
     return validated
 
 
@@ -1589,6 +1616,42 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
                 )
                 for r in value
             ]
+        elif key == "footprint_polygon_xyz_m":
+            entity.custom_properties = dict(entity.custom_properties or {})
+            entity.custom_properties["footprint_polygon_xyz_m"] = [list(pt) for pt in value]
+        elif key == "host_wall_id":
+            if value not in worldir.entities:
+                raise HTTPException(422, f"host wall '{value}' not found in world")
+            host_ent = worldir.entities[value]
+            entity.custom_properties = dict(entity.custom_properties or {})
+            old_host_id = entity.custom_properties.get("host_wall_id")
+            entity.custom_properties["host_wall_id"] = value
+            # Re-link hosted_by / hosts relationship cleanly
+            entity.relationships = [
+                r for r in entity.relationships
+                if not (r.kind == RelationshipKind.PART_OF and r.metadata.get("derived_from") == "opening_host_wall")
+            ]
+            entity.relationships.append(Relationship(
+                kind=RelationshipKind.PART_OF,
+                target_id=value,
+                confidence=entity.confidence,
+                provenance=Provenance.INFERRED,
+                metadata={"derived_from": "opening_host_wall"},
+            ))
+            if old_host_id and old_host_id != value and old_host_id in worldir.entities:
+                old_ent = worldir.entities[old_host_id]
+                old_ent.relationships = [
+                    r for r in old_ent.relationships
+                    if not (r.target_id == entity.id and r.kind == RelationshipKind.CONTAINS and r.metadata.get("derived_from") == "opening_host_wall")
+                ]
+            if not any(r.target_id == entity.id and r.kind == RelationshipKind.CONTAINS for r in host_ent.relationships):
+                host_ent.relationships.append(Relationship(
+                    kind=RelationshipKind.CONTAINS,
+                    target_id=entity.id,
+                    confidence=entity.confidence,
+                    provenance=Provenance.INFERRED,
+                    metadata={"derived_from": "opening_host_wall"},
+                ))
         elif key == "boundary_element_ids":
             for bid in value:
                 if bid not in worldir.entities:

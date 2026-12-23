@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Entity, WorldIR } from "@/types/worldir";
 import { geometryUnitContext } from "@/lib/inspector/entity-facts";
@@ -39,6 +39,15 @@ export default function RoomBoundaryEditor({
   const [draft, setDraft] = useState(() =>
     extracted ? createRoomBoundaryDraft(entity.id, extracted.vertices, extracted.elevationY) : null,
   );
+  const extractedKey = useMemo(
+    () => (extracted ? JSON.stringify([entity.id, extracted.elevationY, extracted.vertices]) : ""),
+    [entity.id, extracted],
+  );
+  useEffect(() => {
+    setDraft(
+      extracted ? createRoomBoundaryDraft(entity.id, extracted.vertices, extracted.elevationY) : null,
+    );
+  }, [extractedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [snapGrid, setSnapGrid] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

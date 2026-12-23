@@ -30,15 +30,13 @@ Design rules:
 from __future__ import annotations
 
 import importlib.util
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
 
 #: Real-model integration paths: model -> adapter that consumes it.
 #: Kept declarative so the report needs no imports from the backends.
-REAL_MODEL_SPECS: Dict[str, Dict[str, str]] = {
+REAL_MODEL_SPECS: dict[str, dict[str, str]] = {
     "colmap": {
         "adapter": "reconstruction.backend.colmap_backend.COLMAPBackend",
         "dependency": None,  # external binary, not a python package
@@ -148,7 +146,7 @@ def _dependency_ok(module_name: str) -> bool:
         return False
 
 
-def _torch_hub_checkpoints_dir() -> Optional[Path]:
+def _torch_hub_checkpoints_dir() -> Path | None:
     """The torch.hub checkpoint dir, resolved without importing torch:
     $TORCH_HOME/hub/checkpoints, defaulting to ~/.cache/torch (the
     documented torch.hub default when TORCH_HOME is unset)."""
@@ -160,7 +158,7 @@ def _torch_hub_checkpoints_dir() -> Optional[Path]:
     return Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
 
 
-def _first_existing(names: List[str]) -> Optional[Path]:
+def _first_existing(names: list[str]) -> Path | None:
     cache = _torch_hub_checkpoints_dir()
     if cache is None:
         return None
@@ -422,7 +420,7 @@ _REPORTERS = {
 }
 
 
-def report_real_models() -> List[ModelAvailability]:
+def report_real_models() -> list[ModelAvailability]:
     """Probe every real-model integration path and report verifiable
     availability, with explicit reasons and remediation for anything
     blocked. Side-effect free: no imports of the model stacks, no model
@@ -431,6 +429,6 @@ def report_real_models() -> List[ModelAvailability]:
     return [_REPORTERS[name]() for name in sorted(_REPORTERS)]
 
 
-def real_models_by_name() -> Dict[str, ModelAvailability]:
+def real_models_by_name() -> dict[str, ModelAvailability]:
     """`report_real_models()` keyed by model name, for direct lookup."""
     return {m.name: m for m in report_real_models()}

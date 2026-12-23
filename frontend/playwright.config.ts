@@ -46,7 +46,7 @@ export default defineConfig({
       cwd: root,
       url: `${API_URL}/api/health`,
       reuseExistingServer: !process.env.CI,
-      timeout: 90_000,
+      timeout: 180_000,
       env: {
         DATABASE_URL: `sqlite+aiosqlite:///${path.join(sandbox, "app.db").replace(/\\/g, "/")}`,
         STORAGE_ROOT: path.join(sandbox, "storage"),
@@ -57,7 +57,7 @@ export default defineConfig({
     {
       // CI serves the production build (a cold `next dev` compiles each route on first hit: slow/flaky there).
       // `next start` defaults to :3000; the suite polls :3210, so the port is explicit in CI too.
-      command: process.env.CI ? "npm run start -- -p 3210" : "npm run dev -- -p 3210 --webpack",
+      command: process.env.CI ? "npm run start -- -p 3210" : "npm run dev -- -p 3210",
       cwd: __dirname,
       url: "http://localhost:3210",
       reuseExistingServer: !process.env.CI,

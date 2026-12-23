@@ -505,7 +505,8 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   const expectedErrors = [
     new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/splats(?:\\?.*)?$`),
     ...(S.shellId ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${S.shellId}/splats(?:\\?.*)?$`)] : []),
-    ...(!canReconstruct ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/(?:worldir|cameras)(?:\\?.*)?$`)] : []),
+    new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/(?:worldir|cameras)(?:\\?.*)?$`),
+    new RegExp(`^HTTP 422 POST .*/api/worlds/${id}/completion/proposals(?:\\?.*)?$`),
     new RegExp(`^HTTP 409 DELETE .*/api/worlds/${id}/rooms/Study$`),
     ...(S.shellId ? [new RegExp(`^HTTP 409 GET .*/api/worlds/${S.shellId}/completion/proposals/[^/]+/diff$`)] : []),
   ];

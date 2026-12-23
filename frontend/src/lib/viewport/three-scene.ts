@@ -230,6 +230,8 @@ export class WorldSceneController {
   private shellParts: ShellPart[] = [];
   /** atlas uri -> loaded texture, "loading", or "failed" (a failed atlas falls back to the flat/striped material) */
   private atlasCache = new Map<string, THREE.Texture | "loading" | "failed">();
+  private atlasGeneration = 0;
+  private cachedObstacles: Obstacle[] | null = null;
   private shellSolid: THREE.Object3D[] = [];
   private shellWire: THREE.Object3D[] = [];
   private renderMode: RenderMode = "solid";
@@ -279,6 +281,8 @@ export class WorldSceneController {
   private multiSelectionOutlines: THREE.LineSegments[] = [];
   private isolatedSpaceId: string | null = null;
   private activeLevelIndex: number | null = null;
+  private activeStoreyEntityIds: Set<string> | null = null;
+  private isolateStorey = false;
   private previewCorrection: { entityId: string; type?: string; confidence?: number; originalPosition?: THREE.Vector3 } | null = null;
   private robustExtent = 1.0;
   private animationFrameId: number | null = null;
@@ -321,6 +325,11 @@ export class WorldSceneController {
 
   private onSelectCallback?: (id: string | null) => void;
   private onMultiSelectCallback?: (ids: string[]) => void;
+  private onTransformCommitCallback?: (
+    entityId: string,
+    before: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] },
+    after: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] },
+  ) => void;
   private onHoverCallback?: (id: string | null) => void;
   private onMeasureCallback?: (res: MeasurementResult | null) => void;
   private onCameraChangeCallback?: (info: CameraInfo) => void;
@@ -424,6 +433,11 @@ export class WorldSceneController {
     onMeasure?: (res: MeasurementResult | null) => void;
     onCameraChange?: (info: CameraInfo) => void;
     onContextLossChange?: (isLost: boolean) => void;
+    onTransformCommit?: (
+      entityId: string,
+      before: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] },
+      after: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] },
+    ) => void;
   }) {
     this.onSelectCallback = callbacks.onSelect;
     this.onMultiSelectCallback = callbacks.onMultiSelect;
@@ -431,6 +445,7 @@ export class WorldSceneController {
     this.onMeasureCallback = callbacks.onMeasure;
     this.onCameraChangeCallback = callbacks.onCameraChange;
     this.onContextLossChangeCallback = callbacks.onContextLossChange;
+    this.onTransformCommitCallback = callbacks.onTransformCommit;
   }
 
   private initTransformGizmo() {
@@ -455,6 +470,9 @@ export class WorldSceneController {
             ent.transform.position = { x: state.position[0], y: state.position[1], z: state.position[2] };
             ent.transform.scale = { x: state.scale[0], y: state.scale[1], z: state.scale[2] };
           }
+        },
+        onTransformCommit: (entityId, before, after) => {
+          this.onTransformCommitCallback?.(entityId, before, after);
         },
       });
       this.transformGizmo.setMode(this.transformMode);
@@ -903,6 +921,8 @@ export class WorldSceneController {
       this.shellSolid = [];
       this.shellWire = [];
     }
+    this.disposeAtlasCache();
+    this.cachedObstacles = null;
     this.clearOutdoorLayer();
     if (this.layers.cameras) {
       this.root.remove(this.layers.cameras);
@@ -983,7 +1003,6 @@ export class WorldSceneController {
 
     // 1.5 Real room shell from measured interior semantics (replaces the faint per-entity boxes where it applies).
     // Not drawn when the photos could not be placed in one space: it would present unplaced geometry as a room.
-    this.atlasCache.clear();
     this.shellParts = this.suppressLegacy ? [] : buildRoomShellParts(this.world);
     this.buildShell();
     this.buildOutdoorLayer();
@@ -1233,6 +1252,16 @@ export class WorldSceneController {
    * overlay) and in which of the solid / edge objects are visible.
    */
   /** The loaded atlas for a part, or null while loading / after a failure (then the part uses its flat/striped fallback). */
+  private disposeAtlasCache() {
+    this.atlasGeneration += 1;
+    for (const entry of this.atlasCache.values()) {
+      if (entry !== "loading" && entry !== "failed") {
+        entry.dispose();
+      }
+    }
+    this.atlasCache.clear();
+  }
+
   private atlasFor(part: ShellPart): THREE.Texture | null {
     const uri = part.texture?.uri;
     if (!uri) return null;
@@ -1242,16 +1271,25 @@ export class WorldSceneController {
       const url = atlasUrl(uri, this.world?.id);
       if (!url) { this.atlasCache.set(uri, "failed"); return null; }
       this.atlasCache.set(uri, "loading");
+      const gen = this.atlasGeneration;
       new THREE.TextureLoader().load(
         url,
         (tex) => {
+          if (gen !== this.atlasGeneration) {
+            tex.dispose();
+            return;
+          }
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
           this.atlasCache.set(uri, tex);
           this.applyRenderMode();
         },
         undefined,
-        () => { this.atlasCache.set(uri, "failed"); this.applyRenderMode(); },
+        () => {
+          if (gen !== this.atlasGeneration) return;
+          this.atlasCache.set(uri, "failed");
+          this.applyRenderMode();
+        },
       );
     }
     return null;
@@ -1569,8 +1607,12 @@ export class WorldSceneController {
       const meta = this.shellMeta[i];
       const forced = part.entityId === this.selectedEntityId;
       const userHidden = this.hiddenEntityIds.has(part.entityId);
+      const wallHidden = part.kind === "wall" && !this.layerVisibility.walls;
+      const levelHidden =
+        (this.isolateStorey && this.activeStoreyEntityIds !== null && !this.isEntityOnActiveLevel(part.entityId)) ||
+        (this.activeLevelIndex !== null && !this.isEntityOnActiveLevel(part.entityId));
       const cut = this.cutaway && !forced && !!meta && cutawayHides(part.kind, meta.center, meta.roomCenter, camPos);
-      const show = !userHidden && !cut;
+      const show = !userHidden && !wallHidden && !levelHidden && !cut;
       // the mesh arrays are rebuilt with the parts; a render-mode change that lands between the two has nothing to toggle yet
       const solid = this.shellSolid[i], wire = this.shellWire[i];
       if (solid) solid.visible = show && this.renderMode !== "wireframe";
@@ -1687,6 +1729,7 @@ export class WorldSceneController {
   }
 
   public getObstacles(): Obstacle[] {
+    if (this.cachedObstacles !== null) return this.cachedObstacles;
     const obstacles: Obstacle[] = [];
     if (this.world) {
       const rooms = extractRoomBoundariesFromWorld(this.world);
@@ -1716,6 +1759,7 @@ export class WorldSceneController {
         }
       }
     }
+    this.cachedObstacles = obstacles;
     return obstacles;
   }
 
@@ -1900,13 +1944,16 @@ export class WorldSceneController {
     if (this.layers.points) {
       this.layers.points.visible = this.layerVisibility.points;
     }
-    if (this.layers.bounds) {
+    if (layers.bounds !== undefined && !this.layerVisibility.bounds && this.layers.bounds) {
       this.disposeBoundsLayer();
     }
     if (this.layers.entities) {
       this.layers.entities.visible = this.layerVisibility.entities;
     }
     this.updateMeshVisibilities();
+    if (layers.walls !== undefined) {
+      this.refreshShellVisibility();
+    }
 
     if (this.layers.shell) {
       this.layers.shell.visible = this.layerVisibility.shell;
@@ -1943,12 +1990,15 @@ export class WorldSceneController {
       for (const mesh of this.entityMeshes.values()) {
         const mat = mesh.material as THREE.MeshLambertMaterial;
         const conf = mesh.userData.confidence;
-        if (this.layerVisibility.uncertainty && typeof conf === "number") {
-          const hue = conf * 0.33;
-          mat.color.setHSL(hue, 0.9, 0.5);
+        if (this.layerVisibility.uncertainty) {
+          if (typeof conf === "number" && Number.isFinite(conf)) {
+            const hue = Math.max(0, Math.min(1, conf)) * 0.33;
+            mat.color.setHSL(hue, 0.9, 0.5);
+          } else {
+            // Unassessed confidence renders neutral grey, never type-color green/lime.
+            mat.color.setHex(0x8a8fa3);
+          }
         } else {
-          // No recorded confidence means no uncertainty colour: the entity
-          // keeps its type colour instead of being painted as if it were 0.5.
           mat.color.setHex(mesh.userData.baseColor);
         }
       }
@@ -1991,6 +2041,9 @@ export class WorldSceneController {
   }
 
   public isEntityOnActiveLevel(eid: string): boolean {
+    if (this.activeStoreyEntityIds !== null) {
+      return this.activeStoreyEntityIds.has(eid);
+    }
     if (this.activeLevelIndex === null) return true;
     if (!this.world?.entities?.[eid]) return false;
     const ent = this.world.entities[eid];
@@ -2012,11 +2065,52 @@ export class WorldSceneController {
 
   public setLevelFilter(levelIndex: number | null) {
     this.activeLevelIndex = levelIndex;
+    this.activeStoreyEntityIds = null;
+    this.isolateStorey = false;
     if (this.isContextLost) return;
     if (this.selectedEntityId && !this.isEntityOnActiveLevel(this.selectedEntityId)) {
       this.selectEntity(null);
     }
+    this.refreshShellVisibility();
     this.updateMeshVisibilities();
+  }
+
+  public setStoreyFilter(memberIds: Iterable<string> | null, isolate: boolean) {
+    this.activeLevelIndex = null;
+    this.activeStoreyEntityIds = memberIds ? new Set(memberIds) : null;
+    this.isolateStorey = isolate && memberIds !== null;
+    if (this.isContextLost) return;
+    if (this.isolateStorey && this.selectedEntityId && !this.isEntityOnActiveLevel(this.selectedEntityId)) {
+      this.selectEntity(null);
+    }
+    this.refreshShellVisibility();
+    this.updateMeshVisibilities();
+  }
+
+  public revertEntityTransform(
+    entityId: string,
+    state: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] },
+  ) {
+    const mesh = this.entityMeshes.get(entityId);
+    if (mesh) {
+      mesh.position.set(...state.position);
+      mesh.rotation.set(...state.rotation);
+      mesh.scale.set(...state.scale);
+      mesh.updateMatrixWorld(true);
+    }
+    if (this.layers.selectionOutline && this.selectedEntityId === entityId) {
+      this.layers.selectionOutline.position.set(...state.position);
+      this.layers.selectionOutline.rotation.set(...state.rotation);
+      this.layers.selectionOutline.scale.set(...state.scale);
+    }
+    if (this.world?.entities?.[entityId]) {
+      const ent = this.world.entities[entityId];
+      ent.transform = {
+        ...(ent.transform ?? {}),
+        position: { x: state.position[0], y: state.position[1], z: state.position[2] },
+        scale: { x: state.scale[0], y: state.scale[1], z: state.scale[2] },
+      };
+    }
   }
 
   private updateMeshVisibilities() {
@@ -2579,6 +2673,8 @@ export class WorldSceneController {
       if (matchingIds === null) {
         mesh.visible =
           this.layerVisibility.entities &&
+          !this.hiddenEntityIds.has(eid) &&
+          (!mesh.userData.isWall || this.layerVisibility.walls) &&
           (!isOversized || this.layerVisibility.oversized);
         mat.opacity = Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
       } else {
@@ -2767,6 +2863,7 @@ export class WorldSceneController {
       const dz = Math.max(0.15, clash.bounds_max[2] - clash.bounds_min[2]);
       const boxGeo = new THREE.BoxGeometry(dx, dy, dz);
       const wireGeo = new THREE.EdgesGeometry(boxGeo);
+      boxGeo.dispose();
       const wireMat = new THREE.LineBasicMaterial({
         color: hexCol,
         transparent: true,

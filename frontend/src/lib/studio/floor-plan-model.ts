@@ -147,7 +147,7 @@ export function buildFloorPlan(
     if (!kind) continue;
 
     const storeyId = storeyOfEntity.get(e.id) ?? null;
-    if (activeStoreyId && storeyId && storeyId !== activeStoreyId) continue;
+    if (activeStoreyId && activeStoreyId !== "all" && storeyId && storeyId !== activeStoreyId) continue;
 
     const cp = (e.custom_properties ?? {}) as Record<string, unknown>;
     const poly =

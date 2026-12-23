@@ -612,7 +612,7 @@ export const DEFAULT_CONF_PALETTE: ConfidencePalette = {
 };
 const CONF_UNKNOWN: V3 = DEFAULT_CONF_PALETTE.unknown; // neutral grey: the entity states no confidence, so it is never coloured
 const CONF_UNOBSERVED: V3 = [96, 52, 128]; // dark violet: explicitly not observed
-const ESTIMATED = new Set(["INFERRED", "ESTIMATED", "SYNTHESIZED"]);
+const ESTIMATED = new Set(["INFERRED", "ESTIMATED", "SYNTHESIZED", "PRIOR_GENERATED"]);
 
 export function confidenceRamp(c: number, pal: ConfidencePalette = DEFAULT_CONF_PALETTE): V3 {
   const t = Math.max(0, Math.min(1, c));

@@ -25,13 +25,13 @@ export async function listWorlds(status: "active" | "archived" | "trash" = "acti
   const backendStatus = status === "trash" ? "trashed" : status;
   const url = backendStatus === "active" ? "/api/worlds" : `/api/worlds?status=${encodeURIComponent(backendStatus)}`;
   const data = await apiGet<ApiList<WorldDto>>(url);
-  return { rows: data.items.map((d) => toWorldRow(d)), dtos: data.items };
+  return { rows: data.items.map((d) => toWorldRow(d, d.photo_count ?? 0)), dtos: data.items };
 }
 
 /** Throws `ApiError{code:"not_found"}` for an unknown id — never a blank world. */
 export async function getWorld(id: string): Promise<{ row: WorldRow; dto: WorldDto }> {
   const dto = await apiGet<WorldDto>(`/api/worlds/${encodeURIComponent(id)}`);
-  return { row: toWorldRow(dto), dto };
+  return { row: toWorldRow(dto, dto.photo_count ?? 0), dto };
 }
 
 export async function listWorldVersions(

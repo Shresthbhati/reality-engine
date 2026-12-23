@@ -1789,6 +1789,24 @@
   },
   {
    "area": "benchmarks",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "run_benchmark"
+   ],
+   "file": "tests/test_benchmark_extractors.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "benchmarks",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -1805,11 +1823,11 @@
   },
   {
    "area": "benchmarks",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_benchmark_integrity.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -6414,6 +6432,22 @@
    "slow": false
   },
   {
+   "area": "reconstruction",
+   "category": "native",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_leftover_registration.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": true,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "-",
    "category": "unit",
    "collected_in_default_run": true,
@@ -9914,7 +9948,7 @@
    "slow": false
   },
   {
-   "area": "perception",
+   "area": "reconstruction",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],

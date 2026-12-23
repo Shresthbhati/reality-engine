@@ -44,6 +44,7 @@ export function SectionDrawingModal({
   const [sheetSize, setSheetSize] = useState<SheetSize>("A2");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen || !worldId) return;
@@ -78,6 +79,7 @@ export function SectionDrawingModal({
 
   const handleDownloadDxf = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await downloadDrawingDxf(worldId, {
         drawingType: selectedType,
@@ -85,7 +87,7 @@ export function SectionDrawingModal({
         sheetSize: sheetSize,
       });
     } catch (err) {
-      console.warn("DXF export failed:", err);
+      setExportError(err instanceof Error ? `DXF export failed: ${err.message}` : "DXF export failed.");
     } finally {
       setIsExporting(false);
     }
@@ -93,6 +95,7 @@ export function SectionDrawingModal({
 
   const handleDownloadSvg = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await downloadDrawingSvg(worldId, {
         drawingType: selectedType,
@@ -101,7 +104,7 @@ export function SectionDrawingModal({
         theme: theme,
       });
     } catch (err) {
-      console.warn("SVG export failed:", err);
+      setExportError(err instanceof Error ? `SVG export failed: ${err.message}` : "SVG export failed.");
     } finally {
       setIsExporting(false);
     }
@@ -112,6 +115,12 @@ export function SectionDrawingModal({
       <div
         className={`relative w-full max-w-6xl h-[88vh] bg-panel border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden ${className}`}
       >
+        {exportError && (
+          <div role="alert" data-testid="drawing-export-error" className="mx-4 mt-3 rounded-md border border-[var(--error)]/40 bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--error)] flex items-center justify-between gap-2">
+            <span>{exportError}</span>
+            <button type="button" onClick={() => setExportError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss export error">×</button>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-border bg-surface/50">
           <div className="flex items-center gap-3">

@@ -41,7 +41,24 @@ export async function POST(
     );
 
     const text = await response.text();
-    const data = text ? (JSON.parse(text) as unknown) : null;
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text) as unknown;
+      } catch {
+        data = null;
+      }
+    }
+    if (data === null && text) {
+      return NextResponse.json(
+        {
+          detail: `API returned a non-JSON commit response (HTTP ${response.status})`,
+          world_id: id,
+          available: false,
+        },
+        { status: response.ok ? 502 : response.status }
+      );
+    }
     return NextResponse.json(data, { status: response.status });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

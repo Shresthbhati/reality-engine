@@ -330,6 +330,7 @@ def run_room_benchmark(
     *,
     allow_holdout: bool = False,
     synthetic_fallback: bool = False,
+    reconstructed_world: WorldIR | None = None,
 ) -> RoomBenchmarkResult:
     """Run benchmark evaluation on a single room directory."""
     room_path = MEASURED_ROOMS_DIR / room_dir_name
@@ -362,16 +363,27 @@ def run_room_benchmark(
     room_name = gt.get("room", {}).get("name", room_dir_name)
 
     if verification.get("status") == "VERIFIED":
-        # Physical photos present! (When available, run live reconstruction pipeline)
-        # For now, mark as physical evaluation placeholder or load physical reconstructed world
-        # In this repository physical photos are pending on-site capture
+        if reconstructed_world is None:
+            return RoomBenchmarkResult(
+                room_dir=room_dir_name,
+                room_name=room_name,
+                data_type="physical",
+                status="BLOCKED",
+                reason=(
+                    "Physical capture verified, but no reconstructed WorldIR was provided. "
+                    "Refusing to substitute synthetic geometry for a physical measurement."
+                ),
+                is_holdout=is_holdout,
+            )
         data_type = "physical"
-        world = build_synthetic_room_world(gt, noise_std_m=0.005)
+        world = reconstructed_world
+        result_status = "EVALUATED"
     else:
         # Physical photos missing
         if synthetic_fallback:
             data_type = "synthetic"
             world = build_synthetic_room_world(gt, noise_std_m=0.004)
+            result_status = "SYNTHETIC_ONLY"
         else:
             return RoomBenchmarkResult(
                 room_dir=room_dir_name,
@@ -389,7 +401,7 @@ def run_room_benchmark(
         room_dir=room_dir_name,
         room_name=room_name,
         data_type=data_type,
-        status="EVALUATED",
+        status=result_status,
         is_holdout=is_holdout,
         metrics=metrics,
     )
@@ -413,7 +425,7 @@ def run_all_benchmarks(
         )
         results.append(res)
 
-    evaluated = [r for r in results if r.status == "EVALUATED" and r.metrics]
+    evaluated = [r for r in results if r.status in ("EVALUATED", "SYNTHETIC_ONLY") and r.metrics]
     blocked = [r for r in results if r.status == "BLOCKED"]
 
     if evaluated:
@@ -451,8 +463,8 @@ def run_all_benchmarks(
         calib_err = 0.0
         all_passed = False
 
-    phys_count = sum(1 for r in evaluated if r.data_type == "physical")
-    synth_count = sum(1 for r in evaluated if r.data_type == "synthetic")
+    phys_count = sum(1 for r in evaluated if r.data_type == "physical" and r.status == "EVALUATED")
+    synth_count = sum(1 for r in evaluated if r.data_type == "synthetic" or r.status == "SYNTHETIC_ONLY")
 
     return AggregateBenchmarkReport(
         total_rooms=len(results),
@@ -474,7 +486,7 @@ def run_all_benchmarks(
         false_merge_rate=round(mean_merge, 3),
         same_camera_violations=violations,
         uncertainty_calibration_error=round(calib_err, 3),
-        overall_meets_tolerances=all_passed and len(evaluated) > 0,
+        overall_meets_tolerances=all_passed and phys_count > 0,
         room_results=results,
     )
 

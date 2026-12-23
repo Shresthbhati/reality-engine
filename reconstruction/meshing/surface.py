@@ -15,17 +15,15 @@ geometry is worse than an honest absence.
 
 from __future__ import annotations
 
-import shutil
 import struct
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence, Tuple
 
 from .mesh import MeshData
-from .preprocess import PreprocessError
 
-Vert = Tuple[float, float, float]
+Vert = tuple[float, float, float]
 
 
 class MeshingUnavailableError(RuntimeError):
@@ -76,7 +74,7 @@ def reconstruct_surface(
     depth: int = 10,
     trim: float = 0.0,
     num_threads: int = -1,
-    work_dir: Optional[Path] = None,
+    work_dir: Path | None = None,
 ) -> MeshData:
     """Oriented point cloud -> COLMAP screened-Poisson triangle mesh.
 

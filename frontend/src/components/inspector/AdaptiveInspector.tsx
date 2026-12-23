@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
+import { CORRECTABLE_DIMENSION_KEYS } from "@/lib/inspector/entity-facts";
 import { buildTransformPayload, positionOf } from "@/lib/inspector/pose";
 import { fetchEntityProvenance, type EntityProvenance } from "@/lib/api/provenance";
 import { extractAsset, type ExtractedAssetDto } from "@/lib/api/worlds";
@@ -383,7 +384,7 @@ function EntityDetails({
   // F6: a typed real dimension is VERIFIED evidence, carried across rebuilds by the server.
   const dimensionEntries = Object.entries(
     ((entity.custom_properties?.dimensions as Record<string, { value?: number; unit?: string; state?: string }>) || {})
-  ).filter(([, v]) => v && typeof v.value === "number");
+  ).filter(([k, v]) => CORRECTABLE_DIMENSION_KEYS.has(k) && v && typeof v.value === "number");
   const [dimensionProp, setDimensionProp] = useState<string>(dimensionEntries[0]?.[0] ?? "");
   const [dimensionValue, setDimensionValue] = useState<string>("");
   const selectedDim = dimensionEntries.find(([k]) => k === dimensionProp)?.[1];
@@ -446,13 +447,18 @@ function EntityDetails({
   const [provenance, setProvenance] = useState<EntityProvenance | null | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
-    fetchEntityProvenance(worldId, entity.id).then((p) => {
-      if (!cancelled) setProvenance(p);
-    });
+    setProvenance(undefined);
+    fetchEntityProvenance(worldId, entity.id)
+      .then((p) => {
+        if (!cancelled) setProvenance(p);
+      })
+      .catch(() => {
+        if (!cancelled) setProvenance(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [worldId, entity.id]);
+  }, [worldId, entity.id, activeVersion]);
   const provenanceLoading = provenance === undefined;
 
   const handleSaveCorrection = async (overrideMode?: string) => {
@@ -1588,7 +1594,7 @@ function EntityDetails({
 
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || isHistoricalVersion}
               onClick={() => handleSaveCorrection()}
               className={`flex-1 py-1.5 rounded font-medium text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 committedSuccess

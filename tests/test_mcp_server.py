@@ -196,9 +196,19 @@ def _has_shapes(img):
     return any(len(set(scene.crop((0, y, scene.width, y + 1)).getdata())) > 1 for y in range(scene.height))
 
 
-async def test_snapshot_top_and_front_are_different_pictures_of_the_world(client, tmp_path, monkeypatch):  # noqa: F811
+@pytest.fixture()
+def far_world(client, tmp_path, monkeypatch):  # noqa: F811
     # far from the default camera: the presets have to come from the world's bounds
-    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("far", (100.0, 0.0, 50.0))])
+    return _target(client, tmp_path, monkeypatch, entities=[_wall("far", (100.0, 0.0, 50.0))])
+
+
+@pytest.fixture()
+def empty_world(client, tmp_path, monkeypatch):  # noqa: F811
+    return _target(client, tmp_path, monkeypatch, entities=[])
+
+
+async def test_snapshot_top_and_front_are_different_pictures_of_the_world(client, far_world):  # noqa: F811
+    wid = far_world
     async with _Harness(client) as h:
         shots = {view: await _snap(h, wid, view=view) for view in ("iso", "top", "front", "side")}
         custom = await _snap(h, wid, view="custom", eye=[100.0, 2.0, 40.0], look_at=[100.0, 0.0, 50.0])
@@ -206,11 +216,10 @@ async def test_snapshot_top_and_front_are_different_pictures_of_the_world(client
     assert _scene(shots["top"]).tobytes() != _scene(shots["front"]).tobytes()
 
 
-async def test_snapshot_of_an_empty_world_is_a_message_not_a_blank_picture(client, tmp_path, monkeypatch):  # noqa: F811
-    wid = _target(client, tmp_path, monkeypatch, entities=[])
+async def test_snapshot_of_an_empty_world_is_a_message_not_a_blank_picture(client, empty_world):  # noqa: F811
     async with _Harness(client) as h:
         with pytest.raises(ToolError, match="no objects"):
-            await _snap(h, wid)
+            await _snap(h, empty_world)
 
 
 @pytest.mark.parametrize("args, message", [
@@ -234,6 +243,7 @@ async def test_snapshot_says_what_it_does_not_show(client):  # noqa: F811
 WORLD_TOOLS = {
     "list_entities": {}, "get_entity": {"entity_id": "e"}, "find": {"name": "n"},
     "measure": {"kind": "distance", "points": [[0, 0, 0], [1, 0, 0]]}, "explain": {"entity_id": "e"},
+    "snapshot": {},
 }
 
 

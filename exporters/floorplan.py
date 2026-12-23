@@ -928,35 +928,30 @@ def _sheet2_scaled_floorplan(world, rooms, walls, unit: str) -> List[str]:
             poly_ops.append("h b")
             ops.extend(poly_ops)
 
-    # 2. Draw solid wall bands
+    # 2. Draw solid wall bands (a curved wall is its short pieces, as in the SVG and DXF)
+    def stroke(points) -> str:
+        page = [to_page(x, y) for x, y in points]
+        return " ".join(f"{x:.2f} {y:.2f} {'l' if i else 'm'}" for i, (x, y) in enumerate(page)) + " S"
+
     for wall in walls:
-        a, b = wall["a"], wall["b"]
-        pa = to_page(a[0], a[1])
-        pb = to_page(b[0], b[1])
         thick = max(1.5, wall.get("thickness_m", 0.2) * scale)
-        ops.append(f"{thick:.2f} w 0.15 G {pa[0]:.2f} {pa[1]:.2f} m {pb[0]:.2f} {pb[1]:.2f} l S")
+        ops.append(f"{thick:.2f} w 0.15 G {stroke(wall['path'])}")
 
         # Draw door and window openings on wall
-        length = max(1e-9, wall["length_m"])
-        dx = (b[0] - a[0]) / length
-        dy = (b[1] - a[1]) / length
-
         for o in wall.get("openings", []):
             off = float(o.get("offset_m", 0.0))
             w = float(o.get("width_m", 0.9))
             kind = str(o.get("kind", "door")).lower()
-
-            p_start = to_page(a[0] + dx * off, a[1] + dy * off)
-            p_end = to_page(a[0] + dx * (off + w), a[1] + dy * (off + w))
+            line = stroke(_between(wall, off, off + w))
 
             if "window" in kind:
                 # Glazing double line in blue
-                ops.append(f"1.0 w 0.2 0.45 0.75 RG {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"1.0 w 0.2 0.45 0.75 RG {line}")
             else:
                 # Door opening gap in white
-                ops.append(f"{thick + 0.5:.2f} w 1.0 G {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"{thick + 0.5:.2f} w 1.0 G {line}")
                 # Door swing arc in thin gold line
-                ops.append(f"0.6 w 0.55 0.45 0.25 RG {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"0.6 w 0.55 0.45 0.25 RG {line}")
 
     # 3. Room labels & area tags
     for room in rooms:

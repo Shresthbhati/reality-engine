@@ -332,3 +332,26 @@ def test_ifc_curved_wall_is_not_a_box(tmp_path):
     radius = np.hypot(verts[:, 0], verts[:, 1])
     assert radius.min() > 1.95 and radius.max() < 2.15          # a box would reach the centre line of the chord
     assert len(element.HasOpenings) == 1
+
+
+def test_multisheet_pdf_draws_the_curve_and_its_door_along_the_arc():
+    """The PDF used to join a curved wall's two ends with one straight line, and put its door on that line."""
+    import math
+    import re
+
+    from exporters import floorplan
+
+    world, _, (wall,), _ = _promoted()
+    data = floorplan.export_to_multisheet_floorplan_pdf_with_report(world)[0].decode("latin1")
+    lines = [[tuple(map(float, p)) for p in re.findall(r"([\d.]+) ([\d.]+) [ml]", path)]
+             for path in re.findall(r"w 0\.15 G ((?:[\d.]+ [\d.]+ [ml] )+)S", data)]
+    walls = floorplan._room_walls(world, world.entities[wall.custom_properties["room_id"]])
+    assert len(lines) == len(walls)
+    drawn = [sum(math.dist(p, q) for p, q in zip(line, line[1:])) for line in lines]
+    k = next(i for i, w in enumerate(walls) if w["id"] == wall.id)
+    scale = drawn[k - 1] / walls[k - 1]["length_m"]                  # points per metre, from a straight wall
+    assert len(walls[k - 1]["path"]) == 2
+    assert drawn[k] == pytest.approx(walls[k]["length_m"] * scale, rel=0.01)   # the arc, not the shorter chord
+    door = re.search(r"w 1\.0 G ((?:[\d.]+ [\d.]+ [ml] )+)S", data).group(1)
+    near = [min(math.dist(tuple(map(float, p)), q) for q in lines[k]) for p in re.findall(r"([\d.]+) ([\d.]+) [ml]", door)]
+    assert max(near) < 0.3 * scale                                             # the gap sits on the curved wall

@@ -173,3 +173,58 @@ async def test_list_worlds_never_reports_the_api_row_limit_as_the_total(rows, to
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
         out = _payload(await build_server(client=http).call_tool("list_worlds", {}))
     assert out["total"] == total and out["truncated"] is truncated
+
+
+WORLD_TOOLS = {
+    "list_entities": {}, "get_entity": {"entity_id": "e"}, "find": {"name": "n"},
+    "measure": {"kind": "distance", "points": [[0, 0, 0], [1, 0, 0]]}, "explain": {"entity_id": "e"},
+}
+
+
+@pytest.mark.parametrize("world_id", [
+    "wld_1/archive#", "wld_1/archive?x=", "wld_1/duplicate#", "wld_1#", "wld_1?a", "a/b", "wld_1%2Farchive",
+    "..", "../x", "wld 1", " wld_1", "wld_1\n", "",
+])
+async def test_a_world_id_that_could_change_the_path_sends_no_request(world_id):
+    sent = []
+    transport = httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200, json={"result": {}}))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+        server = build_server(client=http)
+        for tool, args in WORLD_TOOLS.items():
+            with pytest.raises(ToolError, match="world_id"):
+                await server.call_tool(tool, {"world_id": world_id, **args})
+    assert sent == []
+
+
+async def test_a_real_world_id_still_reaches_the_api(client, wall_world):  # noqa: F811
+    async with _Harness(client) as h:
+        out = await h.call("list_entities", {"world_id": wall_world})
+    assert wall_world.startswith("wld_") and out["total"] == 1
+
+
+@pytest.mark.parametrize("reply", [
+    lambda echo: httpx.Response(401, json={"detail": f"bad token {echo}"}),
+    lambda echo: httpx.Response(422, json={"detail": [{"input": echo}]}),
+    lambda echo: httpx.Response(502, text=f"proxy saw Authorization: {echo}"),
+    lambda echo: httpx.Response(502, text="x" * 490 + echo + "y" * 5000),
+])
+async def test_a_token_echoed_back_is_replaced_and_the_text_is_capped(reply):
+    token = 'tok-secret-"do-not-leak'
+    transport = httpx.MockTransport(lambda request: reply(request.headers["authorization"]))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver",
+                                 headers={"Authorization": f"Bearer {token}"}) as http:
+        with pytest.raises(ToolError) as ei:
+            await build_server(client=http).call_tool("list_worlds", {})
+    text = "".join(traceback.format_exception(ei.value))
+    assert "tok-secret" not in text and "do-not-leak" not in str(ei.value)
+    assert len(str(ei.value)) < 700
+
+
+async def test_a_password_in_the_api_url_is_not_in_the_unreachable_error(monkeypatch):
+    monkeypatch.delenv("REALITY_API_TOKEN", raising=False)
+    monkeypatch.setenv("REALITY_API_URL", "http://someuser:pw-do-not-leak@127.0.0.1:1")
+    with pytest.raises(ToolError) as ei:
+        await build_server().call_tool("list_worlds", {})
+    text = "".join(traceback.format_exception(ei.value))
+    assert "127.0.0.1:1" in str(ei.value)
+    assert "pw-do-not-leak" not in text and "someuser" not in text

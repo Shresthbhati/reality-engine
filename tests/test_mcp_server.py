@@ -8,6 +8,8 @@ must see.
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import socket
 import threading
@@ -20,6 +22,7 @@ pytest.importorskip("mcp")
 pytest.importorskip("fastapi")
 
 from mcp.server.fastmcp.exceptions import ToolError  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from apps.mcp.server import build_server  # noqa: E402
 from tests.test_adoption_safety import _target, _wall  # noqa: E402
@@ -173,3 +176,56 @@ async def test_list_worlds_never_reports_the_api_row_limit_as_the_total(rows, to
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
         out = _payload(await build_server(client=http).call_tool("list_worlds", {}))
     assert out["total"] == total and out["truncated"] is truncated
+
+
+async def _snap(h, world_id, **args):
+    result = await h.server.call_tool("snapshot", {"world_id": world_id, **args})
+    content = result[0] if isinstance(result, tuple) else result
+    assert content[0].type == "image" and content[0].mimeType == "image/png"
+    return Image.open(io.BytesIO(base64.b64decode(content[0].data))).convert("RGB")
+
+
+def _scene(img):
+    """The drawn scene without the header and camera cards, whose text differs between any two cameras."""
+    return img.crop((0, 110, img.width, img.height - 70))
+
+
+def _has_shapes(img):
+    """The backdrop is one colour per row, so any row with two colours holds geometry."""
+    scene = _scene(img)
+    return any(len(set(scene.crop((0, y, scene.width, y + 1)).getdata())) > 1 for y in range(scene.height))
+
+
+async def test_snapshot_top_and_front_are_different_pictures_of_the_world(client, tmp_path, monkeypatch):  # noqa: F811
+    # far from the default camera: the presets have to come from the world's bounds
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("far", (100.0, 0.0, 50.0))])
+    async with _Harness(client) as h:
+        shots = {view: await _snap(h, wid, view=view) for view in ("iso", "top", "front", "side")}
+        custom = await _snap(h, wid, view="custom", eye=[100.0, 2.0, 40.0], look_at=[100.0, 0.0, 50.0])
+    assert all(_has_shapes(img) for img in [*shots.values(), custom])
+    assert _scene(shots["top"]).tobytes() != _scene(shots["front"]).tobytes()
+
+
+async def test_snapshot_of_an_empty_world_is_a_message_not_a_blank_picture(client, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch, entities=[])
+    async with _Harness(client) as h:
+        with pytest.raises(ToolError, match="no objects"):
+            await _snap(h, wid)
+
+
+@pytest.mark.parametrize("args, message", [
+    ({"view": "custom", "eye": [1.0, 2.0, float("nan")], "look_at": [0.0, 0.0, 0.0]}, "three finite numbers"),
+    ({"view": "custom"}, "needs eye and look_at"),
+    ({"view": "top", "eye": [1.0, 2.0, 3.0]}, "only used with view='custom'"),
+    ({"version": "ver_nope"}, "not found"),
+])
+async def test_snapshot_bad_requests_are_readable(client, wall_world, args, message):  # noqa: F811
+    async with _Harness(client) as h:
+        with pytest.raises(ToolError, match=message):
+            await _snap(h, wall_world, **args)
+
+
+async def test_snapshot_says_what_it_does_not_show(client):  # noqa: F811
+    async with _Harness(client) as h:
+        tool = next(t for t in await h.server.list_tools() if t.name == "snapshot")
+    assert "simplified shapes; textures and curves are not shown" in tool.description

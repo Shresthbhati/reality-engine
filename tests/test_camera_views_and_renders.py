@@ -15,6 +15,7 @@ import io
 import pytest
 from PIL import Image
 from fastapi.testclient import TestClient
+from tests.test_adoption_safety import _target, _wall
 from tests.test_reconstruction_lifecycle_semantics import _setup, _wait, client  # noqa: F401
 
 
@@ -129,3 +130,51 @@ def test_render_endpoint_returns_png_for_saved_view(client: TestClient, tmp_path
     assert render_opt.headers["content-type"] == "image/png"
     img_opt = Image.open(io.BytesIO(render_opt.content))
     assert img_opt.size == (640, 360)
+
+
+@pytest.fixture()
+def wall_wid(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    return _target(client, tmp_path, monkeypatch, entities=[_wall("wall-1", (0.0, 0.0, 1.3))])
+
+
+@pytest.mark.parametrize("params", [
+    {"eye": "1,2,nan", "look_at": "0,0,0"},
+    {"eye": "1,2,3", "look_at": "0,inf,0"},
+    {"eye": "1,2", "look_at": "0,0,0"},
+    {"eye": "1,2,three", "look_at": "0,0,0"},
+    {"eye": "1e308,2,3", "look_at": "0,0,0"},
+    {"eye": "1,2,3"},
+    {"look_at": "0,0,0"},
+    {"eye": "1,2,3", "look_at": "1,2,3"},
+    {"fov": "9"},
+    {"fov": "121"},
+    {"fov": "nan"},
+    {"eye": "1,2,3", "look_at": "0,0,0", "view_id": "any"},
+])
+def test_render_rejects_a_bad_fixed_camera(client: TestClient, wall_wid, params):  # noqa: F811
+    assert client.get(f"/api/worlds/{wall_wid}/render", params=params).status_code == 422
+
+
+def _scene(img):
+    """The drawn scene without the header and camera cards, whose text differs between any two cameras."""
+    return img.crop((0, 110, img.width, img.height - 70)).tobytes()
+
+
+def test_render_takes_a_fixed_camera_and_caps_the_size_at_2048(client: TestClient, wall_wid):  # noqa: F811
+    def draw(**params):
+        res = client.get(f"/api/worlds/{wall_wid}/render", params=params)
+        assert res.status_code == 200, res.text
+        return Image.open(io.BytesIO(res.content))
+
+    default = draw(width=640, height=360)
+    moved = draw(width=640, height=360, eye="6,4,-6", look_at="0,0,1.3", fov=10)
+    assert _scene(default) != _scene(moved)
+    assert draw(width=640, height=360, fov=120).size == (640, 360)
+    assert draw(width=4000, height=4000).size == (2048, 2048)
+
+
+def test_render_of_an_empty_world_says_so_instead_of_drawing_nothing(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch, entities=[])
+    res = client.get(f"/api/worlds/{wid}/render")
+    assert res.status_code == 422
+    assert "no objects" in res.json()["detail"]

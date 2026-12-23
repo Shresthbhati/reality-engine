@@ -17,7 +17,9 @@ again; this card only exposes the read half (MC03 adds the writing half).
 
 from __future__ import annotations
 
+import json
 import os
+import re
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -30,6 +32,8 @@ MAX_ITEMS = 50
 REQUEST_TIMEOUT_S = 60.0
 #: GET /api/worlds returns at most this many rows and gives no count or next page.
 API_WORLD_LIMIT = 200
+#: An API error text is cut here; a proxy can answer with a whole page.
+MAX_ERROR_CHARS = 500
 
 
 def api_url() -> str:
@@ -48,7 +52,27 @@ def default_client() -> httpx.AsyncClient:
     """The real HTTP client. The token lives only in the header, never in a return value or an error."""
     token = api_token()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return httpx.AsyncClient(base_url=api_url(), headers=headers, timeout=REQUEST_TIMEOUT_S)
+    # A password in the URL is sent the same way (Basic auth) but kept out of base_url, which errors and logs print.
+    url = httpx.URL(api_url())
+    auth = (url.username, url.password) if url.userinfo else None
+    return httpx.AsyncClient(base_url=url.copy_with(userinfo=b""), headers=headers, auth=auth,
+                             timeout=REQUEST_TIMEOUT_S)
+
+
+def _world_path(world_id: str, tail: str) -> str:
+    """The API path of one world. An id that could change the path ("x/archive#") is refused before any request."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", world_id):
+        raise RuntimeError("world_id may only contain letters, digits, '_' and '-'")
+    return f"/api/worlds/{world_id}{tail}"
+
+
+def _safe_error(text: str, authorization: str) -> str:
+    """API/proxy error text with our credential removed (they can echo it), then cut."""
+    secret = authorization.partition(" ")[2] or authorization
+    if secret:
+        for form in (secret, json.dumps(secret)[1:-1], repr(secret)[1:-1]):
+            text = text.replace(form, "[redacted]")
+    return text if len(text) <= MAX_ERROR_CHARS else text[:MAX_ERROR_CHARS] + "..."
 
 
 def _capped(items: list, total: int | None = None) -> dict:
@@ -76,11 +100,13 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
                 detail = response.json().get("detail")
             except ValueError:
                 detail = None
-            raise RuntimeError(f"API {response.status_code}: {detail if detail is not None else response.text}")
+            message = str(detail if detail is not None else response.text)
+            raise RuntimeError(f"API {response.status_code}: "
+                               f"{_safe_error(message, http.headers.get('authorization', ''))}")
         return response.json()
 
     async def _assistant(world_id: str, tool: str, args: dict) -> dict:
-        body = await _api("POST", f"/api/worlds/{world_id}/assistant/call", json={"tool": tool, "args": args})
+        body = await _api("POST", _world_path(world_id, "/assistant/call"), json={"tool": tool, "args": args})
         return body["result"]
 
     @mcp.tool()

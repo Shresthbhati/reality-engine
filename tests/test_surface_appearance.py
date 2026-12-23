@@ -362,6 +362,16 @@ def _atlas_contrast(appearance):
 
 
 def test_checkerboard_contrast_survives_random_5mm_pose_shift():
+    """Acceptance guard for the card's bar: 90-10 lightness contrast >= 70 % of the true contrast.
+
+    HONEST LIMIT (measured): this test does NOT fail on the base code and cannot tell the two-best blend from the old
+    all-inlier average. Base code gives 77.63 / 83.75 = 0.927; the two-best blend gives 78.55 / 83.75 = 0.938. Both
+    rules share the 12 dE median outlier gate, so a texel can only move inside that gate's ball, and the 90-10
+    percentiles ignore the blurred edge texels. A scan (texel 1-2 cm, fx 130-520, frontal / oblique / mixed cameras)
+    gave a base-to-fixed gap of at most 0.055 of true contrast; where the 70 % bar is crossed it is marginal (e.g.
+    cell 2 cm, texel 1 cm, fx 260: 0.700 -> 0.727). The rule itself is tested directly by
+    test_blend_texels_keeps_only_the_two_best_weighted_inliers, which fails on the base code.
+    """
     a = measure_surface_appearance([WALL], _checker_views(), texel_m=0.01, max_texels=2048).appearances["wall-y0"]
     true_l = linear_to_lab(srgb_to_linear(np.array([CHECK_LIGHT, CHECK_DARK], float)))[:, 0]
     true_contrast = float(true_l.max() - true_l.min())

@@ -11,6 +11,9 @@ its measured bounds_min/bounds_max (the same AABB every other exporter
 consumes) and a Name carrying "<worldir_id> <name>" so the reverse path
 (IFC -> WorldIR, later) can trace elements back to their evidence.
 
+Units: the file declares metres, square metres and cubic metres, and every number is written in them.
+Import converts from whatever length unit a file declares.
+
 Openings and Voiding (Epic E04-2):
   - Doors, windows, and opening elements hosted by an IfcWall are carved
     using negative boolean voids via IfcOpeningElement + IfcRelVoidsElement.
@@ -89,6 +92,9 @@ _IMPORT_ERROR_MESSAGE = (
 #: contract (same world -> byte-identical export); the epoch is a
 #: fixed, honest "no authoring-time information" value.
 _FIXED_HEADER_TIMESTAMP = "1970-01-01T00:00:00"
+
+#: Written into IfcProject.Description. Earlier exports lack it: they declared millimetres but held metre numbers.
+_METRE_MARKER = "ifc_length_unit=metre"
 
 
 class IFCBridgeError(ValueError):
@@ -662,14 +668,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
 
     project = ifc_api.run("root.create_entity", model, ifc_class="IfcProject",
                           name=f"Reality Engine {world.id}")
-    ifc_api.run("unit.assign_unit", model)
+    # Not unit.assign_unit's default: that declares millimetres, and every number below is WorldIR metres.
+    ifc_api.run("unit.assign_unit", model, units=[ifc_api.run("unit.add_si_unit", model, unit_type=t)
+                                                   for t in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT")])
     # IFC declares SI metres unconditionally; say in the file when the lengths are NOT physically measured metres (model units, an estimated
     # typical-size prior, or a calibration no independent held-out anchor has checked).
     from engine.multiengine.world_scale import scale_block
 
     _sb = scale_block(world)
     project.Description = (f"scale_kind={_sb['scale_kind']}; units={_sb['units']}; physically_measured={_sb['physically_measured']}; "
-                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else ""))
+                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else "")) + f"; {_METRE_MARKER}"
     model_ctx = ifc_api.run("context.add_context", model,
                             context_type="Model")
     body_ctx = ifc_api.run(
@@ -935,7 +943,21 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     return {"skipped": skipped, "written": written}
 
 
-def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[str, Any]]:
+def _metres_per_length_unit(f) -> float:
+    """Factor from a file's lengths to metres: its declared unit, except for this exporter's earlier files."""
+    import ifcopenshell.util.unit
+
+    scale = ifcopenshell.util.unit.calculate_unit_scale(f)
+    # An untouched earlier export: declares mm, holds metres. A current export converted to mm keeps the marker.
+    for project in f.by_type("IfcProject"):
+        if (math.isclose(scale, 0.001) and str(project.Name).startswith("Reality Engine ")
+                and _METRE_MARKER not in (project.Description or "")
+                and f.header.file_name.time_stamp == _FIXED_HEADER_TIMESTAMP):
+            return 1.0
+    return scale
+
+
+def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Optional[Geometry], dict[str, Any]]:
     rep = getattr(elem, "Representation", None)
     if not rep:
         return None, {}
@@ -943,10 +965,10 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
     for r in getattr(rep, "Representations", ()):
         for item in getattr(r, "Items", ()):
             if item.is_a("IfcExtrudedAreaSolid"):
-                depth = float(item.Depth)
+                depth = float(item.Depth) * scale
                 pos = getattr(item, "Position", None)
                 pos_coord = pos.Location.Coordinates if pos and hasattr(pos, "Location") else (0.0, 0.0, 0.0)
-                z_min = float(pos_coord[2])
+                z_min = float(pos_coord[2]) * scale
                 z_max = z_min + depth
 
                 swept = getattr(item, "SweptArea", None)
@@ -973,6 +995,7 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                     ]
 
                 if pts_2d:
+                    pts_2d = [(x * scale, y * scale) for x, y in pts_2d]
                     xs = [p[0] for p in pts_2d]
                     ys = [p[1] for p in pts_2d]
                     geom = Geometry(
@@ -984,7 +1007,7 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                     return geom, {"boundary_polygon_2d": pts_2d}
 
             elif item.is_a("IfcTriangulatedFaceSet"):
-                coords = [tuple(float(c) for c in pt) for pt in item.Coordinates.CoordList]
+                coords = [tuple(float(c) * scale for c in pt) for pt in item.Coordinates.CoordList]
                 faces = [tuple(int(idx) - 1 for idx in face) for face in item.CoordIndex]
                 xs = [c[0] for c in coords]
                 ys = [c[1] for c in coords]
@@ -1021,6 +1044,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         raise ImportError(_IMPORT_ERROR_MESSAGE) from exc
 
     f = ifcopenshell.open(str(path))
+    scale = _metres_per_length_unit(f)
     projects = f.by_type("IfcProject")
     world_id = "imported-ifc"
     if projects:
@@ -1043,7 +1067,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
                 s_id = parts[0]
                 s_name = parts[1]
 
-        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0)
+        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0) * scale
         s_ent = Entity(
             id=s_id,
             name=s_name,
@@ -1139,7 +1163,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         else:
             ent_type = EntityType.STRUCTURE
 
-        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}")
+        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}", scale)
         geometry_ids = []
         if geom is not None:
             world.geometries[geom.id] = geom

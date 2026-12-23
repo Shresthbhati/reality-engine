@@ -1128,7 +1128,7 @@ def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> li
 
 ### PL02 — Import borders
 **Agent** OpenCode · **Level** B · **Needs** PL01
-**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_boundaries.py`
+**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_places.py`
 
 - [ ] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
 - [ ] 2. `python scripts/import_boundaries.py --country IND --levels 1,2 --yes`. Without `--yes`: print source, licence, year and size, then stop. The API gives the addresses: `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/`.

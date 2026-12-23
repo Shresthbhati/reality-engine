@@ -411,18 +411,19 @@ def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
         ody = max(obmax[1] - obmin[1], 0.05)
         odz = max(obmax[2] - obmin[2], 0.05)
 
+        # cut_pos_* is the lower-left corner builder.rectangle expects, not the centre
         if wdx >= wdy:
             cut_dy = wdy + 0.04
-            cut_pos_y = (wbmin.y + wbmax.y) / 2.0
+            cut_pos_y = wbmin.y - 0.02
             cut_dx = min(odx, wdx)
-            cut_pos_x = (obmin[0] + obmax[0]) / 2.0
+            cut_pos_x = obmin[0]
             cut_dz = min(odz, wdz)
             cut_pos_z = max(wbmin.z, obmin[2])
         else:
             cut_dx = wdx + 0.04
-            cut_pos_x = (wbmin.x + wbmax.x) / 2.0
+            cut_pos_x = wbmin.x - 0.02
             cut_dy = min(ody, wdy)
-            cut_pos_y = (obmin[1] + obmax[1]) / 2.0
+            cut_pos_y = obmin[1]
             cut_dz = min(odz, wdz)
             cut_pos_z = max(wbmin.z, obmin[2])
 

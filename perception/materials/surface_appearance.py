@@ -431,13 +431,10 @@ def _finish_surface(surface: PlanarSurface, fr: dict, grid: dict, obs_list: List
     spread = float(np.median(np.linalg.norm(lab[ok] - surf_lab, axis=1)))
     rgb = tuple(int(round(v)) for v in np.clip(lab_to_srgb255(surf_lab), 0, 255))
 
-        # --- atlas: per texel robust blend (vectorised; see _blend_texels)
-    order = np.argsort(tex, kind="stable")
-    tex_s = tex[order]
-    starts = np.flatnonzero(np.r_[True, tex_s[1:] != tex_s[:-1]])
-    counts = np.diff(np.r_[starts, len(tex_s)])
+    # --- atlas: per texel robust blend (vectorised; see _blend_texels)
+    counts = np.bincount(tex, minlength=nx * ny)
     texel_ids, blended_lab = _blend_texels(tex, lab, wt, outlier_delta_e)
-    n_obs[texel_ids] = np.minimum(counts, 255)
+    n_obs[texel_ids] = np.minimum(counts[texel_ids], 255)
     flat = rgba.reshape(-1, 4)
     flat[texel_ids, :3] = np.clip(lab_to_srgb255(blended_lab), 0, 255).round().astype(np.uint8)
     flat[texel_ids, 3] = 255

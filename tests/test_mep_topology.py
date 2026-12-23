@@ -390,3 +390,22 @@ async def test_mep_api_endpoints():
     assert gj_data["type"] == "FeatureCollection"
     assert len(gj_data["features"]) >= 5
 
+
+
+def test_mep_ifc_sizes_are_true_in_the_declared_unit():
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    from ifcopenshell.util.unit import calculate_unit_scale
+
+    duct = MepSegment(segment_id="duct-1", name="Duct", system_type=MepSystemType.HVAC, element_type=MepElementType.DUCT,
+                      start_point=(1.0, 0.0, 2.6), end_point=(4.0, 0.0, 2.6), cross_section=CrossSectionKind.RECTANGULAR,
+                      width_mm=400.0, height_mm=200.0, length_m=3.0)
+    network = MepDistributionNetwork(system_id="s", name="Supply", system_type=MepSystemType.HVAC, segments=[duct])
+
+    model = ifcopenshell.file.from_string(export_mep_to_ifc4x3(MepFacilityTopology(world_id="w", systems=[network])))
+
+    scale = calculate_unit_scale(model)
+    (solid,) = model.by_type("IfcExtrudedAreaSolid")
+    xs, ys = zip(*solid.SweptArea.OuterCurve.Points.CoordList)
+    assert [round(v * scale, 6) for v in (max(xs) - min(xs), max(ys) - min(ys), solid.Depth)] == [0.4, 0.2, 3.0]
+    assert calculate_unit_scale(model, "AREAUNIT") == 1.0
+    assert calculate_unit_scale(model, "VOLUMEUNIT") == 1.0

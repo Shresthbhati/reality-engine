@@ -869,7 +869,9 @@ def export_mep_to_ifc4x3(
     project = ifc_api.run("root.create_entity", model, ifc_class="IfcProject", name=f"MEP Facility Topology {topology.world_id}")
     project.GlobalId = _deterministic_guid(f"{topology.world_id}/project")
 
-    ifc_api.run("unit.assign_unit", model)
+    # Not unit.assign_unit's default: that declares millimetres, and every number below is metres.
+    ifc_api.run("unit.assign_unit", model, units=[ifc_api.run("unit.add_si_unit", model, unit_type=t)
+                                                   for t in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT")])
     model_ctx = ifc_api.run("context.add_context", model, context_type="Model")
     body_ctx = ifc_api.run(
         "context.add_context", model, context_type="Model",

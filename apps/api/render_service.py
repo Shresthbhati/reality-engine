@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from world_ir.measure import scale_state_of, unit_for
 from world_ir.world_v1 import WorldIR
 
 
@@ -166,7 +167,7 @@ def render_still_png(
     right = _normalize(np.cross(fwd, up_world))
     up = _normalize(np.cross(right, fwd))
 
-    fov_rad = math.radians(max(15.0, min(140.0, fov_deg)))
+    fov_rad = math.radians(max(10.0, min(150.0, fov_deg)))
     focal = (height / 2.0) / math.tan(fov_rad / 2.0)
 
     # Initialize Image with gradient backdrop
@@ -245,14 +246,17 @@ def render_still_png(
     # Header card
     draw.rectangle([(24, 20), (520, 95)], fill=(255, 255, 255), outline=(210, 215, 222), width=1)
     draw.text((36, 28), view_name.upper(), fill=(18, 22, 28))
-    deck_sub = f"{world_name}  •  Version: {version_label}"
+    deck_sub = f"{world_name}  |  Version: {version_label}"
     draw.text((36, 50), deck_sub, fill=(90, 98, 110))
     elem_info = f"Entities: {len(world.entities)}  |  Materials: {len(world.materials)}"
     draw.text((36, 70), elem_info, fill=(120, 130, 145))
 
     # Camera telemetry badge (bottom-left)
-    draw.rectangle([(24, height - 60), (380, height - 20)], fill=(255, 255, 255), outline=(210, 215, 222), width=1)
-    cam_str = f"Eye: ({eye[0]:.1f}, {eye[1]:.1f}, {eye[2]:.1f})m  |  FOV: {fov_deg:.0f}°"
+    unit = unit_for("distance", scale_state_of(world.metadata))
+    unit = unit if unit == "m" else " " + unit.replace("_", " ")
+    cam_str = f"Eye: ({eye[0]:.1f}, {eye[1]:.1f}, {eye[2]:.1f}){unit}  |  FOV: {fov_deg:.0f}°"
+    badge_right = max(380, 48 + draw.textlength(cam_str))
+    draw.rectangle([(24, height - 60), (badge_right, height - 20)], fill=(255, 255, 255), outline=(210, 215, 222), width=1)
     draw.text((36, height - 48), cam_str, fill=(45, 52, 64))
 
     # Watermark / stamp (bottom-right)

@@ -8,7 +8,7 @@ what the API would answer a person.
     python -m apps.mcp.server            # stdio transport
 
 Settings (environment):
-    REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000)
+    REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000); no user name or password in it
     REALITY_API_TOKEN  bearer token, sent as Authorization; never printed
 
 The working loop for an agent is look -> propose -> preview -> confirm -> look
@@ -39,7 +39,12 @@ MAX_ERROR_CHARS = 500
 
 
 def api_url() -> str:
-    return (os.environ.get("REALITY_API_URL") or DEFAULT_API_URL).rstrip("/")
+    url = (os.environ.get("REALITY_API_URL") or DEFAULT_API_URL).rstrip("/")
+    # Checked on the raw text: a password with an unescaped "/" parses as a port, and the parser's error quotes it.
+    if "@" in url:
+        raise RuntimeError("REALITY_API_URL must not contain a user name or password ('@'); "
+                           "use REALITY_API_TOKEN")
+    return url
 
 
 def api_token() -> str | None:
@@ -54,11 +59,7 @@ def default_client() -> httpx.AsyncClient:
     """The real HTTP client. The token lives only in the header, never in a return value or an error."""
     token = api_token()
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    # A password in the URL is sent the same way (Basic auth) but kept out of base_url, which errors and logs print.
-    url = httpx.URL(api_url())
-    auth = (url.username, url.password) if url.userinfo else None
-    return httpx.AsyncClient(base_url=url.copy_with(userinfo=b""), headers=headers, auth=auth,
-                             timeout=REQUEST_TIMEOUT_S)
+    return httpx.AsyncClient(base_url=api_url(), headers=headers, timeout=REQUEST_TIMEOUT_S)
 
 
 def _world_path(world_id: str, tail: str) -> str:

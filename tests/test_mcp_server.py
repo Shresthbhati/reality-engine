@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+from pathlib import Path
 import socket
 import threading
 import traceback
@@ -286,11 +287,22 @@ async def test_a_token_echoed_back_is_replaced_and_the_text_is_capped(reply):
     assert len(str(ei.value)) < 700
 
 
-async def test_a_password_in_the_api_url_is_not_in_the_unreachable_error(monkeypatch):
+@pytest.mark.parametrize("url", [
+    "http://someuser:pw-do-not-leak@127.0.0.1:1",
+    "http://someuser@127.0.0.1:1",
+    "http://someuser:pw-do-not-leak/x@127.0.0.1:1",  # unescaped "/": the parser would quote part of it as a port
+])
+def test_an_api_url_with_a_user_or_password_is_refused_without_printing_it(monkeypatch, url):
     monkeypatch.delenv("REALITY_API_TOKEN", raising=False)
-    monkeypatch.setenv("REALITY_API_URL", "http://someuser:pw-do-not-leak@127.0.0.1:1")
-    with pytest.raises(ToolError) as ei:
-        await build_server().call_tool("list_worlds", {})
+    monkeypatch.setenv("REALITY_API_URL", url)
+    with pytest.raises(RuntimeError, match="REALITY_API_URL") as ei:
+        build_server()
     text = "".join(traceback.format_exception(ei.value))
-    assert "127.0.0.1:1" in str(ei.value)
     assert "pw-do-not-leak" not in text and "someuser" not in text
+
+
+async def test_the_docs_list_every_tool(client):  # noqa: F811
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "MCP.md").read_text(encoding="utf-8")
+    async with _Harness(client) as h:
+        tools = await h.server.list_tools()
+    assert [t.name for t in tools if f"| `{t.name}` |" not in doc] == []

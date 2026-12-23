@@ -285,21 +285,15 @@ def test_gained_camera_without_independent_verified_links_is_not_trusted():
 
 
 def test_make_pair_verifier_creates_lightglue_verifier_when_available(tmp_path):
-    from PIL import Image, ImageDraw
+    from PIL import Image
     from reconstruction.scene_identity import make_pair_verifier, MatcherPairVerifier
 
-    # Structured texture, not uniform noise: the auto matcher is ALIKED, which finds no keypoints in pure noise.
     rng = np.random.default_rng(123)
-    img = Image.new("RGB", (480, 360), (30, 30, 30))
-    draw = ImageDraw.Draw(img)
-    for _ in range(160):
-        x, y = int(rng.integers(0, 450)), int(rng.integers(0, 330))
-        r = int(rng.integers(3, 14))
-        draw.ellipse([x, y, x + r, y + r], fill=tuple(int(v) for v in rng.integers(60, 255, 3)))
+    arr = (rng.random((120, 160, 3)) * 255).astype(np.uint8)
     p1 = tmp_path / "img1.png"
     p2 = tmp_path / "img2.png"
-    img.save(p1)
-    img.save(p2)
+    Image.fromarray(arr).save(p1)
+    Image.fromarray(arr).save(p2)
     paths = {"img1": p1, "img2": p2}
 
     verifier = make_pair_verifier(paths, matcher_name="auto")
@@ -309,56 +303,34 @@ def test_make_pair_verifier_creates_lightglue_verifier_when_available(tmp_path):
     assert ev.a == "img1" and ev.b == "img2"
 
 
-def _fake_matchers(monkeypatch, sift_fails_later=False):
+def _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers):
+    """jobs._scene_gate on two photos while every learned matcher reports itself available."""
+    from types import SimpleNamespace
+
     import reconstruction.matching as matching
-    from reconstruction.matching import MatchResult
+    from apps.api import jobs, worldstore_service
 
-    class Broken:
+    asked = []
+
+    class Fake:
         def match(self, a, b):
-            raise RuntimeError("weights")
+            return matching.MatchResult(a, b, [], [], inliers, inliers, 1.0 if inliers else 0.0, 0.0, asked[-1])
 
-    class Works:
-        calls = 0
-
-        def match(self, a, b):
-            type(self).calls += 1
-            if sift_fails_later and type(self).calls > 1:
-                raise RuntimeError("later")
-            empty = np.zeros((0, 2))
-            return MatchResult(a=a, b=b, points_a=empty, points_b=empty, matches=50, inliers=40,
-                               inlier_ratio=0.8, runtime_s=0.0, matcher="sift")
-
-    monkeypatch.setattr(matching, "get_matcher",
-                        lambda name, paths, **kw: Works() if name == "sift" else Broken())
+    monkeypatch.setattr(matching, "get_matcher", lambda name, paths, **kw: asked.append(name) or Fake())
+    monkeypatch.setattr(matching, "available_matchers",
+                        lambda: dict.fromkeys(("sift", "lightglue", "aliked"), "available"))
+    monkeypatch.setattr(worldstore_service, "worldstore_root", lambda: tmp_path)
+    photos = [SimpleNamespace(item=SimpleNamespace(id=i), path=tmp_path / i,
+                              facts=SimpleNamespace(geometry_eligible=True)) for i in ("a", "b")]
+    return jobs._scene_gate("w1", photos, {}), asked
 
 
-def test_auto_matcher_falls_back_to_sift_when_the_first_match_fails(monkeypatch):
-    from reconstruction.scene_identity import make_pair_verifier
-
-    _fake_matchers(monkeypatch)
-    v = make_pair_verifier({}, "auto")
-    ev = v("a", "b")
-    assert ev.inliers == 40
-    assert v.matcher_name == "sift"
-    assert "weights" in v.fallback_reason
+def test_scene_check_uses_sift_even_when_learned_matchers_are_available(tmp_path, monkeypatch):
+    out, asked = _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers=40)
+    assert (out["state"], out["matcher_name"], asked) == ("ok", "sift", ["sift"])
 
 
-def test_named_matcher_never_falls_back(monkeypatch):
-    from reconstruction.scene_identity import make_pair_verifier
-
-    _fake_matchers(monkeypatch)
-    v = make_pair_verifier({}, "aliked")
-    with pytest.raises(RuntimeError, match="weights"):
-        v("a", "b")
-    assert v.matcher_name == "aliked" and v.fallback_reason is None
-
-
-def test_auto_matcher_does_not_switch_after_the_first_match(monkeypatch):
-    from reconstruction.scene_identity import make_pair_verifier
-
-    _fake_matchers(monkeypatch, sift_fails_later=True)
-    v = make_pair_verifier({}, "auto")
-    v("a", "b")
-    with pytest.raises(RuntimeError, match="later"):
-        v("a", "c")
-    assert v.matcher_name == "sift"
+def test_scene_check_leaves_photos_with_too_few_matches_unlinked_not_excluded(tmp_path, monkeypatch):
+    out, _ = _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers=0)
+    assert out["state"] == "ok"
+    assert (out["unlinked"], out["groups"], out["excluded"]) == (["a", "b"], [], {})

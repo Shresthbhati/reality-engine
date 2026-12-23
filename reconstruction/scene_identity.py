@@ -29,7 +29,6 @@ import hashlib
 import json
 import math
 import os
-import pickle
 import re
 import time
 from dataclasses import dataclass, field, replace
@@ -88,63 +87,20 @@ class MatcherPairVerifier:
         return PairEvidence(a, b, r.matches, r.inliers, r.inlier_ratio)
 
 
-#: "auto" tries these in order.
-_AUTO_MATCHERS = ("aliked", "sift")
-
-
-class _FallbackPairVerifier(MatcherPairVerifier):
-    """Weights load on first use, so a broken matcher fails inside the first match. With more than one name left, that
-    failure moves to the next one; after a first success (or for an explicitly named matcher) errors propagate."""
-
-    def __init__(self, names, paths: Dict[str, Path], kwargs: dict):
-        self._names, self._paths, self._kwargs = list(names), paths, kwargs
-        self._proven = False
-        self.fallback_reason: Optional[str] = None
-        super().__init__(None)
-        self._load()
-
-    @property
-    def matcher_name(self) -> str:
-        return self._names[0]
-
-    def _load(self) -> None:
-        from reconstruction.matching import get_matcher
-
-        while True:
-            try:
-                self._matcher = get_matcher(self._names[0], self._paths, **self._kwargs)
-                return
-            except (RuntimeError, OSError, pickle.UnpicklingError) as exc:  # MatcherUnavailableError is a RuntimeError
-                self._drop(exc)
-
-    def _drop(self, exc: Exception) -> None:
-        if len(self._names) == 1:
-            raise exc
-        failed = self._names.pop(0)
-        note = f"{failed}: {type(exc).__name__}: {exc}"
-        self.fallback_reason = f"{self.fallback_reason}; {note}" if self.fallback_reason else note
-
-    def __call__(self, a: str, b: str) -> PairEvidence:
-        while not self._proven:
-            try:
-                evidence = super().__call__(a, b)
-                self._proven = True
-                return evidence
-            except (RuntimeError, OSError, pickle.UnpicklingError) as exc:
-                self._drop(exc)
-                self._load()
-        return super().__call__(a, b)
-
-
 def make_pair_verifier(
     paths: Dict[str, Path],
     matcher_name: str = "auto",
     **kwargs,
 ) -> PairVerifier:
-    """Return a PairVerifier. "auto" uses ALIKED+LightGlue and falls back to SIFT if it cannot load or run its first
-    match; ``matcher_name`` / ``fallback_reason`` say what actually ran. A named matcher never falls back."""
-    names = _AUTO_MATCHERS if matcher_name == "auto" else (matcher_name,)
-    return _FallbackPairVerifier(names, paths, kwargs)
+    """Return a PairVerifier. "auto", which the scene check uses, is always SIFT: GroupingThresholds were measured
+    with it, it needs no downloaded weights, and the learned matchers verified look-alike pairs of a different place
+    (ALIKED and LightGlue both merged two rooms that SIFT kept apart)."""
+    from reconstruction.matching import get_matcher
+
+    name = "sift" if matcher_name == "auto" else matcher_name
+    verifier = MatcherPairVerifier(get_matcher(name, paths, **kwargs))
+    verifier.matcher_name = name
+    return verifier
 
 
 # --------------------------------------------------------------------------- grouping

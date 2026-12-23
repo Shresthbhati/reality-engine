@@ -1028,7 +1028,7 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 
 ### MC02 — The agent can see
 **Agent** OpenCode · **Level** B · **Needs** MC01
-**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py`
+**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py` Added 2026-12-23: `apps/api/render_service.py` (it printed metres on worlds without a metric scale) and `docs/MCP.md`.
 
 - [ ] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
 - [ ] 2. MCP tool `snapshot(world_id, view="iso"|"top"|"front"|"side"|"custom", eye?, look_at?, version?)` returns a PNG image. Presets are worked out from the world's bounds.

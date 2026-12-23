@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +33,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.models import BoundarySourceRow, PlaceRelationRow, PlaceRow
 from world_ir.places import BoundarySource, Place, relations_from_geometry
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 API = "https://www.geoboundaries.org/api/current/gbOpen/{country}/ADM{level}/"
 #: every hop of every request must be https to exactly one of these (geoBoundaries, and GitHub where it redirects)
@@ -56,6 +61,7 @@ class Level:
     country: str
     level: int
     source: BoundarySource
+    unusable_year: str = ""  # what the reply said, when it was not a year
 
 
 @dataclass
@@ -73,6 +79,24 @@ def check_request(country: str, level: int) -> None:
         raise BoundaryError(f"country must be an ISO 3166-1 alpha-3 code such as IND, not {country!r}")
     if level not in range(6):
         raise BoundaryError(f"level must be 0 to 5, not {level!r}")
+
+
+@contextmanager
+def import_lock(root: Path) -> Iterator[None]:
+    """One import at a time per WORLDSTORE_ROOT; a second one fails at once. The operating system drops the lock
+    when its process dies, so the file left behind blocks nothing."""
+    path = Path(root) / "boundaries" / ".import.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:  # closing it releases the lock
+        try:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise BoundaryError(f"another import is running (it holds {path}); try again when it has ended") from exc
+        yield
 
 
 # -- network -----------------------------------------------------------------
@@ -104,7 +128,7 @@ def _follow(client: httpx.Client, method: str, url: str) -> Iterator[httpx.Respo
                     raise BoundaryError(f"HTTP {response.status_code} from {target}")
                 yield response
                 return
-    except (httpx.HTTPError, httpx.InvalidURL, KeyError) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, KeyError, UnicodeError) as exc:
         raise BoundaryError(f"download failed for {url}: {type(exc).__name__}: {exc}") from exc
     raise BoundaryError(f"too many redirects from {url}")
 
@@ -143,7 +167,9 @@ def describe(client: httpx.Client, country: str, level: int) -> Level:
         raise BoundaryError(f"the reply is not about {country} ADM{level}")
     if not text("gjDownloadURL"):
         raise BoundaryError(f"no GeoJSON address in the reply for {country} ADM{level}")
-    year = text("boundaryYearRepresented")
+    sent = meta.get("boundaryYearRepresented")
+    year = str(sent).strip() if type(sent) in (int, str) else ""  # not bool, float or list
+    year = year if re.fullmatch(r"[0-9]{4}", year) else ""
     provider = text("boundarySource")
     source = BoundarySource(
         id=f"geoboundaries-{country}-ADM{level}",
@@ -151,10 +177,10 @@ def describe(client: httpx.Client, country: str, level: int) -> Level:
         url=text("gjDownloadURL"),
         licence=text("boundaryLicense"),
         attribution=f"{provider}, via geoBoundaries" if provider else "geoBoundaries",
-        year=int(year) if re.fullmatch(r"\d{4}", year) else None,
+        year=int(year) if year else None,
         retrieved_at=datetime.now(timezone.utc).isoformat(),
     )
-    return Level(country, level, source)
+    return Level(country, level, source, "" if year or sent is None else repr(sent)[:80])
 
 
 # -- shapes ------------------------------------------------------------------
@@ -182,11 +208,13 @@ def _parse(level: Level, data: bytes, report: Report) -> list[tuple[str, str, Ba
     found: list[tuple[str, str, BaseGeometry]] = []
     seen: set[str] = set()
     for props, raw in features:
-        own_id = str(props.get("shapeID") or "").strip() if isinstance(props, dict) else ""
+        sent_id = props.get("shapeID") if isinstance(props, dict) else None
+        own_id = sent_id.strip() if isinstance(sent_id, str) else ""
         if not own_id or own_id in seen or len(own_id) > 100:
-            raise BoundaryError(f"{label}: missing, repeated or oversized shapeID {own_id[:100]!r}")
+            raise BoundaryError(f"{label}: missing, non-text, repeated or oversized shapeID {repr(sent_id)[:100]}")
         seen.add(own_id)
-        name = str(props.get("shapeName") or "").strip()
+        sent_name = props.get("shapeName")
+        name = sent_name.strip() if isinstance(sent_name, str) else ""  # no name: skipped and counted below
         try:
             geometry = shape(raw)
             repaired = not geometry.is_valid
@@ -267,9 +295,15 @@ async def _relate(session: AsyncSession, root: Path, country: str, report: Repor
                     report.relations += 1
 
 
-async def import_levels(session: AsyncSession, root: Path, downloads: list[tuple[Level, bytes]]) -> Report:
-    """Replace the given sources with these downloads, in one transaction (committed here)."""
-    root = Path(root)
+async def import_levels(session: AsyncSession, root: Path, downloads: list[tuple[Level, bytes]], *,
+                        locked: bool = False) -> Report:
+    """Replace the given sources with these downloads, in one transaction (committed here), under `import_lock`
+    from the first read to the last removed folder. `locked`: the caller already holds it."""
+    with nullcontext() if locked else import_lock(root):
+        return await _import(session, Path(root), downloads)
+
+
+async def _import(session: AsyncSession, root: Path, downloads: list[tuple[Level, bytes]]) -> Report:
     report = Report()
     parsed = [(level, hashlib.sha256(data).hexdigest()[:16], _parse(level, data, report))
               for level, data in downloads]
@@ -305,7 +339,6 @@ async def import_levels(session: AsyncSession, root: Path, downloads: list[tuple
     await session.commit()
 
     for level, digest, _ in parsed:  # only now is the previous version unused
-        # ponytail: two imports of one source at once could remove each other's directory; run one at a time
         for old in (root / "boundaries" / level.source.id).iterdir():
             if old.name != digest:
                 shutil.rmtree(old, ignore_errors=True)

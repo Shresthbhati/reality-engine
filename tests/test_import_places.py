@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -246,7 +248,7 @@ class _Endless(httpx.SyncByteStream):
     sent = 0
 
     def __iter__(self):
-        while True:
+        while self.sent < 1000:  # "endless" next to the limit, bounded so a regression fails instead of filling memory
             self.sent += 10
             yield b"x" * 10
 
@@ -351,3 +353,119 @@ def test_the_network_client_ignores_proxies_and_never_redirects_by_itself(monkey
     with pytest.raises(boundaries.BoundaryError, match="refused"):
         boundaries.fetch(fake.client, f"{HOST}/a")
     assert fake.requests == [f"{HOST}/a"]
+
+
+def _download(level, tag):
+    fake = Fake({level: [_feature(tag, box(77.0, 28.0, 79.0, 30.0))]})
+    what = boundaries.describe(fake.client, "IND", level)
+    return [(what, boundaries.fetch(fake.client, what.source.url))]
+
+
+def test_a_second_import_is_refused_until_the_first_has_cleaned_up(env, monkeypatch):
+    """B starts between A's commit and A's clean-up: without a lock A removes the folder B then points at."""
+    database, root = env
+    assert _run(Fake(), "--yes") == 0
+    real = AsyncSession.commit
+    refused = []
+
+    async def one(tag):
+        async with apidb.get_sessionmaker()() as session:
+            await boundaries.import_levels(session, root, _download(1, tag))
+
+    async def commit(session):
+        await real(session)
+        monkeypatch.setattr(AsyncSession, "commit", real)
+        try:
+            await one("B")
+        except boundaries.BoundaryError as exc:
+            refused.append(str(exc))
+
+    async def go():
+        await apidb.init_db()
+        monkeypatch.setattr(AsyncSession, "commit", commit)
+        await one("A")
+        await apidb.dispose_db()
+
+    asyncio.run(go())
+    assert refused and "another import is running" in refused[0]
+    for (path,) in _rows(database, "SELECT geometry_path FROM places"):
+        assert (root / path).is_file()
+
+
+_HOLD = """
+import os, sys
+from geo import boundaries
+with boundaries.import_lock(sys.argv[1]):
+    print("held", flush=True)
+    sys.stdin.readline()
+    os._exit(9)
+"""
+
+
+def test_the_lock_stops_another_process_and_dies_with_it(env, capsys):
+    database, root = env
+    holder = subprocess.Popen([sys.executable, "-c", _HOLD, str(root)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True, cwd=INI.parents[2])
+    try:
+        assert holder.stdout.readline() == "held\n"
+        fake = Fake()
+        assert _run(fake, "--yes") == 1
+        assert "another import is running" in capsys.readouterr().err
+        assert not database.exists() and len(fake.requests) == 4  # metadata and sizes, no download
+    finally:
+        holder.communicate("die\n", timeout=60)
+    assert _run(Fake(), "--yes") == 0  # the holder was killed without releasing
+
+
+def test_a_failure_after_the_deletes_rolls_them_back(env, monkeypatch):
+    database, root = env
+    assert _run(Fake(), "--yes") == 0
+    rows, _ = _snapshot(database, root)
+
+    async def refuse(*args):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(boundaries, "_relate", refuse)  # after every delete and insert, before the commit
+    assert _run(Fake({1: [_feature("NEW", box(77.0, 28.0, 79.0, 30.0))]}), "--yes") == 1
+    assert _snapshot(database, root)[0] == rows
+
+
+@pytest.mark.parametrize("sent, year", [(2021, 2021), ("2021", 2021), ("2021.0", None), (21, None), (True, None),
+                                        ([2021], None), (None, None)])
+def test_year_as_number_or_text(env, capsys, sent, year):
+    fake = Fake(boundaryYearRepresented=sent)
+    assert boundaries.describe(fake.client, "IND", 1).source.year == year
+    assert _run(fake, levels="1") == 0
+    out = capsys.readouterr().out
+    assert f"year:    {year or 'unknown'}" in out
+    assert (f"the reply said {sent!r}, not a year" in out) == (year is None and sent is not None)
+
+
+@pytest.mark.parametrize("shape_id", [None, 0, 7, {"a": 1}, ["x"]])
+def test_a_shape_id_that_is_not_text_is_refused(env, shape_id):
+    database, _ = env
+    bad = _feature("D1", box(77.0, 28.0, 78.0, 29.0))
+    bad["properties"]["shapeID"] = shape_id
+    assert _run(Fake({2: [DISTRICTS[1], bad]}), "--yes") == 1
+    assert _rows(database, "SELECT * FROM places") == []
+
+
+@pytest.mark.parametrize("name", [None, 5, {"en": "x"}, ["x"]])
+def test_a_name_that_is_not_text_is_skipped_and_counted(env, capsys, name):
+    database, _ = env
+    bad = _feature("D1", box(77.0, 28.0, 78.0, 29.0))
+    bad["properties"]["shapeName"] = name
+    assert _run(Fake({2: [DISTRICTS[1], bad]}), "--yes") == 0
+    assert "skipped 1" in capsys.readouterr().out
+    assert _rows(database, "SELECT name FROM places WHERE level = 2") == [("D2",)]
+
+
+@pytest.mark.parametrize("location", [
+    "https://g\u0456thub.com/x", "https://g\u0456thub.com/x".encode(), b"https://xn--a/x",
+])
+def test_a_non_ascii_redirect_host_is_a_boundary_error(location):
+    fake = Fake()
+    header = [(b"location", location)] if isinstance(location, bytes) else {"location": location}
+    fake.override[f"{HOST}/a"] = lambda: httpx.Response(302, headers=header)
+    with pytest.raises(boundaries.BoundaryError):
+        boundaries.fetch(fake.client, f"{HOST}/a")

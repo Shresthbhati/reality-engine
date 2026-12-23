@@ -43,7 +43,7 @@ async def _import(root: Path, downloads):
     try:
         await init_db()
         async with get_sessionmaker()() as session:
-            return await boundaries.import_levels(session, root, downloads)
+            return await boundaries.import_levels(session, root, downloads, locked=True)
     finally:
         await dispose_db()
 
@@ -62,13 +62,15 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None) -
             source = level.source
             size = boundaries.download_size(client, source.url)
             print(f"{source.name}\n  source:  {source.attribution}\n  licence: {source.licence}\n"
-                  f"  year:    {source.year if source.year is not None else 'unknown'}\n"
+                  f"  year:    {source.year if source.year is not None else 'unknown'}"
+                  f"{f' (the reply said {level.unusable_year}, not a year)' if level.unusable_year else ''}\n"
                   f"  size:    {f'{size / 1e6:.1f} MB' if size is not None else 'unknown'}\n  address: {source.url}")
         if not args.yes:
             print("Nothing was written. Add --yes to download and import.")
             return 0
-        downloads = [(level, boundaries.fetch(client, level.source.url)) for level in levels]
-        report = asyncio.run(_import(root, downloads))
+        with boundaries.import_lock(root):  # taken before the download, so a second run stops early
+            downloads = [(level, boundaries.fetch(client, level.source.url)) for level in levels]
+            report = asyncio.run(_import(root, downloads))
     except Exception as exc:  # whatever went wrong, the transaction did not commit
         print(f"import failed, the old data is kept: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

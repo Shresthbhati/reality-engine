@@ -1,0 +1,141 @@
+"""MC01: a READ-ONLY MCP server over the Reality Engine HTTP API.
+
+The server is a thin layer: permissions, versions and world access stay the
+API's job. Every tool either reads a world through the API or asks the API's
+own assistant endpoint to run one of its read tools, so an agent sees exactly
+what the API would answer a person.
+
+    python -m apps.mcp.server            # stdio transport
+
+Settings (environment):
+    REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000)
+    REALITY_API_TOKEN  bearer token, sent as Authorization; never printed
+
+The working loop for an agent is look -> propose -> preview -> confirm -> look
+again; this card only exposes the read half (MC03 adds the writing half).
+"""
+
+from __future__ import annotations
+
+import os
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+#: The API this server talks to when REALITY_API_URL is unset.
+DEFAULT_API_URL = "http://127.0.0.1:8000"
+#: Every list-shaped answer is cut here (with ``truncated: true`` and the total).
+MAX_ITEMS = 50
+#: A tool call is a local HTTP round trip; a long reconstruction is NOT done here, so this is generous.
+REQUEST_TIMEOUT_S = 60.0
+
+
+def api_url() -> str:
+    return (os.environ.get("REALITY_API_URL") or DEFAULT_API_URL).rstrip("/")
+
+
+def api_token() -> str | None:
+    return os.environ.get("REALITY_API_TOKEN") or None
+
+
+def default_client() -> httpx.AsyncClient:
+    """The real HTTP client. The token lives only in the header, never in a return value or an error."""
+    token = api_token()
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return httpx.AsyncClient(base_url=api_url(), headers=headers, timeout=REQUEST_TIMEOUT_S)
+
+
+def _capped(items: list, total: int | None = None) -> dict:
+    """Cut a list to MAX_ITEMS, saying so and keeping the real total."""
+    total = len(items) if total is None else total
+    return {"items": items[:MAX_ITEMS], "truncated": total > MAX_ITEMS, "total": total}
+
+
+def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
+    """The MCP server. ``client`` is injected by tests (an ASGI transport over the app)."""
+    http = client if client is not None else default_client()
+    mcp = FastMCP("reality-engine")
+
+    async def _api(method: str, path: str, **kwargs) -> dict:
+        try:
+            response = await http.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            # Never echo headers (the token) -- only where we tried to reach.
+            raise RuntimeError(
+                f"Reality Engine API is unreachable at {http.base_url} ({type(exc).__name__})"
+            ) from exc
+        if response.status_code >= 400:
+            # The API's own message is the one the caller must see (404 "World not found", 422 ...).
+            try:
+                detail = response.json().get("detail")
+            except ValueError:
+                detail = None
+            raise RuntimeError(f"API {response.status_code}: {detail if detail is not None else response.text}")
+        return response.json()
+
+    async def _assistant(world_id: str, tool: str, args: dict) -> dict:
+        body = await _api("POST", f"/api/worlds/{world_id}/assistant/call", json={"tool": tool, "args": args})
+        return body["result"]
+
+    @mcp.tool()
+    async def list_worlds() -> dict:
+        """List the worlds on this machine: id, name and current version. Read-only."""
+        body = await _api("GET", "/api/worlds")
+        rows = [{"id": w.get("id"), "name": w.get("name"), "version": w.get("current_version_id")}
+                for w in body.get("items", [])]
+        return _capped(rows)
+
+    @mcp.tool()
+    async def list_entities(world_id: str, type: str | None = None, limit: int = MAX_ITEMS) -> dict:
+        """List a world's entities, optionally filtered by entity type (e.g. "wall"). Cut at 50."""
+        effective = max(1, min(int(limit), MAX_ITEMS))
+        args: dict = {"limit": effective, "offset": 0}
+        if type is not None:
+            args["kind"] = type
+        out = await _assistant(world_id, "list_entities", args)
+        entities = out.get("entities", [])
+        total = int(out.get("total", len(entities)))
+        return {"entities": entities, "total": total,
+                "truncated": total > int(out.get("offset", 0)) + len(entities),
+                "offset": out.get("offset", 0), "limit": out.get("limit", effective)}
+
+    @mcp.tool()
+    async def get_entity(world_id: str, entity_id: str) -> dict:
+        """One entity's full record: provenance, confidence, evidence, bounds and stored spec."""
+        return await _assistant(world_id, "get_entity", {"entity_id": entity_id})
+
+    @mcp.tool()
+    async def find(world_id: str, name: str) -> dict:
+        """Find entities by exact or partial name (case-insensitive). Matches are cut at 50."""
+        out = await _assistant(world_id, "find_by_name", {"name": name})
+        matches = out.get("matches", [])
+        return {"query": out.get("query", name), "exact": out.get("exact", 0),
+                **_capped(matches)}
+
+    @mcp.tool()
+    async def measure(world_id: str, kind: str, points: list, scale_state: str | None = None) -> dict:
+        """Measure distance/height/area/elevation_difference between points: value, unit and scale_state.
+
+        The unit is metres ONLY when the world's scale is metric (or the caller declares one);
+        otherwise the value is in model units and scale_state says so.
+        """
+        args: dict = {"kind": kind, "points": points}
+        if scale_state is not None:
+            args["scale_state"] = scale_state
+        return await _assistant(world_id, "measure", args)
+
+    @mcp.tool()
+    async def explain(world_id: str, entity_id: str) -> dict:
+        """Plain-text account of where an entity's facts came from (unrecorded facts stay unknown)."""
+        return await _assistant(world_id, "explain_provenance", {"entity_id": entity_id})
+
+    return mcp
+
+
+def main() -> None:
+    """Run over stdio (the transport a desktop MCP client launches)."""
+    build_server().run()
+
+
+if __name__ == "__main__":
+    main()

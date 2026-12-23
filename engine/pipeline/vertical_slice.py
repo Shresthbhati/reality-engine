@@ -1512,6 +1512,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         from perception.instances.lifting import lift_region_to_3d
         from perception.instances.object_resolution import merge_hypotheses
         from evidence.promote_objects import promote_object_to_entity
+        from world_ir.geometry_data import OBSERVED_POINTS
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
     except ImportError as exc:
         return {**skip, "note": f"optional perception dependencies unavailable: {exc}"}
@@ -1657,7 +1658,9 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     ledger_before = world.metadata.get(LEDGER_KEY)
     promoted = 0
     for cand in candidates:
-        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id])
+        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+        if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
+            promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
         if grounded:
             from perception.detection.grounded_scene import ENTITY_TYPE_BY_LABEL
             from world_ir import EntityType

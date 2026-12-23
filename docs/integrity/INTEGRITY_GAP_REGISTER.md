@@ -16,16 +16,16 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 | ID | Gap | Location | Impact | Priority | Status |
 |---|---|---|---|---|---|
 | IG-A1 | `Observation.confidence` defaulted to `0.5` (fabricated "half-confident") | `world_ir/observations.py:75`, `:115` | Observations with no measurement read as 0.5 confident | P0 | FIXED (→ `Optional[float] = None`; `association._fuse`/`_new_entity` guard None) |
-| IG-A2 | `WorldIR.global_confidence` defaulted to `0.5` | `world_ir/world_v1.py:212`, `:301`, `:364` | World with no measured confidence reads as 0.5 confident | P0 | OPEN (legacy contract — preserve 0.5 on load; new worlds use None) |
-| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:201` | Manufactured precision where none measured | P1 | OPEN (default now `float \| None = None`; `from_dict` keeps absent/null unknown. Blocked: `tests/test_world_ir_v1.py:63` still asserts `0.01` -- file outside card FX04, needs the one-line contract update) |
-| IG-A4 | `make_rigid_transform` default uncertainty `confidence=1.0` | `world_ir/coordinates.py:218` | Transform with no stated confidence reads as certain | P1 | OPEN |
+| IG-A2 | `WorldIR.global_confidence` defaulted to `0.5` | `world_ir/world_v1.py:212`, `:301`, `:364` | World with no measured confidence reads as 0.5 confident | P0 | FIXED (new worlds default None; `from_dict` keeps 0.5 only for files written without the key — legacy contract; `tests/test_no_invented_defaults.py`) |
+| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:201` | Manufactured precision where none measured | P1 | FIXED (default `float \| None = None`; `from_dict` keeps absent/null unknown; `tests/test_world_ir_v1.py:63` now asserts None; `tests/test_no_invented_defaults.py`) |
+| IG-A4 | `make_rigid_transform` default uncertainty `confidence=1.0` | `world_ir/coordinates.py:218` | Transform with no stated confidence reads as certain | P1 | OPEN (re-scoped: `Uncertainty` already defaults to 0.0 = unknown, changed in e2f5e0a6; the card's exact `None` needs `provenance/provenance.py`, outside card FX04) |
 | IG-A5 | `EntityTrack.confidence` default `0.0` | `perception/instances/association.py:84` | Track with no measurements reads as 0.0 (acceptable as "no confidence" initializer, but not a measurement) | P2 | OPEN (kept as initializer) |
-| IG-A6 | `compose.py` `confidence=0.5` on inferred entities/relationships | `world_ir/compose.py:262,267,269` | Manufactured confidence on INFERRED provenance | P1 | OPEN |
+| IG-A6 | `compose.py` `confidence=0.5` on inferred entities/relationships | `world_ir/compose.py:262,267,269` | Manufactured confidence on INFERRED provenance | P1 | FIXED (already None at base since e2f5e0a6; verified by `tests/test_no_invented_defaults.py`) |
 | IG-A7 | `metric_depth_backend` `confidence=0.50` | `perception/depth/metric_depth_backend.py:178` | Scene-statistics prior presented as 0.5 confidence | P1 | OPEN |
-| IG-A8 | `room_semantics.py` `confidence=0.5` | `perception/architecture/room_semantics.py:267,427` | Room semantics with manufactured confidence | P1 | OPEN |
+| IG-A8 | `room_semantics.py` `confidence=0.5` | `perception/architecture/room_semantics.py:267,427` | Room semantics with manufactured confidence | P1 | FIXED (already None at base since e2f5e0a6; verified by `tests/test_no_invented_defaults.py`) |
 | IG-A9 | `trajectories/worldir.py` `confidence=0.5` | `trajectories/worldir.py:72` | Trajectory with "no calibrated confidence" reads as 0.5 | P2 | OPEN |
-| IG-A10 | `attributes.py` `material_confidence = 0.50` | `perception/entities/attributes.py:394` | Material confidence manufactured | P1 | OPEN |
-| IG-A11 | `compose.py:430` `min(s[2].global_confidence ...)` | `world_ir/compose.py:430` | Propagates manufactured 0.5 global confidence | P1 | OPEN |
+| IG-A10 | `attributes.py` `material_confidence = 0.50` | `perception/entities/attributes.py:394` | Material confidence manufactured | P1 | FIXED (None when the material came only from optical colour; no material classifier exists; `tests/test_no_invented_defaults.py`) |
+| IG-A11 | `compose.py:430` `min(s[2].global_confidence ...)` | `world_ir/compose.py:430` | Propagates manufactured 0.5 global confidence | P1 | FIXED (minimum over known values, None if none known; `tests/test_no_invented_defaults.py`) |
 
 **Cross-cutting rule:** `None` = not measured, never `0.5`. `confidence_basis` required whenever `confidence` is not None.
 

@@ -1334,18 +1334,14 @@ export default function World3DViewport({
 
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
-        handleFrameAll();
+        // F frames the selection, or everything when nothing is selected. (1-4 belong to the workstation's views.)
+        if (selectedEntityId) window.dispatchEvent(new CustomEvent("frame-entity", { detail: { id: selectedEntityId } }));
+        else handleFrameAll();
       } else if (e.key === "0") {
         e.preventDefault();
         handleResetCamera();
       } else if (e.key === "b" || e.key === "B") {
         toggleLayer("bounds");
-      } else if (e.key === "1") {
-        toggleLayer("points");
-      } else if (e.key === "2") {
-        toggleLayer("entities");
-      } else if (e.key === "3") {
-        toggleLayer("cameras");
       } else if (e.key === "w" || e.key === "W") {
         toggleLayer("walls");
       } else if (e.key === "t" || e.key === "T") {
@@ -1374,7 +1370,7 @@ export default function World3DViewport({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleFrameAll, handleResetCamera, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity]);
+  }, [handleFrameAll, handleResetCamera, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity, selectedEntityId]);
 
   // Scale bar + axis gizmo (derived from the camera the controller reports)
   const scale = useMemo(() => (camInfo && metersKnown ? niceScale(camInfo.metersPerPx, 110) : null), [camInfo, metersKnown]);
@@ -2037,7 +2033,7 @@ export default function World3DViewport({
             <ZoomOut className="w-4 h-4" />
           </IconButton>
           <div className="my-0.5 h-px w-5" style={{ background: "var(--border)" }} />
-          <IconButton label="Camera frustums [3]" active={layers.cameras} onClick={() => toggleLayer("cameras")}>
+          <IconButton label="Camera frustums" active={layers.cameras} onClick={() => toggleLayer("cameras")}>
             <Camera className="w-4 h-4" />
           </IconButton>
           <IconButton label="Measure [M]" active={isMeasuring} onClick={toggleMeasure}>
@@ -2181,8 +2177,8 @@ export default function World3DViewport({
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                 {([
-                  ["points", "Points [1]", layers.points, () => toggleLayer("points"), Eye],
-                  ["entities", "Entities [2]", layers.entities, () => toggleLayer("entities"), Box],
+                  ["points", "Points", layers.points, () => toggleLayer("points"), Eye],
+                  ["entities", "Entities", layers.entities, () => toggleLayer("entities"), Box],
                   ["walls", "Walls [W]", layers.walls, () => toggleLayer("walls"), Layers],
                   ["topology", "Topology [T]", layers.topology, () => toggleLayer("topology"), Workflow],
                   ["bounds", "Bounds [B]", Boolean(layers.bounds), () => toggleLayer("bounds"), Box],

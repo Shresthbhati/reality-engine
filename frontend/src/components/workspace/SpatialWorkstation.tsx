@@ -502,8 +502,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         setInsightsPref(prev => !(prev ?? insightsModel.hasInsights));
       } else if (e.key === "Escape") {
         handleClearSelection();
-      } else if (e.key.toLowerCase() === "f" && selectedEntityId) {
-        handleFrameEntity(selectedEntityId);
       } else if (e.key === "1") {
         setViewMode("3d");
       } else if (e.key === "2") {
@@ -583,7 +581,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       window.removeEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
       window.removeEventListener("trigger-export", handleTriggerExportEvent as EventListener);
     };
-  }, [selectedEntityId, layout, insightsModel.hasInsights, handleClearSelection, handleFrameEntity, handleExport, dispatch]);
+  }, [layout, insightsModel.hasInsights, handleClearSelection, handleExport, dispatch]);
 
   // First-ever world: the only thing to do is to drop photos.
   if (!propWorldId && !worldsLoading && worlds.length === 0) {

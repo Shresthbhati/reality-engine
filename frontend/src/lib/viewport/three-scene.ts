@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type {
   CamerasPayload,
   WorldIR,
@@ -23,7 +24,8 @@ import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
-import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
+import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV, renderToViewMode } from "./view-model";
+import { entityDisplay } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
 import type { MeasureKind, Vec3 } from "./measure-model";
@@ -73,6 +75,20 @@ export interface ViewportLayers {
 }
 
 export type { HybridRenderMode };
+
+/** Diagonal dark stripes in world space (0.25 m period): "not measured" / "inferred" overlay. */
+function addHatch(mat: THREE.Material) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHatchPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+      .replace("#include <dithering_fragment>",
+        "#include <dithering_fragment>\nif (fract((vHatchPos.x + vHatchPos.y + vHatchPos.z) / 0.25) < 0.4) gl_FragColor.rgb *= 0.45;");
+  };
+  mat.customProgramCacheKey = () => "shell-hatch";
+}
 
 export type RenderMode = ShellRenderMode;
 
@@ -1033,7 +1049,8 @@ export class WorldSceneController {
           : Math.max(0.12, (0.15 + 0.35 * renderWeightFor(conf)) * outlierScale);
 
         const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(size[0], size[1], size[2]),
+          // 1 cm rounded edges; a smaller box cannot take a radius larger than half its thinnest side
+          new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(0.01, Math.min(...size) / 2)),
           new THREE.MeshStandardMaterial({
             roughness: 0.9,
             color: renderColor,
@@ -1055,13 +1072,17 @@ export class WorldSceneController {
           confidence: conf,
           isOversized,
           baseColor,
+          typeColor: renderColor,
+          baseOpacity,
         };
 
         const furniture = e.semantic_labels?.includes("furniture_candidate");
         Object.assign(mesh, shadowFlags(furniture ? "furniture" : e.type.toLowerCase()));
 
         // Add bounding wireframe for structure clarity (openings have higher accent opacity)
-        const wireGeo = new THREE.EdgesGeometry(mesh.geometry);
+        const box = new THREE.BoxGeometry(size[0], size[1], size[2]); // the outline of the plain box, not of the rounding
+        const wireGeo = new THREE.EdgesGeometry(box);
+        box.dispose();
         const wireMat = new THREE.LineBasicMaterial({
           color: renderColor,
           transparent: true,
@@ -1322,17 +1343,7 @@ export class WorldSceneController {
       depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }, this.renderMode === "confidence");
     if (m.hatch) {
-      // diagonal dark stripes in world space (0.25 m period): "not measured" / "inferred" overlay
-      mat.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHatchPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
-          .replace("#include <dithering_fragment>",
-            "#include <dithering_fragment>\nif (fract((vHatchPos.x + vHatchPos.y + vHatchPos.z) / 0.25) < 0.4) gl_FragColor.rgb *= 0.45;");
-      };
-      mat.customProgramCacheKey = () => "shell-hatch";
+      addHatch(mat);
     }
     return mat;
   }
@@ -1626,6 +1637,7 @@ export class WorldSceneController {
     this.refreshShellVisibility();
     this.refreshDimensions();
     this.applyOutdoorMode();
+    this.applyEntityDisplay();
   }
 
   /** Mode visibility x explicit hides x cutaway (a selected entity is always revealed, even a cut-away wall). */
@@ -2092,6 +2104,40 @@ export class WorldSceneController {
     this.updateMeshVisibilities();
   }
 
+  /**
+   * Block, outlined box or nothing, per entity. Touches only what the display choice owns, so the level / isolation /
+   * filter opacities set elsewhere survive a re-run (selection and view-style changes call it directly).
+   */
+  private applyEntityDisplay() {
+    const mode = renderToViewMode(this.renderMode);
+    for (const [eid, mesh] of this.entityMeshes) {
+      const u = mesh.userData;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      const show = entityDisplay(
+        // hasMesh: the viewer loads no per-entity mesh yet, so an entity is at most its bounds
+        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell },
+        mode, this.selectedEntityIds.has(eid),
+      );
+      const block = show === "bounds" && (mode === "realistic" || mode === "clay");
+      mat.visible = show !== "hidden"; // the mesh itself stays as an invisible picking proxy
+      mesh.children.forEach((c) => { c.visible = show !== "hidden" && !block; });
+      if (block === !!u.block) continue;
+      u.block = block;
+      // neutral, unless the uncertainty layer is colouring by confidence
+      u.baseColor = block && !(this.layerVisibility.uncertainty && u.confidence !== null)
+        ? new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace).getHex()
+        : u.typeColor;
+      mat.color.set(u.baseColor);
+      mat.opacity = block ? 1 : u.baseOpacity;
+      // a dimmed block must not hide what is behind it
+      mesh.onBeforeRender = block ? () => { mat.depthWrite = mat.opacity >= 1; } : () => {};
+      if (!block) mat.depthWrite = false;
+      if (block) addHatch(mat);
+      else { mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => ""; }
+      mat.needsUpdate = true;
+    }
+  }
+
   private updateMeshVisibilities() {
     const matchingIsolatedIds = new Set<string>();
     if (this.isolatedSpaceId && this.world && this.world.entities) {
@@ -2149,10 +2195,8 @@ export class WorldSceneController {
       }
 
       if (mesh.userData.coveredByShell && this.layers.shell) {
-        // the shell draws this entity; keep the box only as an invisible picking proxy
+        // the shell draws this entity; applyEntityDisplay keeps the box only as an invisible picking proxy
         mesh.visible = true;
-        mat.visible = false;
-        mesh.children.forEach((c) => { c.visible = false; });
         continue;
       }
 
@@ -2178,7 +2222,7 @@ export class WorldSceneController {
       if (this.isolatedSpaceId) {
         if (matchingIsolatedIds.has(eid)) {
           mesh.visible = true;
-          mat.opacity = isSpaceVolume
+          mat.opacity = mesh.userData.block ? 1 : isSpaceVolume
             ? 0.08
             : Math.max(0.35, (0.35 + 0.45 * conf) * outlierScale);
         } else {
@@ -2187,11 +2231,12 @@ export class WorldSceneController {
         }
       } else {
         mesh.visible = true;
-        mat.opacity = isSpaceVolume
+        mat.opacity = mesh.userData.block ? 1 : isSpaceVolume
           ? 0.05
           : Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
       }
     }
+    this.applyEntityDisplay();
   }
 
   public renderSpatialTopology(selectedEntityId: string | null) {
@@ -2653,7 +2698,7 @@ export class WorldSceneController {
         mesh.visible =
           this.layerVisibility.entities &&
           (!isOversized || this.layerVisibility.oversized);
-        mat.opacity = Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
+        mat.opacity = mesh.userData.block ? 1 : Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
       } else {
         const matches = matchingIds.has(eid);
         if (matches) {
@@ -3048,6 +3093,7 @@ export class WorldSceneController {
     }
 
     this.applyOutdoorMode(); // recolours the selected outdoor part and redraws its outline
+    this.applyEntityDisplay(); // a selected room shows its block
     if (updateCamera && id && !this.entityMeshes.has(id)) this.flyToEntity(id);
     this.renderSpatialTopology(id);
     if (this.transformGizmo && this.transformGizmoEnabled) {

@@ -22,7 +22,7 @@ uvicorn apps.api.main:app --port 8000
 |---|---|---|
 | `REALITY_API_URL` | API base URL; refused if it contains a user name or password (`@`) | `http://127.0.0.1:8000` |
 | `REALITY_API_TOKEN` | bearer token sent to the API | unset |
-| `REALITY_MCP_WRITE` | exactly `1` adds the three write tools below; anything else leaves them out | unset |
+| `REALITY_MCP_WRITE` | exactly `1` adds the write tools below; anything else leaves them out | unset |
 
 The token is only ever sent in the `Authorization` header; it is not printed in tool results or errors.
 
@@ -56,11 +56,21 @@ Claude Desktop / any MCP client that reads a JSON config:
 | `find` | `world_id`, `name` | exact/partial name matches (cut at 50) |
 | `measure` | `world_id`, `kind`, `points` | value, unit, `scale_state` (metres only when the world's scale is metric) |
 | `explain` | `world_id`, `entity_id` | plain-text provenance account |
+| `check` | `world_id` | automated clash, life-safety and recorded-validation results in one list (cut at 50), and `unknown` |
 | `snapshot` | `world_id`, `view="iso"` (`iso`, `top`, `front`, `side`, `custom`), `eye?`, `look_at?`, `version?` | a 1280x720 PNG |
 
 `snapshot` limits: simplified shapes, so textures and curves are not shown and colour should not be judged
 from it. The field of view is 60 degrees. `eye` and `look_at` (`[x, y, z]`, Y up, finite, two different
 points) are required with `view="custom"` and rejected otherwise. A version with no objects is an error.
+
+`check` is automated, on simplified boxes: not a professional or code-compliance review. What it could not
+check is listed under `unknown`. Without a metric scale it gives no lengths and no clearance or life-safety
+results. Validation results exist only where a reconstruction recorded them.
+
+Clashes compare boxes, so no clash is not proof that an edit fits. A scanned object with stored mesh or points is
+not moved by `move` or `rotate` (the preview says so). Furniture added before this change may be stored at the world
+origin: its geometry ids start `geom-cat-` and its box does not surround its position. Moving it repairs that item;
+nothing is migrated.
 
 Unknown data stays unknown: a world without a metric scale answers with `scale_state: "unknown"` and a
 non-metre unit, never a guessed number.
@@ -87,3 +97,16 @@ A plan works once, for 30 minutes, for the user who proposed it, and only while 
 was proposed against; otherwise propose again. Unknown params and numbers that are not finite or are out of range
 are refused. Lengths are metres only when the preview says `units: "m"`. Agent edits are recorded as `GENERATED`
 with unknown confidence; no tool can mark anything observed. `undo` never reverts a person's edit.
+
+## Generators (only with `REALITY_MCP_WRITE=1`)
+
+`create_room`, `create_corridor`, `create_city`, `create_apartment`, `create_building`, `create_district`.
+Sizes are metres; each tool's description lists its limits, which the API enforces. They commit a new version
+at once: there is no preview, and `undo` does not revert them. A world holding captured geometry without a
+metric scale is refused. A world built only by generators still reports `scale_state: "unknown"` until a scale
+measurement is recorded, so `create` (furniture) is refused there until then.
+
+## Instructions for agents
+
+Look first (`list_entities`, `snapshot`). Make one change at a time. Run `check` after each. Never state a size
+that `measure` did not return.

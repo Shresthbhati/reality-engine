@@ -213,7 +213,10 @@ def export_to_blender_script(world: "WorldIR", artifact_store: Optional[Artifact
                 lines.append(f"obj.location = ({pos['x']}, {pos['y']}, {pos['z']})")
             else:
                 dims = _dimensions(geom)
-                lines.append(f"bpy.ops.mesh.primitive_cube_add(size=1.0, location=({pos['x']}, {pos['y']}, {pos['z']}))")
+                lo, hi = geom.bounds_min, geom.bounds_max  # world space
+                at = (pos["x"], pos["y"], pos["z"]) if lo is None or hi is None else (
+                    (lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0)
+                lines.append(f"bpy.ops.mesh.primitive_cube_add(size=1.0, location=({at[0]}, {at[1]}, {at[2]}))")
                 lines.append("obj = bpy.context.active_object")
                 lines.append(f"obj.name = {_py_str(obj_name)}")
                 lines.append(f"obj.dimensions = ({dims[0]}, {dims[1]}, {dims[2]})")

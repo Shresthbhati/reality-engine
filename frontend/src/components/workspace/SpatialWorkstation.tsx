@@ -641,8 +641,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   };
   // phones: collapsed unless asked for, so the viewport keeps the screen
   const insightsOpen = insightsPref ?? (layout !== "mobile" && insightsModel.hasInsights);
-  const sceneOn = layout === "desktop" ? navOpen : drawer === "scene";
-  const inspectorOn = layout === "desktop" || layout === "compact" ? inspectorOpen : drawer === "inspector";
 
   const sceneEl = (
     <SceneTree

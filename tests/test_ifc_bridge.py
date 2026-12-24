@@ -27,7 +27,9 @@ ifcopenshell = pytest.importorskip("ifcopenshell")
 from provenance import Provenance
 from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Vector3
 from world_ir.world_v1 import WorldIR
-from exporters.ifc_bridge import export_world_to_ifc, IFCBridgeError
+from ifcopenshell.util.element import get_psets
+from ifcopenshell.util.unit import calculate_unit_scale, convert_file_length_units
+from exporters.ifc_bridge import export_world_to_ifc, import_ifc_to_world, IFCBridgeError
 
 
 def _world() -> WorldIR:
@@ -456,3 +458,91 @@ class TestIfcExport:
         filled_elements = {rel.RelatedBuildingElement.GlobalId for rel in fill_rels}
         assert doors[0].GlobalId in filled_elements
         assert windows[0].GlobalId in filled_elements
+
+
+def _extent_m(f, ifc_class):
+    """Size in metres of the first `ifc_class` extrusion, read through the file's declared length unit."""
+    scale = calculate_unit_scale(f)
+    solid = f.by_type(ifc_class)[0].Representation.Representations[0].Items[0]
+    points = solid.SweptArea.OuterCurve.Points  # IfcPolyline points in IFC2X3, one coordinate list in IFC4
+    xs, ys = zip(*(points.CoordList if hasattr(points, "CoordList") else [p.Coordinates for p in points]))
+    return tuple(round(v * scale, 6) for v in (max(xs) - min(xs), max(ys) - min(ys), solid.Depth))
+
+
+def _imported_extent(path, entity_id):
+    world = import_ifc_to_world(path)
+    g = world.geometries[world.entities[entity_id].geometry_ids[0]]
+    return tuple(round(v, 6) for v in (g.bounds_max.x - g.bounds_min.x, g.bounds_max.y - g.bounds_min.y,
+                                       g.bounds_max.z - g.bounds_min.z))
+
+
+class TestIfcUnits:
+    @pytest.mark.parametrize("schema", ["IFC4", "IFC2X3"])
+    def test_wall_is_its_true_size_in_the_declared_unit(self, tmp_path, schema):
+        out = tmp_path / "world.ifc"
+        export_world_to_ifc(_world(), out, schema=schema)
+        f = ifcopenshell.open(str(out))
+        assert _extent_m(f, "IfcWall") == (4.0, 0.2, 2.5)
+        assert calculate_unit_scale(f, "AREAUNIT") == 1.0
+        assert calculate_unit_scale(f, "VOLUMEUNIT") == 1.0
+        pset = get_psets(f.by_type("IfcWall")[0])["Pset_WallCommon"]
+        assert pset["GrossSideArea"] == 10.0
+        assert pset["NominalThickness"] == 0.2
+        assert _imported_extent(out, "wall-1") == (4.0, 0.2, 2.5)
+
+    def test_import_honours_millimetres_from_another_tool(self, tmp_path):
+        import ifcopenshell.api as api
+
+        f = api.run("project.create_file", version="IFC4")
+        api.run("root.create_entity", f, ifc_class="IfcProject", name="Other Tool")
+        mm = api.run("unit.add_si_unit", f, unit_type="LENGTHUNIT", prefix="MILLI")
+        api.run("unit.assign_unit", f, units=[mm])
+        storey = api.run("root.create_entity", f, ifc_class="IfcBuildingStorey", name="storey-1 First")
+        storey.Elevation = 3000.0
+        ctx = api.run("context.add_context", f, context_type="Model")
+
+        def element(ifc_class, name, item):
+            e = api.run("root.create_entity", f, ifc_class=ifc_class, name=name)
+            rep = f.createIfcShapeRepresentation(ctx, "Body", "Model", [item])
+            e.Representation = f.createIfcProductDefinitionShape(None, None, [rep])
+
+        def extrusion(profile):
+            origin = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0.0, 0.0, 3000.0)))
+            return f.createIfcExtrudedAreaSolid(profile, origin, f.createIfcDirection((0.0, 0.0, 1.0)), 2500.0)
+
+        corners = [(0.0, 0.0), (4000.0, 0.0), (4000.0, 200.0), (0.0, 200.0), (0.0, 0.0)]
+        element("IfcWall", "w1 Wall", extrusion(f.createIfcArbitraryClosedProfileDef(
+            "AREA", None, f.createIfcPolyline([f.createIfcCartesianPoint(p) for p in corners]))))
+        centre = f.createIfcAxis2Placement2D(f.createIfcCartesianPoint((500.0, 500.0)))
+        element("IfcColumn", "c1 Column", extrusion(f.createIfcRectangleProfileDef("AREA", None, centre, 300.0, 300.0)))
+        points = f.createIfcCartesianPointList3D([(0.0, 0.0, 0.0), (1000.0, 0.0, 0.0), (0.0, 800.0, 750.0)])
+        element("IfcBuildingElementProxy", "m1 Mesh", f.createIfcTriangulatedFaceSet(points, None, None, [(1, 2, 3)]))
+        out = tmp_path / "other.ifc"
+        f.write(str(out))
+
+        assert _imported_extent(out, "w1") == (4.0, 0.2, 2.5)
+        assert _imported_extent(out, "c1") == (0.3, 0.3, 2.5)
+        assert _imported_extent(out, "m1") == (1.0, 0.8, 0.75)
+        world = import_ifc_to_world(out)
+        assert world.entities["storey-1"].custom_properties["elevation_m"] == 3.0
+        assert world.geometries["geom-w1"].bounds_min.z == 3.0
+        assert max(x for x, _ in world.entities["w1"].custom_properties["boundary_polygon_2d"]) == 4.0
+        assert max(v[0] for v in world.entities["m1"].custom_properties["vertices"]) == 1.0
+
+    def test_import_reads_earlier_exports_that_declared_mm_but_held_metres(self, tmp_path):
+        out = tmp_path / "world.ifc"
+        export_world_to_ifc(_world(), out)
+        f = ifcopenshell.open(str(out))
+        (length,) = [u for u in f.by_type("IfcSIUnit") if u.UnitType == "LENGTHUNIT"]
+        length.Prefix = "MILLI"
+        f.by_type("IfcProject")[0].Description = "scale_kind=metric; units=metres"  # what those files carried
+        f.write(str(out))
+        assert _imported_extent(out, "wall-1") == (4.0, 0.2, 2.5)
+
+    def test_import_honours_mm_when_a_current_export_is_converted(self, tmp_path):
+        out = tmp_path / "world.ifc"
+        export_world_to_ifc(_world(), out)
+        converted = convert_file_length_units(ifcopenshell.open(str(out)), "MILLIMETER")
+        converted.write(str(out))
+        assert calculate_unit_scale(ifcopenshell.open(str(out))) == 0.001
+        assert _imported_extent(out, "wall-1") == (4.0, 0.2, 2.5)

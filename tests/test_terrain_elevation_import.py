@@ -29,7 +29,7 @@ META = {
 
 
 def _write_geotiff(path, arr=ARR, *, with_geotags=True, with_crs=True, nodata="-9999",
-                   scale=(30.0, 30.0, 0.0)):
+                   scale=(30.0, 30.0, 0.0), mode="F", raster_type=None):
     # Pillow infers an unknown TIFF tag type as UNDEFINED, which cannot carry
     # the DOUBLE pixel-scale / tiepoint values, so set the tag types
     # explicitly (12 = DOUBLE, 3 = SHORT, 2 = ASCII in the TIFF spec).
@@ -40,12 +40,16 @@ def _write_geotiff(path, arr=ARR, *, with_geotags=True, with_crs=True, nodata="-
         ifd[33922] = (0, 0, 0, 500000.0, 4000000.0, 0)  # ModelTiepointTag
         ifd.tagtype[33922] = 12
     if with_crs:
-        ifd[34735] = (1, 1, 0, 1, 3072, 0, 1, 32633)  # GeoKeyDirectory: EPSG:32633
+        if raster_type is None:
+            ifd[34735] = (1, 1, 0, 1, 3072, 0, 1, 32633)  # GeoKeyDirectory: EPSG:32633
+        else:
+            # Second key: RasterTypeGeoKey 1025 (1=PixelIsArea, 2=PixelIsPoint).
+            ifd[34735] = (1, 1, 0, 2, 3072, 0, 1, 32633, 1025, 0, 1, raster_type)
         ifd.tagtype[34735] = 3
     if nodata is not None:
         ifd[42113] = str(nodata)  # GDAL_NODATA
         ifd.tagtype[42113] = 2
-    Image.fromarray(arr, mode="F").save(str(path), tiffinfo=ifd)
+    Image.fromarray(arr, mode=mode).save(str(path), tiffinfo=ifd)
     return path
 
 
@@ -160,4 +164,24 @@ def test_non_tiff_tile_is_refused(tmp_path):
     Image.fromarray(np.zeros((2, 3), dtype=np.uint8)).save(str(path))
 
     with pytest.raises(ValueError):
+        import_elevation_tile_geotiff(path, **META)
+
+
+def test_palette_mode_tile_is_refused(tmp_path):
+    # Mode "P" values are palette indices (0..5 here), not heights; importing
+    # them as elevations would be silent corruption.
+    arr = np.array([[0, 1, 2], [3, 4, 5]], dtype=np.uint8)
+    path = _write_geotiff(tmp_path / "palette.tif", arr=arr, mode="P")
+
+    with pytest.raises(ValueError, match="mode"):
+        import_elevation_tile_geotiff(path, **META)
+
+
+def test_pixel_is_point_tile_is_refused(tmp_path):
+    # RasterTypeGeoKey 1025 = 2 (PixelIsPoint): tiepoint refers to a pixel
+    # centre, not a pixel corner, so PixelIsArea bounds would be off by
+    # half a cell. Refused rather than silently misplacing the tile.
+    path = _write_geotiff(tmp_path / "point.tif", raster_type=2)
+
+    with pytest.raises(ValueError, match="PixelIsPoint|1025"):
         import_elevation_tile_geotiff(path, **META)

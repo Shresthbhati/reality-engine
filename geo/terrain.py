@@ -83,6 +83,7 @@ def import_elevation_tile_geotiff(
     grid and invalid values are refused. Nothing is invented: a tile without
     ModelPixelScale/ModelTiepoint georeferencing, without a stated EPSG CRS
     (GeoKey 2048/3072), or without a GDAL_NODATA value is refused.
+    Palette/indexed tiles and PixelIsPoint tiles are also refused.
 
     Raster order is preserved exactly as in the file (row 0 first, as
     written). ``bounds`` is the file-CRS extent (west, south, east, north)
@@ -134,9 +135,15 @@ def import_elevation_tile_geotiff(
         tags = image.tag_v2
         raw = np.asarray(image)
         samples = tags.get(277)  # SamplesPerPixel
-        if samples not in (None, 1) or raw.ndim != 2 or raw.dtype.kind not in "fiu":
+        if (
+            image.mode not in ("F", "I", "I;16", "I;16B", "I;16L", "L")
+            or samples not in (None, 1)
+            or raw.ndim != 2
+            or raw.dtype.kind not in "fiu"
+        ):
             raise ValueError(
-                f"{tile_path}: elevation tile must be single-band numeric data, "
+                f"{tile_path}: elevation tile must be single-band numeric data "
+                "in a numeric mode (F, I, I;16, I;16B, I;16L, L), "
                 f"got mode {image.mode!r} with shape {raw.shape}"
             )
         elevation = np.array(raw, dtype=np.float64)
@@ -171,6 +178,7 @@ def import_elevation_tile_geotiff(
             )
 
         epsg: int | None = None
+        raster_type: int | None = None
         geokeys = tags.get(34735)  # GeoKeyDirectoryTag
         if geokeys is not None and len(geokeys) >= 4:
             for index in range(int(geokeys[3])):
@@ -178,10 +186,26 @@ def import_elevation_tile_geotiff(
                 if offset + 3 >= len(geokeys):
                     break
                 key_id, location, count, value = (int(v) for v in geokeys[offset : offset + 4])
+                if location == 0 and count == 1 and key_id == 1025:
+                    if raster_type is not None and raster_type != value:
+                        raise ValueError(
+                            f"{tile_path}: GeoTIFF states conflicting raster-type keys; refusing to pick one"
+                        )
+                    raster_type = value
                 if location == 0 and count == 1 and key_id in (2048, 3072) and value not in (0, 32767):
                     if epsg is not None and epsg != value:
                         raise ValueError(f"{tile_path}: GeoTIFF states conflicting CRS keys; refusing to pick one")
                     epsg = value
+        if raster_type == 2:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF is PixelIsPoint (RasterTypeGeoKey 1025=2); "
+                "refusing to misplace it by half a cell with PixelIsArea bounds"
+            )
+        if raster_type is not None and raster_type != 1:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF RasterTypeGeoKey 1025 is {raster_type}, "
+                "not PixelIsArea (1); refusing to guess the placement"
+            )
         if epsg is None:
             raise ValueError(
                 f"{tile_path}: GeoTIFF does not state an EPSG CRS (GeoKey 2048/3072); "

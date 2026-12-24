@@ -124,10 +124,13 @@ def ifc_centres(world):
     scale = ifcopenshell.util.unit.calculate_unit_scale(model)
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
+    # the door is PART_OF its wall, so the exporter aggregates it and the wall's own void would cut it away
+    settings.set("disable-opening-subtractions", True)
     out = {}
-    for element in [*model.by_type("IfcWall"), *model.by_type("IfcDoor")]:
+    names = {"IfcWall": "wall", "IfcDoor": "door", "IfcOpeningElement": "void"}
+    for element in [e for kind in names for e in model.by_type(kind)]:
         verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
-        out["door" if element.is_a("IfcDoor") else "wall"] = [
+        out[names[element.is_a()]] = [
             v / scale for v in centre([verts[i:i + 3] for i in range(0, len(verts), 3)])]
     return out
 
@@ -151,6 +154,8 @@ def check_everywhere(world, store, frame, ends, door):
     for name, centres in (("gltf", gltf_centres(world, store)), ("ifc", ifc_centres(world))):
         for eid in ("wall", "door"):
             assert centres[eid] == pytest.approx(want[eid], abs=1e-3), (name, eid)
+        if name == "ifc" and frame == "z":  # the IFC cut is built z-up only (exporters/ifc_bridge.py)
+            assert centres["void"] == pytest.approx(want["door"], abs=1e-3)
 
 
 def _uris(world):
@@ -220,7 +225,7 @@ async def test_replies_undo_redo_confirm_and_the_changed_entity_rule(client, tmp
                 for eid in ("wall", "door")}
 
     def ask(args):
-        return client.post(f"/api/worlds/{wid}/assistant/tools", json={
+        return client.post(f"/api/worlds/{wid}/assistant/call", json={
             "tool": "propose_edit", "args": {"operation": {"op": "entity_command", **args}}})
 
     # a payload that cannot be read is not moved, and both kinds of reply say so

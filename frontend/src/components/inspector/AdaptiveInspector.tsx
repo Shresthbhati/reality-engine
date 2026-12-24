@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import type { CamerasPayload, Entity, Geometry, WorldIR } from "@/types/worldir";
 import { buildEntityEvidenceGallery } from "@/lib/studio/evidence-gallery-model";
+import EvidenceBadge from "@/components/ui/EvidenceBadge";
 import {
   buildEntityEvidence, fmtConfidence, NOT_RECORDED, type DomainHypothesesEvidence,
 } from "@/lib/viewport/inspector-evidence-model";
@@ -679,27 +680,7 @@ function EntityDetails({
             <div className="flex items-center gap-1.5 min-w-0">
               <h2 className="truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]" title={title}>{title}</h2>
               {entity.provenance && (
-                <span
-                  className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider"
-                  style={{
-                    background:
-                      entity.provenance.toUpperCase() === "OBSERVED"
-                        ? "var(--success-subtle)"
-                        : entity.provenance.toUpperCase() === "INFERRED"
-                          ? "var(--warning-subtle)"
-                          : "var(--bg-elevated)",
-                    color:
-                      entity.provenance.toUpperCase() === "OBSERVED"
-                        ? "var(--success)"
-                        : entity.provenance.toUpperCase() === "INFERRED"
-                          ? "var(--warning)"
-                          : "var(--text-secondary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                  title={PROVENANCE_WORDS[entity.provenance.toUpperCase()] ?? entity.provenance}
-                >
-                  {entity.provenance.toLowerCase()}
-                </span>
+                <EvidenceBadge provenance={entity.provenance} className="text-[9px]" />
               )}
             </div>
             <p className="truncate text-[12px] text-[var(--text-secondary)]">{subtitle}</p>

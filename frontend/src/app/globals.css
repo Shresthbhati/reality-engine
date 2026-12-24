@@ -49,6 +49,12 @@
   --conf-high: #4caf62;
   --conf-low: #e0524a;
   --conf-unknown: #6b7068;
+  /* Evidence state badges (36_UI_SPEC.md §5): >= 4.5:1 on --bg-base and --bg-surface. */
+  --ev-strong: #7fb069;
+  --ev-muted: #8fa8a8;
+  --ev-accent: #c58a60;
+  --ev-neutral: #b0b4a8;
+  --ev-warn: #e0a458;
   --border-strong: #757b6e;
   --on-error: #0e1013;
 
@@ -97,6 +103,12 @@
 
   --conf-high: #237a3a;
   --conf-low: #c93c34;
+  /* Evidence state badges (36_UI_SPEC.md §5): >= 4.5:1 on --bg-base and --bg-surface. */
+  --ev-strong: #176f3c;
+  --ev-muted: #2e6070;
+  --ev-accent: #8a4f2a;
+  --ev-neutral: #464b5a;
+  --ev-warn: #8a5000;
 }
 
 @media (prefers-color-scheme: light) {
@@ -139,6 +151,12 @@
 
     --conf-high: #237a3a;
     --conf-low: #c93c34;
+    /* Evidence state badges (36_UI_SPEC.md §5): >= 4.5:1 on --bg-base and --bg-surface. */
+    --ev-strong: #176f3c;
+    --ev-muted: #2e6070;
+    --ev-accent: #8a4f2a;
+    --ev-neutral: #464b5a;
+    --ev-warn: #8a5000;
   }
 }
 

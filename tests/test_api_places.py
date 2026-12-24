@@ -271,7 +271,7 @@ def test_world_place(env):
     _borders(env)
     wid = _world(env, "here")
     body = env.c.get(f"/api/worlds/{wid}/place").json()
-    assert body["position"] == {"lat": IN_D1[0], "lon": IN_D1[1], "accuracy_m": None}
+    assert body["position"] == {"lat": IN_D1[0], "lon": IN_D1[1], "accuracy_m": None, "from": "world"}
     assert body["physical"] == [{"kind": "world", "id": wid, "name": "here"}]
     assert [(m["level"], m["status"]) for m in body["administrative"]] == [(2, "uncertain"), (1, "uncertain")]
     _assert_attributed(body["administrative"][0]["candidates"][0]["source"])
@@ -288,3 +288,55 @@ def test_world_without_a_position(env):
 def test_world_place_with_nothing_imported(env):
     body = env.c.get(f"/api/worlds/{_world(env, 'here')}/place").json()
     assert body["administrative"] == [] and body["reason"] == "no boundary data imported"
+
+
+# -- a world placed through its site (PL04-ANCHOR) ----------------------------
+
+
+def _anchored_site(env, world_id, *, anchor=True, accuracy_m=10.0, **placement) -> str:
+    site = env.c.post("/api/sites", json={"name": "s"}).json()["id"]
+    r = env.c.post(f"/api/sites/{site}/placements", json={"world_id": world_id, "cell_x": 0, "cell_z": 0, **placement})
+    assert r.status_code == 201, r.text
+    if anchor:
+        r = env.c.put(f"/api/sites/{site}/anchor", json={"lat": IN_D1[0], "lon": IN_D1[1], "rotation_deg": 90,
+                                                          "accuracy_m": accuracy_m})
+        assert r.status_code == 200, r.text
+    return site
+
+
+def test_a_world_takes_its_position_from_its_site_anchor(env):
+    _borders(env)
+    wid = _world(env, "placed", position=None)
+    # grid x = 30 km "east", z = 0; the grid is turned 90 deg clockwise, so that is 30 km SOUTH of the anchor
+    site = _anchored_site(env, wid, offset_x_m=30_000 - 25, offset_z_m=-25)
+    body = env.c.get(f"/api/worlds/{wid}/place").json()
+    pos = body["position"]
+    assert (pos["from"], pos["site_id"], pos["accuracy_m"]) == ("site_anchor", site, 10.0)
+    assert pos["lon"] == pytest.approx(IN_D1[1], abs=1e-4) and pos["lat"] == pytest.approx(IN_D1[0] - 0.2707, abs=1e-3)
+    assert body["administrative"][0]["place"]["id"] == D1 and body["administrative"][0]["status"] == "inside"
+    listed = env.c.get(f"/api/places/{D1}/worlds").json()
+    assert [(w["id"], w["status"]) for w in listed["worlds"]] == [(wid, "inside")]
+
+
+def test_the_worlds_own_position_wins(env):
+    wid = _world(env, "own")
+    _anchored_site(env, wid, offset_x_m=30_000)
+    pos = env.c.get(f"/api/worlds/{wid}/place").json()["position"]
+    assert (pos["from"], pos["lat"], pos["lon"]) == ("world", *IN_D1)
+
+
+@pytest.mark.parametrize("sites", [["anchored", "anchored"], ["anchored", "bare"], ["bare"], ["cleared"]])
+def test_no_guess_without_exactly_one_anchored_site(env, sites):
+    _borders(env)
+    wid = _world(env, "w", position=None)
+    for kind in sites:
+        site = _anchored_site(env, wid, anchor=kind != "bare")
+        if kind == "cleared":
+            assert env.c.delete(f"/api/sites/{site}").status_code == 204
+    body = env.c.get(f"/api/worlds/{wid}/place").json()
+    assert (body["position"], body["administrative"], body["reason"]) == (None, [], "not placed on the map")
+    assert env.c.get(f"/api/places/{D1}/worlds").json()["total"] == 0
+
+
+def test_resolve_refuses_an_overflowing_accuracy(env):
+    assert _resolve(env, accuracy_m="1e999").status_code == 422

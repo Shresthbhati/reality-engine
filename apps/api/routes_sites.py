@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -233,16 +233,28 @@ class AnchorIn(BaseModel):
     lat: float = Field(ge=-90, le=90, **_F)
     lon: float = Field(ge=-180, le=180, **_F)
     rotation_deg: float = Field(default=0.0, **_F)
+    accuracy_m: float | None = Field(default=None, ge=0, **_F)  # radius the position is good to
+    source: Literal["manual", "exif_gps", "gnss", "survey"] = "manual"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _echoable(cls, data):
+        """A 422 repeats the input, and JSON cannot carry Infinity or NaN (the reply became a 500): pass them as text."""
+        if not isinstance(data, dict):
+            return data
+        return {k: str(v) if isinstance(v, float) and not math.isfinite(v) else v for k, v in data.items()}
 
 
 def _anchor_dict(a: SiteAnchor | None) -> dict | None:
-    return None if a is None else {"lat": a.lat, "lon": a.lon, "rotation_deg": a.rotation_deg}
+    return None if a is None else {"lat": a.lat, "lon": a.lon, "rotation_deg": a.rotation_deg,
+                                   "accuracy_m": a.accuracy_m, "source": a.source or "manual"}
 
 
 @sites.get("/{site_id}/anchor")
 async def get_anchor(site_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     await _site_or_404(db, site_id)
-    return _anchor_dict(await db.get(SiteAnchor, site_id)) or {"lat": None, "lon": None, "rotation_deg": None}
+    return _anchor_dict(await db.get(SiteAnchor, site_id)) or dict.fromkeys(
+        ("lat", "lon", "rotation_deg", "accuracy_m", "source"))
 
 
 @sites.put("/{site_id}/anchor")
@@ -251,10 +263,12 @@ async def put_anchor(site_id: str, body: AnchorIn, db: AsyncSession = Depends(ge
     rot = body.rotation_deg % 360.0
     a = await db.get(SiteAnchor, site_id)
     if a is None:
-        a = SiteAnchor(site_id=site_id, lat=body.lat, lon=body.lon, rotation_deg=rot)
+        a = SiteAnchor(site_id=site_id, lat=body.lat, lon=body.lon, rotation_deg=rot,
+                       accuracy_m=body.accuracy_m, source=body.source)
         db.add(a)
     else:
         a.lat, a.lon, a.rotation_deg, a.updated_at = body.lat, body.lon, rot, utcnow()
+        a.accuracy_m, a.source = body.accuracy_m, body.source
     await db.commit()
     return _anchor_dict(a)
 

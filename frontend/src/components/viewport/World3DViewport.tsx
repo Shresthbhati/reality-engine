@@ -123,7 +123,8 @@ const ClashDetectionPanel = dynamic(() => import("@/components/studio/ClashDetec
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-const SectionDrawingModal = dynamic(() => import("@/components/studio/SectionDrawingModal").then((m) => m.SectionDrawingModal), { ssr: false });
+import AnalyzeDrawer, { SectionDrawingModal } from "@/components/studio/AnalyzeDrawer";
+import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 const TakeoffScheduleModal = dynamic(() => import("@/components/studio/TakeoffScheduleModal").then((m) => m.TakeoffScheduleModal), { ssr: false });
 const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
 const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
@@ -385,6 +386,22 @@ export default function World3DViewport({
     }
   }, [world]);
 
+  // The Analyze drawer: the studio store holds which tool is open, this component holds the tool's data.
+  const drawer = useStudioStore((s) => s.drawer);
+  const openDrawer = useCallback((tool: Exclude<DrawerTool, null>) => useStudioStore.getState().dispatch({ type: "openDrawer", tool }), []);
+  /** Opens `tool`, or closes it when it is already open; returns whether it is now open. */
+  const toggleDrawer = useCallback((tool: Exclude<DrawerTool, null>) => {
+    const { drawer: current, dispatch } = useStudioStore.getState();
+    dispatch(current === tool ? { type: "closeDrawer" } : { type: "openDrawer", tool });
+    return current !== tool;
+  }, []);
+  // Leaving the 3D view drops these tools' data, so their drawer closes with it.
+  useEffect(() => () => {
+    const { drawer: current, dispatch } = useStudioStore.getState();
+    const mine: DrawerTool[] = ["drawings", "quantities", "clash", "life-safety", "thermal", "surface-quality", "services"];
+    if (mine.includes(current)) dispatch({ type: "closeDrawer" });
+  }, []);
+
   // MEP Facility Topology state and handlers
   const [showMepTopology, setShowMepTopology] = useState(false);
   const [mepTopology, setMepTopology] = useState<MepFacilityTopology | null>(null);
@@ -516,7 +533,7 @@ export default function World3DViewport({
   }, []);
 
   // Architectural Section & Elevation Drawings state
-  const [showSectionDrawings, setShowSectionDrawings] = useState(false);
+  const showSectionDrawings = drawer === "drawings";
   const [showTakeoffModal, setShowTakeoffModal] = useState(false);
   const [showLifeSafetyModal, setShowLifeSafetyModal] = useState(false);
   const [showThermalModal, setShowThermalModal] = useState(false);
@@ -1916,14 +1933,13 @@ export default function World3DViewport({
         )}
 
         {/* Architectural Section & Elevation Drawings Modal */}
-        {showSectionDrawings && (
+        <AnalyzeDrawer tool="drawings" title="Drawings">
           <SectionDrawingModal
             worldId={world?.id ?? ""}
             projectName={world?.name || "Architectural Reality Model"}
             isOpen={showSectionDrawings}
-            onClose={() => setShowSectionDrawings(false)}
           />
-        )}
+        </AnalyzeDrawer>
 
         {/* Surface Quality & ASTM E1155 Panel Overlay */}
         {showSurfaceQuality && (
@@ -2088,7 +2104,7 @@ export default function World3DViewport({
               <IconButton
                 label="Architectural Sections & Elevations (DXF/SVG)"
                 active={showSectionDrawings}
-                onClick={() => setShowSectionDrawings(true)}
+                onClick={() => openDrawer("drawings")}
               >
                 <FileText className="w-4 h-4 text-accent" />
               </IconButton>

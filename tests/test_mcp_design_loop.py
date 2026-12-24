@@ -106,3 +106,13 @@ async def test_generators_are_write_tools_and_check_is_not(monkeypatch):
             with pytest.raises(ToolError, match="world_id"):
                 await server.call_tool(tool, {"world_id": "wld_1/archive#", **args})
     assert sent == []
+
+
+async def test_unreachable_api_does_not_reveal_the_server_address():
+    def refuse(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse), base_url="http://secret-host:9000") as http:
+        with pytest.raises(ToolError, match="unreachable") as caught:
+            await build_server(client=http).call_tool("list_worlds", {})
+    assert "secret-host" not in str(caught.value) and "9000" not in str(caught.value)

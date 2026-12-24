@@ -272,7 +272,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
             results += [{"source": "validation", **{k: f.get(k) for k in keys}} for f in recorded["findings"]]
 
         capped = _capped(results)
-        return {"note": "Automated checks only, on simplified boxes; not a professional or code-compliance review.",
+        return {"note": "These are automated checks on simplified boxes, not a professional or code-compliance review.",
                 "scale_state": "metric" if metric else "unknown", "results": capped.pop("items"), **capped,
                 "unknown": unknown}
 

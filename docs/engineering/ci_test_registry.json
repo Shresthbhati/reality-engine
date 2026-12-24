@@ -1173,6 +1173,26 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_api_places.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "fastapi",
+    "greenlet"
+   ],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_api_site_compose.py",
    "gpu": false,
    "lanes": [
@@ -1300,6 +1320,28 @@
     "aiosqlite",
     "fastapi",
     "sqlalchemy"
+   ],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_arc_walls.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "ifcopenshell",
+    "trimesh"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "ifcopenshell",
+    "trimesh"
    ],
    "slow": false
   },
@@ -2141,7 +2183,7 @@
    "slow": false
   },
   {
-   "area": "-",
+   "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -5151,6 +5193,22 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_furniture_fit.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "synthetic",
    "category": "unit",
    "collected_in_default_run": true,
@@ -5383,6 +5441,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_gltf_appearance_texture.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_gltf_exporter.py",
    "gpu": false,
    "lanes": [
@@ -5487,6 +5561,22 @@
     "south_building"
    ],
    "file": "tests/test_golden_world_suite.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "evidence",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_gps_track_import.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -5775,6 +5865,26 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_ifc_schema_validation.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "ifcopenshell"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "ifcopenshell"
+   ],
+   "slow": false
+  },
+  {
    "area": "evidence",
    "category": "unit",
    "collected_in_default_run": true,
@@ -5804,6 +5914,25 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
+   "slow": false
+  },
+  {
+   "area": "geo",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_import_places.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "alembic"
+   ],
    "slow": false
   },
   {
@@ -6937,6 +7066,25 @@
    "slow": false
   },
   {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_mcp_server.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "fastapi",
+    "mcp"
+   ],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -7437,6 +7585,22 @@
    "gpu": false,
    "lanes": [
     "core",
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_model_lifecycle.py",
+   "gpu": false,
+   "lanes": [
     "full"
    ],
    "native_engine": false,
@@ -8048,6 +8212,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_no_invented_defaults.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_non_manhattan_rooms.py",
    "gpu": false,
    "lanes": [
@@ -8130,6 +8310,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_object_pipeline_e2e.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_object_points_kept.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -9277,6 +9473,38 @@
     "fastapi",
     "sqlalchemy"
    ],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_place_resolver.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_places_model.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
    "slow": false
   },
   {
@@ -11593,6 +11821,22 @@
    "slow": false
   },
   {
+   "area": "-",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_site_anchor_suggest.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "perception",
    "category": "unit",
    "collected_in_default_run": true,
@@ -13055,6 +13299,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_terrain_analysis.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "geo",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_terrain_elevation_import.py",
    "gpu": false,
    "lanes": [
     "full"

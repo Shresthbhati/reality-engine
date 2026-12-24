@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
+from perception.architecture.furniture_fit import attach_furniture_fits  # noqa: F401 -- for apps.api, which may not import perception
 from perception.instances.furniture_from_detections import FurnitureDetection, _canon
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"

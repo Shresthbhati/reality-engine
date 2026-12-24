@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
+from perception import model_registry
+
 
 class TechnologySubsystem(str, Enum):
     """Seven specialist subsystems for spatial intelligence."""
@@ -54,6 +56,11 @@ class TechnologyDescriptor:
         "accuracy_or_iou",
         "failure_rate",
     )
+
+    @property
+    def lifecycle(self) -> str:
+        """The one lifecycle word, read from perception/model_registry.py."""
+        return model_registry.lifecycle(self.id).state
 
 
 #: Authoritative 50 Technologies Registry

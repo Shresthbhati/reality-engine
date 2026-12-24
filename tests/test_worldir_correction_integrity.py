@@ -373,9 +373,23 @@ def test_api_commit_persists_a_complete_record_and_flags_stale_exports(client, t
 
         async with db_mod.get_sessionmaker()() as db:
             db.add(ExportRecord(id="exp_test0001", world_id=wid, version_id=v0, format="glb", size_bytes=1))
+            db.add(ExportRecord(id="exp_test0002", world_id=wid, version_id=v0, format="obj", artifact_uri="sha256://ab12"))
+            await db.commit()
+
+    async def _drop_second_export():
+        import apps.api.db as db_mod
+        from apps.api.models import ExportRecord
+
+        async with db_mod.get_sessionmaker()() as db:
+            await db.delete(await db.get(ExportRecord, "exp_test0002"))
             await db.commit()
 
     asyncio.run(_export())
+    listed = {a["artifact_id"]: a for a in client.get(f"/api/worlds/{wid}/derived-artifacts").json()["artifacts"]}
+    assert listed["exp_test0002"]["download_url"] == f"/api/worlds/{wid}/export/ab12/download?format=obj"
+    assert listed["exp_test0001"]["download_url"] is None  # no stored file: no link that would fail
+    assert all(a["created_at"].endswith("+00:00") for a in listed.values())
+    asyncio.run(_drop_second_export())
     before = client.get(f"/api/worlds/{wid}/derived-artifacts").json()
     assert before["stale_count"] == 0 and before["artifacts"][0]["built_from_version_id"] == v0
     res = _commit(client, wid, changes={"name": "Barn"}).json()

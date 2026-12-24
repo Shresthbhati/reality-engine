@@ -198,7 +198,7 @@ class Measurement:
     """
     value: float
     unit: str  # SI units only (meter, kg, second, etc.)
-    precision: float = 0.01  # Standard deviation or margin of error (legacy)
+    precision: float | None = None  # Standard deviation or margin of error (legacy); None = not measured
     timestamp: float | None = None
     provenance: Provenance = Provenance.UNKNOWN
     confidence: float | None = None
@@ -227,7 +227,7 @@ class Measurement:
         return Measurement(
             value=data["value"],
             unit=data["unit"],
-            precision=data.get("precision", 0.01),
+            precision=data.get("precision"),  # absent/null stays unknown: never a substituted 0.01
             timestamp=data.get("timestamp"),
             provenance=Provenance(data.get("provenance", Provenance.UNKNOWN.value)),
             confidence=float(data["confidence"]) if data.get("confidence") is not None else None,

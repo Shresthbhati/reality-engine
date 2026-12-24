@@ -124,6 +124,11 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const buildModalOpen = tool === "build";
   const queryPanelOpen = tool === "query";
   const evidencePanelOpen = tool === "evidence";
+  // Once opened, these two stay mounted (hidden) so typed text survives switching tools.
+  const [queryOpened, setQueryOpened] = useState(false);
+  const [evidenceOpened, setEvidenceOpened] = useState(false);
+  if (queryPanelOpen && !queryOpened) setQueryOpened(true);
+  if (evidencePanelOpen && !evidenceOpened) setEvidenceOpened(true);
   // a persisted evidence-run WorldIR shown in the viewport; a CANDIDATE, never the committed world (DESIGN_DECISIONS section 7)
   const [evidenceView, setEvidenceView] = useState<{ runId: string; world: WorldIR } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -441,6 +446,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     setAddPhotosOpen(false);
     setHiddenIds(new Set());
     setBrowseOpen(false);
+    setQueryOpened(false);
+    setEvidenceOpened(false);
   }
 
   // Undo/Redo studio history state
@@ -937,19 +944,23 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             </div>
           )}
 
-          {queryPanelOpen && (
-            <QueryPanel
-              worldId={worldId}
-              selectedEntityId={selectedEntityId}
-              onClose={() => dispatch({ type: "closeDrawer" })}
-              onSelectEntity={handleSelectEntity}
-              onFrameEntity={handleFrameEntity}
-            />
+          {queryOpened && (
+            <div hidden={!queryPanelOpen}>
+              <QueryPanel
+                worldId={worldId}
+                selectedEntityId={selectedEntityId}
+                onClose={() => dispatch({ type: "closeDrawer" })}
+                onSelectEntity={handleSelectEntity}
+                onFrameEntity={handleFrameEntity}
+              />
+            </div>
           )}
 
           {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => dispatch({ type: "closeSheet" })} />}
-          {evidencePanelOpen && (
-            <EvidenceRunPanel worldId={worldId} onClose={() => dispatch({ type: "closeDrawer" })} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+          {evidenceOpened && (
+            <div hidden={!evidencePanelOpen}>
+              <EvidenceRunPanel worldId={worldId} onClose={() => dispatch({ type: "closeDrawer" })} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+            </div>
           )}
           {evidenceView && (
             <div role="status" className="absolute top-2 left-1/2 -translate-x-1/2 z-20 text-xs rounded px-3 py-1 flex gap-3 items-center"

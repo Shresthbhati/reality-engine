@@ -6,6 +6,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import StateBlock from "@/components/ui/StateBlock";
 import { isApiError, listWorlds } from "@/lib/api";
 import { apiGet, apiPost } from "@/lib/api/client";
+import { downloadArtifact } from "@/lib/api/download";
 import { useApi } from "@/lib/api/hooks";
 import { mergeDeliveries, type ExportItem, type ShareItem } from "@/lib/deliveries/deliveries-model";
 
@@ -41,6 +42,7 @@ const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() :
 export default function DeliveriesPage() {
   const { data, error, refetch } = useApi(load, []);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   // an old /reports/:id link arrives as ?report=
   useEffect(() => {
@@ -58,12 +60,22 @@ export default function DeliveriesPage() {
     }
   };
 
+  const download = async (url: string, filename: string) => {
+    setDownloadError(null);
+    try {
+      await downloadArtifact(url, filename);
+    } catch (e) {
+      setDownloadError(say(e));
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Deliveries" />
       <div className="flex-1 space-y-3 overflow-auto p-6 text-xs">
         {report && <StateBlock kind="partial" title={`Report ${report} cannot be shown`} reason="The API does not list or serve reports." />}
         {revokeError && <StateBlock kind="error" title="The link was not revoked" reason={revokeError} />}
+        {downloadError && <StateBlock kind="error" title="The file was not downloaded" reason={downloadError} />}
         {error ? (
           <StateBlock kind="error" title="Could not load deliveries" reason={say(error)} action={{ label: "Retry", onClick: refetch }} />
         ) : !data ? (
@@ -91,6 +103,9 @@ export default function DeliveriesPage() {
                       <td className="pr-3">{r.status}</td>
                       <td className="space-x-2 whitespace-nowrap">
                         <Link href={`/worlds/${encodeURIComponent(r.worldId)}`} className="text-[var(--accent)] underline">Open world</Link>
+                        {r.download && (
+                          <button type="button" onClick={() => download(r.download!.url, r.download!.filename)} className="cursor-pointer text-[var(--accent)] underline">Download</button>
+                        )}
                         {r.link && (
                           <>
                             <span className="text-[var(--text-secondary)]">Read-only · {r.link.expires ? `expires ${date(r.link.expires)}` : "no expiry"}</span>

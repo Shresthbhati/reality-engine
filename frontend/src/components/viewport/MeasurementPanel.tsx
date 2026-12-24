@@ -62,6 +62,8 @@ function StateBadge({ state }: { state: DimensionState }) {
     <EvidenceBadge
       provenance={STATE_TO_PROVENANCE[state]}
       data-testid="state-badge"
+      label={state === "VERIFIED" ? "Verified" : undefined}
+      hint={STATE_HELP[state]}
       className="text-[9px]"
     />
   );

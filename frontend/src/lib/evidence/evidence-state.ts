@@ -83,13 +83,17 @@ const EVIDENCE_STATES: Record<EvidenceStateId, EvidenceStateInfo> = {
   },
 };
 
+/** Other names the backend records for content that was not captured. */
+const ALIASES: Record<string, EvidenceStateId> = { PROCEDURAL: "GENERATED", SYNTHESIZED: "GENERATED", PRIOR_GENERATED: "GENERATED" };
+
 export function evidenceState(
   provenance: string | null | undefined,
   hasConflict?: boolean,
 ): EvidenceStateInfo {
   if (hasConflict) return EVIDENCE_STATES.CONFLICT;
   if (typeof provenance !== "string") return EVIDENCE_STATES.UNKNOWN;
-  const key = provenance.trim().toUpperCase();
+  const raw = provenance.trim().toUpperCase();
+  const key = ALIASES[raw] ?? raw;
   if (Object.hasOwn(EVIDENCE_STATES, key)) {
     return EVIDENCE_STATES[key as EvidenceStateId];
   }

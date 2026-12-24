@@ -122,9 +122,8 @@ import dynamic from "next/dynamic";
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
-const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
 const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
@@ -533,7 +532,7 @@ export default function World3DViewport({
   // Architectural Section & Elevation Drawings state
   const showSectionDrawings = drawer === "drawings";
   const showTakeoffModal = drawer === "quantities";
-  const [showLifeSafetyModal, setShowLifeSafetyModal] = useState(false);
+  const showLifeSafetyModal = drawer === "life-safety";
   const [showThermalModal, setShowThermalModal] = useState(false);
 
   // Surface Quality & ASTM E1155 state and handlers
@@ -1320,6 +1319,7 @@ export default function World3DViewport({
   // The four screening tools share one "Checks" drawer.
   const checks = [
     ["clash", "Clashes", handleToggleClashes],
+    ["life-safety", "Life safety", () => openDrawer("life-safety")],
   ] as const;
   const checkTool = checks.find(([tool]) => tool === drawer)?.[0];
 
@@ -1916,14 +1916,6 @@ export default function World3DViewport({
         )}
 
         {/* Life Safety & ADA Accessibility Compliance Modal */}
-        {showLifeSafetyModal && (
-          <LifeSafetyAccessibilityModal
-            worldId={world?.id ?? ""}
-            projectName={world?.name || "Architectural Reality Model"}
-            isOpen={showLifeSafetyModal}
-            onClose={() => setShowLifeSafetyModal(false)}
-          />
-        )}
 
         {/* Bill of Quantities (BoQ) & Material Takeoff Modal */}
         <AnalyzeDrawer tool="quantities" title="Quantities">
@@ -1989,6 +1981,13 @@ export default function World3DViewport({
               onExportBcf={handleExportBcf}
               onRefreshClashes={handleRefreshClashes}
               isLoading={isClashLoading}
+            />
+          )}
+          {showLifeSafetyModal && (
+            <LifeSafetyAccessibilityModal
+              worldId={world?.id ?? ""}
+              projectName={world?.name || "Architectural Reality Model"}
+              isOpen={showLifeSafetyModal}
             />
           )}
         </AnalyzeDrawer>{/* checks */}

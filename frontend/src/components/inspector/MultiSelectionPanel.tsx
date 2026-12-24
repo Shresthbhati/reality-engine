@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { mergeEntities } from "@/lib/api/corrections";
+import { isStaleVersionError } from "./CorrectionActions";
 import {
   Merge,
   X,

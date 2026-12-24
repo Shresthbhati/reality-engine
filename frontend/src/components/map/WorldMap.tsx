@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Map as MapLibreMap, NavigationControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import RetryButton from "@/components/mobile/RetryButton";
+import AddressSearch from "@/components/map/AddressSearch";
 import type { GeoJSONPolygonFeature } from "@/lib/api/geo-anchor-model";
 import {
   mapFailureNeedsPlainBackground,
@@ -134,6 +135,7 @@ export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bear
   return (
     <div className={className} style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", position: "relative" }}>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0 }} />
+      <AddressSearch className="absolute bottom-6 left-2 z-10 w-72 max-w-[80%]" onPick={(p) => mapRef.current?.flyTo({ center: [p.lon, p.lat], zoom: 17 })} />
       <p className="shrink-0 px-2 text-[11px] leading-4" style={{ background: "var(--bg-base)", color: "var(--text-tertiary)" }}>
         {styleUrl !== null || satelliteOn
           ? "The map area you view is sent to the tile provider."

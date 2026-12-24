@@ -377,7 +377,7 @@ def test_floor_wall_door_and_storeys_stand_on_one_up_axis(store, frame):
 
     assert sorted(s.Elevation for s in model.by_type("IfcBuildingStorey")) == pytest.approx([0.0, 3.0], abs=1e-4)
     assert heights(named("IfcSlab", "floor"))[1] == pytest.approx(0.0, abs=1e-3)
-    assert heights(named("IfcSlab", "floor"))[0] == pytest.approx(-0.1, abs=0.35 if frame == "tilted" else 1e-3)
+    assert heights(named("IfcSlab", "floor"))[0] == pytest.approx(-0.1, abs=1e-3)
     assert heights(named("IfcSlab", "upper")) == pytest.approx([2.9, 3.0], abs=1e-3)
     assert heights(named("IfcWall", "wall")) == pytest.approx([0.0, 2.7], abs=1e-3)  # it stands on the floor
     assert heights(named("IfcDoor", "door")) == pytest.approx([0.0, 2.1], abs=1e-3)

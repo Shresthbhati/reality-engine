@@ -880,7 +880,6 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
         line = _straight_slab(slab, up)
         floor = entity.custom_properties.get("slab") if ifc_class == "IfcSlab" else None
-        low, high = _heights(geometry, up)
         if isinstance(slab, dict) and slab.get("arc"):
             solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
         elif line:      # the wall's real turned slab: its bounds are only the hull of it
@@ -908,6 +907,11 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             e1 = basis.get("e1") or _level_axis(up)
             e2 = basis.get("e2") or _cross(up, e1)
             points = [[a * x + b * y for x, y in zip(e1, e2)] for a, b in pts_2d]
+            # the outline is known, so the bounds give its two levels exactly, tilted or not (a hull would add the lean)
+            i = max(range(3), key=lambda k: abs(up[k]))
+            flat = [p[i] for p in points]
+            low, high = sorted(((getattr(geometry.bounds_min, "xyz"[i]) - min(flat)) / up[i],
+                                (getattr(geometry.bounds_max, "xyz"[i]) - max(flat)) / up[i]))
             solid = _make_vertical(builder, points, up, low, max(high - low, 0.01))
         else:
             profile = builder.rectangle(

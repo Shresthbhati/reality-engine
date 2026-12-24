@@ -327,3 +327,12 @@ test("a slab without arc is unchanged, and a broken arc falls back to that strai
     assert.deepEqual(parts[0].positions.slice(0, 6), [2, 0, 0, -2, 0, 0]); // start to end, not the arc's length
   }
 });
+
+test("the legend explains blocks only when the scene has them, in the styles that draw them", () => {
+  const has = (mode: ShellRenderMode, blocks?: boolean) => legendFor(mode, blocks).some((l) => l.label === "Block = size known, shape not known");
+  assert.equal(has("solid", true), true);
+  assert.equal(has("clay", true), true);
+  assert.equal(has("solid"), false);
+  assert.equal(has("clay", false), false);
+  for (const mode of ["xray", "wireframe", "confidence"] as const) assert.equal(has(mode, true), false); // outlines there
+});

@@ -259,3 +259,29 @@ async def test_replies_undo_redo_confirm_and_the_changed_entity_rule(client, tmp
     await asyncio.to_thread(_commit, wid, lambda world: world.entities.pop("door"))
     refused = client.post(f"/api/worlds/{wid}/undo")
     assert refused.status_code == 409, refused.text
+
+
+@pytest.mark.parametrize("frame", ["y", "z"])
+def test_the_less_common_coordinates_follow_too(store, frame):
+    """Curved wall arc, ceiling layers, plan OBB, 2D polygon and listed bounds: a quarter turn and a move."""
+    world = build(store, frame)
+    e1, e2, u = FRAMES[frame]
+    wall = world.entities["wall"]
+    wall.custom_properties["wall_slab"]["arc"] = {"center_xyz_m": pt(frame, 2, 1), "e1": e1, "e2": e2}
+    wall.custom_properties.update({
+        "floor_polygon_2d": [[0, 0], [4, 0]], "plan_obb_centre_m": [3, 0], "plan_obb_angle_deg": 10.0,
+        "ceiling_layers": [{"polygon_m": [[0, 0]], "polygon_xyz_m": [pt(frame, 0, 0, 2.7)]}],
+        "bounds_min": [min(c) for c in zip(pt(frame, 0, -0.1, 0), pt(frame, 4, 0.1, 2.7))],
+        "bounds_max": [max(c) for c in zip(pt(frame, 0, -0.1, 0), pt(frame, 4, 0.1, 2.7))]})
+    apply_command(world, "transform", "wall", {"position": pt(frame, 7, 0, 1.35), "yaw_deg": 90})
+    cp = wall.custom_properties
+    arc = cp["wall_slab"]["arc"]
+    assert arc["center_xyz_m"] == pytest.approx(pt(frame, 6, 0)) and arc["e1"] == pytest.approx(e2)
+    assert arc["e2"] == pytest.approx([-v for v in e1])
+    assert [v for p in cp["floor_polygon_2d"] for v in p] == pytest.approx([7, -2, 7, 2])
+    assert cp["plan_obb_centre_m"] == pytest.approx([7, 1]) and cp["plan_obb_angle_deg"] == pytest.approx(100)
+    assert cp["ceiling_layers"][0]["polygon_m"][0] == pytest.approx([7, -2])
+    assert cp["ceiling_layers"][0]["polygon_xyz_m"][0] == pytest.approx(pt(frame, 7, -2, 2.7))
+    ends = pt(frame, 6.9, -2, 0), pt(frame, 7.1, 2, 2.7)
+    assert cp["bounds_min"] == pytest.approx([min(c) for c in zip(*ends)])
+    assert cp["bounds_max"] == pytest.approx([max(c) for c in zip(*ends)])

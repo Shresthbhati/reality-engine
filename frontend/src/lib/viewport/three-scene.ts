@@ -6,6 +6,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { nextTier, type Tier } from "./quality-tier";
 import type {
   CamerasPayload,
   WorldIR,
@@ -219,6 +224,13 @@ export class WorldSceneController {
   private camera: THREE.PerspectiveCamera; // the rig: controls and movement drive it, in both projections
   private orthoCamera = new THREE.OrthographicCamera();
   private orthographic = false;
+  private tier: Tier = 2;
+  private composer: { fx: EffectComposer; camera: THREE.Camera; passes: Array<{ dispose(): void }> } | null = null;
+  // drawn on demand: frames still owed, and the frame times measured once the camera comes to rest
+  private framesLeft = 60;
+  private movedAt = 0;
+  private lastFrameAt = 0;
+  private frameTimes: number[] | null = [];
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private raycaster: THREE.Raycaster;
@@ -375,6 +387,7 @@ export class WorldSceneController {
   private selectedMeasurementId: string | null = null;
 
   constructor(container: HTMLElement) {
+    this.watchForChanges();
     this.container = container;
 
     this.scene = new THREE.Scene();
@@ -408,12 +421,13 @@ export class WorldSceneController {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.info.autoReset = false; // contact shading draws in several passes: count them all
     this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
 
     // Lighting
     this.lighting = installLighting(this.renderer, this.scene);
-    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3());
+    this.applyLighting(new THREE.Box3());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -1206,7 +1220,7 @@ export class WorldSceneController {
     } else if (this.layerVisibility.topology) {
       this.renderSpatialTopology(null);
     }
-    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3().setFromObject(this.root));
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
   }
 
   private isCoveredByShell(e: { type: string; semantic_labels?: string[] }): boolean {
@@ -1302,6 +1316,7 @@ export class WorldSceneController {
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
           this.atlasCache.set(uri, tex);
+          this.redraw();
           this.applyRenderMode();
         },
         undefined,
@@ -1622,7 +1637,7 @@ export class WorldSceneController {
 
   private applyRenderMode() {
     // solid = coloured; wireframe = edges only; both = coloured + edges; confidence = confidence-coloured + faint edges
-    this.lighting.apply(presetFor(this.renderMode), new THREE.Box3().setFromObject(this.root));
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
     this.shellSolid.forEach((o, i) => {
       const mesh = o as THREE.Mesh;
       (mesh.material as THREE.Material).dispose();
@@ -1952,7 +1967,7 @@ export class WorldSceneController {
 
   public captureImage(): string | null {
     if (this.isContextLost) return null;
-    this.renderer.render(this.scene, this.activeCamera);
+    this.draw(false);
     return this.renderer.domElement.toDataURL("image/png");
   }
 
@@ -3339,6 +3354,11 @@ export class WorldSceneController {
     }, { signal });
 
     this.controls.addEventListener("end", () => this.refreshShellVisibility());
+    this.controls.addEventListener("change", () => this.cameraMoved());
+    for (const type of ["click", "pointerup", "keydown", "keyup", "input", "change"]) {
+      window.addEventListener(type, () => this.redraw(), { capture: true, passive: true, signal });
+    }
+    for (const type of ["pointermove", "wheel"]) dom.addEventListener(type, () => this.redraw(), { passive: true, signal });
 
     this.controls.addEventListener("start", () => {
       if (this.isContextLost) return;
@@ -3573,12 +3593,88 @@ export class WorldSceneController {
     const w = this.container.clientWidth || 800;
     const h = this.container.clientHeight || 600;
     this.renderer.setSize(w, h, false);
+    this.composer?.fx.setSize(w, h);
+    this.redraw();
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
   }
 
+  private redraw() {
+    this.framesLeft = Math.max(this.framesLeft, 1);
+  }
+
+  private cameraMoved() {
+    this.movedAt = performance.now();
+    this.framesLeft = 60;
+    this.frameTimes = [];
+  }
+
+  /**
+   * Nothing is drawn on a still picture, so whatever can change it has to ask: the controller's own changing methods,
+   * and any click or key on the page (the panels and undo act on the scene without going through the canvas).
+   */
+  private watchForChanges() {
+    const changes = /^(set|load|select|apply|clear|rebuild|refresh|finish|undo|focus|zoom|isolate|render|flyTo|frame|initWalk|disposeSplats)/;
+    const self = this as unknown as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(WorldSceneController.prototype)) {
+      const method = Object.getOwnPropertyDescriptor(WorldSceneController.prototype, name)?.value as unknown;
+      if (!changes.test(name) || typeof method !== "function") continue;
+      self[name] = (...args: unknown[]) => {
+        this.redraw();
+        return method.apply(this, args);
+      };
+    }
+  }
+
+  private applyLighting(bounds: THREE.Box3) {
+    this.lighting.apply(presetFor(this.renderMode), bounds);
+    if (this.tier === 0) this.renderer.shadowMap.enabled = false;
+  }
+
+  private setTier(tier: Tier) {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    if (tier < 2) this.disposeComposer();
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
+    // shadows are compiled into the shaders
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m) for (const one of Array.isArray(m) ? m : [m]) one.needsUpdate = true;
+    });
+    this.redraw();
+  }
+
+  /** One picture. Contact shading only at tier 2, at rest, and where solid surfaces are what is shown. */
+  private draw(moving: boolean) {
+    this.renderer.info.reset();
+    const camera = this.activeCamera;
+    const solid = this.renderMode !== "confidence" && this.renderMode !== "wireframe" && this.renderMode !== "xray";
+    if (this.tier < 2 || moving || !solid) {
+      this.renderer.render(this.scene, camera);
+      return;
+    }
+    if (this.composer?.camera !== camera) {
+      this.disposeComposer(); // the AO shader is compiled for one kind of projection
+      const size = this.renderer.getSize(new THREE.Vector2());
+      const fx = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
+      const passes = [new RenderPass(this.scene, camera), new GTAOPass(this.scene, camera, size.x, size.y), new OutputPass()];
+      for (const pass of passes) fx.addPass(pass);
+      fx.setSize(size.x, size.y);
+      this.composer = { fx, camera, passes };
+    }
+    this.composer.fx.render();
+  }
+
+  private disposeComposer() {
+    if (!this.composer) return;
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.fx.dispose();
+    this.composer = null;
+  }
+
   private startLoop() {
     if (this.isContextLost) return;
+    this.redraw();
     const animate = () => {
       if (this.isContextLost) return;
       if (this.cameraAnimation) {
@@ -3611,6 +3707,7 @@ export class WorldSceneController {
 
         if (Math.hypot(fwd, strafe) > 0.0001) {
           this.applyWalkStep(fwd, strafe, deltaSec);
+          this.cameraMoved();
         }
       } else {
         this.lastWalkFrameTime = 0;
@@ -3640,7 +3737,26 @@ export class WorldSceneController {
         }
       }
 
-      this.renderer.render(this.scene, this.activeCamera);
+      if (this.cameraAnimation) this.cameraMoved();
+      if (this.framesLeft > 0) {
+        const now = performance.now();
+        const moving = now - this.movedAt < 150;
+        this.draw(moving);
+        if (moving) {
+          this.framesLeft = 60;
+        } else {
+          this.framesLeft--;
+          if (this.frameTimes && this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
+          if (this.frameTimes && this.framesLeft === 0 && this.frameTimes.length >= 30) {
+            const median = this.frameTimes.sort((a, b) => a - b)[this.frameTimes.length >> 1];
+            this.frameTimes = null;
+            this.setTier(nextTier(this.tier, median));
+          }
+        }
+        this.lastFrameAt = now;
+      } else {
+        this.lastFrameAt = 0;
+      }
       this.animationFrameId = requestAnimationFrame(animate);
     };
     this.animationFrameId = requestAnimationFrame(animate);
@@ -3720,6 +3836,7 @@ export class WorldSceneController {
       this.transformGizmo = null;
     }
     this.disposeSplats();
+    this.disposeComposer();
     this.lighting.dispose();
     this.controls.dispose();
     this.renderer.dispose();

@@ -67,6 +67,9 @@ points) are required with `view="custom"` and rejected otherwise. A version with
 check is listed under `unknown`. Without a metric scale it gives no lengths and no clearance or life-safety
 results. Validation results exist only where a reconstruction recorded them.
 
+Known limit: clash checking does not see a `move` or `rotate`, and catalogue furniture (`create`, `replace`)
+is listed under `unknown` instead of being clash-checked. No clash in the list is not proof that an edit fits.
+
 Unknown data stays unknown: a world without a metric scale answers with `scale_state: "unknown"` and a
 non-metre unit, never a guessed number.
 

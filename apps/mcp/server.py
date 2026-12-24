@@ -133,7 +133,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         except httpx.HTTPError as exc:
             # Never echo headers (the token), and drop the chain: the httpx error can carry them.
             raise RuntimeError(
-                f"Reality Engine API is unreachable at {http.base_url} ({type(exc).__name__})"
+                f"Reality Engine API is unreachable ({type(exc).__name__})"
             ) from None
         if response.status_code >= 400:
             # The API's own message is the one the caller must see (404 "World not found", 422 ...).
@@ -241,9 +241,18 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         results: list = []
         unknown: list = []
 
+        world = await _api("GET", _world_path(world_id, "/worldir"))
+        # ponytail: catalogue boxes are stored around the origin and the clash engine ignores the item's position,
+        # so its answers about them are withheld. Remove once engine/pipeline/clash_detection.py places them.
+        unplaced = sorted(i for i, e in (world.get("entities") or {}).items()
+                          if any(g.startswith("geom-cat-") for g in e.get("geometry_ids") or []))
+        if unplaced:
+            unknown.append({"source": "clash", "reason": "catalogue furniture cannot be clash-checked yet",
+                            "entity_ids": unplaced[:MAX_ITEMS], "total": len(unplaced)})
+
         clashes = (await _api("GET", _world_path(world_id, "/clashes")))["items"]
         for c in sorted(clashes, key=lambda c: c["clash_type"] == "clearance"):  # overlaps before near misses
-            if c["clash_type"] == "clearance" and not metric:
+            if {c["entity_a_id"], c["entity_b_id"]} & set(unplaced) or (c["clash_type"] == "clearance" and not metric):
                 continue
             keys = ["clash_type", "severity", "entity_a_id", "entity_a_name", "entity_b_id", "entity_b_name", "title"]
             if metric:
@@ -263,7 +272,6 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         else:
             unknown += [{"source": s, "reason": "needs a metric scale"} for s in ("clearance", "life_safety")]
 
-        world = await _api("GET", _world_path(world_id, "/worldir"))
         recorded = (world.get("metadata") or {}).get("room_geometry_validation")
         if not recorded or "findings" not in recorded:
             unknown.append({"source": "validation", "reason": "the API has no validation result for this version"})
@@ -272,7 +280,8 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
             results += [{"source": "validation", **{k: f.get(k) for k in keys}} for f in recorded["findings"]]
 
         capped = _capped(results)
-        return {"note": "These are automated checks on simplified boxes, not a professional or code-compliance review.",
+        return {"note": "These are automated checks on simplified boxes, not a professional or code-compliance review. "
+                        "Clash checking does not see a move or rotation.",
                 "scale_state": "metric" if metric else "unknown", "results": capped.pop("items"), **capped,
                 "unknown": unknown}
 

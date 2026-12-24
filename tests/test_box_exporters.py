@@ -32,8 +32,8 @@ def _road_world() -> WorldIR:
     w = WorldIR()
 
     def add(eid, etype, pos, lo, hi):
-        w.geometries[f"g-{eid}"] = Geometry(id=f"g-{eid}", type=GeometryType.BOX, bounds_min=Vector3(*lo),
-                                            bounds_max=Vector3(*hi))
+        w.geometries[f"g-{eid}"] = Geometry(id=f"g-{eid}", type=GeometryType.BOX, bounds_min=Vector3(*(a + b for a, b in zip(lo, pos))),
+                                            bounds_max=Vector3(*(a + b for a, b in zip(hi, pos))))
         w.entities[eid] = Entity(id=eid, name=eid, type=etype, geometry_ids=[f"g-{eid}"],
                                  transform={"position": {"x": pos[0], "y": pos[1], "z": pos[2]}},
                                  provenance=Provenance.OBSERVED)

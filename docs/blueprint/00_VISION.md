@@ -12,7 +12,8 @@ what it saw, what it guessed, and what it still needs.**
 - Not a room planner that drops catalogue furniture into a box.
 - Not an object detector that labels pictures.
 - Not a generator of plausible-looking scenes. A realistic scene with invented
-  geometry, wrong dimensions or duplicated furniture is a **failure**.
+  geometry, wrong dimensions or duplicated furniture is a **failure**. Generated
+  parts are allowed only when labelled as generated, and never as a measurement.
 
 ## Who uses it
 
@@ -88,6 +89,32 @@ The product is "real" when this runs end to end in the browser, with no manual s
   for, not built — see [13](13_BACKEND_AND_PERSISTENCE.md)).
 - City/street scale, IFC/BIM-grade export, learned geometry completion.
 - Training our own models. v1 integrates and benchmarks existing ones.
+
+## The whole vision (owner, 23 December 2026)
+
+One platform that takes in the world through many sources, reconstructs it with
+many engines, understands its structure, and keeps one coherent record at every
+scale, from the Earth down to an object in a room.
+
+- **Levels.** Country, state, district, city, ward, locality, street, plot,
+  building, floor, room, component, object. A level is never invented because
+  the app expects one. Building works top-down (map → building → room) and
+  bottom-up (photos → room → building → address).
+- **Sources.** Photos, video, GPS, OSM, satellite and aerial images, street-level
+  images, LiDAR and depth, point clouds, plans, IFC and CAD, 3D assets, and the
+  user's own measurements. The original is always kept and every result traces to it.
+- **Engines.** Each input goes to the engine that suits it. An engine is used when
+  it adds measured value, not to say that it is used. Each has a recorded licence,
+  hardware need, benchmark and lifecycle state.
+- **One world model.** Meshes, point clouds, splats, terrain and vector maps keep
+  their own form and share positions, identity and evidence. Not everything
+  becomes a mesh.
+- **Four kinds of information.** Observed, measured or reconstructed, inferred,
+  generated. Never mixed silently.
+- **Disagreement stays visible.** When sources differ, the differences and their
+  quality are kept. The convenient answer is never picked quietly.
+
+What exists and which card covers the rest: `docs/BUILD_SPEC.md`, section 17b.
 
 ## Long-term direction
 

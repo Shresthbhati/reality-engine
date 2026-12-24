@@ -29,7 +29,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple, cast
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.geometry_data import PointCloudData
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import EntityType, GeometryType, RelationshipKind
 
 from exporters.report import ExportReport, content_hash
@@ -83,7 +83,7 @@ def _sanitize_prim_name(entity_id: str) -> str:
 
 def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> Optional[list]:
     """Real point positions for `geometry`, or None if unresolvable."""
-    if artifact_store is None or not getattr(geometry, "data_uri", None):
+    if artifact_store is None or not getattr(geometry, "data_uri", None) or payload_is_observations(geometry):
         return None
     try:
         payload = artifact_store.get(geometry.data_uri)
@@ -488,11 +488,21 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
         parent_map[eid] = pid
         children_map[pid].append(eid)
 
-    def render_entity(eid: str, indent: str) -> list[str]:
+    def render_entity(eid: str, indent: str, base=(0.0, 0.0, 0.0)) -> list[str]:
         entity = world.entities[eid]
         _transform = cast(dict[str, Any], entity.transform or {})
         pos = _transform.get("position", {})
         origin = (pos.get("x", 0.0), pos.get("y", 0.0), pos.get("z", 0.0))
+
+        def rel(point, parent=base):  # meshes, points and bounds are world space; a translate is relative to the parent
+            return tuple(v - b for v, b in zip(point, parent))
+
+        def box_centre(geom):
+            lo, hi = getattr(geom, "bounds_min", None), getattr(geom, "bounds_max", None)
+            if lo is None or hi is None:
+                return origin
+            return ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0)
+
         prim_name = _sanitize_prim_name(entity.id)
         children = children_map.get(eid, [])
         mat_path = mat_id_to_path.get(eid)
@@ -513,7 +523,7 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
             res = [
                 f'{indent}def Xform "{prim_name}"',
                 f"{indent}{{",
-                f'{indent}    double3 xformOp:translate = ({origin[0]}, {origin[1]}, {origin[2]})',
+                f'{indent}    double3 xformOp:translate = ({rel(origin)[0]}, {rel(origin)[1]}, {rel(origin)[2]})',
                 f'{indent}    uniform token[] xformOpOrder = ["xformOp:translate"]',
             ]
             geometry = _entity_exportable_geometry(world, entity)
@@ -521,16 +531,16 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 real_mesh = _resolve_real_mesh(artifact_store, geometry)
                 if real_mesh is not None and real_mesh[0] and real_mesh[1]:
                     verts, faces, normals, uvs = real_mesh
-                    res.extend(_mesh_prim_lines("Geometry", verts, faces, origin, normals, uvs, None, mat_path, phys_props, indent + "    "))
+                    res.extend(_mesh_prim_lines("Geometry", [rel(v, origin) for v in verts], faces, (0.0, 0.0, 0.0), normals, uvs, None, mat_path, phys_props, indent + "    "))
                 else:
                     real_pts = _resolve_real_points(artifact_store, geometry)
                     if real_pts is not None and len(real_pts) >= 1:
-                        res.extend(_points_prim_lines("Geometry", real_pts, origin, mat_path, phys_props, indent + "    "))
+                        res.extend(_points_prim_lines("Geometry", [rel(v, origin) for v in real_pts], (0.0, 0.0, 0.0), mat_path, phys_props, indent + "    "))
                     else:
-                        res.extend(_cube_prim_lines("Geometry", origin, mat_path, phys_props, indent + "    "))
+                        res.extend(_cube_prim_lines("Geometry", rel(box_centre(geometry), origin), mat_path, phys_props, indent + "    "))
 
             for child_id in children:
-                res.extend(render_entity(child_id, indent + "    "))
+                res.extend(render_entity(child_id, indent + "    ", origin))
             res.append(f"{indent}}}")
             return res
 
@@ -550,7 +560,7 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 rot = _transform2["rotation"]
                 if "w" in rot and "x" in rot and "y" in rot and "z" in rot:
                     orient = (rot["w"], rot["x"], rot["y"], rot["z"])
-            return _camera_prim_lines(prim_name, origin, focal, h_ap, v_ap, orient, indent)
+            return _camera_prim_lines(prim_name, rel(origin), focal, h_ap, v_ap, orient, indent)
 
         # Leaf geometry entity
         geometry = _entity_exportable_geometry(world, entity)
@@ -560,13 +570,13 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
             subsets = getattr(geometry, "subsets", None) if geometry else None
             if not subsets and hasattr(geometry, "custom_properties") and isinstance(geometry.custom_properties, dict):
                 subsets = geometry.custom_properties.get("subsets")
-            return _mesh_prim_lines(prim_name, verts, faces, origin, normals, uvs, subsets, mat_path, phys_props, indent)
+            return _mesh_prim_lines(prim_name, [rel(v) for v in verts], faces, rel(origin), normals, uvs, subsets, mat_path, phys_props, indent)
 
         real_points = _resolve_real_points(artifact_store, geometry)
         if real_points is not None and len(real_points) >= 1:
-            return _points_prim_lines(prim_name, real_points, origin, mat_path, phys_props, indent)
+            return _points_prim_lines(prim_name, [rel(v) for v in real_points], rel(origin), mat_path, phys_props, indent)
 
-        return _cube_prim_lines(prim_name, origin, mat_path, phys_props, indent)
+        return _cube_prim_lines(prim_name, rel(box_centre(geometry)), mat_path, phys_props, indent)
 
     # Render all top-level roots under /World
     for root_id in children_map.get(None, []):

@@ -580,3 +580,48 @@ def test_corrections_on_a_metric_calibrated_version_are_refused_with_guidance(cl
     ids = [e["entity_id"] for e in ents if e["ontology_path"] != "architecture/fused_surface"][:2]
     r = client.post(_url(wid, "run-c3", "entities", ids[0], "merge"), json={"other_entity_id": ids[-1], "expected_version_id": client.get(_url(wid, "run-c3", "readiness"), headers=A).json()["world"]["version_id"]}, headers=A)
     assert r.status_code == 409 and "gauge version" in r.json()["detail"], r.text
+
+
+def test_export_carries_the_runs_real_mesh_payload_not_an_empty_directory(client, tmp_path):
+    """A mesh the run wrote into its own artifact store must reach the exported file with its real triangles."""
+    from PIL import Image
+
+    from apps.api import evidence_world_stage as ew
+    import os
+
+    from tests.test_lift_stage_e2e import DX, H, W, _camera, _Depth, _inputs, _per_view, _points
+    from world_ir.artifact_store import FileArtifactStore
+    from world_ir.geometry_data import MeshData
+    from world_ir.schema_v1 import Geometry, GeometryType, Vector3
+    from worldstore.store import WorldStore
+
+    wid = _world(client, A)
+    photos = []
+    for n in ("a.png", "b.png"):
+        p = tmp_path / n
+        Image.new("RGB", (W, H), (120, 120, 120)).save(p)
+        photos.append(str(p))
+    ew.run_for_job(team_id="tenant-a", world_id=wid, job_id="run-m", sources=photos, base=tmp_path / "ws", flow_inputs=_inputs(_Depth(_per_view())),
+                   depth_engines=["fake_depth"], cameras={p: _camera(DX[os.path.basename(p)]) for p in photos}, points3d=_points())
+
+    d = ew.evidence_root("tenant-a", wid, "run-m", base=tmp_path / "ws")
+    # five triangles: a count no placeholder box (12) or plane (2) produces
+    mesh = MeshData(vertices=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 0.0)),
+                    faces=((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3), (1, 4, 2)))
+    uri, digest = FileArtifactStore(d / "artifacts").put(mesh.to_ply_bytes())
+    store = WorldStore(d / ew.WORLDSTORE_REL)
+    head = ew.head_version(d)
+    world = store.load_version(head)
+    name, entity = next((k, e) for k, e in world.entities.items() if e.geometry_ids)
+    world.geometries["geom-real-mesh"] = Geometry(
+        id="geom-real-mesh", type=GeometryType.MESH, lod_level=0, vertex_count=5, triangle_count=5, data_uri=uri,
+        data_hash="sha256:" + digest.removeprefix("sha256:"), bounds_min=Vector3(0.0, 0.0, 0.0), bounds_max=Vector3(1.0, 1.0, 1.0))
+    entity.geometry_ids = ["geom-real-mesh"]
+    store.save_version(world, parent=head, version_id="v-real-mesh")
+
+    r = client.post(_url(wid, "run-m", "export"), json={"format": "gltf", "acknowledge_unscaled": True}, headers=A)
+    assert r.status_code == 200, r.text
+    assert r.headers["x-export-version"] == "v-real-mesh"
+    gltf = r.json()
+    counts = [gltf["accessors"][p["indices"]]["count"] for m in gltf["meshes"] for p in m["primitives"] if "indices" in p]
+    assert 15 in counts, f"the real 5-triangle mesh is missing from the export; index counts {counts}, skipped {r.headers['x-entities-skipped']}"

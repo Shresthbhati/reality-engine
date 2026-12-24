@@ -440,6 +440,9 @@ class SiteAnchor(Base):
     lat: Mapped[float] = mapped_column(Float)
     lon: Mapped[float] = mapped_column(Float)
     rotation_deg: Mapped[float] = mapped_column(Float, default=0.0)
+    accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)  # None: not known
+    # Nullable because init_db adds columns without a default; a NULL is a row from before, set by hand.
+    source: Mapped[str | None] = mapped_column(String(16), default="manual")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -645,3 +648,54 @@ class WorldOption(Base):
     version_id: Mapped[str] = mapped_column(String(64))
     created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BoundarySourceRow(Base):
+    """Where a set of borders came from (PL02). Licence and year travel with every place; an unknown year stays NULL."""
+
+    __tablename__ = "boundary_sources"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str] = mapped_column(Text)
+    licence: Mapped[str] = mapped_column(Text)
+    attribution: Mapped[str] = mapped_column(Text)
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    retrieved_at: Mapped[str] = mapped_column(String(40))
+
+
+class PlaceRow(Base):
+    """An administrative or informal place: map data, not tied to a user or a world. The shape is the GeoJSON file at
+    `geometry_path` (relative to WORLDSTORE_ROOT); the box columns narrow a search before it is read."""
+
+    __tablename__ = "places"
+    __table_args__ = (
+        Index("ix_places_bbox", "min_lat", "max_lat", "min_lon", "max_lon"),
+        Index("ix_places_country_level", "country", "level"),
+    )
+
+    id: Mapped[str] = mapped_column(String(170), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    system: Mapped[str] = mapped_column(String(16))  # administrative | informal
+    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    country: Mapped[str] = mapped_column(String(3))
+    source_id: Mapped[str] = mapped_column(ForeignKey("boundary_sources.id"), index=True)
+    valid_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    valid_to: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    min_lat: Mapped[float] = mapped_column(Float)
+    max_lat: Mapped[float] = mapped_column(Float)
+    min_lon: Mapped[float] = mapped_column(Float)
+    max_lon: Mapped[float] = mapped_column(Float)
+    geometry_path: Mapped[str] = mapped_column(String(500))
+
+
+class PlaceRelationRow(Base):
+    """A share of one place's area inside another. Many-to-many, and it carries its source."""
+
+    __tablename__ = "place_relations"
+
+    child_id: Mapped[str] = mapped_column(ForeignKey("places.id"), primary_key=True)
+    parent_id: Mapped[str] = mapped_column(ForeignKey("places.id"), primary_key=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # within | overlaps
+    overlap_fraction: Mapped[float] = mapped_column(Float)
+    source_id: Mapped[str] = mapped_column(String(64))

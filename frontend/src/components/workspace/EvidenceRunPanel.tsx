@@ -10,6 +10,7 @@ import {
   getEvidenceEntity,
   getEvidenceReadiness,
   getEvidenceWorld,
+  getSpatialInputs,
   listEvidenceEntities,
   listEvidenceRuns,
   listRejectedPredictions,
@@ -24,6 +25,7 @@ import {
   type EvidenceRunSummary,
   type RejectedPrediction,
 } from "@/lib/api/evidence-world";
+import { describeSpatialInputs } from "@/lib/api/spatial-inputs-model";
 
 const err = (e: unknown, fallback: string) => (isApiError(e) ? e.describe() : e instanceof Error ? e.message : fallback);
 
@@ -43,7 +45,7 @@ export default function EvidenceRunPanel({
   const [runId, setRunId] = useState<string | null>(null);
   // everything below is keyed by the run it was loaded for, so switching runs never shows the previous run's data and no effect
   // has to reset state synchronously
-  const [loaded, setLoaded] = useState<{ runId: string; readiness: EvidenceReadiness; entities: EvidenceEntityRow[]; rejected: RejectedPrediction[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ runId: string; readiness: EvidenceReadiness; entities: EvidenceEntityRow[]; rejected: RejectedPrediction[]; spatialInputs: string | null } | null>(null);
   const [detailFor, setDetailFor] = useState<{ runId: string; detail: EvidenceEntityDetail } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = loaded && loaded.runId === runId ? loaded : null;
@@ -70,11 +72,19 @@ export default function EvidenceRunPanel({
   useEffect(() => {
     if (!runId) return;
     let off = false;
-    Promise.all([getEvidenceReadiness(worldId, runId), listEvidenceEntities(worldId, runId), listRejectedPredictions(worldId, runId)])
-      .then(([rd, en, rj]) => {
+    Promise.all([
+      getEvidenceReadiness(worldId, runId),
+      listEvidenceEntities(worldId, runId),
+      listRejectedPredictions(worldId, runId),
+      // a run without the file (404) shows no row; any other failure is shown, and never hides the rest of the run
+      getSpatialInputs(worldId, runId)
+        .then(describeSpatialInputs)
+        .catch((e) => (isApiError(e) && e.status === 404 ? null : `unavailable: ${err(e, "could not load")}`)),
+    ])
+      .then(([rd, en, rj, si]) => {
         if (off) return;
         setError(null);
-        setLoaded({ runId, readiness: rd, entities: en, rejected: rj });
+        setLoaded({ runId, readiness: rd, entities: en, rejected: rj, spatialInputs: si });
       })
       .catch((e) => !off && setError(err(e, "Could not load this evidence run.")));
     return () => {
@@ -205,6 +215,12 @@ export default function EvidenceRunPanel({
             <dt>Physical accuracy</dt><dd>{readiness.physical_accuracy}</dd>
             <dt>Export</dt>
             <dd>{readiness.export_ready ? (readiness.metric_export_ready ? "ready (metric)" : "ready (NOT metres)") : "not ready"}</dd>
+            {current?.spatialInputs && (
+              <>
+                <dt>Spatial inputs</dt>
+                <dd data-testid="evidence-spatial-inputs">{current.spatialInputs}</dd>
+              </>
+            )}
           </dl>
           {onViewWorld && runId && w?.status === "persisted" && (
             <button

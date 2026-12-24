@@ -67,7 +67,6 @@ def export_to_ply(
         pos = (entity.transform or {}).get("position") if isinstance(entity.transform, dict) else None
         if not pos:
             continue
-        px, py, pz = pos.get("x", 0.0), pos.get("y", 0.0), pos.get("z", 0.0)
 
         # 1. Resolve mesh
         verts = None
@@ -86,14 +85,14 @@ def export_to_ply(
                          if gid in world.geometries and world.geometries[gid].type in _EXPORTABLE), None)
             if geom and geom.bounds_min is not None and geom.bounds_max is not None:
                 bmin = (
-                    px + geom.bounds_min.x,
-                    py + geom.bounds_min.y,
-                    pz + geom.bounds_min.z,
+                    geom.bounds_min.x,
+                    geom.bounds_min.y,
+                    geom.bounds_min.z,
                 )
                 bmax = (
-                    px + max(geom.bounds_min.x + MIN_DIMENSION_M, geom.bounds_max.x),
-                    py + max(geom.bounds_min.y + MIN_DIMENSION_M, geom.bounds_max.y),
-                    pz + max(geom.bounds_min.z + MIN_DIMENSION_M, geom.bounds_max.z),
+                    max(geom.bounds_min.x + MIN_DIMENSION_M, geom.bounds_max.x),
+                    max(geom.bounds_min.y + MIN_DIMENSION_M, geom.bounds_max.y),
+                    max(geom.bounds_min.z + MIN_DIMENSION_M, geom.bounds_max.z),
                 )
                 verts = _box_vertices(bmin, bmax)
                 faces = list(_CUBE_FACES)

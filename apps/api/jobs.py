@@ -566,6 +566,15 @@ async def _run_process_evidence(db: AsyncSession, job: Job) -> str:
     return "succeeded"
 
 
+def _may_be_same_place(group, primary, grouping) -> bool:
+    """True if a link between the groups falls short of proof but beats every wrong pair measured (at most
+    ``uncertain_inliers``, SCENE_IDENTITY.md). Such photographs are left to COLMAP's own verification."""
+    limits = grouping.thresholds
+    return any(e["inliers"] > limits.uncertain_inliers and e["inlier_ratio"] >= limits.min_inlier_ratio
+               and ((e["a"] in group.members and e["b"] in primary.members)
+                    or (e["b"] in group.members and e["a"] in primary.members)) for e in grouping.uncertain_links)
+
+
 def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     """Group this world's photographs by verified correspondence (reconstruction.scene_identity).
 
@@ -589,18 +598,21 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
         primary = next((g for g in groups if last and g.group_id == last["group_id"]), groups[0] if groups else None)
         excluded = {m: (f"belongs to a different scene group ({g.group_id}); no verified correspondence links it "
                         f"to this world's scene ({primary.group_id})")
-                    for g in groups if g is not primary for m in g.members}
+                    for g in groups if g is not primary and not _may_be_same_place(g, primary, grouping)
+                    for m in g.members}
         return {"state": "ok", "primary_group_id": primary.group_id if primary else None,
                 "groups": [{"group_id": g.group_id, "members": g.members} for g in groups],
                 "unlinked": grouping.unlinked, "uncertain_links": grouping.uncertain_links,
                 "declared_conflicts": grouping.declared_conflicts, "verified_pairs": grouping.verified_pairs,
+                "matcher_name": getattr(verifier, "matcher_name", None),
                 "excluded": excluded}
     except Exception as exc:  # noqa: BLE001 -- the gate is advisory infrastructure; its failure is recorded, not hidden
         log.warning("scene gate unavailable for world %s: %s", world_id, exc)
-        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {}}
+        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {},
+                "matcher_name": getattr(verifier, "matcher_name", None)}
     finally:
-        # The LightGlue/ALIKED verifier holds model weights + cached descriptors on the GPU; COLMAP starts next and
-        # needs that VRAM. Drop the reference and release the allocator cache on success AND failure.
+        # COLMAP starts next and needs the VRAM: drop the verifier and release the allocator cache on success AND
+        # failure, whatever ran on the GPU before this stage.
         verifier = None
         _release_gpu_after_stage()
 
@@ -1170,6 +1182,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # ---- M2: measured colour + planar texture per solid room surface, from the posed photos ----
         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is
         # recorded on the world and never loses an otherwise valid reconstruction.
+        _depth = getattr(prog.vs_result, "metric_depth_by_id", {})     # no multi-view result -> no depth
         try:
             from perception.materials.room_surfaces import (
                 measure_world_appearance,
@@ -1178,12 +1191,14 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             # the compiler measures it itself when handed CompileOptions.appearance_views: do not repeat the work
             if not (world_ir.metadata.get("surface_appearance") or {}).get("available"):
                 _items_by_id = {it.id: it for it in items}
-                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id)
+                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id, _depth)
                 measure_world_appearance(world_ir, _views, artifact_store=artifact_store,
                                          intrinsics_sources=_intr_sources, skipped=_skipped)
         except Exception as exc:  # noqa: BLE001 -- appearance is an enrichment, not a precondition for the world
             world_ir.metadata["surface_appearance"] = {"available": False,
                                                        "reason": f"{type(exc).__name__}: {exc}"}
+        _depth.clear()                                  # per-photo maps are large: release them with the measurement
+        _views = None
 
         # Provenance + determinism record: stamp every reconstructed entity
         # with the session, backend, and pipeline configuration it was built

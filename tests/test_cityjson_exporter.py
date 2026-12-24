@@ -43,8 +43,8 @@ def _world() -> WorldIR:
     wall = Geometry(
         id="geom-wall",
         type=GeometryType.PLANE,
-        bounds_min=Vector3(-2.0, 0.0, 0.0),
-        bounds_max=Vector3(2.0, 0.2, 3.0),
+        bounds_min=Vector3(8.0, 5.0, 0.0),
+        bounds_max=Vector3(12.0, 5.2, 3.0),
         provenance=Provenance.OBSERVED,
     )
     world.geometries["geom-wall"] = wall
@@ -59,8 +59,8 @@ def _world() -> WorldIR:
     building = Geometry(
         id="geom-bld",
         type=GeometryType.BOX,
-        bounds_min=Vector3(-1.0, -1.0, 0.0),
-        bounds_max=Vector3(1.0, 1.0, 4.0),
+        bounds_min=Vector3(49.0, 49.0, 0.0),
+        bounds_max=Vector3(51.0, 51.0, 4.0),
     )
     world.geometries["geom-bld"] = building
     world.entities["bld-1"] = Entity(

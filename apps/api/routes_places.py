@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import math
 from dataclasses import asdict, dataclass
 
 import shapely
@@ -162,6 +163,10 @@ async def resolve_position(
     accuracy_m: float | None = Query(default=None, ge=0, allow_inf_nan=False),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    # allow_inf_nan does not stop inf for a query value with no upper bound, and the resolver
+    # raises ValueError on it: refuse non-finite accuracy here, at the API layer, as a 422.
+    if accuracy_m is not None and not math.isfinite(accuracy_m):
+        raise HTTPException(422, "accuracy_m must be a finite distance in metres or omitted")
     loaded = await _loaded(db)
     sources = await _sources(db)
     matches = await asyncio.to_thread(_matches, loaded, lat, lon, accuracy_m, sources)

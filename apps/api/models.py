@@ -440,6 +440,9 @@ class SiteAnchor(Base):
     lat: Mapped[float] = mapped_column(Float)
     lon: Mapped[float] = mapped_column(Float)
     rotation_deg: Mapped[float] = mapped_column(Float, default=0.0)
+    accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)  # None: not known
+    # Nullable because init_db adds columns without a default; a NULL is a row from before, set by hand.
+    source: Mapped[str | None] = mapped_column(String(16), default="manual")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

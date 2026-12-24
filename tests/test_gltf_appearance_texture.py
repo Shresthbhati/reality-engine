@@ -135,7 +135,7 @@ def test_authored_material_wins_and_keeps_its_own_sampler():
     world.materials["m"] = Material(id="m", name="brick", color_rgb=[0.5, 0.2, 0.1],
                                     properties={"texture_base64": brick})
     _add_wall(world, store, "photo", _appearance(uri))  # first, so its sampler is created first
-    _add_wall(world, store, "authored", _appearance(uri, x0=5.0), x0=5.0, material_id="m")
+    _add_wall(world, store, "authored", _appearance(uri, x0=5.0), x0=5.0, material_ids=["m"])
     gltf, report = export_to_gltf_with_report(world, store)
 
     material = _material(gltf, "authored")

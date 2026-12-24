@@ -1,0 +1,59 @@
+# Browser check (branch build/SCREENS)
+
+One run, one browser, software rendering. Nothing below has been seen in a browser yet.
+
+## Commands (Git Bash, from the repository root)
+
+```bash
+# 1. API, port 8210 (own data folder)
+mkdir -p C:/re_tmp/screens
+DATABASE_URL="sqlite+aiosqlite:///C:/re_tmp/screens/app.db" STORAGE_ROOT=C:/re_tmp/screens/storage \
+WORLDSTORE_ROOT=C:/re_tmp/screens/worldstore CORS_ORIGINS=http://localhost:3210 \
+python -m uvicorn apps.api.main:app --port 8210
+
+# 2. UI, port 3210 (second shell)
+cd frontend && NEXT_PUBLIC_API_BASE_URL=http://localhost:8210 REALITY_BACKEND_URL=http://localhost:8210 \
+npm run dev -- -p 3210 --webpack
+
+# 3. One world with a room and a small town (third shell); note the id
+ID=$(curl -s -X POST http://localhost:8210/api/worlds -H "Content-Type: application/json" -d '{"name":"Screens"}' | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+curl -s -X POST http://localhost:8210/api/worlds/$ID/rooms -H "Content-Type: application/json" -d '{"name":"Study","width":4,"depth":5,"height":2.8,"openings":[],"seed":7,"origin":[0,0,0]}' -o /dev/null
+curl -s -X POST http://localhost:8210/api/worlds/$ID/cities -H "Content-Type: application/json" -d '{"name":"Town","blocks_x":2,"blocks_y":2,"origin":[40,0,0]}' -o /dev/null
+echo http://localhost:3210/worlds/$ID
+
+# 4. One browser, software rendering
+"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --disable-gpu --use-angle=swiftshader \
+  --enable-unsafe-swiftshader --user-data-dir=C:/re_tmp/screens/edge http://localhost:3210/worlds/$ID
+```
+
+Do not run the whole Playwright suite: only `viewer-looks` forces software rendering.
+"Studio" below means `http://localhost:3210/worlds/<id>`. Frame times measured in software say nothing about the laptop.
+
+## Cards
+
+| Card | Open | Do | Must be seen |
+|---|---|---|---|
+| FX03 | nothing | nothing | No screen in the card; not part of this check. |
+| VW01 | Studio | Orbit around the room, look at corners and floor | Soft shading; ceiling and glass do not black out the inside; a lit wall of colour (180,90,60) samples within 12 per channel. |
+| VW02 | Studio | Look at wall, floor, window; switch to Evidence | Glass see-through; "unobserved" stripes still drawn; Evidence colours flat and exact; no roughness shown as a fact in the Inspector. |
+| VW03 | Studio, style buttons | Click all five, indoors and on the town | All five buttons fit. Real: no lines. Clay: uniform light grey (#c9c5bd). X-ray: see-through (shadows still cast). Wireframe: hidden lines gone, no cut lines around doors. |
+| VW04 | Studio, a world with size-only objects | View in Real, Clay, Evidence; select a block | Opaque rounded striped block, no ghost outline; Evidence outlined box; selection outline fits; legend "Block = size known, shape not known"; tree still lists hidden entities. |
+| VW05 | Studio, orthographic top view | Zoom, pan, use gizmo, measure the 4.00 m wall | Wall matches the scale bar within 1 px; gizmo and point size sensible; switching keeps the look-at point and visible width. |
+| VW06 | Studio at 1440×900 | Orbit, stop; resize; walk; move sliders; undo; let textures load | Picture never stays stale; contact shading appears when still, colours match with it off; quality steps down and back without flicker. Report ms per frame on real hardware separately. |
+| VW07 | terminal, with 1 and 2 running | `cd frontend && npx playwright test viewer-looks --project=desktop --workers=1` | Passes; five screenshots in `frontend/test-results/artifacts`. |
+| UI01 | `/reconstruct`, `/sessions`, `/activity`, `/evidence`, `/m/more` | Visit each | Lands on `/capture`, `/`, `/`, `/`, `/m`. |
+| UI02 | Studio, `?panel=timeline`, `?panel=clash` | Open a drawer, then Share or Export | The named panel opens; the drawer stays under the sheet; nothing else changed. |
+| UI03 | Studio at 1440×900 | Open Quantities, then Checks, press Escape; shrink below 1100 px | Viewport at least 60 % of the window; one drawer with the Preliminary badge; focus returns to the opener; left zone becomes an overlay. |
+| UI04 | Studio, select an object | Use the four Inspector tabs with mouse and arrow keys; select another object | Header shows name, type, size, evidence badge, photo count; chosen tab is kept; no section missing. |
+| UI05 | Studio at 1100, 1280, 1440 px | Read the top bar; switch Inspect and Edit | Nothing clipped; no Review without a pending proposal; undo/redo only in Edit. |
+| UI06 | Studio tree, Inspector header, measurements; dark and light theme | Select observed and generated items | Badge always has a text label and a pattern, readable in both themes. |
+| UI07 | `/`, `/worlds`, `/sessions/<id>` | Stop the API, reload, start it, press Retry | Error block with Retry (never "No worlds yet"); the list returns. |
+| UI08 | `/deliveries`; `/results`, `/reports/x` | Visit; export something in Studio first | Newest first, each row with a version or "Version unknown"; old routes land on `/deliveries` (`?report=x`). |
+| UI09 | `/capture` | Choose world, add a blurred photo, process, leave and come back | Three steps; one problem per photo card (the worst); "What to capture next"; no percentage bar; same job still shown. |
+| PL05 | Studio breadcrumb | Look at the place rows; open a level | Room › Storey › Building; missing levels left out; uncertain as "A or B?"; card with source, licence, year; no position shows "Place on map". |
+| PL06 | Home / site map | Load, then block tiles.openfreemap.org | Real map with attribution and the note that the viewed area goes to the tile provider; no satellite button; with tiles blocked, outline on a plain background and a state block. |
+| PL07 | Studio, layouts (keys 1 to 5) | Pan, zoom, rotate in Plan + 3D and Map + 3D; zoom in from country; select a room; switch layouts 20 times | Panes follow without jitter; plan on the map at true size and rotation; map fades to 3D below 200 m and back; room lit in every pane; no WebGL context warnings; "Place on map" opens the site page. |
+| PL07 (Evidence plot) | Studio, Actions › Evidence plot | Open, pick a photo marker, press "open 3D", close | Map plot fills the drawer below its title; no second drawer; markers only where positions are known. |
+| GM03 | Studio, a world with a curved (arc) wall (not made by the commands above) | Look at the wall, its door, wireframe, floor plan | Smooth along the curve, sharp ends; frame and glass follow it; hole at the door; arc in the plan. |
+
+Known limits: the map crossfade exists only in the "Map" layout; plan and map assume y-up; on a phone the hidden 3D tab stays mounted.

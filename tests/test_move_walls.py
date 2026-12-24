@@ -269,6 +269,7 @@ def test_the_less_common_coordinates_follow_too(store, frame):
     wall = world.entities["wall"]
     wall.custom_properties["wall_slab"]["arc"] = {"center_xyz_m": pt(frame, 2, 1), "e1": e1, "e2": e2}
     wall.custom_properties.update({
+        "footprint_basis": {"e1": e1, "e2": e2},  # plan coordinates are read in this basis (else world x, y)
         "floor_polygon_2d": [[0, 0], [4, 0]], "plan_obb_centre_m": [3, 0], "plan_obb_angle_deg": 10.0,
         "ceiling_layers": [{"polygon_m": [[0, 0]], "polygon_xyz_m": [pt(frame, 0, 0, 2.7)]}],
         "bounds_min": [min(c) for c in zip(pt(frame, 0, -0.1, 0), pt(frame, 4, 0.1, 2.7))],

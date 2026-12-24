@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 
 /** The specialist tools, each loaded the first time it is opened. */
+export const SurfaceQualityPanel = dynamic(() => import("@/components/studio/SurfaceQualityPanel").then((m) => m.SurfaceQualityPanel), { ssr: false });
 export const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
 export const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
 export const ClashDetectionPanel = dynamic(() => import("@/components/studio/ClashDetectionPanel").then((m) => m.ClashDetectionPanel), { ssr: false });

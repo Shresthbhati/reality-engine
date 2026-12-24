@@ -121,8 +121,7 @@ import dynamic from "next/dynamic";
 // Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
-import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
@@ -535,15 +534,14 @@ export default function World3DViewport({
   const showThermalModal = drawer === "thermal";
 
   // Surface Quality & ASTM E1155 state and handlers
-  const [showSurfaceQuality, setShowSurfaceQuality] = useState(false);
+  const showSurfaceQuality = drawer === "surface-quality";
   const [surfaceReport, setSurfaceReport] = useState<SurfaceQualityReport | null>(null);
   const [surfaceHeatmap, setSurfaceHeatmap] = useState<HeatmapData | null>(null);
   const [isHeatmapVisible, setIsHeatmapVisible] = useState(true);
   const [isSurfaceLoading, setIsSurfaceLoading] = useState(false);
 
   const handleToggleSurfaceQuality = useCallback(async () => {
-    const next = !showSurfaceQuality;
-    setShowSurfaceQuality(next);
+    const next = toggleDrawer("surface-quality");
     if (next && !surfaceReport && world?.id) {
       setIsSurfaceLoading(true);
       try {
@@ -559,7 +557,7 @@ export default function World3DViewport({
         setIsSurfaceLoading(false);
       }
     }
-  }, [showSurfaceQuality, surfaceReport, world]);
+  }, [toggleDrawer, surfaceReport, world]);
 
   const handleRefreshSurfaceQuality = useCallback(async () => {
     if (!world?.id) return;
@@ -1320,6 +1318,7 @@ export default function World3DViewport({
     ["clash", "Clashes", handleToggleClashes],
     ["life-safety", "Life safety", () => openDrawer("life-safety")],
     ["thermal", "Thermal", () => openDrawer("thermal")],
+    ["surface-quality", "Surface quality", handleToggleSurfaceQuality],
   ] as const;
   const checkTool = checks.find(([tool]) => tool === drawer)?.[0];
 
@@ -1928,20 +1927,6 @@ export default function World3DViewport({
         </AnalyzeDrawer>
 
         {/* Surface Quality & ASTM E1155 Panel Overlay */}
-        {showSurfaceQuality && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
-            <SurfaceQualityPanel
-              report={surfaceReport}
-              heatmap={surfaceHeatmap}
-              isHeatmapVisible={isHeatmapVisible}
-              onToggleHeatmap={setIsHeatmapVisible}
-              onRefreshQuality={handleRefreshSurfaceQuality}
-              onDownloadCertificate={handleDownloadCertificate}
-              onClose={() => setShowSurfaceQuality(false)}
-              isLoading={isSurfaceLoading}
-            />
-          </div>
-        )}
 
         {/* Multi-Trade Clash Perception & BCF Export Overlay */}
         <AnalyzeDrawer
@@ -1987,6 +1972,17 @@ export default function World3DViewport({
               worldId={world?.id ?? ""}
               projectName={world?.name || "Architectural Reality Model"}
               isOpen={showThermalModal}
+            />
+          )}
+          {showSurfaceQuality && (
+            <SurfaceQualityPanel
+              report={surfaceReport}
+              heatmap={surfaceHeatmap}
+              isHeatmapVisible={isHeatmapVisible}
+              onToggleHeatmap={setIsHeatmapVisible}
+              onRefreshQuality={handleRefreshSurfaceQuality}
+              onDownloadCertificate={handleDownloadCertificate}
+              isLoading={isSurfaceLoading}
             />
           )}
         </AnalyzeDrawer>{/* checks */}

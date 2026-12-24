@@ -24,7 +24,7 @@ import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
-import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV, renderToViewMode } from "./view-model";
+import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode } from "./view-model";
 import { entityDisplay } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
@@ -216,7 +216,9 @@ export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
   private lighting: ReturnType<typeof installLighting>;
-  private camera: THREE.PerspectiveCamera;
+  private camera: THREE.PerspectiveCamera; // the rig: controls and movement drive it, in both projections
+  private orthoCamera = new THREE.OrthographicCamera();
+  private orthographic = false;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private raycaster: THREE.Raycaster;
@@ -448,7 +450,7 @@ export class WorldSceneController {
     try {
       this.transformGizmo = new TransformGizmoController({
         scene: this.scene,
-        camera: this.camera,
+        camera: this.activeCamera,
         domElement: this.renderer.domElement,
         orbitControls: this.controls,
         snapConfig: this.gizmoSnapConfig,
@@ -1376,7 +1378,7 @@ export class WorldSceneController {
       this.gridCustom = false;
     }
     this.distanceCap = 200;
-    this.controls.maxDistance = 200 * this.fovScale();
+    this.controls.maxDistance = 200;
   }
 
   private setGridExtent(size: number, divisions: number, cx: number, cz: number) {
@@ -1494,7 +1496,7 @@ export class WorldSceneController {
       this.setGridExtent(size, Math.round(size / step), Math.round(c.x / step) * step, Math.round(c.z / step) * step);
       this.gridCustom = true;
       this.distanceCap = Math.max(200, Math.max(ext, sz.y) * 3);
-      this.controls.maxDistance = this.distanceCap * this.fovScale();
+      this.controls.maxDistance = this.distanceCap;
     }
   }
 
@@ -1518,7 +1520,7 @@ export class WorldSceneController {
   private fitDepthRange() {
     const d = this.camera.position.distanceTo(this.controls.target);
     const near = Math.max(0.05, d * 0.004);
-    const far = Math.max(5000 * this.fovScale(), d * 40);
+    const far = Math.max(5000, d * 40);
     if (Math.abs(near - this.camera.near) > this.camera.near * 0.02 || far !== this.camera.far) {
       this.camera.near = near;
       this.camera.far = far;
@@ -1905,32 +1907,37 @@ export class WorldSceneController {
 
   // ---- camera: projection, zoom, screenshot ---------------------------------------------------------------------
 
-  /** ponytail: orthographic = narrow-FOV perspective at the same framing (see view-model ORTHO_FOV). */
+  /**
+   * The camera that draws and picks. Orthographic follows the rig: same pose, and a window as tall as what the rig
+   * sees at the look-at point, so switching keeps the look-at point and the visible width there.
+   */
+  private get activeCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    if (!this.orthographic) return this.camera;
+    const rig = this.camera, cam = this.orthoCamera;
+    const h = 2 * rig.position.distanceTo(this.controls.target) * Math.tan((rig.fov * Math.PI) / 360);
+    Object.assign(cam, orthoFrustum({ w: 0, h }, rig.aspect, 1));
+    cam.near = -rig.far; // parallel rays: nothing above the eye may be cut off
+    cam.far = rig.far;
+    cam.position.copy(rig.position);
+    cam.quaternion.copy(rig.quaternion);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    return cam;
+  }
+
   public setOrthographic(on: boolean) {
-    const to = on ? ORTHO_FOV : PERSPECTIVE_FOV;
-    if (this.camera.fov === to) return;
-    const target = this.controls.target;
-    const dir = this.camera.position.clone().sub(target);
-    const d = dir.length() || 5;
-    dir.normalize().multiplyScalar(dollyForFov(d, this.camera.fov, to));
-    this.cameraAnimation = null;
-    const k = dollyForFov(1, PERSPECTIVE_FOV, to);
-    this.camera.fov = to;
-    this.camera.far = 5000 * k;
-    this.controls.minDistance = 0.2 * k;
-    this.controls.maxDistance = this.distanceCap * k;
-    this.camera.position.copy(target).add(dir);
-    this.camera.updateProjectionMatrix();
-    this.controls.update();
+    if (this.orthographic === on) return;
+    this.orthographic = on;
+    // the gizmo holds on to the camera it was built with
+    if (this.transformGizmo) {
+      this.transformGizmo.dispose();
+      this.initTransformGizmo();
+      this.setTransformGizmoEnabled(this.transformGizmoEnabled);
+    }
   }
 
   public isOrthographic(): boolean {
-    return this.camera.fov < PERSPECTIVE_FOV;
-  }
-
-  /** Distance multiplier that keeps perspective-calibrated framing valid at the current FOV. */
-  private fovScale(): number {
-    return dollyForFov(1, PERSPECTIVE_FOV, this.camera.fov);
+    return this.orthographic;
   }
 
   public zoomBy(factor: number) {
@@ -1945,7 +1952,7 @@ export class WorldSceneController {
 
   public captureImage(): string | null {
     if (this.isContextLost) return null;
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.activeCamera);
     return this.renderer.domElement.toDataURL("image/png");
   }
 
@@ -3107,7 +3114,7 @@ export class WorldSceneController {
     this.refreshShellVisibility(); // a selected (cut-away) wall is revealed
   }
 
-  private animateCameraTo(endPos: THREE.Vector3, endTarget: THREE.Vector3, duration = 380, scale = true) {
+  private animateCameraTo(endPos: THREE.Vector3, endTarget: THREE.Vector3, duration = 380) {
     if (
       !Number.isFinite(endPos.x) ||
       !Number.isFinite(endPos.y) ||
@@ -3118,8 +3125,6 @@ export class WorldSceneController {
     ) {
       return;
     }
-    const k = scale ? this.fovScale() : 1;
-    if (k !== 1) endPos = endTarget.clone().add(endPos.clone().sub(endTarget).multiplyScalar(k));
     this.cameraAnimation = {
       startPos: this.camera.position.clone(),
       endPos: endPos.clone(),
@@ -3210,7 +3215,7 @@ export class WorldSceneController {
     const endPos = new THREE.Vector3(position[0], position[1], position[2]);
     const endTarget = new THREE.Vector3(target[0], target[1], target[2]);
     if (animate) {
-      this.animateCameraTo(endPos, endTarget, 400, false);
+      this.animateCameraTo(endPos, endTarget, 400);
     } else {
       this.camera.position.copy(endPos);
       this.controls.target.copy(endTarget);
@@ -3260,7 +3265,7 @@ export class WorldSceneController {
   public setViewPreset(preset: ViewPreset, animate = true) {
     if (this.isContextLost) return;
     const target = this.controls.target.clone();
-    const d = (this.camera.position.distanceTo(target) || 5) / this.fovScale();
+    const d = this.camera.position.distanceTo(target) || 5;
     let endPos: THREE.Vector3;
 
     switch (preset) {
@@ -3484,7 +3489,7 @@ export class WorldSceneController {
       this.mouse.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
 
-      this.raycaster.setFromCamera(this.mouse, this.camera);
+      this.raycaster.setFromCamera(this.mouse, this.activeCamera);
 
       // Interactive Measurement Mode
       if (this.isMeasurementMode) {
@@ -3627,7 +3632,7 @@ export class WorldSceneController {
           this.lastAzimuthDeg = azimuthDeg;
           this.lastElevationDeg = elevationDeg;
           this.lastMppKey = mppKey;
-          const e = this.camera.matrixWorld.elements;
+          const e = this.activeCamera.matrixWorld.elements;
           this.onCameraChangeCallback({
             azimuthDeg, elevationDeg, metersPerPx: mpp,
             right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]],
@@ -3635,7 +3640,7 @@ export class WorldSceneController {
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.activeCamera);
       this.animationFrameId = requestAnimationFrame(animate);
     };
     this.animationFrameId = requestAnimationFrame(animate);

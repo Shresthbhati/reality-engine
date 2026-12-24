@@ -121,6 +121,12 @@ export const PERSPECTIVE_FOV = 50;
  *  THREE.OrthographicCamera if parallel lines must be exactly parallel. */
 export const ORTHO_FOV = 3;
 
+/** Orthographic window that shows the whole w x h rectangle, centred, at this aspect (width / height). */
+export function orthoFrustum(bounds: { w: number; h: number }, aspect: number, margin = 1.1) {
+  const top = (Math.max(bounds.h, bounds.w / aspect) / 2) * margin;
+  return { left: -top * aspect, right: top * aspect, top, bottom: -top };
+}
+
 /** Distance that frames the same width after changing FOV. */
 export function dollyForFov(distance: number, fromFov: number, toFov: number): number {
   const t = (f: number) => Math.tan((f * Math.PI) / 360);

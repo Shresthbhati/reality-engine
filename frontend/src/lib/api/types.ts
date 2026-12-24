@@ -258,7 +258,7 @@ export interface WorldIRDto {
   transforms: Record<string, WorldIRTransformDto>;
   observations: Record<string, unknown>;
   global_provenance: string;
-  global_confidence: number;
+  global_confidence: number | null;
   global_uncertainty: unknown;
   metadata: Record<string, unknown>;
 }

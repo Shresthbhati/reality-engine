@@ -122,7 +122,8 @@ class TestUncertaintyFirewall:
 
         # Step 2: Compile to WorldIR
         world, diag = compile_reconstruction_to_world(recon, CompileOptions(artifact_store=artifact_store))
-        assert world.global_confidence > 0.0
+        # Nothing measured a world-level confidence: it stays unknown instead of a plausible 0.5.
+        assert world.global_confidence is None
 
         # Step 3: Save to WorldStore
         store.save_version(world, parent=None, version_id="v-unc-1")
@@ -134,7 +135,7 @@ class TestUncertaintyFirewall:
         assert ret == 0
 
         payload = json.loads(out.getvalue().strip())
-        assert math.isclose(payload["global_confidence"], world.global_confidence, rel_tol=1e-5)
+        assert payload["global_confidence"] is None  # unknown survives the bridge as unknown, not a number
 
         # Check that entity confidences are preserved in the desktop JSON
         for entity_dict in payload["entities"]:

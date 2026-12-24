@@ -38,6 +38,7 @@ from apps.api.models import (
 from engine.pipeline import world_delta
 from engine.pipeline.dense_gate import dense_auto_enabled
 from engine.pipeline.open_vocab_furniture import (
+    attach_furniture_fits,
     combined_furniture_detector,
     unload_open_vocab_furniture,
 )
@@ -1178,6 +1179,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     carry_decisions(world_ir, prev_decisions)
             except Exception as exc:  # noqa: BLE001 -- the rebuilt world stands; the failure is visible
                 world_ir.metadata["correction_carry"] = {"error": f"{type(exc).__name__}: {exc}"}
+
+        # ---- GM04: a furniture shape for objects whose points fit one (never fails the job; it records why not) ----
+        attach_furniture_fits(world_ir, artifact_store=artifact_store)
 
         # ---- M2: measured colour + planar texture per solid room surface, from the posed photos ----
         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is

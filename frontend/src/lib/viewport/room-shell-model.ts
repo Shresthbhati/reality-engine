@@ -735,7 +735,10 @@ export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: Confid
 
 export interface LegendItem { label: string; color: V3; hatch: boolean }
 
-export function legendFor(mode: ShellRenderMode): LegendItem[] {
+export function legendFor(mode: ShellRenderMode, hasBlocks = false): LegendItem[] {
+  // entity blocks are solid only in these two styles; `hatch: false` keeps the line in a scene without a shell
+  const block: LegendItem[] = hasBlocks && (mode === "solid" || mode === "clay")
+    ? [{ label: "Block = size known, shape not known", color: CLAY_COLOR, hatch: false }] : [];
   if (mode === "confidence") {
     return [
       { label: "Observed", color: EVIDENCE_PALETTE.OBSERVED, hatch: false },
@@ -747,8 +750,8 @@ export function legendFor(mode: ShellRenderMode): LegendItem[] {
       { label: "Unknown", color: EVIDENCE_PALETTE.UNKNOWN, hatch: false },
     ];
   }
-  if (mode === "wireframe" || mode === "clay") return [];
-  return [{ label: "Striped = colour not measured (type default)", color: [200, 194, 184], hatch: true }];
+  if (mode === "wireframe" || mode === "clay") return block;
+  return [{ label: "Striped = colour not measured (type default)", color: [200, 194, 184], hatch: true }, ...block];
 }
 
 // ---- merged wall outline ---------------------------------------------------------------------------------------

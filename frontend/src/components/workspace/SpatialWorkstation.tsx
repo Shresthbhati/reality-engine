@@ -14,6 +14,7 @@ import GeneratedPanel from "@/components/workspace/GeneratedPanel";
 import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
 import SceneTree from "@/components/workspace/SceneTree";
 import StudioLayout from "@/components/studio/StudioLayout";
+import StudioTopBar from "@/components/studio/StudioTopBar";
 import InsightsPanel from "@/components/workspace/InsightsPanel";
 import ActionsMenu from "@/components/workspace/ActionsMenu";
 import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
@@ -53,7 +54,7 @@ import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
 import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
 import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
-import { Loader2, Box, Columns2, LayoutGrid, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2, AlertTriangle } from "lucide-react";
+import { Loader2, Map as X, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/lib/workspace/studio-store";
@@ -688,122 +689,21 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   return (
     <StudioLayout
       top={
-        <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3">
-          {/* Left: studio identity, world, version */}
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-[var(--text-primary)] sm:inline">Reality Studio</span>
-            <span className="hidden text-[var(--text-tertiary)] sm:inline">/</span>
-            <span className="max-w-[160px] truncate text-xs font-medium text-[var(--text-primary)] sm:max-w-[260px]">
-              {currentWorldRow?.name ?? "No World Selected"}
-            </span>
-            <span className="hidden shrink-0 rounded border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-1.5 font-mono text-[10px] text-[var(--accent)] md:inline">
-              {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
-                ?? currentVersionId ?? "no version"}
-            </span>
-            {!viewingCurrent && (
-              <button
-                type="button"
-                onClick={() => setSelectedVersionId(null)}
-                data-testid="return-current-version"
-                title="Viewing a historical version (read-only). Click to return to current."
-                className="hidden shrink-0 rounded border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)] hover:opacity-90 md:inline cursor-pointer"
-              >
-                Historical · Return to current
-              </button>
-            )}
-            {savedVersionBadge && (
-              <span
-                role="status"
-                data-testid="save-status-badge"
-                className="hidden shrink-0 rounded border border-[var(--success)]/40 bg-[var(--success-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--success)] md:inline"
-              >
-                Saved {savedVersionBadge}
-              </span>
-            )}
-          </div>
-
-          {/* Centre: 3D / 2D Plan / Split / Map */}
-          <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-            {([
-              ["3d", "3D Studio", Box],
-              ["plan", "2D Plan", LayoutGrid],
-              ["split", "3D + 2D", Columns2],
-              ["map", "Map", MapIcon],
-            ] as const).map(([mode, label, Icon]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                aria-pressed={viewMode === mode}
-                className={cn(
-                  "flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium cursor-pointer",
-                  viewMode === mode ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Right: panel toggles, the one primary action, the one Actions menu */}
-          <div className="flex shrink-0 items-center gap-1.5">
-            {layout !== "mobile" && (
-              <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-                <button
-                  type="button"
-                  onClick={toggleScene}
-                  aria-label="Toggle scene panel"
-                  aria-pressed={sceneOn}
-                  title="Scene panel [ [ ]"
-                  className={cn("rounded p-1 cursor-pointer", sceneOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
-                >
-                  <PanelLeft className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleInspector}
-                  aria-label="Toggle inspector"
-                  aria-pressed={inspectorOn}
-                  title="Inspector [ ] ]"
-                  className={cn("rounded p-1 cursor-pointer", inspectorOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
-                >
-                  <PanelRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={primary.run}
-              data-testid="add-photos"
-              title={primary.label === "Add evidence" ? "Add photographs to improve this model" : primary.label}
-              className="flex h-7 items-center gap-1 rounded bg-[var(--primary)] px-2.5 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <ImagePlus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{primary.label}</span>
-            </button>
-            <div className="flex items-center gap-0.5 border-r border-[var(--border)] pr-1.5 mr-1">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={!canUndo}
-                title={canUndo && undoDesc ? `Undo: ${undoDesc} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
-                aria-label="Undo"
-                className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={!canRedo}
-                title={canRedo && redoDesc ? `Redo: ${redoDesc} (Ctrl+Y)` : "Redo (Ctrl+Y)"}
-                aria-label="Redo"
-                className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+        <StudioTopBar
+          worldId={worldId}
+          worldName={currentWorldRow?.name ?? null}
+          status={reconStatus}
+          versionText={currentVersionId ?? "no version"}
+          selectedVersionId={selectedVersionId}
+          viewingCurrent={viewingCurrent}
+          onSelectVersion={setSelectedVersionId}
+          savedBadge={savedVersionBadge}
+          view={viewMode}
+          onView={setViewMode}
+          primary={primary}
+          history={{ canUndo, canRedo, undoDesc, redoDesc, undo: handleUndo, redo: handleRedo }}
+          onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
+        >
             <ActionsMenu
               onAddEvidence={() => setAddPhotosOpen(true)}
               onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
@@ -824,8 +724,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             {/* Dialog hosts: opened from the Actions menu */}
             <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
             <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
-          </div>
-        </header>
+        </StudioTopBar>
       }
       left={layout === "desktop" && navOpen ? sceneEl : null}
       pane={layout === "mobile" && mobilePane !== "view" ? (mobilePane === "scene" ? sceneEl : inspectorEl) : null}

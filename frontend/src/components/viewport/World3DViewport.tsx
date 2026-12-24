@@ -524,6 +524,14 @@ export default function World3DViewport({
     setFollowedPeerId(peer ? peer.client_id : null);
   }, []);
 
+  // The top bar shows who is here; this component owns the heartbeat.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("collab-peers", { detail: collabPeers }));
+  }, [collabPeers]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent("collab-peers", { detail: [] }));
+  }, []);
+
   // Architectural Section & Elevation Drawings state
   const showSectionDrawings = drawer === "drawings";
   const showTakeoffModal = drawer === "quantities";
@@ -765,6 +773,12 @@ export default function World3DViewport({
       controllerRef.current = null;
     };
   }, []);
+
+  // The transform gizmo exists only in Edit mode.
+  const studioMode = useStudioStore((s) => s.mode);
+  useEffect(() => {
+    controllerRef.current?.setTransformGizmoEnabled(studioMode === "edit");
+  }, [studioMode]);
 
   // mode derives from modeProp ?? modeState
 
@@ -1698,7 +1712,7 @@ export default function World3DViewport({
         </div>
 
         {/* Interactive 3D Transform Gizmo Toolbar */}
-        {selectedEntityId && tool === "select" && (
+        {studioMode === "edit" && selectedEntityId && tool === "select" && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
             <TransformGizmoToolbar
               mode={gizmoMode}

@@ -4,6 +4,8 @@ import { API_URL, PRO_MODE, seed } from "./support";
 
 // UI10: no serious or critical axe findings, and the Studio can be used without a mouse.
 test.use({ storageState: PRO_MODE });
+// software rendering, so no graphics driver is involved
+test.use({ launchOptions: { args: ["--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
 
 const { worldId } = seed();
 const WORLD = `/worlds/${worldId}`;

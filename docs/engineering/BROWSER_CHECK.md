@@ -25,7 +25,7 @@ ID=<the world id it printed>
   --enable-unsafe-swiftshader --user-data-dir=C:/re_tmp/screens/edge http://localhost:3210/worlds/$ID
 ```
 
-Do not run the whole Playwright suite: only `viewer-looks` forces software rendering.
+Do not run the whole Playwright suite: only `viewer-looks` and `a11y` force software rendering.
 The world is named "DEMO DATA - browser check (made up, not measured)". It holds two rooms on one storey, a curved wall
 with a door and a window, a textured and plain walls, a cabinet standing for a scan, a catalogue chair, an estimated
 table, a size-only block, a town at x = 40, the "Demo site" (anchor and placement), one glTF export, made-up demo
@@ -59,5 +59,10 @@ boundaries, and `storage/demo-blurred.jpg`. Places read "uncertain" because a wo
 | PL07 | Studio, layouts (keys 1 to 5) | Pan, zoom, rotate in Plan + 3D and Map + 3D; zoom in from country; select a room; switch layouts 20 times | Panes follow without jitter; plan on the map at true size and rotation; map fades to 3D below 200 m and back; room lit in every pane; no WebGL context warnings; "Place on map" opens the site page. |
 | PL07 (Evidence plot) | Studio, Actions › Evidence plot | Open, pick a photo marker, press "open 3D", close | Map plot fills the drawer below its title; no second drawer; markers only where positions are known. |
 | GM03 | Studio, demo room B | Look at the curved wall, its door and window; wireframe; floor plan | Smooth along the curve, sharp ends; frame and glass follow it; hole at the door; arc in the plan. |
+| UI10 axe | terminal, with 1 and 2 running | `cd frontend && npx playwright test a11y --project=desktop --workers=1` | Passes: no serious or critical findings on Home, Capture, Studio; the keyboard test downloads an SVG plan. |
+| UI10 keyboard | Studio, mouse untouched | Tab to a wall in the tree, Enter; read its length; Tab to Export, Enter; Tab to SVG Plan, Enter; press Escape. Open again and close with the X | Focus always visible; length shown; the plan downloads; focus returns to the Export button both times. |
+| UI10 reduced motion | Start the browser of step 4 with `--force-prefers-reduced-motion` added (close it first) | Frame the selection (F), double-click a tree row, fly to a bookmark | The camera jumps; no flight. |
+| GE03 without the setting | `/sessions/<id>/map`, Studio Map layout, site page | Look at the map | No address box; nothing sent. |
+| GE03 with the setting | Restart step 2 with `NEXT_PUBLIC_GEOCODER_URL="https://nominatim.openstreetmap.org/search?format=geojson"` in front (the typed text goes to that public service) | Type a public landmark, press Search; pick a result | The box names the host; nothing sent while typing; several results to choose from; "Suggestion, not saved" with source geocoder; the map moves there. |
 
 Known limits: the map crossfade exists only in the "Map" layout; plan and map assume y-up; on a phone the hidden 3D tab stays mounted.

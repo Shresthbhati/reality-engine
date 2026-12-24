@@ -155,3 +155,68 @@ def test_user_edited_object_is_still_protected():
     cand = _separate_reused_ids(base, cand, "sessionB", user_edited_ids={"wall-1"})
     cs, _ = _compute_change_set(base, cand, user_edited_ids={"wall-1"})
     assert cs.conflicting and cs.new == []
+
+
+# ---- a second visit whose ids repeat the first's, end to end: these fail if the route stops renaming ----------------
+
+def _room(eid: str, centre, **props) -> Entity:
+    a, b = np.array(centre) - 1.0, np.array(centre) + 1.0
+    return Entity(id=eid, type=EntityType.ROOM, name="Room",
+                  custom_properties={"bounds_min": np.minimum(a, b).tolist(), "bounds_max": np.maximum(a, b).tolist(), **props})
+
+
+def _session_room(eid: str, centre_in_target, **props) -> Entity:
+    room = _room(eid, (0.0, 0.0, 0.0), **props)  # box whose centre is exactly the session-frame image of the target point
+    c = _s(centre_in_target)
+    room.custom_properties.update(bounds_min=(c - 1.0).tolist(), bounds_max=(c + 1.0).tolist())
+    return room
+
+
+def _door(**props) -> Entity:
+    return Entity(id="door-new", type=EntityType.FURNITURE, name="Door",
+                  relationships=[Relationship(kind=RelationshipKind.ATTACHED_TO, target_id="wall-1")],
+                  custom_properties={"position": list(_s((3.0, 1.0, 1.0))), **props})
+
+
+def _adopt(client, wid, sid) -> tuple[dict, dict]:  # noqa: F811
+    prop = _propose(client, wid, sid)
+    assert prop.status_code == 200, prop.text
+    res = client.post(f"/api/worlds/{wid}/adoptions/{prop.json()['adoption_id']}/commit",
+                      json={"accept_unverified_alignment": True})
+    assert res.status_code == 200, res.text
+    return prop.json()["change_set"], client.get(f"/api/worlds/{wid}/worldir").json()["entities"]
+
+
+def test_adopted_references_follow_a_renamed_id(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("wall-1", (0.0, 0.0, 1.3))])
+    door = _door(host_wall_id="wall-1", boundary_element_ids=["wall-1"], seam={"wall": "wall-1", "room_a": "room-000"})
+    sid, *_ = second_session(client, entities=[_wall("wall-1", _s((6.0, 0.0, 1.3))), door,
+                                              _room("room-000", _s((20.0, 0.0, 1.0)))])
+    _, final = _adopt(client, wid, sid)
+    wall = f"s-{sid[:8]}-wall-1"
+    cp = final["door-new"]["custom_properties"]
+    assert final["door-new"]["relationships"][0]["target_id"] == wall in final
+    assert cp["host_wall_id"] == wall and cp["boundary_element_ids"] == [wall] and cp["seam"]["wall"] == wall
+    assert final[wall]["custom_properties"]["source_entity_id"] == "wall-1"
+
+
+def test_a_different_room_or_class_under_a_repeated_id_is_kept(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch,
+                  entities=[_room("room-000", (0.0, 0.0, 1.0)), _wall("thing-1", (8.0, 0.0, 1.3))])
+    other = _wall("thing-1", _s((8.0, 0.0, 1.3)))
+    other.type = EntityType.FURNITURE  # same place, another class
+    sid, *_ = second_session(client, entities=[_session_room("room-000", (12.0, 0.0, 1.0)), other])
+    cs, final = _adopt(client, wid, sid)
+    ids = {f"s-{sid[:8]}-room-000", f"s-{sid[:8]}-thing-1"}
+    assert ids <= set(cs["new"]) and ids <= set(final) and {"room-000", "thing-1"} <= set(final)
+
+
+def test_references_to_a_renamed_object_matched_by_place_point_at_the_world_object(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch,
+                  entities=[_wall("wall-7", (0.0, 0.0, 1.3)), _wall("wall-1", (5.0, 0.0, 1.3))])
+    sid, *_ = second_session(client, entities=[_wall("wall-1", _s((0.0, 0.0, 1.3))), _door(host_wall_id="wall-1")])
+    cs, final = _adopt(client, wid, sid)
+    assert "wall-7" in cs["matched"] + cs["updated"], cs
+    assert final["door-new"]["relationships"][0]["target_id"] == "wall-7"
+    assert final["door-new"]["custom_properties"]["host_wall_id"] == "wall-7"
+    assert f"s-{sid[:8]}-wall-1" not in final and final["wall-1"]["transform"]["position"]["x"] == 5.0

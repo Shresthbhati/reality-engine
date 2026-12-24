@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { useApi } from "@/lib/api/hooks";
 import { listProposals } from "@/lib/api/proposals";
 import type { WorldStatus } from "@/lib/api/reconstructions";
+import PlacePath from "@/components/studio/PlacePath";
+import type { WorldIR } from "@/types/worldir";
 import type { PeerPresence } from "@/lib/studio/collab-presence-model";
 import { useStudioStore, type StudioMode } from "@/lib/workspace/studio-store";
 
@@ -29,6 +31,8 @@ const BUTTON = "flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded p
 export default function StudioTopBar({
   worldId,
   worldName,
+  world,
+  selectedEntityId,
   status,
   versionText,
   selectedVersionId,
@@ -44,6 +48,9 @@ export default function StudioTopBar({
 }: {
   worldId: string;
   worldName: string | null;
+  /** the world and selection behind the "where am I" rows */
+  world: WorldIR | null;
+  selectedEntityId: string | null;
   status: WorldStatus | null;
   /** shown when the version list is not known */
   versionText: string;
@@ -96,6 +103,7 @@ export default function StudioTopBar({
         <Link href="/worlds" className="hidden shrink-0 text-xs font-semibold text-[var(--text-primary)] hover:underline xl:inline">Reality Studio</Link>
         <span aria-hidden="true" className="hidden text-[var(--text-tertiary)] xl:inline">/</span>
         <span aria-current="page" className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">{worldName ?? "No World Selected"}</span>
+        {worldId && <PlacePath worldId={worldId} world={world} selectedEntityId={selectedEntityId} onPlace={() => onView("map")} />}
         {versions.length > 0 ? (
           <select
             aria-label="Version"

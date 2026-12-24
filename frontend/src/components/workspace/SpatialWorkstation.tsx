@@ -695,6 +695,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         <StudioTopBar
           worldId={worldId}
           worldName={currentWorldRow?.name ?? null}
+          world={worldIR}
+          selectedEntityId={selectedEntityId}
           status={reconStatus}
           versionText={currentVersionId ?? "no version"}
           selectedVersionId={selectedVersionId}

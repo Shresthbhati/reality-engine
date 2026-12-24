@@ -11,6 +11,7 @@ import {
   Layers,
   TrendingUp,
   RefreshCw,
+  X,
 } from "lucide-react";
 import {
   verifyPlan,

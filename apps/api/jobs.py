@@ -566,6 +566,15 @@ async def _run_process_evidence(db: AsyncSession, job: Job) -> str:
     return "succeeded"
 
 
+def _may_be_same_place(group, primary, grouping) -> bool:
+    """True if a link between the groups falls short of proof but beats every wrong pair measured (at most
+    ``uncertain_inliers``, SCENE_IDENTITY.md). Such photographs are left to COLMAP's own verification."""
+    limits = grouping.thresholds
+    return any(e["inliers"] > limits.uncertain_inliers and e["inlier_ratio"] >= limits.min_inlier_ratio
+               and ((e["a"] in group.members and e["b"] in primary.members)
+                    or (e["b"] in group.members and e["a"] in primary.members)) for e in grouping.uncertain_links)
+
+
 def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     """Group this world's photographs by verified correspondence (reconstruction.scene_identity).
 
@@ -589,18 +598,21 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
         primary = next((g for g in groups if last and g.group_id == last["group_id"]), groups[0] if groups else None)
         excluded = {m: (f"belongs to a different scene group ({g.group_id}); no verified correspondence links it "
                         f"to this world's scene ({primary.group_id})")
-                    for g in groups if g is not primary for m in g.members}
+                    for g in groups if g is not primary and not _may_be_same_place(g, primary, grouping)
+                    for m in g.members}
         return {"state": "ok", "primary_group_id": primary.group_id if primary else None,
                 "groups": [{"group_id": g.group_id, "members": g.members} for g in groups],
                 "unlinked": grouping.unlinked, "uncertain_links": grouping.uncertain_links,
                 "declared_conflicts": grouping.declared_conflicts, "verified_pairs": grouping.verified_pairs,
+                "matcher_name": getattr(verifier, "matcher_name", None),
                 "excluded": excluded}
     except Exception as exc:  # noqa: BLE001 -- the gate is advisory infrastructure; its failure is recorded, not hidden
         log.warning("scene gate unavailable for world %s: %s", world_id, exc)
-        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {}}
+        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {},
+                "matcher_name": getattr(verifier, "matcher_name", None)}
     finally:
-        # The LightGlue/ALIKED verifier holds model weights + cached descriptors on the GPU; COLMAP starts next and
-        # needs that VRAM. Drop the reference and release the allocator cache on success AND failure.
+        # COLMAP starts next and needs the VRAM: drop the verifier and release the allocator cache on success AND
+        # failure, whatever ran on the GPU before this stage.
         verifier = None
         _release_gpu_after_stage()
 

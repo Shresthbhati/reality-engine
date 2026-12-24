@@ -496,6 +496,7 @@ Wave 3  GM01 > GM02 > GM03;  GM04 > TX06;  GM05           curves and real furnit
 Wave 4  MC01 > MC02 > MC03 > MC04;  MC05 (blocked)        AI agents drive it
 Wave 5  PL01 > PL02 > PL03 > PL04 > PL05;  PL06 > PL07;  PL08   room to country
 Wave 6  QA01  QA02  QA03  QA04                             proof
+Wave 7  EN01 > EN02;  GE01 > GE02;  GE03;  GE04            the wider vision, after Waves 0-5
 ```
 Waves 1, 2 and 4 can run at the same time. Start Wave 3 when FX03 is settled, because it touches the same geometry code.
 
@@ -552,17 +553,20 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 
 **What is known.** `make_pair_verifier(paths, "auto")` picks `lightglue`, which defaults to DISK weights. In CI they fail to load (`UnpicklingError … weights_only`). On the owner's machine they load. Weights load on first use, so the error appears inside the first match, not at construction. `ALIKED` weights are already registered and licensed (`lightglue_aliked` in `perception/model_registry.py`).
 
-- [ ] 1. Failing test: monkeypatch `reconstruction.matching.get_matcher` so `"aliked"` returns a matcher whose `match` raises `RuntimeError("weights")` and `"sift"` returns a working fake.
-  ```python
-  v = make_pair_verifier(paths, "auto")
-  ev = v("a", "b")
-  assert ev.inliers == 40                      # came from the sift fake
-  assert v.matcher_name == "sift"
-  assert "weights" in v.fallback_reason
-  ```
-- [ ] 2. In `make_pair_verifier`, `"auto"` tries `aliked`, then `sift`. Move to the next on `MatcherUnavailableError`, `RuntimeError`, `OSError`, `pickle.UnpicklingError` raised by the **first** match only. An explicitly named matcher never falls back.
-- [ ] 3. Write `matcher_name` and `fallback_reason` into the scene-gate facts the job already records.
-- [ ] 4. `GroupingThresholds` were calibrated on a synthetic room with another matcher. Run `tests/test_scene_identity.py` with ALIKED and with SIFT; report the highest false-pair inlier count for each. If either is above `uncertain_inliers=8`, stop and report the numbers. Do not change the thresholds.
+**Decided 2026-12-23, from measurement.** The scene check always uses SIFT. Two sets of **rendered** images (28 and 8) of one room layout with different surface textures, current thresholds:
+
+| Matcher | Most inliers on a wrong pair | Wrong pairs accepted | Groups found |
+|---|---|---|---|
+| SIFT | 7 | 0 of 75 | the two sets, kept apart (4 photos unlinked) |
+| ALIKED | 41 | 16 of 75 | most of both sets mixed in one group |
+| LightGlue + DISK (today's `auto`) | 108 | 21 of 75 | both sets merged into one |
+
+Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 16. No real photos were used, so this is a reason to choose, not an accuracy figure. The card merges only after a check on real photos shows that SIFT does not split one real place into two groups.
+
+- [ ] 1. Failing test: with the learned matchers available, the scene check still uses SIFT and records that name; missing learned weights never make it "unavailable".
+- [ ] 2. The scene check in `apps/api/jobs.py` asks for SIFT by name. Matching for camera positions does not change.
+- [ ] 3. Write `matcher_name` into the scene-gate facts the job already records.
+- [ ] 4. A photo with too few matches is "unlinked", never "same room" or "different room". Do not change the thresholds.
 
 **Do not:** pass `weights_only=False` to load a downloaded file. It can run code.
 
@@ -580,7 +584,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 
 ### FX04 — Remove invented numbers
 **Agent** OpenCode · **Level** B · **Needs** nothing · one commit per row
-**Files:** as in the table, plus `docs/integrity/INTEGRITY_GAP_REGISTER.md`; test **NEW** `tests/test_no_invented_defaults.py`
+**Files:** as in the table, plus `docs/integrity/INTEGRITY_GAP_REGISTER.md`; test **NEW** `tests/test_no_invented_defaults.py`. Existing tests that assert one of the invented numbers in the table (`test_world_ir_v1.py`, `test_uncertainty_firewall.py`, `test_material_attributes_task10_2.py`) change that assertion to `is None`, and nothing else in them
 
 | Row | Where | Today | Change to | Assertion |
 |---|---|---|---|---|
@@ -1019,11 +1023,12 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 - [ ] 1. Failing tests, with the FastAPI app behind `httpx.ASGITransport`: `list_entities` returns the seeded wall; an unknown world gives a readable error with the API's own message; a world without scale returns `scale_state == "unknown"` and no unit "m".
 - [ ] 2. Settings: `REALITY_API_URL` (default `http://127.0.0.1:8000`), `REALITY_API_TOKEN`. The token never appears in output or errors.
 - [ ] 3. Results over 50 items are cut, with `truncated: true` and the total.
+- [ ] 3b. A caller-supplied id goes into a URL path only after a full match against the id pattern. Failing test: `<id>/archive#` and `<id>/archive?x=` send no request. (Found by the check on 2026-12-23: a "read-only" tool could archive a world.)
 - [ ] 4. `docs/MCP.md`: start command `python -m apps.mcp.server` and a ready-to-paste client config.
 
 ### MC02 — The agent can see
 **Agent** OpenCode · **Level** B · **Needs** MC01
-**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py`
+**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py` Added 2026-12-23: `apps/api/render_service.py` (it printed metres on worlds without a metric scale) and `docs/MCP.md`.
 
 - [ ] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
 - [ ] 2. MCP tool `snapshot(world_id, view="iso"|"top"|"front"|"side"|"custom", eye?, look_at?, version?)` returns a PNG image. Presets are worked out from the world's bounds.
@@ -1123,7 +1128,7 @@ def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> li
 
 ### PL02 — Import borders
 **Agent** OpenCode · **Level** B · **Needs** PL01
-**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_boundaries.py`
+**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_places.py`
 
 - [ ] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
 - [ ] 2. `python scripts/import_boundaries.py --country IND --levels 1,2 --yes`. Without `--yes`: print source, licence, year and size, then stop. The API gives the addresses: `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/`.
@@ -1243,6 +1248,72 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 | Three photo sets twice | same entity count both times |
 
 - [ ] Measure each and report the number, pass or fail. Over the limit → a finding with the slowest function named, not a changed limit.
+
+---
+
+## 17b. Wave 7 — the wider vision
+
+The owner's consolidated vision (23 December 2026) is summarised in `docs/blueprint/00_VISION.md`. This table says where each part stands. "Exists" means the code is there, not that it was measured.
+
+| Vision | Today | Work |
+|---|---|---|
+| Earth to object, as linked structures | Room to building in WorldIR; administrative areas in section 16 | PL01–PL08 |
+| OSM roads, buildings, land use | Exists: `geo/osm_context.py`, `apps/api/routes_geo.py` | — |
+| Borders, "which place is this" | Section 16 | PL02–PL05 |
+| Real map | Section 16 | PL06, PL07 |
+| Device position during capture | Exists: `CaptureScreen.tsx` | GE02 uses it |
+| GPS tracks | A `.gpx`/`.nmea` upload is stored and labelled `gnss`; nothing reads it | **GE01, GE02** |
+| Address search | None; the UI shows coordinates only | **GE03** |
+| Terrain | `geo/terrain.py` works on a grid it is given; no elevation source | **GE04** |
+| LAS, LAZ, E57, PLY import | Exists: `evidence/importers.py` | — |
+| IFC in and out | Exists: `exporters/ifc_bridge.py` | — |
+| 3D Tiles, CityJSON, CityGML export | Exists: `exporters/` | — |
+| Observed / reconstructed / inferred / generated | Exists: `Provenance` in WorldIR | FX04 removes the leaks |
+| Splats beside meshes | Viewing and storage exist; for looking only | — |
+| Engine registry with a lifecycle | Four separate lists with different status words | **EN01** |
+| One photo → 3D object | None | **EN02** |
+| Street-level pictures (Mapillary, KartaView) | None | Later: needs an account key and a licence check |
+| Whole-scene generation, rigging, motion | None | Later: no current user needs it, and it is not evidence |
+| Routing between places | None | Later: no current user needs it |
+
+These cards are outlines. Before one starts, whoever takes it reads the named code and writes its exact failing test into the card.
+
+### EN01 — One engine list, one lifecycle
+**Level** B · **Needs** QA01
+**Files:** `perception/model_registry.py`, `engine/multiengine/catalogue.py`, `engine/technologies/catalog.py`, `reconstruction/backend/registry.py`
+
+- [ ] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`.
+- [ ] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
+- [ ] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`.
+- [ ] Extend the list the production path reads (`perception/model_registry.py`). The others become views of it or are proposed for deletion to the owner.
+
+### EN02 — One photo to a 3D object, labelled as generated
+**Level** B · **Needs** EN01, GM04 · GPU, one job at a time
+- [ ] 1. Compare at most three candidates on the same ten object photos: shape against a measured object, time, peak GPU memory, licence of the code **and** the weights. Start with TripoSR and Stable Fast 3D (smaller), then TRELLIS.2, Hunyuan3D 2.1, SAM 3D Objects, PartPacker if they fit 6 GB. Pixel3D: confirm which project is meant.
+- [ ] 2. A licence that forbids commercial use, or is undeclared, ends that candidate.
+- [ ] 3. The winner sits behind one adapter, off by default. Its mesh is always `GENERATED`, never replaces measured geometry, and never feeds a measurement. Size comes only from the scene.
+- [ ] 4. No candidate passes → report the numbers and add nothing.
+
+### GE01 — Read a GPS track
+**Level** B · **Needs** nothing
+**Files:** `evidence/importers.py`; test **NEW** `tests/test_gps_track_import.py`
+- [ ] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
+- [ ] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
+
+### GE02 — Photos and tracks suggest where the building is
+**Level** B · **Needs** GE01, PL08
+- [ ] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
+- [ ] Failing test: photos far apart give "these photos are not in one place", not an average.
+
+### GE03 — Find an address
+**Level** C · **Needs** PL06
+- [ ] A search box on the map. The address service is a setting with no built-in provider; without it the box is hidden. The typed address is sent only when the user presses search, and the page says to whom.
+- [ ] Several results → the user picks. A result is a suggestion for `Place on map`, with source `geocoder` and accuracy empty.
+
+### GE04 — Real ground height
+**Level** B · **Needs** PL08
+- [ ] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
+- [ ] Missing heights stay missing. They are never filled with 0.
 
 ---
 

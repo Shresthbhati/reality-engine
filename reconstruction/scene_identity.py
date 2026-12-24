@@ -92,14 +92,15 @@ def make_pair_verifier(
     matcher_name: str = "auto",
     **kwargs,
 ) -> PairVerifier:
-    """Return a PairVerifier backed by the best available matcher (LightGlue if available, else SIFT)."""
-    from reconstruction.matching import available_matchers, get_matcher
+    """Return a PairVerifier. "auto", which the scene check uses, is always SIFT: GroupingThresholds were measured
+    with it, it needs no downloaded weights, and the learned matchers verified look-alike pairs of a different place
+    (ALIKED and LightGlue both merged two rooms that SIFT kept apart)."""
+    from reconstruction.matching import get_matcher
 
-    if matcher_name == "auto":
-        matchers = available_matchers()
-        matcher_name = "lightglue" if matchers.get("lightglue") == "available" else "sift"
-    matcher = get_matcher(matcher_name, paths, **kwargs)
-    return MatcherPairVerifier(matcher)
+    name = "sift" if matcher_name == "auto" else matcher_name
+    verifier = MatcherPairVerifier(get_matcher(name, paths, **kwargs))
+    verifier.matcher_name = name
+    return verifier
 
 
 # --------------------------------------------------------------------------- grouping

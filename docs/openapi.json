@@ -16541,6 +16541,29 @@
             "type": "number",
             "title": "Rotation Deg",
             "default": 0.0
+          },
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "exif_gps",
+              "gnss",
+              "survey"
+            ],
+            "title": "Source",
+            "default": "manual"
           }
         },
         "type": "object",

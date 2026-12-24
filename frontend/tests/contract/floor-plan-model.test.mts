@@ -85,3 +85,15 @@ test("buildFloorPlan preserves concave footprint_polygon_xyz_m, marks AABB fallb
   assert.equal(wallItem?.isBoundingBoxOnly, true);
   assert.equal(wallItem?.polygon.length, 4);
 });
+
+test("a curved wall is drawn as an arc band in the plan", () => {
+  const plan = buildFloorPlan({ id: "w", entities: { a: { id: "a", type: "wall", custom_properties: { wall_slab: {
+    start_xyz_m: [2, 0, 0], direction: [-1, 0, 0], outward: [0, 0, 1], up: [0, 1, 0], thickness_m: 0.2,
+    arc: { center_xyz_m: [0, 0, 0], e1: [1, 0, 0], e2: [0, 0, 1], radius_m: 2, start_angle_rad: 0, sweep_rad: Math.PI },
+  } } } } } as never);
+  const wall = plan.items[0];
+  assert.ok(wall.polygon.length > 20);
+  for (const [x, z] of wall.polygon) assert.ok([2, 2.2].some((r) => Math.abs(Math.hypot(x, z) - r) < 1e-3));
+  assert.equal(wall.isBoundingBoxOnly, false);
+  assert.ok(Math.abs(wall.maxZ - 2.2) < 1e-3);
+});

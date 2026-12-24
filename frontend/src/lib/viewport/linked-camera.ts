@@ -6,6 +6,8 @@
 
 import type { Anchor } from "../sites/compose-model";
 
+export type FocusLink = ReturnType<typeof createFocusLink>;
+
 export interface ViewFocus {
   x: number;
   z: number;
@@ -52,7 +54,7 @@ export function mapToFocus(m: MapFocus, anchor: Anchor): ViewFocus {
   };
 }
 
-const sameView = (a: ViewFocus, b: ViewFocus) =>
+export const sameView = (a: ViewFocus, b: ViewFocus) =>
   Math.hypot(a.x - b.x, a.z - b.z) <= 0.01 && Math.abs(a.widthM - b.widthM) <= 0.01 &&
   Math.abs(turn(a.bearingDeg - b.bearingDeg + 180) - 180) <= 0.01;
 
@@ -65,6 +67,8 @@ export function createFocusLink() {
   let last: ViewFocus | null = null;
   let delivering = false;
   return {
+    /** the view last shared, for a pane that has just been mounted */
+    get focus() { return last; },
     join(pane: string, onFocus: (f: ViewFocus) => void): () => void {
       panes.set(pane, onFocus);
       return () => void panes.delete(pane);

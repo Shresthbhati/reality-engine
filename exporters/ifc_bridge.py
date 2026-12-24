@@ -277,10 +277,10 @@ def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> Option
     return None
 
 
-def _get_storey_elevation(world: WorldIR, entity: Entity) -> float:
+def _get_storey_elevation(world: WorldIR, entity: Entity, up: tuple) -> float:
     """Extract measured elevation for a storey entity."""
     cp = getattr(entity, "custom_properties", None) or {}
-    for key in ("elevation_m", "floor_height_m", "elevation", "height_m"):
+    for key in ("floor_elevation_m", "elevation_m", "floor_height_m", "elevation", "height_m"):
         val = cp.get(key)
         if val is not None:
             try:
@@ -289,7 +289,7 @@ def _get_storey_elevation(world: WorldIR, entity: Entity) -> float:
                 pass
     geom = _get_primary_geom(world, entity)
     if geom and geom.bounds_min is not None:
-        return float(geom.bounds_min.z)
+        return _heights(geom, up)[0]
     return 0.0
 
 
@@ -339,7 +339,7 @@ def _resolve_target_storey(
     if len(real_storeys) > 1:
         geom = _get_primary_geom(world, entity)
         if geom and geom.bounds_min is not None:
-            z = geom.bounds_min.z
+            z = _heights(geom, _declared_up(world))[0]
             candidate = None
             cand_elev = -float("inf")
             for _sid, (s_elem, elev) in real_storeys.items():
@@ -353,13 +353,40 @@ def _resolve_target_storey(
 
 
 def _declared_up(world: WorldIR) -> tuple[float, ...]:
-    """The world's up axis as a unit axis vector; z (the IFC axis) when the world does not say."""
+    """The world's up as a unit vector, tilted or not; z (the IFC axis) when the world does not say."""
     cf = world.metadata.get("compiled_from") if isinstance(world.metadata, dict) else None
     up = cf.get("up") if isinstance(cf, dict) else None
-    if not (isinstance(up, (list, tuple)) and len(up) == 3):
-        return (0.0, 0.0, 1.0)
-    axis = max(range(3), key=lambda i: abs(float(up[i])))
-    return tuple(math.copysign(1.0, float(up[axis])) if i == axis else 0.0 for i in range(3))
+    norm = math.hypot(*up) if isinstance(up, (list, tuple)) and len(up) == 3 else 0.0
+    return tuple(float(v) / norm for v in up) if norm else (0.0, 0.0, 1.0)
+
+
+def _heights(geom: Geometry, up: tuple) -> tuple[float, float]:
+    """Lowest and highest point of the bounds, measured along up."""
+    ends = [(u * getattr(geom.bounds_min, a), u * getattr(geom.bounds_max, a)) for u, a in zip(up, "xyz")]
+    return sum(map(min, ends)), sum(map(max, ends))
+
+
+def _level_axis(up) -> tuple[float, ...]:
+    """A unit vector across up: world x, or y when up runs along x."""
+    seed = (0.0, 1.0, 0.0) if abs(up[0]) > 0.9 else (1.0, 0.0, 0.0)
+    dot = sum(a * b for a, b in zip(seed, up))
+    v = [a - dot * b for a, b in zip(seed, up)]
+    norm = math.hypot(*v)
+    return tuple(a / norm for a in v)
+
+
+def _cross(a, b) -> tuple[float, ...]:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _make_vertical(builder, points: list, up: tuple, base: float, height: float):
+    """Extrude the outline of ``points`` (any height) along up, from ``base`` to ``base + height`` measured on up."""
+    ex = _level_axis(up)
+    ey = _cross(up, ex)
+    pts = [(float(sum(c * e for c, e in zip(p, ex))), float(sum(c * e for c, e in zip(p, ey)))) for p in points]
+    return builder.extrude(builder.profile(builder.polyline(pts, closed=True)), magnitude=float(height),
+                           position=tuple(float(base * u) for u in up), position_z_axis=tuple(float(u) for u in up),
+                           position_x_axis=ex, extrusion_vector=(0.0, 0.0, 1.0))
 
 
 def _straight_slab(slab: Any, up: tuple) -> Optional[tuple]:
@@ -380,19 +407,12 @@ def _straight_slab(slab: Any, up: tuple) -> Optional[tuple]:
 
 def _make_prism(builder, line: tuple, s0: float, s1: float, t0: float, t1: float, z0: float, z1: float):
     """Box standing on a wall line: s along it, t from it towards outward, z along up. Any up axis, any turn."""
-    import numpy as np
-
-    start, d, out, up = (np.array(v, float) for v in line[:4])
-    ex = np.array((0.0, 1.0, 0.0) if abs(up[0]) > 0.9 else (1.0, 0.0, 0.0))
-    ey = np.cross(up, ex)
-    normal = np.cross(up, d)
-    normal = normal if normal @ out >= 0 else -normal
-    corners = [start + s * d + t * normal for s, t in ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
-    pts = [(float(p @ ex), float(p @ ey)) for p in corners]
-    base = float(start @ up) + z0
-    return builder.extrude(builder.profile(builder.polyline(pts, closed=True)), magnitude=float(z1 - z0),
-                           position=tuple(float(base * u) for u in up), position_z_axis=tuple(float(u) for u in up),
-                           position_x_axis=tuple(float(v) for v in ex), extrusion_vector=(0.0, 0.0, 1.0))
+    start, d, out, up = line[:4]
+    normal = _cross(up, d)
+    side = 1.0 if sum(a * b for a, b in zip(normal, out)) >= 0 else -1.0
+    corners = [[p + s * a + side * t * n for p, a, n in zip(start, d, normal)]
+               for s, t in ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
+    return _make_vertical(builder, corners, up, sum(p * u for p, u in zip(start, up)) + z0, z1 - z0)
 
 
 def _make_box_cut(builder, wall_geom: Geometry, lo: tuple, hi: tuple, up: tuple):
@@ -732,6 +752,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     site.GlobalId = _deterministic_guid(f"{world.id}/site")
     building.GlobalId = _deterministic_guid(f"{world.id}/building")
 
+    up = _declared_up(world)
     # Discover storey entities (EntityType.STOREY, EntityType.LEVEL, or is_storey)
     storey_entities = [
         e for e in world.entities.values()
@@ -740,12 +761,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     ]
     created_storeys: Dict[str, Tuple[Any, float]] = {}
     if storey_entities:
-        for idx, s_ent in enumerate(sorted(storey_entities, key=lambda s: (_get_storey_elevation(world, s), s.id))):
+        for idx, s_ent in enumerate(sorted(storey_entities, key=lambda s: (_get_storey_elevation(world, s, up), s.id))):
             s_name = s_ent.name or f"Storey {idx}"
             s_elem = ifc_api.run("root.create_entity", model,
                                  ifc_class="IfcBuildingStorey", name=s_name)
             s_elem.GlobalId = _deterministic_guid(f"{world.id}/storey/{s_ent.id}")
-            elev = _get_storey_elevation(world, s_ent)
+            elev = _get_storey_elevation(world, s_ent, up)
             s_elem.Elevation = float(elev)
             created_storeys[s_ent.id] = (s_elem, elev)
         default_storey = list(created_storeys.values())[0][0]
@@ -763,13 +784,19 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 relating_object=building)
 
     builder = shape_builder.ShapeBuilder(model)
-    up = _declared_up(world)
     written: list = []
     skipped: Dict[str, str] = {}
 
     created_products: Dict[str, Any] = {}
     wall_entities: Dict[str, Entity] = {}
     entity_geoms: Dict[str, Geometry] = {}
+
+    in_turned_wall: Dict[str, tuple] = {}     # their bounds are only a hull, so the wall says how they stand
+    for wall in world.entities.values():
+        ws = wall.custom_properties.get("wall_slab") if wall.type == EntityType.WALL else None
+        line = _straight_slab(ws, up)
+        if line and any(max(map(abs, v)) < 1.0 - 1e-6 for v in (line[1], line[3])):
+            in_turned_wall.update({o["entity_id"]: (line, o) for o in ws.get("openings", []) if o.get("entity_id")})
 
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
@@ -852,10 +879,23 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
 
         slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
         line = _straight_slab(slab, up)
+        floor = entity.custom_properties.get("slab") if ifc_class == "IfcSlab" else None
+        low, high = _heights(geometry, up)
         if isinstance(slab, dict) and slab.get("arc"):
             solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
         elif line:      # the wall's real turned slab: its bounds are only the hull of it
             solid = _make_prism(builder, line, 0.0, line[4], 0.0, line[6], 0.0, line[5])
+        elif entity_id in in_turned_wall and entity.type in (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING):
+            wall_line, op = in_turned_wall[entity_id]
+            at, sill = float(op.get("offset_m", 0.0)), float(op.get("sill_m", 0.0))
+            pad = 0.02 if entity.type == EntityType.OPENING else 0.0     # a bare opening is the cut itself
+            solid = _make_prism(builder, wall_line, at, at + float(op.get("width_m", 0.9)), -pad, wall_line[6] + pad,
+                                sill, sill + float(op.get("height_m", 2.1)))
+        elif isinstance(floor, dict) and len(floor.get("polygon_xyz_m") or ()) >= 3 and floor.get("thickness_m"):
+            points, own_up = floor["polygon_xyz_m"], floor.get("up") or up
+            thick = float(floor["thickness_m"])
+            top = sum(c * u for c, u in zip(points[0], own_up))
+            solid = _make_vertical(builder, points, own_up, top - thick if floor.get("direction", -1) < 0 else top, thick)
         elif polygon_2d and len(polygon_2d) >= 3:
             pts_2d = [(float(p[0]), float(p[1])) for p in polygon_2d]
             if (
@@ -864,10 +904,11 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 and math.isclose(pts_2d[0][1], pts_2d[-1][1], abs_tol=1e-5)
             ):
                 pts_2d = pts_2d[:-1]
-            curve = builder.polyline(pts_2d, closed=True)
-            profile = builder.profile(curve)
-            solid = builder.extrude(profile, magnitude=dz,
-                                    position=(0.0, 0.0, bmin.z))
+            basis = entity.custom_properties.get("footprint_basis") or {}    # plan coordinates are read in it
+            e1 = basis.get("e1") or _level_axis(up)
+            e2 = basis.get("e2") or _cross(up, e1)
+            points = [[a * x + b * y for x, y in zip(e1, e2)] for a, b in pts_2d]
+            solid = _make_vertical(builder, points, up, low, max(high - low, 0.01))
         else:
             profile = builder.rectangle(
                 size=(dx, dy),
@@ -1021,7 +1062,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     # the solids keep world coordinates (which is what import_ifc_to_world reads back).
     uz = up[2]
     turn = None
-    if uz != 1.0:
+    if uz < 1.0 - 1e-12:
         import numpy as np
 
         axis = np.cross(up, (0.0, 0.0, 1.0))

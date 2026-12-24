@@ -2,7 +2,8 @@
 
 Borders are map data shared by every caller; worlds are not, so every world listed or counted here passes the same
 tenant rule as the world routes. Every answer that shows boundary data names its source, licence, year (null when
-unknown) and attribution. A world has no position accuracy on record, so the resolver answers "uncertain" for it.
+unknown) and attribution. A world's own latitude/longitude carry no accuracy, so the resolver answers "uncertain" for
+them; a world without them takes its position, and the accuracy, from the anchor of the one site it is placed in.
 """
 
 from __future__ import annotations
@@ -18,16 +19,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pyproj import Proj
 from shapely.geometry import mapping
 from shapely.geometry.base import BaseGeometry
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.auth import AuthContext, get_auth_context
 from apps.api.db import database_url, get_db
-from apps.api.models import BoundarySourceRow, PlaceRelationRow, PlaceRow, World
+from apps.api.models import BoundarySourceRow, PlaceRelationRow, PlaceRow, Site, SiteAnchor, SitePlacement, World
 from apps.api.tenancy import assert_visible, visible
 from apps.api.worldstore_service import worldstore_root
 from geo import boundaries
 from geo.place_resolver import PlaceIndex, PlaceMatch, resolve
+from world_ir.compose import yaw_matrix
 from world_ir.places import level_name
 
 places = APIRouter(prefix="/api", tags=["places"])
@@ -153,6 +155,37 @@ def _after(cursor: str | None, kind: str, place_id: str) -> str:
     return data[2]
 
 
+async def _positions(db: AsyncSession, worlds: list[World], auth: AuthContext) -> dict[str, dict]:
+    """Where each world is, by id; a world whose position is not known is absent.
+
+    Its own latitude/longitude win. Otherwise the placement centre in a site, turned and laid off from that site's anchor.
+    Exactly one placement only: two placements (or two sites) disagree about where the world is, and neither is picked."""
+    found = {w.id: {"lat": w.latitude, "lon": w.longitude, "accuracy_m": None, "from": "world"}
+             for w in worlds if w.latitude is not None and w.longitude is not None}
+    rest = [w.id for w in worlds if w.id not in found]
+    if not rest:
+        return found
+    placed: dict[str, list[SitePlacement]] = {}
+    for p in (await db.execute(select(SitePlacement).where(SitePlacement.world_id.in_(rest)))).scalars():
+        placed.setdefault(p.world_id, []).append(p)
+    single = {wid: ps[0] for wid, ps in placed.items() if len(ps) == 1}
+    q = select(Site, SiteAnchor).join(SiteAnchor, SiteAnchor.site_id == Site.id).where(
+        Site.id.in_([p.site_id for p in single.values()]))
+    if (scope := visible(Site, auth)) is not None:
+        q = q.where(scope)
+    anchored = {site.id: (site, anchor) for site, anchor in (await db.execute(q)).all()}
+    for wid, p in single.items():
+        if p.site_id not in anchored:
+            continue
+        site, a = anchored[p.site_id]
+        east, south = yaw_matrix(a.rotation_deg) @ [(p.cell_x + 0.5) * site.grid_cell_m + p.offset_x_m,
+                                                    (p.cell_z + 0.5) * site.grid_cell_m + p.offset_z_m]
+        local = Proj(proj="aeqd", lat_0=a.lat, lon_0=a.lon, datum="WGS84")
+        lon, lat = local(float(east), float(-south), inverse=True)
+        found[wid] = {"lat": lat, "lon": lon, "accuracy_m": a.accuracy_m, "from": "site_anchor", "site_id": site.id}
+    return found
+
+
 # -- routes ------------------------------------------------------------------
 
 
@@ -244,20 +277,25 @@ async def get_place_worlds(
     loaded = await _loaded(db)
     loaded.require_complete()
     # The tenant rule is part of the query, so another team's world is never read, counted or paged over.
-    q = select(World).where(World.status != "trashed",
-                            World.latitude.between(row.min_lat, row.max_lat),
-                            World.longitude.between(row.min_lon, row.max_lon)).order_by(World.id)
+    in_box = and_(World.latitude.between(row.min_lat, row.max_lat), World.longitude.between(row.min_lon, row.max_lon))
+    via_site = and_(or_(World.latitude.is_(None), World.longitude.is_(None)),
+                    World.id.in_(select(SitePlacement.world_id)))
+    q = select(World).where(World.status != "trashed", or_(in_box, via_site)).order_by(World.id)
     if (scope := visible(World, auth)) is not None:
         q = q.where(scope)
     if auth.project_id is not None:  # a token scoped to one world
         q = q.where(World.id == auth.project_id)
     worlds = (await db.execute(q)).scalars().all()
 
+    positions = await _positions(db, worlds, auth)
+
     def inside() -> list[dict]:
         # ponytail: resolves every world in the place's box on every page; store a world-to-place table if slow.
         found = []
         for w in worlds:
-            match = resolve(w.latitude, w.longitude, None, loaded.index, [row.level])[0]
+            if (at := positions.get(w.id)) is None:
+                continue
+            match = resolve(at["lat"], at["lon"], at["accuracy_m"], loaded.index, [row.level])[0]
             held = [match.place] if match.place else match.candidates
             if any(p.id == place_id for p in held):
                 found.append({"id": w.id, "name": w.name, "status": match.status, "reason": match.reason})
@@ -280,13 +318,12 @@ async def get_world_place(
     # Physical and administrative are separate structures, joined only by the position.
     answer = {"world_id": w.id, "position": None, "physical": [{"kind": "world", "id": w.id, "name": w.name}],
               "administrative": [], "sources": [], "reason": _NOT_PLACED}
-    lat, lon = w.latitude, w.longitude
-    if lat is None or lon is None:
+    at = (await _positions(db, [w], auth)).get(w.id)
+    if at is None:
         return answer
-    # ponytail: a world records no accuracy, so None; pass it through once building placement stores one.
-    answer["position"] = {"lat": lat, "lon": lon, "accuracy_m": None}
+    answer["position"] = at
     loaded = await _loaded(db)
     sources = await _sources(db)
-    matches = await asyncio.to_thread(_matches, loaded, lat, lon, None, sources)
+    matches = await asyncio.to_thread(_matches, loaded, at["lat"], at["lon"], at["accuracy_m"], sources)
     return {**answer, "administrative": matches, "sources": list(sources.values()),
             "reason": None if matches else _NO_DATA}

@@ -302,18 +302,21 @@ def reconstruct(
     A field the ladder does not produce is None: ``spatial_inference`` and ``reconstruction_result`` always,
     ``compile_diagnostics`` when no multi-view model was built. Options the ladder has no input for are listed in
     ``telemetry["ignored_options"]``. An injected ``backends[0]`` runs like the job runner's test backend: no depth,
-    perception, mesh or detail models."""
+    perception, mesh or detail models, and pixels are not inspected."""
     from engine.core.device import select_device
     from engine.pipeline import progressive
     from engine.pipeline.open_vocab_furniture import item_path
     from engine.pipeline.vertical_slice import VerticalSliceOptions
-    from evidence.image_check import inspect_image
+    from evidence.image_check import ImageFacts, inspect_image
 
     opts = options or UniversalPipelineOptions(**kwargs)
     started = time.perf_counter()
     package, items = UniversalPipeline._ingest_media(media, opts, None)
     inputs = [
-        progressive.EvidenceInput(item=i, facts=inspect_image(item_path(i)), name=item_path(i).name, path=item_path(i))
+        progressive.EvidenceInput(item=i, name=item_path(i).name, path=item_path(i),
+                                  facts=ImageFacts(ok=True, evidence_class="photograph_unverified",
+                                                   class_basis="injected backend: pixels not inspected")
+                                  if opts.backends else inspect_image(item_path(i)))
         for i in items
     ]
     baselines = ()

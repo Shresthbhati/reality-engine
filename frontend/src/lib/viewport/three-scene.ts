@@ -20,8 +20,8 @@ import {
   type HybridRenderMode,
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
-import { installLighting, presetFor } from "./lighting";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
+import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
@@ -1056,6 +1056,9 @@ export class WorldSceneController {
           baseColor,
         };
 
+        const furniture = e.semantic_labels?.includes("furniture_candidate");
+        Object.assign(mesh, shadowFlags(furniture ? "furniture" : e.type.toLowerCase()));
+
         // Add bounding wireframe for structure clarity (openings have higher accent opacity)
         const wireGeo = new THREE.EdgesGeometry(mesh.geometry);
         const wireMat = new THREE.LineBasicMaterial({
@@ -1167,6 +1170,8 @@ export class WorldSceneController {
         geo,
         this.meshMaterial()
       );
+      // one mesh holds walls, floor and ceiling together: it has no single kind
+      Object.assign(this.layers.mesh, shadowFlags("reconstructed_mesh"));
       this.layers.mesh.visible = this.layerVisibility.mesh;
       this.root.add(this.layers.mesh);
     }

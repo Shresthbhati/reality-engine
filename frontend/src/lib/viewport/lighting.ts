@@ -43,6 +43,13 @@ export function presetFor(mode: ShellRenderMode): LightingPreset {
   return mode === "confidence" ? "flat" : "studio";
 }
 
+const CASTING_KINDS = new Set(["wall", "floor", "furniture", "column", "beam", "stairs", "stair"]);
+
+/** Shadow role of a surface. Allow-list: a ceiling, glass, a room volume or an unclassified mesh must not shade the inside. */
+export function shadowFlags(kind: string): { castShadow: boolean; receiveShadow: boolean } {
+  return { castShadow: CASTING_KINDS.has(kind), receiveShadow: true };
+}
+
 const KEY_DIRECTION = new THREE.Vector3(6, 14, 5).normalize();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const FALLBACK_HALF_EXTENT = 10;
@@ -67,7 +74,7 @@ export function installLighting(
   scene.add(keyLight);
   scene.add(keyLight.target);
 
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const center = new THREE.Vector3();
   const size = new THREE.Vector3();

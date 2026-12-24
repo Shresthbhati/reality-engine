@@ -118,7 +118,8 @@ async def test_generators_are_write_tools_and_check_is_not(monkeypatch):
         assert "check" in names and not GENERATORS & names
         monkeypatch.setenv("REALITY_MCP_WRITE", "1")
         server = build_server(client=http)
-        assert GENERATORS <= {t.name for t in await server.list_tools()}
+        listed = {t.name: " ".join(t.description.split()) for t in await server.list_tools()}
+        assert all("Changes the world at once" in listed[name] for name in GENERATORS)
         for tool, args in (("check", {}), ("create_room", ROOM)):
             with pytest.raises(ToolError, match="world_id"):
                 await server.call_tool(tool, {"world_id": "wld_1/archive#", **args})

@@ -331,7 +331,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     @mcp.tool()
     async def create_room(world_id: str, name: str, width_m: float, depth_m: float, height_m: float,
                           openings: list[dict] | None = None, origin: list[float] | None = None) -> dict:
-        """Add a room in metres. Commits a new version at once (no preview, and undo does not revert it).
+        """Add a room in metres. Changes the world at once (no preview, and undo does not revert it).
 
         name 1-200 chars, unused; sizes > 0. openings (at most 200): {wall: north|south|east|west,
         kind: door|window, lateral_offset, width > 0, bottom >= 0, top > bottom}, all metres.
@@ -345,7 +345,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
                               height_m: float = 2.6, axis: Literal["x", "y"] = "x",
                               connects: list[str] | None = None, attach: dict | None = None,
                               origin: list[float] | None = None) -> dict:
-        """Add a corridor in metres. Commits at once. Sizes > 0; connects: at most 50 room names;
+        """Add a corridor in metres. Changes the world at once. Sizes > 0; connects: at most 50 room names;
         attach {to: entity id of a room or corridor, side: north|south|east|west}; origin [x, y, z] z-up."""
         return await _generate(world_id, "corridors", {
             "name": name, "length": length_m, "width": width_m, "height": height_m, "axis": axis,
@@ -355,7 +355,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     async def create_city(world_id: str, name: str, blocks_x: int = 3, blocks_y: int = 3, lot_size_m: float = 20.0,
                           street_width_m: float = 8.0, min_height_m: float = 6.0, max_height_m: float = 30.0,
                           seed: int = 0, origin: list[float] | None = None) -> dict:
-        """Add a block city in metres. Commits at once. At least 1 block each way, at most 100 lots;
+        """Add a block city in metres. Changes the world at once. At least 1 block each way, at most 100 lots;
         sizes > 0; max_height_m >= min_height_m; origin [x, y, z] z-up."""
         return await _generate(world_id, "cities", {
             "name": name, "blocks_x": blocks_x, "blocks_y": blocks_y, "lot_size": lot_size_m,
@@ -366,7 +366,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     async def create_apartment(world_id: str, name: str, rooms: list[dict], entrance: str,
                                footprint_m: list[float] | None = None, adjacency: list[list[str]] | None = None,
                                plan_index: int = 0, seed: int = 0, origin: list[float] | None = None) -> dict:
-        """Add a solved apartment in metres. Commits at once. rooms (1-20): {id, kind, min_area > 0,
+        """Add a solved apartment in metres. Changes the world at once. rooms (1-20): {id, kind, min_area > 0,
         max_area >= min_area, aspect_max >= 1 optional}, areas in m2; entrance is a room id; adjacency
         [[room_a, room_b, relation]]; footprint_m [width, depth]; plan_index 0-9; origin [x, y, z] z-up."""
         return await _generate(world_id, "apartments", {
@@ -378,7 +378,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
                               storey_heights_m: list[float] | None = None, floor_layout: dict | None = None,
                               plan_index: int = 0, core: dict | None = None, facade: dict | None = None,
                               roof: bool = True, seed: int = 0, origin: list[float] | None = None) -> dict:
-        """Add a building in metres. Commits at once. footprint_m [width, depth], each over 4 and at most 200;
+        """Add a building in metres. Changes the world at once. footprint_m [width, depth], each over 4 and at most 200;
         storeys 1-30, heights 2.4-6.0 (one per storey); floor_layout {rooms, entrance, adjacency} as for
         create_apartment; core {stairs, side}; facade {bay, window_w, window_h, sill, entrance};
         plan_index 0-9; origin [x, y, z] z-up."""
@@ -393,7 +393,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
                               setback_m: float = 3.0, cross_every: int = 4, families: list[dict] | None = None,
                               detail: dict | None = None, parcels: dict | None = None, seed: int = 0,
                               origin: list[float] | None = None) -> dict:
-        """Add a district in metres. Commits at once. At most 1000 parcels; families (1-12): {name, storeys,
+        """Add a district in metres. Changes the world at once. At most 1000 parcels; families (1-12): {name, storeys,
         storey_height, facade, stairs}; detail {max_full, full_within, focus}; parcels {"i,j": {family,
         detail}}; origin [x, y, z] z-up."""
         return await _generate(world_id, "districts", {

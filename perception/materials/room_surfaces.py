@@ -176,10 +176,21 @@ def views_from_photos(poses: Sequence, items_by_id: Dict[str, object],
         if image is None:
             skipped.append(f"{eid}: photo is not locally readable")
             continue
+        depth = (depth_by_id or {}).get(eid)
+        if depth is not None:
+            depth, (h, w) = np.asarray(depth), image.shape[:2]
+            # a map shaped unlike the photo (rotated, cropped) cannot be lined up; one with no measurement tests nothing
+            if (depth.ndim == 2 and abs(depth.shape[1] * h - depth.shape[0] * w) <= 0.02 * depth.shape[0] * w
+                    and (np.isfinite(depth) & (depth > 0)).any()):
+                if depth.shape != (h, w):      # nearest only: linear would invent depth at object edges
+                    import cv2
+                    depth = cv2.resize(depth, (w, h), interpolation=cv2.INTER_NEAREST)
+            else:
+                skipped.append(f"{eid}: depth map unusable for this photo, occlusion not tested")
+                depth = None
         intrinsics, source = _intrinsics_for(item, image)
         shim = type("_Pose", (), {"evidence_id": eid, "position": tuple(position), "rotation": tuple(rotation)})()
-        views.append(SurfaceView(eid, camera_from_pose(intrinsics, shim), image,
-                                 (depth_by_id or {}).get(eid)))
+        views.append(SurfaceView(eid, camera_from_pose(intrinsics, shim), image, depth))
         sources.append(source)
     return views, sources, skipped
 
@@ -235,7 +246,9 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
                              intrinsics_sources: Sequence[str] = (), skipped: Sequence[str] = ()) -> dict:
     """Measure + attach appearance for every solid room surface. Mutates the world; returns the summary."""
     surfaces, by_id, warnings = surfaces_from_world(world)
-    summary: dict = {"available": False, "surfaces": len(surfaces), "measured": 0, "textured": 0,
+    with_depth = sum(v.depth_z is not None for v in views)
+    summary: dict = {"occlusion": "not_tested" if not with_depth else "tested" if with_depth == len(views) else "partly",
+                     "available": False, "surfaces": len(surfaces), "measured": 0, "textured": 0,
                      "lighting": LIGHTING_NOTE, "warnings": list(warnings) + list(skipped),
                      "intrinsics": sorted(set(intrinsics_sources))}
     if not surfaces:

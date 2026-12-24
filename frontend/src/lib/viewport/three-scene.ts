@@ -1994,6 +1994,11 @@ export class WorldSceneController {
     return this.outdoor.parts.length > 0;
   }
 
+  /** True when some entity is drawn as a solid size-only block (the legend explains them). */
+  public hasBlocks(): boolean {
+    return [...this.entityMeshes.values()].some((m) => m.visible && m.userData.block);
+  }
+
   public getOutdoorSummary(): { parts: OutdoorPart[]; skipped: number; imported: number; generated: number } {
     const parts = this.outdoor.parts;
     return { parts, skipped: this.outdoor.diagnostics.skipped.length, imported: parts.filter((q) => q.imported).length, generated: parts.filter((q) => q.generated).length };

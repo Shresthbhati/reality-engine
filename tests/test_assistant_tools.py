@@ -429,9 +429,12 @@ def test_undo_keeps_a_later_reclassification(client):
     assert client.post(f"/api/worlds/{wid}/commands", json=body).status_code == 201
     assert client.post(f"/api/worlds/{wid}/corrections/reclassify", json={
         "entity_id": "wall-n", "new_class": "column", "note": "n", "parent_version_id": _head(client, wid)}).status_code == 200
+    corrected = _state(client, wid)["entities"]["wall-n"]
     assert client.post(f"/api/worlds/{wid}/undo").status_code == 200
     ent = _state(client, wid)["entities"]["wall-n"]
-    assert ent["type"].lower() == "column" and not (ent["transform"] or {}).get("position"), ent
+    assert not (ent["transform"] or {}).get("position"), ent  # the move is undone
+    assert ent["name"] == "Column", ent  # the correction made after it is not
+    assert all(ent[k] == corrected[k] for k in ("name", "type", "semantic_labels", "custom_properties")), (ent, corrected)
 
 
 def test_agent_can_undo_again_after_a_redo(client):

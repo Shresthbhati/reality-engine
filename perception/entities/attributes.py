@@ -391,7 +391,8 @@ def infer_entity_attributes(
         color_material = _material_from_color(color_rgb)
         if color_material is not None:
             material_label = color_material
-            material_confidence = 0.50
+            # No material classifier scored this: the colour only suggests a label.
+            material_confidence = None
             notes.append(f"Material '{material_label}' inferred from optical color evidence")
     if material_label is None and class_id in MATERIAL_BY_CLASS:
         material_label = MATERIAL_BY_CLASS[class_id]

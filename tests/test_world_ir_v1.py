@@ -60,7 +60,7 @@ def test_measurement_defaults():
     m = Measurement(value=5.0, unit="kg")
     d = m.to_dict()
     m2 = Measurement.from_dict(d)
-    assert m2.precision == 0.01
+    assert m2.precision is None  # not measured: never a fabricated 0.01
     assert m2.timestamp is None
     assert m2.provenance == Provenance.UNKNOWN
     assert m2.confidence is None  # not measured: never a fabricated 0.5

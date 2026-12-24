@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useId } from "react";
+import { Fragment, useId, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useApi } from "@/lib/api/hooks";
 import { getWorldPlace } from "@/lib/api/places";
+import { getSite, listSites } from "@/lib/api/sites";
 import { adminPath, physicalPath, type PlaceLevel } from "@/lib/places/place-path-model";
 import type { WorldIR } from "@/types/worldir";
 
@@ -40,26 +42,42 @@ function Row({ label, levels }: { label: string; levels: PlaceLevel[] }) {
   );
 }
 
-export default function PlacePath({ worldId, world, selectedEntityId, onPlace }: {
+/** A position is set on a site's page (AnchorMapPanel): the site holding this world, else the list of sites. */
+async function sitePage(worldId: string): Promise<string> {
+  try {
+    const sites = await Promise.all((await listSites()).filter((s) => s.placement_count > 0).map((s) => getSite(s.id)));
+    const site = sites.find((s) => s.placements.some((p) => p.world_id === worldId));
+    return site ? `/sites/${encodeURIComponent(site.id)}` : "/sites";
+  } catch {
+    return "/sites"; // the list page says itself what could not be loaded
+  }
+}
+
+export default function PlacePath({ worldId, world, selectedEntityId }: {
   worldId: string;
   world: WorldIR | null;
   selectedEntityId: string | null;
-  onPlace: () => void;
 }) {
   const { data, error } = useApi(() => getWorldPlace(worldId), [worldId]);
+  const router = useRouter();
+  const [finding, setFinding] = useState(false);
+  const place = async () => {
+    setFinding(true);
+    router.push(await sitePage(worldId));
+  };
   // a reply for the world before is not about this one
-  const place = data?.world_id === worldId ? data : null;
+  const reply = data?.world_id === worldId ? data : null;
   return (
     <div data-testid="place-path" className="hidden min-w-0 flex-col overflow-hidden text-[10px] leading-4 lg:flex">
       <Row label="Where in the building" levels={physicalPath(world?.entities ?? {}, selectedEntityId)} />
       {error ? (
         <span className="text-[var(--text-tertiary)]">Place unavailable</span>
-      ) : place && !place.position ? (
-        <button type="button" onClick={onPlace} className="self-start whitespace-nowrap text-[var(--accent)] underline cursor-pointer">Place on map</button>
-      ) : place && place.administrative.length === 0 ? (
-        <span className="whitespace-nowrap text-[var(--text-tertiary)]">{place.reason}</span>
+      ) : reply && !reply.position ? (
+        <button type="button" onClick={place} disabled={finding} className="self-start whitespace-nowrap text-[var(--accent)] underline cursor-pointer">Place on map</button>
+      ) : reply && reply.administrative.length === 0 ? (
+        <span className="whitespace-nowrap text-[var(--text-tertiary)]">{reply.reason}</span>
       ) : (
-        <Row label="Where in the world" levels={adminPath(place?.administrative ?? [])} />
+        <Row label="Where in the world" levels={adminPath(reply?.administrative ?? [])} />
       )}
     </div>
   );

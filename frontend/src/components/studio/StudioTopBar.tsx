@@ -103,7 +103,7 @@ export default function StudioTopBar({
         <Link href="/worlds" className="hidden shrink-0 text-xs font-semibold text-[var(--text-primary)] hover:underline xl:inline">Reality Studio</Link>
         <span aria-hidden="true" className="hidden text-[var(--text-tertiary)] xl:inline">/</span>
         <span aria-current="page" className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">{worldName ?? "No World Selected"}</span>
-        {worldId && <PlacePath worldId={worldId} world={world} selectedEntityId={selectedEntityId} onPlace={() => onView("map")} />}
+        {worldId && <PlacePath worldId={worldId} world={world} selectedEntityId={selectedEntityId} />}
         {versions.length > 0 ? (
           <select
             aria-label="Version"

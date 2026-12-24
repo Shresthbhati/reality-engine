@@ -122,9 +122,8 @@ import dynamic from "next/dynamic";
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
-const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
 import type { PeerPresence, SpatialMarkup, MarkupTrade, MarkupStatus } from "@/lib/studio/collab-presence-model";
@@ -533,7 +532,7 @@ export default function World3DViewport({
   const showSectionDrawings = drawer === "drawings";
   const showTakeoffModal = drawer === "quantities";
   const showLifeSafetyModal = drawer === "life-safety";
-  const [showThermalModal, setShowThermalModal] = useState(false);
+  const showThermalModal = drawer === "thermal";
 
   // Surface Quality & ASTM E1155 state and handlers
   const [showSurfaceQuality, setShowSurfaceQuality] = useState(false);
@@ -1320,6 +1319,7 @@ export default function World3DViewport({
   const checks = [
     ["clash", "Clashes", handleToggleClashes],
     ["life-safety", "Life safety", () => openDrawer("life-safety")],
+    ["thermal", "Thermal", () => openDrawer("thermal")],
   ] as const;
   const checkTool = checks.find(([tool]) => tool === drawer)?.[0];
 
@@ -1906,14 +1906,6 @@ export default function World3DViewport({
         )}
 
         {/* Building Envelope Thermal Performance Modal */}
-        {showThermalModal && (
-          <ThermalEnvelopeModal
-            worldId={world?.id ?? ""}
-            projectName={world?.name || "Architectural Reality Model"}
-            isOpen={showThermalModal}
-            onClose={() => setShowThermalModal(false)}
-          />
-        )}
 
         {/* Life Safety & ADA Accessibility Compliance Modal */}
 
@@ -1988,6 +1980,13 @@ export default function World3DViewport({
               worldId={world?.id ?? ""}
               projectName={world?.name || "Architectural Reality Model"}
               isOpen={showLifeSafetyModal}
+            />
+          )}
+          {showThermalModal && (
+            <ThermalEnvelopeModal
+              worldId={world?.id ?? ""}
+              projectName={world?.name || "Architectural Reality Model"}
+              isOpen={showThermalModal}
             />
           )}
         </AnalyzeDrawer>{/* checks */}

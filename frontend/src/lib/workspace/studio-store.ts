@@ -7,7 +7,7 @@ import { create } from "zustand";
 export type StudioMode = "inspect" | "edit" | "review";
 const SPEC_TOOLS = ["drawings", "quantities", "clash", "life-safety", "thermal", "surface-quality", "services", "change"] as const;
 // The last six have no home in the §4 drawer list; they stay here so those panels remain reachable.
-export type DrawerTool = (typeof SPEC_TOOLS)[number] | "version-diff" | "quality" | "build" | "construction" | "query" | "evidence" | null;
+export type DrawerTool = (typeof SPEC_TOOLS)[number] | "version-diff" | "quality" | "build" | "construction" | "query" | "evidence" | "evidence-plot" | null;
 export type StudioSheet = "share" | "export" | null;
 export interface StudioState { mode: StudioMode; drawer: DrawerTool; sheet: StudioSheet; timelineOpen: boolean; leftOpen: boolean; rightOpen: boolean }
 export type StudioAction = { type: "setMode"; mode: StudioMode } | { type: "openDrawer"; tool: Exclude<DrawerTool, null> } | { type: "closeDrawer" } | { type: "openSheet"; sheet: "share" | "export" } | { type: "closeSheet" } | { type: "toggleTimeline" };

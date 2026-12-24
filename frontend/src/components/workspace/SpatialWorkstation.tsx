@@ -8,7 +8,7 @@ import AdaptiveInspector from "@/components/inspector/AdaptiveInspector";
 import BottomContextBar from "@/components/context/BottomContextBar";
 import VersionDiffModal from "@/components/versions/VersionDiffModal";
 import RoomConstructionModal from "@/components/workspace/RoomConstructionModal";
-import AnalyzeDrawer, { ConstructionProgressModal } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { ConstructionProgressModal, MapPlotView } from "@/components/studio/AnalyzeDrawer";
 import BuildModal from "@/components/workspace/BuildModal";
 import GeneratedPanel from "@/components/workspace/GeneratedPanel";
 import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
@@ -725,6 +725,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
               onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
               onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
+              onEvidencePlot={() => dispatch({ type: "openDrawer", tool: "evidence-plot" })}
               onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
               onBrowse={() => setBrowseOpen(true)}
               onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
@@ -1091,6 +1092,26 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           isOpen={constructionProgressModalOpen}
           onClose={() => dispatch({ type: "closeDrawer" })}
         />
+      </AnalyzeDrawer>
+
+      <AnalyzeDrawer tool="evidence-plot" title="Evidence plot">
+        <div className="relative h-full">
+          <MapPlotView
+            worldId={worldId}
+            worldName={currentWorldRow?.name}
+            world={activeWorldIR}
+            cameras={activeCameras}
+            worldLat={currentWorldRow?.lat ?? null}
+            worldLng={currentWorldRow?.lng ?? null}
+            sessions={sessions}
+            evidence={evidence}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={handleSelectEntity}
+            selectedEvidenceId={selectedEvidenceId}
+            onSelectEvidence={setSelectedEvidenceId}
+            onOpen3D={() => { dispatch({ type: "closeDrawer" }); setViewMode("3d"); }}
+          />
+        </div>
       </AnalyzeDrawer>
     </StudioLayout>
   );

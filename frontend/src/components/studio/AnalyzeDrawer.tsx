@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 
 /** The specialist tools, each loaded the first time it is opened. */
+export const MapPlotView = dynamic(() => import("@/components/map/MapPlotView"), { ssr: false });
 export const ConstructionProgressModal = dynamic(() => import("@/components/workspace/ConstructionProgressModal"), { ssr: false });
 export const MepTopologyPanel = dynamic(() => import("@/components/studio/MepTopologyPanel").then((m) => m.MepTopologyPanel), { ssr: false });
 export const SurfaceQualityPanel = dynamic(() => import("@/components/studio/SurfaceQualityPanel").then((m) => m.SurfaceQualityPanel), { ssr: false });

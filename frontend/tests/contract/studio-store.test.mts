@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { studioReducer, studioStateFromQuery, useStudioStore, type StudioState } from "../../src/lib/workspace/studio-store.ts";
 
@@ -41,4 +42,11 @@ test("the store dispatches through the reducer and resets to closed", () => {
   assert.equal(useStudioStore.getState().drawer, "quality");
   useStudioStore.setState(useStudioStore.getInitialState());
   assert.equal(useStudioStore.getState().drawer, null);
+});
+
+test("inventory: the Evidence plot is a drawer tool, listed in Actions and rendered with MapPlotView", () => {
+  const src = (p: string) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
+  assert.match(src("components/workspace/ActionsMenu.tsx"), /label: "Evidence plot"/);
+  assert.match(src("components/workspace/SpatialWorkstation.tsx"), /onEvidencePlot=\{[^\n]*tool: "evidence-plot"/);
+  assert.match(src("components/workspace/SpatialWorkstation.tsx"), /<AnalyzeDrawer tool="evidence-plot" title="Evidence plot">\s*<div[^>]*>\s*<MapPlotView/);
 });

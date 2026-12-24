@@ -80,23 +80,27 @@ function CapturePageInner() {
     return worst ? [{ photo, worst }] : [];
   });
 
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const handleDismiss = async (requestId: string) => {
     if (!worldId) return;
+    setActionError(null);
     try {
       await updateCaptureRequestStatus(worldId, requestId, "dismissed");
       requestsRead.refetch();
     } catch (err) {
-      console.error("Failed to dismiss request", err);
+      setActionError(`The request was not dismissed. ${say(err)}`);
     }
   };
 
   const handleSatisfy = async (requestId: string) => {
     if (!worldId) return;
+    setActionError(null);
     try {
       await updateCaptureRequestStatus(worldId, requestId, "satisfied");
       requestsRead.refetch();
     } catch (err) {
-      console.error("Failed to mark satisfied", err);
+      setActionError(`The request was not marked satisfied. ${say(err)}`);
     }
   };
 
@@ -236,6 +240,8 @@ function CapturePageInner() {
               </button>
             )}
           </div>
+
+          {actionError && <StateBlock className="mb-4" kind="error" title="Request not updated" reason={actionError} />}
 
           {!worldId ? (
             <div className="rounded-xl border border-dashed border-line-subtle p-8 text-center">

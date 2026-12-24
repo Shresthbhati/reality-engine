@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildEntityEvidence, buildDimensionEvidence, buildColourEvidence, buildHypothesesEvidence,
   hasConflictingHypotheses, isEvidenceTarget,
@@ -82,4 +83,15 @@ test("hypotheses: preserves candidate alternatives and surfaces conflicts", () =
   assert.equal(ev.hypotheses[0].candidates[0].value, "chair");
   assert.equal(ev.hypotheses[0].candidates[0].isActive, true);
   assert.equal(hasConflictingHypotheses(ev), true);
+});
+
+const src = (p: string) => readFileSync(new URL(`../../src/components/inspector/${p}`, import.meta.url), "utf8");
+const holds = (file: string, marks: string[]) => {
+  const s = src(file);
+  assert.ok(s.split("\n").length <= 600, `${file} is over 600 lines`);
+  for (const m of marks) assert.ok(s.includes(m), `${file} lost "${m}"`);
+};
+
+test("Evidence tab owns every evidence section", () => {
+  holds("tabs/EvidenceTab.tsx", ["entity-evidence-gallery", "Supporting photographs", "association-decisions", 'data-testid="entity-evidence"', "IdentityLine", "ConfidenceBars", "Provenance Pipeline", "Provenance & Lineage", "Observations (", "Couldn't load the supporting photographs"]);
 });

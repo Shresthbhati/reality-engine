@@ -14,9 +14,11 @@ from scipy.spatial.transform import Rotation
 
 from evidence.session import EvidenceItem, EvidenceKind
 from perception.materials.room_surfaces import (
-    ASSUMED_HFOV_DEG, INTRINSICS_SOURCE_ASSUMED, INTRINSICS_SOURCE_METADATA, measure_world_appearance,
-    surfaces_from_world, views_from_photos,
+    ASSUMED_HFOV_DEG, INTRINSICS_SOURCE_ASSUMED, INTRINSICS_SOURCE_METADATA, choose_texel_m, measure_world_appearance,
+    surfaces_from_world, views_from_photos, _measure_per_surface,
 )
+from perception.materials import room_surfaces
+from perception.materials.surface_appearance import measure_surface_appearance
 from tests.test_room_fidelity_fixture import _compiled
 from world_ir import EntityType
 from world_ir.artifact_store import MemoryArtifactStore
@@ -116,3 +118,85 @@ def test_measured_colour_reaches_the_wall_entity(tmp_path):
         assert abs(rgb[1] - GREEN[1]) < 12 and rgb[1] > rgb[0] and rgb[1] > rgb[2], rgb
         tex = e.custom_properties["appearance"]["texture"]
         assert tex and tex.get("hash") and tex.get("observed_fraction", 0) > 0
+
+
+def test_choose_texel_is_1cm_at_best_and_never_finer_than_the_photo():
+    assert choose_texel_m(4.0, 0.002) == 0.01                          # the floor
+    assert choose_texel_m(4.0, 0.03) == 0.03                           # never finer than the photo saw
+    assert choose_texel_m(40.0, 0.002) == pytest.approx(40 / 2048)     # the atlas side is capped
+    assert choose_texel_m(4.0, None) == 0.05                           # unknown -> the old value
+
+
+def _sharp_photo_of_a_wall(tmp_path, scale_state):
+    """One flat photo with a long focal length (fx=1000 px) from about 2 units in front of the y=0 wall."""
+    import cv2
+
+    _obs, world, _diag = _compiled("albedo", False)
+    world.metadata["scale"] = {"state": scale_state}
+    img_path = tmp_path / "sharp.png"
+    cv2.imwrite(str(img_path), np.full((H, W, 3), (GREEN[2], GREEN[1], GREEN[0]), np.uint8))
+    item = EvidenceItem(id="ev-s", kind=EvidenceKind.PHOTO, source_uri=str(img_path),
+                        metadata={"intrinsics": {"fx": 1000.0, "fy": 1000.0}})
+    pose = ("ev-s", (2.5, 2.0, 1.3), _quat_looking_at((2.5, 2.0, 1.3), (2.5, 0.0, 1.3)))
+    views, _, _ = views_from_photos([pose], {"ev-s": item})
+    summary = measure_world_appearance(world, views, artifact_store=MemoryArtifactStore())
+    seen = {k: v for k, v in summary["per_surface"].items() if v["median_gsd_m"] is not None}
+    unseen = {k: v for k, v in summary["per_surface"].items() if v["median_gsd_m"] is None}
+    assert seen and unseen and len(summary["per_surface"]) == 6
+    for v in unseen.values():
+        assert v == {"texel_m": None, "median_gsd_m": None}, "unseen is unknown, never 0"
+    for sid, v in seen.items():
+        # independent sum: distance / focal length, the camera being 1.5 to 3 units from what it sees
+        assert 1.5 / 1000 < v["median_gsd_m"] < 3.0 / 1000, v
+        assert world.entities[sid].custom_properties["appearance"]["texture"]["texel_m"] == v["texel_m"]
+    return summary, seen
+
+
+def test_metric_world_texels_stop_at_1cm_and_are_recorded_per_surface(tmp_path):
+    summary, seen = _sharp_photo_of_a_wall(tmp_path, "metric")
+    assert summary["length_unit"] == "m"
+    assert all(v["texel_m"] == 0.01 for v in seen.values()), seen
+
+
+def test_world_without_metric_scale_has_no_metre_floor(tmp_path):
+    summary, seen = _sharp_photo_of_a_wall(tmp_path, "relative")
+    assert summary["length_unit"] == "model_units"
+    assert all(v["texel_m"] == pytest.approx(max(v["median_gsd_m"], 5.0 / 2048), rel=1e-3) for v in seen.values()), seen  # 5 m wall
+
+
+def _two_exposures_of_a_wall(tmp_path):
+    """Two textured photos of the y=0 wall from different places, one twice as bright."""
+    import cv2
+
+    _obs, world, _diag = _compiled("albedo", False)
+    items, poses = {}, []
+    for i, (eye, gain) in enumerate((((1.8, 2.5, 1.3), 1.0), ((3.2, 2.5, 1.3), 0.5))):
+        img = (np.linspace(60, 220, W)[None, :, None] * gain + np.arange(H)[:, None, None] % 30).repeat(3, axis=2)
+        path = tmp_path / f"e{i}.png"
+        cv2.imwrite(str(path), img.clip(0, 255).astype(np.uint8))
+        items[f"e{i}"] = EvidenceItem(id=f"e{i}", kind=EvidenceKind.PHOTO, source_uri=str(path))
+        poses.append((f"e{i}", eye, _quat_looking_at(eye, (2.5, 0.0, 1.3))))
+    views, _, _ = views_from_photos(poses, items)
+    return surfaces_from_world(world)[0], views
+
+
+def test_per_surface_path_matches_measure_surface_appearance_at_one_texel(tmp_path):
+    """Drift guard: ``_measure_per_surface`` repeats ``measure_surface_appearance``'s steps; same texel, same result."""
+    surfaces, views = _two_exposures_of_a_wall(tmp_path)
+    store = MemoryArtifactStore()
+    got, per_surface = _measure_per_surface(surfaces, views, store, 2048, floor=0.1)    # 0.1 beats every GSD here
+    want = measure_surface_appearance(surfaces, views, artifact_store=store, texel_m=0.1, max_texels=2048)
+    assert {v["texel_m"] for v in per_surface.values()} - {None} == {0.1}
+    assert any(want.gain_estimated.values()), "the shared gain fit must be exercised"
+    assert {k: a.to_property() for k, a in got.appearances.items()} == \
+        {k: a.to_property() for k, a in want.appearances.items()}
+    assert (got.view_gains, got.gain_estimated, got.notes) == \
+        (want.view_gains, want.gain_estimated, want.notes)
+
+
+def test_unknown_gsd_stays_unknown_per_surface(tmp_path, monkeypatch):
+    surfaces, views = _two_exposures_of_a_wall(tmp_path)
+    monkeypatch.setattr(room_surfaces, "_median_gsd", lambda *a: None)    # a sliver the coarse probe misses
+    for floor in (0.01, 0.0):
+        _, per_surface = _measure_per_surface(surfaces, views, MemoryArtifactStore(), 2048, floor=floor)
+        assert all(v["texel_m"] is None and v["median_gsd_m"] is None for v in per_surface.values()), per_surface

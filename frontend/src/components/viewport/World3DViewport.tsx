@@ -1321,10 +1321,12 @@ export default function World3DViewport({
 
   // A tool opened by a ?panel= link never went through its button, so load its data here (and again per world).
   useEffect(() => {
-    const { drawer: current } = useStudioStore.getState();
-    if (current === "clash") void handleRefreshClashes();
-    else if (current === "surface-quality") void handleRefreshSurfaceQuality();
-    else if (current === "services") void handleRefreshMepTopology();
+    void Promise.resolve().then(() => {
+      const { drawer: current } = useStudioStore.getState();
+      if (current === "clash") void handleRefreshClashes();
+      else if (current === "surface-quality") void handleRefreshSurfaceQuality();
+      else if (current === "services") void handleRefreshMepTopology();
+    });
   }, [handleRefreshClashes, handleRefreshSurfaceQuality, handleRefreshMepTopology]);
 
   // The four screening tools share one "Checks" drawer.
@@ -1399,7 +1401,14 @@ export default function World3DViewport({
       ) ?? null
     );
   }, [highlightedEvidenceId, cameras]);
-  const legend = hasModes ? legendFor(viewModeToRender(mode)).filter((item) => hasShell || !item.hatch) : [];
+  // Read back after the scene effects above have run: what is drawn decides the block legend line.
+  const [hasBlocks, setHasBlocks] = useState(false);
+  useEffect(() => {
+    const controller = controllerRef.current;
+    if (controller) setHasBlocks(controller.hasBlocks());
+  }, [mode, layers, world, points, cameras, mesh, structurePoints, unplaced, hiddenEntityIds]);
+
+  const legend = hasModes ? legendFor(viewModeToRender(mode), hasBlocks).filter((item) => hasShell || !item.hatch) : [];
 
   return (
     <div className="flex h-full w-full select-none flex-col overflow-hidden bg-[var(--bg-base)]">

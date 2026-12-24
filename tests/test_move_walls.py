@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import struct
 
 import pytest
@@ -320,3 +321,69 @@ def test_a_turned_wall_reads_back_from_ifc_where_it_was(store, frame, tmp_path):
     read, meant = back.geometries[wall.geometry_ids[0]], world.geometries[world.entities["wall"].geometry_ids[0]]
     assert [read.bounds_min.x, read.bounds_min.y, read.bounds_min.z] == pytest.approx([meant.bounds_min.x, meant.bounds_min.y, meant.bounds_min.z], abs=1e-4)
     assert [read.bounds_max.x, read.bounds_max.y, read.bounds_max.z] == pytest.approx([meant.bounds_max.x, meant.bounds_max.y, meant.bounds_max.z], abs=1e-4)
+
+
+_T = 0.1  # a capture leaning 0.1 rad: up is neither y nor z
+FRAMES["tilted"] = ([1.0, 0, 0], [0, math.sin(_T), -math.cos(_T)], [0, math.cos(_T), math.sin(_T)])
+
+
+@pytest.mark.parametrize("frame", ["y", "z", "tilted"])
+def test_floor_wall_door_and_storeys_stand_on_one_up_axis(store, frame):
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    import ifcopenshell.geom
+    import ifcopenshell.util.unit
+
+    e1, e2, u = FRAMES[frame]
+    world = build(store, frame)
+    apply_command(world, "rotate", "wall", {"yaw_deg": 30})
+    plan_outline = [[0, 0], [4, 0], [4, 3], [0, 3]]
+
+    def box(gid, points):
+        lo, hi = (Vector3(*(f(c) for c in zip(*points))) for f in (min, max))
+        world.geometries[gid] = Geometry(id=gid, type=GeometryType.BOX, bounds_min=lo, bounds_max=hi)
+        return [gid]
+
+    def slab_box(top):
+        return [pt(frame, a, b, h) for a, b in plan_outline for h in (top - 0.1, top)]
+
+    # one floor as a plan polygon, the upper one as the slab record the wall solver writes
+    world.entities["floor"] = Entity(
+        id="floor", name="floor", type=EntityType.FLOOR, geometry_ids=box("g-floor", slab_box(0.0)),
+        custom_properties={"floor_polygon_2d": plan_outline, "footprint_basis": {"e1": e1, "e2": e2, "up": u}})
+    world.entities["upper"] = Entity(
+        id="upper", name="upper", type=EntityType.FLOOR, geometry_ids=box("g-upper", slab_box(3.0)),
+        custom_properties={"slab": {"polygon_xyz_m": [pt(frame, a, b, 3.0) for a, b in plan_outline],
+                                    "up": u, "thickness_m": 0.1, "direction": -1}})
+    # storeys as the building envelope writes them, and one known only by its geometry
+    world.entities["s0"] = Entity(id="s0", name="ground", type=EntityType.STOREY,
+                                  custom_properties={"floor_elevation_m": 0.0, "height_m": 3.0})
+    world.entities["s1"] = Entity(id="s1", name="first", type=EntityType.STOREY,
+                                  geometry_ids=box("g-s1", [pt(frame, 0, 0, 3.0)]))
+
+    content, _ = reality.export(world, "ifc")
+    model = ifcopenshell.file.from_string(content.decode("utf-8"))
+    scale = ifcopenshell.util.unit.calculate_unit_scale(model)
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+
+    def heights(element):  # in the file, where z is up
+        verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
+        z = [v / scale for v in verts[2::3]]
+        return [min(z), max(z)]
+
+    def named(kind, name):
+        (element,) = [e for e in model.by_type(kind) if e.Name.startswith(name + " ")]
+        return element
+
+    assert sorted(s.Elevation for s in model.by_type("IfcBuildingStorey")) == pytest.approx([0.0, 3.0], abs=1e-4)
+    assert heights(named("IfcSlab", "floor"))[1] == pytest.approx(0.0, abs=1e-3)
+    assert heights(named("IfcSlab", "floor"))[0] == pytest.approx(-0.1, abs=0.35 if frame == "tilted" else 1e-3)
+    assert heights(named("IfcSlab", "upper")) == pytest.approx([2.9, 3.0], abs=1e-3)
+    assert heights(named("IfcWall", "wall")) == pytest.approx([0.0, 2.7], abs=1e-3)  # it stands on the floor
+    assert heights(named("IfcDoor", "door")) == pytest.approx([0.0, 2.1], abs=1e-3)
+    shape = ifcopenshell.geom.create_shape(settings, named("IfcDoor", "door")).geometry
+    v = [[c / scale for c in shape.verts[i:i + 3]] for i in range(0, len(shape.verts), 3)]
+    faces = [shape.faces[i:i + 3] for i in range(0, len(shape.faces), 3)]
+    volume = sum(v[a][0] * (v[b][1] * v[c][2] - v[b][2] * v[c][1]) + v[a][1] * (v[b][2] * v[c][0] - v[b][0] * v[c][2])
+                 + v[a][2] * (v[b][0] * v[c][1] - v[b][1] * v[c][0]) for a, b, c in faces) / 6.0
+    assert volume == pytest.approx(0.9 * 2.1 * 0.2, abs=1e-3)  # turned with its wall, not the hull of it

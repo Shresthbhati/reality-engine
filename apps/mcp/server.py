@@ -1,4 +1,4 @@
-"""MC01: a READ-ONLY MCP server over the Reality Engine HTTP API.
+"""MC01: an MCP server over the Reality Engine HTTP API, read-only unless writing is switched on.
 
 The server is a thin layer: permissions, versions and world access stay the
 API's job. Every tool either reads a world through the API or asks the API's
@@ -10,9 +10,10 @@ what the API would answer a person.
 Settings (environment):
     REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000); no user name or password in it
     REALITY_API_TOKEN  bearer token, sent as Authorization; never printed
+    REALITY_MCP_WRITE  "1" adds propose_edit, confirm_edit and undo (MC03)
 
 The working loop for an agent is look -> propose -> preview -> confirm -> look
-again; this card only exposes the read half (MC03 adds the writing half).
+again. Only confirm_edit changes a world, and only with a plan the API stored.
 """
 
 from __future__ import annotations
@@ -224,6 +225,35 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
             params.update(_preset_camera(world, view))
         response = await _request("GET", _world_path(world_id, "/render"), params=params)
         return Image(data=response.content, format="png")
+
+    if os.environ.get("REALITY_MCP_WRITE") != "1":
+        return mcp
+
+    @mcp.tool()
+    async def propose_edit(world_id: str,
+                           command_type: Literal["move", "rotate", "transform", "replace", "surface_finish",
+                                                 "delete", "create"],
+                           entity_id: str | None = None, params: dict | None = None) -> dict:
+        """Preview one edit and get a plan_id. Changes nothing until confirm_edit.
+
+        params: move {position:[x,y,z]} or {dx,dy,dz}; rotate {yaw_deg}; replace {catalog_id};
+        create {catalog_id, position, yaw_deg} (no entity_id). Lengths are world units: metres
+        only if the preview says units "m".
+        """
+        op = {"op": "entity_command", "command_type": command_type, "params": params or {}}
+        if entity_id is not None:
+            op["entity_id"] = entity_id
+        return await _assistant(world_id, "propose_edit", {"operation": op})
+
+    @mcp.tool()
+    async def confirm_edit(world_id: str, plan_id: str) -> dict:
+        """Apply a proposed plan as a new version. A plan works once, and only while the world is unchanged."""
+        return await _api("POST", _world_path(world_id, "/assistant/confirm"), json={"plan_id": plan_id})
+
+    @mcp.tool()
+    async def undo(world_id: str) -> dict:
+        """Undo the latest edit if an agent made it; a person's edit is left alone."""
+        return await _api("POST", _world_path(world_id, "/undo"), params={"agent_only": "true"})
 
     return mcp
 

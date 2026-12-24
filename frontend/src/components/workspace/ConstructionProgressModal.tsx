@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from "react";
 import {
-  X,
   HardHat,
   CheckCircle2,
   AlertTriangle,
@@ -20,7 +19,6 @@ import {
   type Trade,
   type ComplianceStatus,
 } from "@/lib/api/construction";
-import PreliminaryBadge from "@/components/ui/PreliminaryBadge";
 import { useWorlds } from "@/lib/api";
 import type { WorldRow } from "@/lib/types";
 
@@ -145,8 +143,7 @@ export default function ConstructionProgressModal({
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 select-none">
-      <div className="flex flex-col w-full max-w-5xl max-h-[92vh] bg-[var(--bg-surface)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="flex h-full flex-col overflow-hidden select-none">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)] bg-[var(--bg-elevated)]">
           <div className="flex items-center gap-3">
@@ -156,19 +153,12 @@ export default function ConstructionProgressModal({
             <div>
               <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 BIM-vs-Reality Compliance & Progress
-                <PreliminaryBadge />
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
                 Compare as-built site capture against design baseline with tolerance deviation gating
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Configuration Bar */}
@@ -483,6 +473,5 @@ export default function ConstructionProgressModal({
           </div>
         </div>
       </div>
-    </div>
   );
 }

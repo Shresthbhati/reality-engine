@@ -8,9 +8,7 @@ import AdaptiveInspector from "@/components/inspector/AdaptiveInspector";
 import BottomContextBar from "@/components/context/BottomContextBar";
 import VersionDiffModal from "@/components/versions/VersionDiffModal";
 import RoomConstructionModal from "@/components/workspace/RoomConstructionModal";
-import dynamic from "next/dynamic";
-// Loads when first opened, not with the workstation (RE-PERF-000016).
-const ConstructionProgressModal = dynamic(() => import("@/components/workspace/ConstructionProgressModal"), { ssr: false });
+import AnalyzeDrawer, { ConstructionProgressModal } from "@/components/studio/AnalyzeDrawer";
 import BuildModal from "@/components/workspace/BuildModal";
 import GeneratedPanel from "@/components/workspace/GeneratedPanel";
 import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
@@ -1216,11 +1214,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       />
 
       {/* Construction Site Progress & As-Built vs. Plan Verification Modal (Track A) */}
-      <ConstructionProgressModal
-        currentWorldId={worldId}
-        isOpen={constructionProgressModalOpen}
-        onClose={() => dispatch({ type: "closeDrawer" })}
-      />
+      <AnalyzeDrawer tool="change" title="Change" keepMounted>
+        <ConstructionProgressModal
+          currentWorldId={worldId}
+          isOpen={constructionProgressModalOpen}
+          onClose={() => dispatch({ type: "closeDrawer" })}
+        />
+      </AnalyzeDrawer>
     </div>
   );
 }

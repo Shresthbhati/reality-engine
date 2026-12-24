@@ -27,7 +27,8 @@ from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Relat
 from world_ir.world_v1 import WorldIR
 
 # up axis -> (e1, e2 = up x e1, up)
-FRAMES = {"y": ([1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]), "z": ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0])}
+FRAMES = {"y": ([1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]), "z": ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]),
+          "-z": ([1.0, 0, 0], [0, -1.0, 0], [0, 0, -1.0])}
 
 
 def pt(frame, a, b, h=0.0):
@@ -327,7 +328,7 @@ _T = 0.1  # a capture leaning 0.1 rad: up is neither y nor z
 FRAMES["tilted"] = ([1.0, 0, 0], [0, math.sin(_T), -math.cos(_T)], [0, math.cos(_T), math.sin(_T)])
 
 
-@pytest.mark.parametrize("frame", ["y", "z", "tilted"])
+@pytest.mark.parametrize("frame", ["y", "z", "-z", "tilted"])
 def test_floor_wall_door_and_storeys_stand_on_one_up_axis(store, frame):
     ifcopenshell = pytest.importorskip("ifcopenshell")
     import ifcopenshell.geom

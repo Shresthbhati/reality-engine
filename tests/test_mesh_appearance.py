@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 from world_ir import Entity, EntityType, Geometry, GeometryType, Vector3, WorldIR
 from world_ir.artifact_store import MemoryArtifactStore
 from world_ir.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
-from world_ir.camera import Quaternion as Quat
+from engine.math import Quat, Vec3
 from world_ir.geometry_data import MeshData
 
 W, H = 320, 240
@@ -62,7 +62,7 @@ def _views(up, cams=CAMS, blocker=False, depth=True):
     for i, pos in enumerate(cams):
         (p, R), img, dep = _render(pos, blocker)
         qx, qy, qz, qw = Rotation.from_matrix(M @ R).as_quat()
-        cam = PinholeCamera(INTR, CameraExtrinsics(Vector3(*(M @ p).tolist()), Quat(w=qw, x=qx, y=qy, z=qz)))
+        cam = PinholeCamera(INTR, CameraExtrinsics(Vec3(*(M @ p).tolist()), Quat(w=qw, x=qx, y=qy, z=qz)))
         out.append(SurfaceView(f"v{i}", cam, img, dep if depth else None))
     return out
 

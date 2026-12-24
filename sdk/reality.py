@@ -31,7 +31,10 @@ Physics compilation is provided by the child project
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
+import dataclasses
+import time
+from pathlib import Path
+from typing import Any, Optional, Tuple
 
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
@@ -70,6 +73,7 @@ from exporters.ros.exporter import export_to_sdf_with_report
 from exporters.sumo.exporter import export_to_sumo_with_report
 from exporters.unreal.exporter import export_to_unreal_script_with_report
 from exporters.usd.exporter import export_to_usda_with_report
+from reconstruction.scale import ScaleState
 from world_ir.artifact_store import ArtifactStore, MemoryArtifactStore
 from world_ir.diff import WorldDiff, diff_worlds
 from world_ir.validation import WorldValidationReport, validate_world_ir
@@ -292,15 +296,57 @@ def reconstruct(
     options: Optional[UniversalPipelineOptions] = None,
     **kwargs,
 ) -> UniversalPipelineResult:
-    """Universal intelligent spatial reconstruction entry point.
+    """Photos, video files, EvidencePackages or evidence items -> WorldIR, through the production ladder
+    (``engine.pipeline.progressive.run_progressive``, the same entry the job runner calls).
 
-    Accepts raw photos on disk, video files, pre-built EvidencePackages, or
-    evidence item lists, and returns a fully validated, editable WorldIR with
-    zero required technological configuration.
-    """
-    if options is None:
-        options = UniversalPipelineOptions(**kwargs) if kwargs else None
-    return UniversalPipeline.reconstruct(media, options)
+    A field the ladder does not produce is None: ``spatial_inference`` and ``reconstruction_result`` always,
+    ``compile_diagnostics`` when no multi-view model was built. Options the ladder has no input for are listed in
+    ``telemetry["ignored_options"]``. An injected ``backends[0]`` runs like the job runner's test backend: no depth,
+    perception, mesh or detail models."""
+    from engine.core.device import select_device
+    from engine.pipeline import progressive
+    from engine.pipeline.open_vocab_furniture import item_path
+    from engine.pipeline.vertical_slice import VerticalSliceOptions
+    from evidence.image_check import inspect_image
+
+    opts = options or UniversalPipelineOptions(**kwargs)
+    started = time.perf_counter()
+    package, items = UniversalPipeline._ingest_media(media, opts, None)
+    inputs = [
+        progressive.EvidenceInput(item=i, facts=inspect_image(item_path(i)), name=item_path(i).name, path=item_path(i))
+        for i in items
+    ]
+    baselines = ()
+    if opts.scale_reference:
+        ref = opts.scale_reference  # its ids may be file names or paths
+        ids = {str(i.source_uri): i.id for i in items} | {item_path(i).name: i.id for i in items}
+        baselines = (dataclasses.replace(ref, evidence_id_a=ids.get(ref.evidence_id_a, ref.evidence_id_a),
+                                         evidence_id_b=ids.get(ref.evidence_id_b, ref.evidence_id_b)),)
+    injected = {}
+    if opts.backends:
+        injected = dict(reconstruction_backend=opts.backends[0], depth_model=None, perception_model=None,
+                        mesh_enabled=False, detail_enabled=False)
+    vs_options = VerticalSliceOptions(seed=opts.seed, measured_baselines=baselines, **injected)
+    prog = progressive.run_progressive(inputs, vs_options=vs_options, depth_model=vs_options.depth_model or "DPT_Hybrid")
+
+    default = UniversalPipelineOptions()
+    ignored = [n for n in ("mode", "work_dir", "enable_spatial_reasoning", "enable_materials",
+                           "enable_fine_grained_perception", "enable_validation_gate", "compile_options")
+               if getattr(opts, n) != getattr(default, n)]
+    if opts.backends and len(opts.backends) > 1:
+        ignored.append("backends[1:]")
+    return UniversalPipelineResult(
+        world=prog.world,
+        validation_report=validate_world_ir(prog.world),
+        compile_diagnostics=prog.vs_result.compile if prog.vs_result is not None else None,
+        evidence_package=package,
+        scale_state=ScaleState(prog.scale_state),
+        telemetry={
+            "stages": dict(prog.stage_facts), "attempts": prog.attempts, "level": prog.level,
+            "degraded": prog.degraded, "excluded": prog.excluded, "ignored_options": ignored,
+            "device": select_device().device, "total_runtime_s": round(time.perf_counter() - started, 3),
+        },
+    )
 
 
 def export_profile(world: WorldIR, name: str, artifact_store: Optional[ArtifactStore] = None):

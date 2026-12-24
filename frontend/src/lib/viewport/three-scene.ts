@@ -3155,7 +3155,8 @@ export class WorldSceneController {
       startTarget: this.controls.target.clone(),
       endTarget: endTarget.clone(),
       startTime: performance.now(),
-      duration,
+      // Reduced motion: the camera jumps (1ms ends on the next frame) instead of flying.
+      duration: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1 : duration,
     };
   }
 

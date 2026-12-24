@@ -122,7 +122,7 @@ export default function TopBar({ onOpenSearch, worlds, worldsError, currentWorld
         {(SHOW_UNFINISHED || !isGatedHref(EXPORT_HREF)) && (
           <Link
             href={EXPORT_HREF}
-            title="Export and reports"
+            title="Exports and share links"
             aria-label="Export"
             className="ml-1 h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-sm font-medium transition-colors hover:bg-[var(--primary-hover)]"
             style={{ background: "var(--primary)", color: "var(--on-primary)" }}

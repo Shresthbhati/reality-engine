@@ -4,12 +4,14 @@ interface InWorld {
   worldId: string;
   worldName: string;
 }
-/** GET /api/worlds/{id}/derived-artifacts: records no creation time and no download address */
+/** GET /api/worlds/{id}/derived-artifacts: download_url is null when no file is stored */
 export interface ExportItem extends InWorld {
   artifact_id: string;
   kind: string;
   built_from_version_id: string | null;
   stale: boolean;
+  created_at: string | null;
+  download_url: string | null;
 }
 /** the API has no report list today; the shape the merge accepts when it does */
 export interface ReportItem extends InWorld {
@@ -36,11 +38,15 @@ export interface Delivery extends InWorld {
   version: string;
   created: string | null;
   status: string;
+  /** exports with a stored file */
+  download?: { url: string; filename: string };
   /** share links only */
   link?: { id: string; url: string; expires: string | null; active: boolean };
 }
 
 const UNKNOWN = "Version unknown";
+// the same endings ExportPanel saves under; any format not listed is its own
+const ENDINGS: Record<string, string> = { blender: "py", godot: "json", cityjson: "json", citygml: "gml", package_zip: "zip", room_schedule_csv: "csv", floorplan_svg: "svg", floorplan_dxf: "dxf", room_report_pdf: "pdf", floorplan_pdf: "pdf", multisheet_floorplan_pdf: "pdf" };
 const TYPES: Record<string, string> = {
   floorplan_pdf: "Plan PDF",
   multisheet_floorplan_pdf: "Plan PDF",
@@ -58,7 +64,8 @@ export function mergeDeliveries(exports: ExportItem[], reports: ReportItem[], li
       const type = TYPES[format] ?? format.toUpperCase();
       return {
         key: `export-${e.artifact_id}`, name: `${e.worldName} · ${type}`, type, worldId: e.worldId, worldName: e.worldName,
-        version: e.built_from_version_id || UNKNOWN, created: null,
+        version: e.built_from_version_id || UNKNOWN, created: e.created_at,
+        ...(e.download_url ? { download: { url: e.download_url, filename: `${e.worldName}.${ENDINGS[format] ?? format}` } } : {}),
         status: !e.built_from_version_id ? UNKNOWN : e.stale ? "Older version" : "Current",
       };
     }),

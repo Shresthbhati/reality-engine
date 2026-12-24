@@ -119,7 +119,8 @@ test("110-image upload queue enforces bounded concurrency, partial failure/retry
   await retryBtn.click();
 
   await expect(summary).toContainText("110 accepted", { timeout: 30_000 });
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await expect(page.getByTestId("upload-queue-panel")).toContainText("110 of 110 files uploaded");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
   expect(uploadedCounts["frame_000.png"]).toBe(1);
   expect(uploadedCounts["frame_005.png"]).toBe(2);
   expect(uploadedCounts["frame_042.png"]).toBe(2);

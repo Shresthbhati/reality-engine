@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { noHorizontalScroll } from "./support";
+import { noHorizontalScroll, seed } from "./support";
 
 for (const size of [
   { width: 1280, height: 800 },
@@ -14,3 +14,22 @@ for (const size of [
     });
   }
 }
+
+test("studio: the viewport dominates, one analyze drawer, Escape returns focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/worlds/${seed().worldId}`);
+  await expect(page.locator("canvas").first()).toBeVisible();
+
+  const box = await page.getByRole("main").filter({ has: page.locator("canvas") }).last().boundingBox();
+  expect((box!.width * box!.height) / (1440 * 900)).toBeGreaterThanOrEqual(0.6);
+
+  await page.getByRole("button", { name: /Bill of Quantities/ }).click();
+  const checks = page.getByRole("button", { name: /Automated Issue & Clash Detection/ });
+  await checks.click();
+  await expect(page.getByTestId("analyze-drawer")).toHaveCount(1);
+  await expect(page.getByTestId("analyze-drawer")).toHaveAccessibleName("Checks");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("analyze-drawer")).toHaveCount(0);
+  await expect(checks).toBeFocused();
+});

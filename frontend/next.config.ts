@@ -8,7 +8,6 @@ const desktop = process.env.REALITY_DESKTOP === "1";
 
 // Spec 36 §2 "redirect" rows whose destination page exists and ignores no query it needs. Temporary (307) until U520.
 // Left out, add after the named card:
-//   /results, /reports, /analysis          destination /deliveries, UI08
 //   /team                                  its e2e test expects 404, owner decision needed
 //   /sessions/:id/map (?view=map)          target does not read view yet
 //   /worlds/:id/adoptions, /proposals (?mode=review), /worlds/:id/pipeline (?panel=timeline)   UI02
@@ -24,6 +23,15 @@ const OLD_ROUTE_REDIRECTS = [
   { source: "/m/evidence", destination: "/m" },
   { source: "/m/team", destination: "/m" },
   { source: "/m/more", destination: "/m" },
+  { source: "/results", destination: "/deliveries" },
+  { source: "/results/:id", destination: "/deliveries" },
+  { source: "/reports", destination: "/deliveries" },
+  { source: "/reports/new", destination: "/deliveries" },
+  { source: "/reports/:id", destination: "/deliveries?report=:id" },
+  { source: "/reports/:id/edit", destination: "/deliveries?report=:id" },
+  { source: "/analysis", destination: "/deliveries" },
+  { source: "/analysis/new", destination: "/deliveries" },
+  { source: "/analysis/:id", destination: "/deliveries" },
 ].map((r) => ({ ...r, permanent: false }));
 
 const nextConfig: NextConfig = {

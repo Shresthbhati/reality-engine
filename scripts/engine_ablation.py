@@ -143,7 +143,9 @@ def _verdict(engine: str, base: dict[str, Any], off: dict[str, Any] | None) -> t
     diff = {k: [value(base, k), value(off, k)] for k in METRICS if value(base, k) != value(off, k)}
     if diff:
         return "changed", diff
-    return ("not_measured" if any(base.get(k) is None for k in METRICS) else "no_change"), {}
+    # no walls in the baseline: the world build had nothing to change, so equal zeros prove nothing
+    unmeasured = not base.get("wall_count") or any(base.get(k) is None for k in METRICS)
+    return ("not_measured" if unmeasured else "no_change"), {}
 
 
 def _save(result: dict[str, Any], out: Path) -> None:

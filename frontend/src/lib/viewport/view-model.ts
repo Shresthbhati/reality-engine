@@ -154,3 +154,21 @@ export function upAxisOf(world: { metadata?: unknown } | null | undefined): "y" 
   }
   return "y";
 }
+
+// ---- Catalogue items -------------------------------------------------------------------------------------------
+
+/** A catalogue item (geometry "geom-cat-…") is positioned by its BASE centre (MC04), everything else by its box centre.
+ *  Returns box centre minus position: half the stored height along the world's up, or zero. */
+export function baseToCentre(
+  world: { metadata?: unknown; entities?: Record<string, { geometry_ids?: string[] }>; geometries?: Record<string, { bounds_min?: { x: number; y: number; z: number } | null; bounds_max?: { x: number; y: number; z: number } | null }> } | null | undefined,
+  entityId: string,
+): [number, number, number] {
+  const out: [number, number, number] = [0, 0, 0];
+  const id = world?.entities?.[entityId]?.geometry_ids?.[0];
+  const g = id?.startsWith("geom-cat-") ? world?.geometries?.[id] : undefined;
+  if (!g?.bounds_min || !g.bounds_max) return out;
+  const [axis, k] = upAxisOf(world) === "z" ? ([2, "z"] as const) : ([1, "y"] as const);
+  const up = (world?.metadata as { compiled_from?: { up?: number[] } } | undefined)?.compiled_from?.up;
+  out[axis] = ((up?.[axis] ?? 1) < 0 ? -1 : 1) * (g.bounds_max[k] - g.bounds_min[k]) / 2;
+  return out;
+}

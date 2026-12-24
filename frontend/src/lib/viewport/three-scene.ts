@@ -29,7 +29,7 @@ import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
-import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode } from "./view-model";
+import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
 import { entityDisplay } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
@@ -479,7 +479,9 @@ export class WorldSceneController {
             if (!ent.transform) {
               ent.transform = {};
             }
-            ent.transform.position = { x: state.position[0], y: state.position[1], z: state.position[2] };
+            const off = baseToCentre(this.world, entityId); // the gizmo moves the box centre
+            const [x, y, z] = state.position.map((c, i) => c - off[i] * state.scale[i]);
+            ent.transform.position = { x, y, z };
             ent.transform.scale = { x: state.scale[0], y: state.scale[1], z: state.scale[2] };
           }
         },
@@ -2687,7 +2689,9 @@ export class WorldSceneController {
     }
 
     if (previewTransform?.position) {
-      mesh.position.set(previewTransform.position.x, previewTransform.position.y, previewTransform.position.z);
+      const off = baseToCentre(this.world, entityId);
+      const { x, y, z } = previewTransform.position;
+      mesh.position.set(x + off[0] * mesh.scale.x, y + off[1] * mesh.scale.y, z + off[2] * mesh.scale.z);
       if (this.layers.selectionOutline && this.selectedEntityId === entityId) {
         this.layers.selectionOutline.position.copy(mesh.position);
       }

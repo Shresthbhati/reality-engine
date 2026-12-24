@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  viewModeToRender, renderToViewMode, loadStoredMode, storeMode, cutawayHides, niceScale, axisGizmo, dollyForFov,
+  baseToCentre, viewModeToRender, renderToViewMode, loadStoredMode, storeMode, cutawayHides, niceScale, axisGizmo, dollyForFov,
   parseHexColor, formatMeters, upAxisOf, PERSPECTIVE_FOV, ORTHO_FOV, VIEW_MODES, orthoFrustum,
 } from "../../src/lib/viewport/view-model.ts";
 import {
@@ -129,4 +129,17 @@ test("orthoFrustum fits the whole plan at any aspect", () => {
   near(wide.top, 1.65); near(wide.right, 3.3); near(wide.left, -3.3); near(wide.bottom, -1.65);
   const square = orthoFrustum({ w: 4, h: 3 }, 1);
   near(square.right, 2.2); near(square.top, 2.2);
+});
+
+test("a catalogue item is positioned by its base centre, half its height below the box centre (y-up and z-up)", () => {
+  const world = (gid: string, up?: number[]) => ({
+    metadata: up ? { compiled_from: { up } } : {},
+    entities: { e: { geometry_ids: [gid] } },
+    geometries: { [gid]: { bounds_min: { x: 0, y: 0, z: 0 }, bounds_max: { x: 1, y: 2, z: 3 } } },
+  });
+  assert.deepEqual(baseToCentre(world("geom-cat-a"), "e"), [0, 1, 0]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a~123", [0, 0, 1]), "e"), [0, 0, 1.5]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a", [0, -1, 0]), "e"), [0, -1, 0]);
+  assert.deepEqual(baseToCentre(world("geom-wall", [0, 0, 1]), "e"), [0, 0, 0]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a"), "missing"), [0, 0, 0]);
 });

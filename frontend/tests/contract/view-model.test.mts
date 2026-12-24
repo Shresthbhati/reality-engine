@@ -13,8 +13,17 @@ const part = (over: Partial<ShellPart>): ShellPart => ({
   colorMeasured: true, confidence: null, provenance: null, confidenceState: "unknown", ...over,
 });
 
-test("exactly three prominent modes; 'both' folds into realistic", () => {
-  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "wireframe", "confidence"]);
+test("five view styles; 'both' folds into realistic", () => {
+  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "clay", "xray", "wireframe", "confidence"]);
+  for (const { id } of VIEW_MODES) assert.equal(renderToViewMode(viewModeToRender(id)), id);
+  const stored = (v: string) => loadStoredMode({ getItem: () => v, setItem: () => {} });
+  assert.equal(stored("clay"), "clay");
+  assert.equal(stored("rubbish"), "realistic");
+  const textured = part({ texture: { uri: "a.png", hash: null, uvs: [] } });
+  assert.equal(partMaterial(textured, "clay", DEFAULT_CONF_PALETTE).textured, false);
+  assert.deepEqual(partMaterial(textured, "clay").color, [201, 197, 189]);
+  assert.equal(partMaterial(textured, "clay").hatch, false);
+  assert.equal(partMaterial(textured, "xray").opacity, 0.18);
   assert.equal(viewModeToRender("realistic"), "solid");
   assert.equal(viewModeToRender("wireframe"), "wireframe");
   assert.equal(viewModeToRender("confidence"), "confidence");

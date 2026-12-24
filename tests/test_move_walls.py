@@ -317,5 +317,5 @@ def test_a_turned_wall_reads_back_from_ifc_where_it_was(store, frame, tmp_path):
     back = import_ifc_to_world(tmp_path / "w.ifc")
     (wall,) = [e for e in back.entities.values() if e.type == EntityType.WALL]
     read, meant = back.geometries[wall.geometry_ids[0]], world.geometries[world.entities["wall"].geometry_ids[0]]
-    assert read.bounds_min.to_list() == pytest.approx(meant.bounds_min.to_list(), abs=1e-4)
-    assert read.bounds_max.to_list() == pytest.approx(meant.bounds_max.to_list(), abs=1e-4)
+    assert [read.bounds_min.x, read.bounds_min.y, read.bounds_min.z] == pytest.approx([meant.bounds_min.x, meant.bounds_min.y, meant.bounds_min.z], abs=1e-4)
+    assert [read.bounds_max.x, read.bounds_max.y, read.bounds_max.z] == pytest.approx([meant.bounds_max.x, meant.bounds_max.y, meant.bounds_max.z], abs=1e-4)

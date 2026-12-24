@@ -117,10 +117,9 @@ import {
   fetchTemporalCompare,
 } from "@/lib/api/temporal";
 
-import dynamic from "next/dynamic";
-// Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
+// Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
 import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel, MepTopologyPanel } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
@@ -1895,10 +1894,6 @@ export default function World3DViewport({
           />
         </AnalyzeDrawer>
 
-        {/* Building Envelope Thermal Performance Modal */}
-
-        {/* Life Safety & ADA Accessibility Compliance Modal */}
-
         {/* Bill of Quantities (BoQ) & Material Takeoff Modal */}
         <AnalyzeDrawer tool="quantities" title="Quantities">
           <TakeoffScheduleModal
@@ -1916,8 +1911,6 @@ export default function World3DViewport({
             isOpen={showSectionDrawings}
           />
         </AnalyzeDrawer>
-
-        {/* Surface Quality & ASTM E1155 Panel Overlay */}
 
         {/* Multi-Trade Clash Perception & BCF Export Overlay */}
         <AnalyzeDrawer

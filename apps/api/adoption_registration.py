@@ -51,7 +51,7 @@ from world_ir.compose import (  # the same rigid re-basing used when composing w
     _up_axis,
 )
 from world_ir.geometry_data import _MAGIC as POINTCLOUD_MAGIC
-from world_ir.geometry_data import MeshData, PointCloudData
+from world_ir.geometry_data import MeshData, PointCloudData, payload_is_observations
 from world_ir.schema_v1 import Entity, Geometry, Vector3
 from world_ir.similarity import (
     Kind,
@@ -326,10 +326,12 @@ def _reframe_geometry(g: Geometry, sim: Similarity, artifacts: Any, up: str = "y
             new = MeshData(vertices=tuple(map(tuple, pts.tolist())), faces=mesh.faces, normals=normals, uvs=mesh.uvs,
                            units=mesh.units, frame=mesh.frame)
         g.data_uri, g.data_hash = artifacts.put(new.to_bytes())
-        if len(pts):
-            g.bounds_min, g.bounds_max = Vector3(*map(float, pts.min(axis=0))), Vector3(*map(float, pts.max(axis=0)))
-        report.note(Kind.POINTS)
-        return
+        if not payload_is_observations(g):
+            if len(pts):
+                g.bounds_min, g.bounds_max = Vector3(*map(float, pts.min(axis=0))), Vector3(*map(float, pts.max(axis=0)))
+            report.note(Kind.POINTS)
+            return
+        # observations moved above; the declared box moves below, as a box (never re-measured from them)
     if g.bounds_min is None or g.bounds_max is None or ident:
         return
     # Bounds-only geometry (planes, boxes, regions of interest): the extent is an axis-aligned box. A scale + translation moves it

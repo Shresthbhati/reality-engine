@@ -435,7 +435,6 @@ export default function World3DViewport({
   const [isPinModeActive, setIsPinModeActive] = useState(false);
   const [collabPeers, setCollabPeers] = useState<PeerPresence[]>([]);
   const [collabMarkups, setCollabMarkups] = useState<SpatialMarkup[]>([]);
-  const [followedPeerId, setFollowedPeerId] = useState<string | null>(null);
   const clientIdRef = useRef<string>("");
 
   useEffect(() => {
@@ -519,10 +518,6 @@ export default function World3DViewport({
     },
     [world],
   );
-
-  const handleFollowPeer = useCallback((peer: PeerPresence | null) => {
-    setFollowedPeerId(peer ? peer.client_id : null);
-  }, []);
 
   // The top bar shows who is here; this component owns the heartbeat.
   useEffect(() => {
@@ -1880,10 +1875,7 @@ export default function World3DViewport({
         {showCollabPresence && world && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
             <CollabPresenceBar
-              peers={collabPeers}
               activeMarkupCount={collabMarkups.length}
-              followedClientId={followedPeerId}
-              onFollowPeer={handleFollowPeer}
               onOpenMarkups={() => setShowMarkupModal(true)}
               onAddPin={() => setIsPinModeActive((prev) => !prev)}
               isPinModeActive={isPinModeActive}

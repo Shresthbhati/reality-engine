@@ -153,7 +153,7 @@ export default function StudioTopBar({
       </div>
 
       {peers.length > 0 && (
-        <ul aria-label="People here" className="hidden shrink-0 -space-x-1 lg:flex">
+        <ul aria-label="People here" className="hidden shrink-0 -space-x-1 sm:flex">
           {peers.slice(0, 4).map((p) => (
             <li key={p.client_id} aria-label={`${p.user_name} (${p.role})`} title={`${p.user_name} (${p.role})`} className="flex h-6 w-6 items-center justify-center rounded-full border bg-[var(--bg-elevated)] text-[10px] font-bold" style={{ borderColor: p.color, color: p.color }}>
               {p.user_name.slice(0, 1).toUpperCase()}

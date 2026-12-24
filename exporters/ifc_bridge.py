@@ -11,6 +11,9 @@ its measured bounds_min/bounds_max (the same AABB every other exporter
 consumes) and a Name carrying "<worldir_id> <name>" so the reverse path
 (IFC -> WorldIR, later) can trace elements back to their evidence.
 
+Units: the file declares metres, square metres and cubic metres, and every number is written in them.
+Import converts from whatever length unit a file declares.
+
 Openings and Voiding (Epic E04-2):
   - Doors, windows, and opening elements hosted by an IfcWall are carved
     using negative boolean voids via IfcOpeningElement + IfcRelVoidsElement.
@@ -44,6 +47,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from exporters.floorplan import _arc_pieces
 from provenance import Provenance
 from world_ir.schema_v1 import (
     Entity,
@@ -78,6 +82,15 @@ _ENTITY_IFC_CLASS = {
     EntityType.CORRIDOR.value: "IfcSpace",
 }
 
+#: Where IFC2X3 names an occurrence differently (or only generically) than IFC4.
+_IFC2X3_CLASS = {
+    "IfcOutlet": "IfcFlowTerminal",
+    "IfcLightFixture": "IfcFlowTerminal",
+    "IfcSanitaryTerminal": "IfcFlowTerminal",
+    "IfcSwitchingDevice": "IfcFlowController",
+    "IfcElectricDistributionBoard": "IfcElectricDistributionPoint",
+}
+
 _IMPORT_ERROR_MESSAGE = (
     "ifcopenshell is required for the IFC bridge "
     "(pip install ifcopenshell, LGPL-3.0); refusing to fake BIM output"
@@ -89,6 +102,9 @@ _IMPORT_ERROR_MESSAGE = (
 #: contract (same world -> byte-identical export); the epoch is a
 #: fixed, honest "no authoring-time information" value.
 _FIXED_HEADER_TIMESTAMP = "1970-01-01T00:00:00"
+
+#: Written into IfcProject.Description. Earlier exports lack it: they declared millimetres but held metre numbers.
+_METRE_MARKER = "ifc_length_unit=metre"
 
 
 class IFCBridgeError(ValueError):
@@ -376,12 +392,40 @@ def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry):
     return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
 
 
+def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: float, pad: float = 0.0):
+    """Extrusion of the plan ring of a curved wall between arc offsets ``s0``..``s1`` and heights ``z0``..``z1``, as
+    short straight pieces; ``pad`` widens it radially so a cut goes clean through."""
+    arc = ws["arc"]
+    r, start, sweep = float(arc["radius_m"]), float(arc["start_angle_rad"]), float(arc["sweep_rad"])
+    centre, e1, up = arc["center_xyz_m"], arc["e1"], ws["up"]
+    length = r * abs(sweep)
+    mid = start + sweep / 2.0
+    radial = [math.cos(mid) * a + math.sin(mid) * b for a, b in zip(e1, arc["e2"])]
+    side = 1.0 if sum(a * b for a, b in zip(ws["outward"], radial)) > 0 else -1.0    # thickness away from the centre?
+    pts = _arc_pieces({**arc, "start_angle_rad": start + math.copysign(s0 / r, sweep),
+                       "sweep_rad": math.copysign((min(s1, length) - s0) / r, sweep)})
+    u = [sum((p - c) * e for p, c, e in zip(point, centre, e1)) for point in pts]
+    v = [sum((p - c) * e for p, c, e in zip(point, centre, arc["e2"])) for point in pts]
+    inner = [((r - side * pad) / r * x, (r - side * pad) / r * y) for x, y in zip(u, v)]
+    far = r + side * (float(ws["thickness_m"]) + pad)
+    outer = [(far / r * x, far / r * y) for x, y in zip(u, v)]
+    profile = builder.profile(builder.polyline(inner + outer[::-1], closed=True))
+    # local frame (e1, up x e1 = e2, up), so any up axis works
+    return builder.extrude(profile, magnitude=float(z1 - z0),
+                           position=tuple(float(c + z0 * n) for c, n in zip(centre, up)),
+                           position_z_axis=tuple(float(x) for x in up), position_x_axis=tuple(float(x) for x in e1),
+                           extrusion_vector=(0.0, 0.0, 1.0))
+
+
 def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
     """Construct an opening cutout solid from wall_slab parameters and in-wall opening rect."""
     offset = float(op.get("offset_m", 0.0))
     sill = float(op.get("sill_m", 0.0))
     width = float(op.get("width_m", 0.9))
     height = float(op.get("height_m", 2.1))
+
+    if ws.get("arc"):
+        return _make_arc_solid(builder, ws, offset, offset + width, sill, sill + height, pad=0.02)
 
     start = ws.get("start_xyz_m")
     d = ws.get("direction")
@@ -405,18 +449,19 @@ def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
         ody = max(obmax[1] - obmin[1], 0.05)
         odz = max(obmax[2] - obmin[2], 0.05)
 
+        # cut_pos_* is the lower-left corner builder.rectangle expects, not the centre
         if wdx >= wdy:
             cut_dy = wdy + 0.04
-            cut_pos_y = (wbmin.y + wbmax.y) / 2.0
+            cut_pos_y = wbmin.y - 0.02
             cut_dx = min(odx, wdx)
-            cut_pos_x = (obmin[0] + obmax[0]) / 2.0
+            cut_pos_x = obmin[0]
             cut_dz = min(odz, wdz)
             cut_pos_z = max(wbmin.z, obmin[2])
         else:
             cut_dx = wdx + 0.04
-            cut_pos_x = (wbmin.x + wbmax.x) / 2.0
+            cut_pos_x = wbmin.x - 0.02
             cut_dy = min(ody, wdy)
-            cut_pos_y = (obmin[1] + obmax[1]) / 2.0
+            cut_pos_y = obmin[1]
             cut_dz = min(odz, wdz)
             cut_pos_z = max(wbmin.z, obmin[2])
 
@@ -466,7 +511,7 @@ def _resolve_ifc_class(entity: Entity) -> str:
     if "socket" in path or "plug" in path:
         return "IfcOutlet"
     if "switchboard" in path or "distribution_board" in path:
-        return "IfcDistributionBoard"
+        return "IfcElectricDistributionBoard"
     if "switch" in path:
         return "IfcSwitchingDevice"
     if "light" in path:
@@ -477,9 +522,10 @@ def _resolve_ifc_class(entity: Entity) -> str:
     return "IfcBuildingElementProxy"
 
 
-def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float]) -> None:
-    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1)."""
-    ifc_class = element.is_a()
+def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float],
+                                  ifc_class: str) -> None:
+    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1). `ifc_class` is the IFC4 meaning,
+    which IFC2X3 may write under a more general class."""
     name = entity.name or entity.id
     props = entity.custom_properties
 
@@ -495,6 +541,12 @@ def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, exten
             "GrossSideArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
             "NominalThickness": float(round(min(extent[0], extent[1]), 3)),
         })
+        slab = props.get("wall_slab") or {}
+        if slab.get("arc"):                      # the bounding box of a curve is neither its length nor its thickness
+            ifc_api.run("pset.edit_pset", model, pset=p_wall, properties={
+                "GrossSideArea": float(round(slab["length_m"] * slab["height_m"], 3)),
+                "NominalThickness": float(round(slab["thickness_m"], 3)),
+            })
 
     # 2. Pset_SpaceCommon (Rooms)
     elif ifc_class == "IfcSpace":
@@ -662,14 +714,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
 
     project = ifc_api.run("root.create_entity", model, ifc_class="IfcProject",
                           name=f"Reality Engine {world.id}")
-    ifc_api.run("unit.assign_unit", model)
+    # Not unit.assign_unit's default: that declares millimetres, and every number below is WorldIR metres.
+    ifc_api.run("unit.assign_unit", model, units=[ifc_api.run("unit.add_si_unit", model, unit_type=t)
+                                                   for t in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT")])
     # IFC declares SI metres unconditionally; say in the file when the lengths are NOT physically measured metres (model units, an estimated
     # typical-size prior, or a calibration no independent held-out anchor has checked).
     from engine.multiengine.world_scale import scale_block
 
     _sb = scale_block(world)
     project.Description = (f"scale_kind={_sb['scale_kind']}; units={_sb['units']}; physically_measured={_sb['physically_measured']}; "
-                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else ""))
+                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else "")) + f"; {_METRE_MARKER}"
     model_ctx = ifc_api.run("context.add_context", model,
                             context_type="Model")
     body_ctx = ifc_api.run(
@@ -710,6 +764,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         default_storey = storey
         created_storeys["_default"] = (storey, 0.0)
 
+    # Spatial tree: project > site > building > storeys. IFC is invalid without it and tools may list nothing.
+    ifc_api.run("aggregate.assign_object", model, products=[site], relating_object=project)
+    ifc_api.run("aggregate.assign_object", model, products=[building], relating_object=site)
+    ifc_api.run("aggregate.assign_object", model, products=[s for s, _ in created_storeys.values()],
+                relating_object=building)
+
     builder = shape_builder.ShapeBuilder(model)
     written: list = []
     skipped: Dict[str, str] = {}
@@ -740,9 +800,17 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             continue
 
         name = f"{entity.id} {entity.name}".strip()
+        written_class = _IFC2X3_CLASS.get(ifc_class, ifc_class) if schema_ver == "IFC2X3" else ifc_class
         element = ifc_api.run("root.create_entity", model,
-                              ifc_class=ifc_class, name=name)
+                              ifc_class=written_class, name=name)
         element.GlobalId = _deterministic_guid(f"{world.id}/entity/{entity.id}")
+        if schema_ver == "IFC2X3":    # attributes IFC2X3 requires and IFC4 does not
+            if written_class == "IfcSpace":
+                element.InteriorOrExteriorSpace = "NOTDEFINED"
+            elif written_class == "IfcStair":
+                element.ShapeType = "NOTDEFINED"
+            elif written_class == "IfcElectricDistributionPoint":
+                element.DistributionPointFunction = "DISTRIBUTIONBOARD"
 
         target_storey = _resolve_target_storey(world, entity, created_storeys, default_storey)
 
@@ -789,7 +857,10 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 or geom_props.get("footprint")
             )
 
-        if polygon_2d and len(polygon_2d) >= 3:
+        slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
+        if isinstance(slab, dict) and slab.get("arc"):
+            solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
+        elif polygon_2d and len(polygon_2d) >= 3:
             pts_2d = [(float(p[0]), float(p[1])) for p in polygon_2d]
             if (
                 len(pts_2d) > 2
@@ -812,7 +883,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                                     items=solid)
         ifc_api.run("geometry.assign_representation", model,
                     product=element, representation=representation)
-        _enrich_element_property_sets(ifc_api, model, element, entity, extent)
+        _enrich_element_property_sets(ifc_api, model, element, entity, extent, ifc_class)
         written.append(entity_id)
         created_products[entity_id] = element
         entity_geoms[entity_id] = geometry
@@ -850,7 +921,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 opening_elem.GlobalId = _deterministic_guid(f"{world.id}/opening/{entity.id}")
 
                 e_geom = entity_geoms[entity_id]
-                cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
+                slab = world.entities[host_wall_id].custom_properties.get("wall_slab") or {}
+                op = next((o for o in slab.get("openings", []) if o.get("entity_id") == entity_id), None)
+                if slab.get("arc") and op:            # the box cut below would slice the whole curve
+                    cut_solid = _make_slab_opening_solid(builder, slab, op, host_wall_geom)
+                else:
+                    cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
                 rep = builder.get_representation(context=body_ctx, items=cut_solid)
                 ifc_api.run("geometry.assign_representation", model,
                             product=opening_elem, representation=rep)
@@ -898,6 +974,14 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             voided_openings.add(op_key)
             written.append(f"opening-{wall_id}-{idx + 1:02d}")
 
+    # IFC allows an opening only as a hole in an element: one with no host wall is reported, not written.
+    for entity_id, elem in list(created_products.items()):
+        if elem.is_a("IfcOpeningElement") and not elem.VoidsElements:
+            ifc_api.run("root.remove_product", model, product=elem)
+            del created_products[entity_id]
+            written.remove(entity_id)
+            skipped[entity_id] = "opening has no host wall to cut"
+
     # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19)
     for entity_id in written:
         entity = world.entities.get(entity_id)
@@ -926,6 +1010,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             "BOX/PLANE geometry with real bounds; refusing to write an "
             "empty BIM file")
 
+    # IFC requires a placement on anything with a shape. Solids carry world coordinates, so each is the origin.
+    for product in model.by_type("IfcProduct"):
+        if product.Representation and product.ObjectPlacement is None:
+            ifc_api.run("geometry.edit_object_placement", model, product=product)
+    if schema_ver == "IFC2X3":    # some API calls leave OwnerHistory empty, which IFC2X3 forbids
+        history = ifc_api.run("owner.create_owner_history", model)
+        for root in model.by_type("IfcRoot"):
+            if root.OwnerHistory is None:
+                root.OwnerHistory = history
+
     _reassign_relationship_guids(model, world.id)
     _normalize_unit_order(model)
     model.header.file_name.time_stamp = _FIXED_HEADER_TIMESTAMP
@@ -935,7 +1029,21 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     return {"skipped": skipped, "written": written}
 
 
-def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[str, Any]]:
+def _metres_per_length_unit(f) -> float:
+    """Factor from a file's lengths to metres: its declared unit, except for this exporter's earlier files."""
+    import ifcopenshell.util.unit
+
+    scale = ifcopenshell.util.unit.calculate_unit_scale(f)
+    # An untouched earlier export: declares mm, holds metres. A current export converted to mm keeps the marker.
+    for project in f.by_type("IfcProject"):
+        if (math.isclose(scale, 0.001) and str(project.Name).startswith("Reality Engine ")
+                and _METRE_MARKER not in (project.Description or "")
+                and f.header.file_name.time_stamp == _FIXED_HEADER_TIMESTAMP):
+            return 1.0
+    return scale
+
+
+def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Optional[Geometry], dict[str, Any]]:
     rep = getattr(elem, "Representation", None)
     if not rep:
         return None, {}
@@ -943,10 +1051,10 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
     for r in getattr(rep, "Representations", ()):
         for item in getattr(r, "Items", ()):
             if item.is_a("IfcExtrudedAreaSolid"):
-                depth = float(item.Depth)
+                depth = float(item.Depth) * scale
                 pos = getattr(item, "Position", None)
                 pos_coord = pos.Location.Coordinates if pos and hasattr(pos, "Location") else (0.0, 0.0, 0.0)
-                z_min = float(pos_coord[2])
+                z_min = float(pos_coord[2]) * scale
                 z_max = z_min + depth
 
                 swept = getattr(item, "SweptArea", None)
@@ -973,6 +1081,7 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                     ]
 
                 if pts_2d:
+                    pts_2d = [(x * scale, y * scale) for x, y in pts_2d]
                     xs = [p[0] for p in pts_2d]
                     ys = [p[1] for p in pts_2d]
                     geom = Geometry(
@@ -984,7 +1093,7 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                     return geom, {"boundary_polygon_2d": pts_2d}
 
             elif item.is_a("IfcTriangulatedFaceSet"):
-                coords = [tuple(float(c) for c in pt) for pt in item.Coordinates.CoordList]
+                coords = [tuple(float(c) * scale for c in pt) for pt in item.Coordinates.CoordList]
                 faces = [tuple(int(idx) - 1 for idx in face) for face in item.CoordIndex]
                 xs = [c[0] for c in coords]
                 ys = [c[1] for c in coords]
@@ -1021,6 +1130,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         raise ImportError(_IMPORT_ERROR_MESSAGE) from exc
 
     f = ifcopenshell.open(str(path))
+    scale = _metres_per_length_unit(f)
     projects = f.by_type("IfcProject")
     world_id = "imported-ifc"
     if projects:
@@ -1043,7 +1153,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
                 s_id = parts[0]
                 s_name = parts[1]
 
-        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0)
+        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0) * scale
         s_ent = Entity(
             id=s_id,
             name=s_name,
@@ -1139,7 +1249,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         else:
             ent_type = EntityType.STRUCTURE
 
-        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}")
+        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}", scale)
         geometry_ids = []
         if geom is not None:
             world.geometries[geom.id] = geom

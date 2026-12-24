@@ -66,6 +66,7 @@ from reconstruction.scale import (
 )
 
 if TYPE_CHECKING:
+    import numpy as np
     from reconstruction.backend.interface import ReconstructionResult
     from reconstruction.frame import FrameCanonicalization
     from reconstruction.orchestrator import ReconstructionRun
@@ -331,6 +332,8 @@ class VerticalSliceResult:
     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
     #: Per-stage facts for reports and tests.
     stage_facts: Dict[str, object] = field(default_factory=dict)
+    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+    metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
 
     def summary_text(self) -> str:
         lines = [
@@ -780,6 +783,8 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
     _lap = lap
     stage_timings = clock
     world, diagnostics = dn.world, dn.diagnostics
+    import numpy as np
+
     meters_per_unit, scale_state, scale_error, device_depth_facts = sc.meters_per_unit, sc.scale_state, sc.scale_error, sc.device_depth_facts
     frame_record, unit_k, unit_facts, scale_note = fr.frame_record, fr.unit_k, fr.unit_facts, fr.scale_note
     depth_facts = dp.facts
@@ -908,6 +913,11 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         world=world,
         world_id=world.id,
         compile=diagnostics,
+        metric_depth_by_id={
+            dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
+            else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
+            for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+        },
         cameras_registered=len(result.camera_poses),
         cameras_input=len(evidence_items),
         points_total=len(result.points),
@@ -1512,6 +1522,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         from perception.instances.lifting import lift_region_to_3d
         from perception.instances.object_resolution import merge_hypotheses
         from evidence.promote_objects import promote_object_to_entity
+        from world_ir.geometry_data import OBSERVED_POINTS
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
     except ImportError as exc:
         return {**skip, "note": f"optional perception dependencies unavailable: {exc}"}
@@ -1657,7 +1668,9 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     ledger_before = world.metadata.get(LEDGER_KEY)
     promoted = 0
     for cand in candidates:
-        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id])
+        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+        if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
+            promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
         if grounded:
             from perception.detection.grounded_scene import ENTITY_TYPE_BY_LABEL
             from world_ir import EntityType

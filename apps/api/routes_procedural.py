@@ -176,7 +176,7 @@ async def create_city(
     return {**result, "city_entity_id": spec.entity_id}
 
 
-async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="created") -> dict:
+async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="created", **commit_args) -> dict:
     """Run a grammar against the world's current WorldIR and commit the
     result as a new WorldStore version (the one write path)."""
     # Generation is a pure function of the current HEAD, so when another
@@ -209,6 +209,7 @@ async def _generate_and_commit(db, w, world_id, kind, name, generate, verb="crea
                 parent=base_head,
                 source_session_ids=inherit_sessions,
                 expect_parent=base_head,
+                **commit_args,
             )
             break
         except worldstore_service.ConcurrentModificationError as exc:

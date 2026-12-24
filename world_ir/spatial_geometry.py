@@ -149,12 +149,12 @@ def _aabb_of(world, entity):
 
 
 def _payload_points(world, entity, store):
-    from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData
+    from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData, payload_is_observations
 
     pts = []
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
-        if g is None or not g.data_uri:
+        if g is None or not g.data_uri or payload_is_observations(g):
             continue
         try:
             data = store.get(g.data_uri)

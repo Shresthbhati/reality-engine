@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 
 from engine.math import Quat, Vec3
 from perception.materials.surface_appearance import (
-    LIGHTING_NOTE, PlanarSurface, SurfaceView, attach_appearance, linear_to_lab, linear_to_srgb,
+    LIGHTING_NOTE, PlanarSurface, SurfaceView, _blend_texels, attach_appearance, linear_to_lab, linear_to_srgb,
     measure_surface_appearance, srgb_to_linear, views_from_poses,
 )
 from reconstruction.calibration.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
@@ -31,7 +31,7 @@ def _de(a, b):
     return float(np.linalg.norm(linear_to_lab(srgb_to_linear(np.array(a, float))) - linear_to_lab(srgb_to_linear(np.array(b, float)))))
 
 
-def _look_at(pos, target, up=(0, 0, 1)):
+def _look_at(pos, target, up=(0, 0, 1), intr=None):
     """Camera (x right, y down, z forward) at ``pos`` looking at ``target``."""
     pos, target = np.array(pos, float), np.array(target, float)
     z = target - pos
@@ -41,7 +41,7 @@ def _look_at(pos, target, up=(0, 0, 1)):
     y = np.cross(z, x)
     R = np.stack([x, y, z], axis=1)
     qx, qy, qz, qw = Rotation.from_matrix(R).as_quat()
-    return PinholeCamera(INTR, CameraExtrinsics(Vec3(*pos), Quat(w=qw, x=qx, y=qy, z=qz)))
+    return PinholeCamera(INTR if intr is None else intr, CameraExtrinsics(Vec3(*pos), Quat(w=qw, x=qx, y=qy, z=qz)))
 
 
 def _wall_colour(x, z):
@@ -250,3 +250,141 @@ def test_views_from_poses_skips_poses_without_photos():
              ReconstructedCameraPose("b", (1.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0))]
     out = views_from_poses(poses, INTR, {"a": np.zeros((H, W, 3), np.uint8)})
     assert [v.view_id for v in out] == ["a"]
+
+
+def _reference_blend(tex_s, lab_s, wt_s, outlier_delta_e):
+    """Per-texel reference for the TX04 rule: reject outliers against the median, then weight-average only
+    the two best-weighted inliers (k == 2 disagreement keeps the better-weighted sample). Returns Lab."""
+    order = np.argsort(tex_s, kind="stable")
+    tex_s, lab_s, wt_s = tex_s[order], lab_s[order], wt_s[order]
+    starts = np.flatnonzero(np.r_[True, tex_s[1:] != tex_s[:-1]])
+    ends = np.r_[starts[1:], len(tex_s)]
+    ids = tex_s[starts].copy()
+    out = np.empty((len(starts), 3), np.float64)
+    for i, (a, b) in enumerate(zip(starts, ends)):
+        L, W = lab_s[a:b], wt_s[a:b]
+        if b - a >= 3:
+            m = np.median(L, axis=0)
+            inl = np.flatnonzero(np.linalg.norm(L - m, axis=1) <= outlier_delta_e)
+            if len(inl):
+                best = inl[np.argsort(-W[inl], kind="stable")[:2]]
+                L, W = L[best], W[best]
+            else:
+                L, W = m[None], np.ones(1)
+        elif b - a == 2 and np.linalg.norm(L[0] - L[1]) > outlier_delta_e:
+            L, W = L[[int(np.argmax(W))]], W[[int(np.argmax(W))]]
+        out[i] = (L * W[:, None]).sum(axis=0) / W.sum()
+    return ids, out
+
+
+def test_blend_texels_matches_the_reference_loop_without_a_per_texel_loop():
+    """Drift guard: the vectorised _blend_texels matches the plain per-texel reference of the TX04 rule."""
+    rng = np.random.default_rng(20261222)
+    n_tex = 20_000
+    counts = rng.integers(1, 13, size=n_tex)                     # 1..12 samples per texel
+    counts[:4] = [1, 2, 2, 4]                                    # explicit: 1, 2 agreeing, 2 disagreeing, 4 with an outlier
+    starts = np.r_[0, np.cumsum(counts)[:-1]]
+    tex = np.repeat(np.arange(n_tex, dtype=np.int64), counts)
+    centre = rng.uniform([20.0, -20.0, -20.0], [80.0, 20.0, 20.0], size=(n_tex, 3))
+    lab = np.repeat(centre, counts, axis=0) + rng.normal(0.0, 1.5, size=(int(counts.sum()), 3))
+    wt = rng.uniform(0.1, 2.0, size=int(counts.sum()))
+    s = starts[1]
+    lab[s:s + 2] = centre[1] + np.array([[0.4, -0.3, 0.2], [-0.5, 0.2, -0.1]])            # 2 agree
+    s = starts[2]
+    lab[s] = centre[2]
+    lab[s + 1] = centre[2] + np.array([40.0, 0.0, 0.0])                                     # 2 disagree
+    s = starts[3]
+    lab[s:s + 4] = centre[3] + np.array([[0.3, 0.1, -0.2], [-0.2, 0.4, 0.1],
+                                         [0.1, -0.3, 0.3], [60.0, -45.0, 20.0]])            # 3+ with an outlier
+    ids_ref, lab_ref = _reference_blend(tex, lab, wt, 12.0)
+    ids_new, lab_new = _blend_texels(tex, lab, wt, 12.0)
+    assert np.array_equal(ids_new, ids_ref)
+    assert lab_new.shape == lab_ref.shape
+    assert np.allclose(lab_new, lab_ref, rtol=0.0, atol=1e-9), np.abs(lab_new - lab_ref).max()
+
+
+# ------------------------------------------------------------------- TX04: sharp instead of averaged
+
+CHECK_CELL = 0.04
+CHECK_LIGHT = (232, 232, 232)
+CHECK_DARK = (24, 24, 24)
+
+
+def _checker_colour(x, z):
+    c = ((x // CHECK_CELL).astype(int) + (z // CHECK_CELL).astype(int)) & 1
+    return np.where(c[..., None] == 0, np.array(CHECK_LIGHT, float), np.array(CHECK_DARK, float))
+
+
+def _render_checker(cam: PinholeCamera, w: int, h: int):
+    """Ray-cast a 4 cm checkerboard on the wall plane y=0 into ``cam``. The photo is taken at the TRUE pose."""
+    q = cam.extrinsics.rotation
+    R = np.array([[1 - 2 * (q.y ** 2 + q.z ** 2), 2 * (q.x * q.y - q.w * q.z), 2 * (q.x * q.z + q.w * q.y)],
+                  [2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.x ** 2 + q.z ** 2), 2 * (q.y * q.z - q.w * q.x)],
+                  [2 * (q.x * q.z - q.w * q.y), 2 * (q.y * q.z + q.w * q.x), 1 - 2 * (q.x ** 2 + q.y ** 2)]])
+    C = np.array([cam.extrinsics.position.x, cam.extrinsics.position.y, cam.extrinsics.position.z])
+    intr = cam.intrinsics
+    uu, vv = np.meshgrid(np.arange(w) + 0.5, np.arange(h) + 0.5)
+    d_cam = np.stack([(uu - intr.cx) / intr.fx, (vv - intr.cy) / intr.fy, np.ones_like(uu)], axis=-1)
+    d_w = d_cam @ R.T
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = -C[1] / d_w[..., 1]
+    P = C + d_w * t[..., None]
+    hit = (t > 0) & (P[..., 0] >= 0) & (P[..., 0] <= 4) & (P[..., 2] >= 0) & (P[..., 2] <= 2.5)
+    img = np.full((h, w, 3), 20.0)
+    col = _checker_colour(P[..., 0], P[..., 2])
+    img[hit] = col[hit]
+    return np.clip(np.round(img), 0, 255).astype(np.uint8)
+
+
+def _checker_views():
+    """12 cameras see the wall. Each photo is taken at its true pose but measured with a pose shifted by a
+    random 5 mm in each axis (the few millimetres of pose error a reconstruction leaves behind)."""
+    w, h, fx = 160, 120, 130.0
+    intr = CameraIntrinsics(fx=fx, fy=fx, cx=w / 2, cy=h / 2, width=w, height=h)
+    rng = np.random.default_rng(20261223)
+    xs, zs = np.linspace(0.6, 3.4, 6), (0.8, 1.7)
+    views = []
+    for i in range(12):
+        x, z = xs[i % 6], zs[(i // 6) % 2]
+        target = np.array([x + 0.15 * ((i % 3) - 1), 0.0, 1.25])
+        true_pos = np.array([x, 2.4, z])
+        img = _render_checker(_look_at(true_pos, target, intr=intr), w, h)
+        shifted = true_pos + rng.uniform(-0.005, 0.005, size=3)
+        views.append(SurfaceView(f"c{i}", _look_at(shifted, target, intr=intr), img))
+    return views
+
+
+def _atlas_contrast(appearance):
+    rgba = appearance.atlas_rgba
+    seen = rgba[..., 3] == 255
+    L = linear_to_lab(srgb_to_linear(rgba[..., :3].astype(float)))[..., 0]
+    return float(np.percentile(L[seen], 90) - np.percentile(L[seen], 10))
+
+
+def test_checkerboard_contrast_survives_random_5mm_pose_shift():
+    """Acceptance guard for the card's bar: 90-10 lightness contrast >= 70 % of the true contrast.
+
+    HONEST LIMIT (measured): this test does NOT fail on the base code and cannot tell the two-best blend from the old
+    all-inlier average. Base code gives 77.63 / 83.75 = 0.927; the two-best blend gives 78.55 / 83.75 = 0.938. Both
+    rules share the 12 dE median outlier gate, so a texel can only move inside that gate's ball, and the 90-10
+    percentiles ignore the blurred edge texels. A scan (texel 1-2 cm, fx 130-520, frontal / oblique / mixed cameras)
+    gave a base-to-fixed gap of at most 0.055 of true contrast; where the 70 % bar is crossed it is marginal (e.g.
+    cell 2 cm, texel 1 cm, fx 260: 0.700 -> 0.727). The rule itself is tested directly by
+    test_blend_texels_keeps_only_the_two_best_weighted_inliers, which fails on the base code.
+    """
+    a = measure_surface_appearance([WALL], _checker_views(), texel_m=0.01, max_texels=2048).appearances["wall-y0"]
+    true_l = linear_to_lab(srgb_to_linear(np.array([CHECK_LIGHT, CHECK_DARK], float)))[:, 0]
+    true_contrast = float(true_l.max() - true_l.min())
+    got = _atlas_contrast(a)
+    assert a.coverage > 0.95, a.coverage
+    assert got >= 0.70 * true_contrast, (got, true_contrast)
+
+
+def test_blend_texels_keeps_only_the_two_best_weighted_inliers():
+    """After outlier rejection only the two best-weighted samples per texel are blended."""
+    lab = np.array([[50.0, 0.0, 0.0], [50.0, 0.0, 0.0], [60.0, 0.0, 0.0]])   # 60 is inside the 12 dE gate
+    wt = np.array([3.0, 2.0, 1.0])
+    ids, out = _blend_texels(np.array([7, 7, 7]), lab, wt, 12.0)
+    assert list(ids) == [7]
+    # all-inlier average would be (50*3 + 50*2 + 60*1)/6 = 51.67; the two best weights give 50
+    assert np.allclose(out[0], [50.0, 0.0, 0.0], atol=1e-9), out[0]

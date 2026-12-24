@@ -59,7 +59,7 @@ import struct
 from typing import TYPE_CHECKING, Optional
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.geometry_data import PointCloudData
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import GeometryType
 
 from exporters.report import ExportReport, content_hash
@@ -113,7 +113,7 @@ def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> O
     resolvable real data (no store, no data_uri, or the store doesn't
     have this artifact) -- never fabricated, the caller falls back to
     the placeholder/AABB cube. Mirrors exporters/gltf/exporter.py."""
-    if artifact_store is None or not geometry.data_uri:
+    if artifact_store is None or not geometry.data_uri or payload_is_observations(geometry):
         return None
     try:
         payload = artifact_store.get(geometry.data_uri)

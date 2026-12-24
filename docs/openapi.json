@@ -4098,7 +4098,7 @@
           "worlds"
         ],
         "summary": "Render World View",
-        "description": "Render still PNG from saved camera view for client decks (T-4b.6).",
+        "description": "Render a still PNG from a saved camera view or a fixed camera (T-4b.6).",
         "operationId": "render_world_view_api_worlds__world_id__render_get",
         "parameters": [
           {
@@ -4160,6 +4160,54 @@
               "type": "integer",
               "default": 720,
               "title": "Height"
+            }
+          },
+          {
+            "name": "eye",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eye"
+            }
+          },
+          {
+            "name": "look_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Look At"
+            }
+          },
+          {
+            "name": "fov",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fov"
             }
           }
         ],
@@ -5744,6 +5792,61 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Put Anchor Api Sites  Site Id  Anchor Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{site_id}/anchor/suggest": {
+      "post": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "Suggest Anchor",
+        "description": "Where the given photos suggest the site is. Writes nothing: the user saves it with PUT .../anchor.",
+        "operationId": "suggest_anchor_api_sites__site_id__anchor_suggest_post",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Site Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Suggest Anchor Api Sites  Site Id  Anchor Suggest Post"
                 }
               }
             }
@@ -21863,6 +21966,47 @@
           "entity_id"
         ],
         "title": "SplitCorrectionIn"
+      },
+      "SuggestIn": {
+        "properties": {
+          "photo_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Photo Ids"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "clock_offset_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 31622400.0,
+                "minimum": -31622400.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Offset S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photo_ids"
+        ],
+        "title": "SuggestIn"
       },
       "SurfaceQualityAnalyzeRequest": {
         "properties": {

@@ -93,5 +93,5 @@ const holds = (file: string, marks: string[]) => {
 };
 
 test("Evidence tab owns every evidence section", () => {
-  holds("tabs/EvidenceTab.tsx", ["entity-evidence-gallery", "Supporting photographs", "association-decisions", 'data-testid="entity-evidence"', "IdentityLine", "ConfidenceBars", "Provenance Pipeline", "Provenance & Lineage", "Observations (", "Couldn't load the supporting photographs"]);
+  holds("tabs/EvidenceTab.tsx", ["entity-evidence-gallery", "Supporting photographs", "association-decisions", 'data-testid="entity-evidence"', "IdentityLine", "ConfidenceBars", "Provenance Pipeline", "Provenance & Lineage", "Observations (", "load the supporting photographs"]);
 });

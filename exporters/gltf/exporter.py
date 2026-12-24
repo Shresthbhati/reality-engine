@@ -226,6 +226,57 @@ def _photo_atlas(texture: dict, artifact_store: Optional[ArtifactStore], vertice
     return texture["uri"], png, uv.tolist()
 
 
+def _furniture_faces(cp: dict, geometry, artifact_store: Optional[ArtifactStore], vertices, faces, entity_id: str,
+                     warnings: Optional[list]) -> "tuple[list, list]":
+    """Split a fitted furniture mesh (8 vertices per box part) into ``(plain triangles, textured faces)``, each textured
+    face being ``(key, its 4 world vertices, its triangles, atlas)``. A face with no usable photo stays plain."""
+    record = cp.get("furniture_appearance")
+    if not isinstance(record, dict) or record.get("geometry_id") != geometry.id \
+            or len(vertices) != 8 * len(record.get("parts") or ()):
+        return faces, []                                  # no texture, or it was made for another shape
+    plain, textured = list(faces), []
+    for key, face in (record.get("faces") or {}).items():
+        texture = face.get("texture")
+        if not texture:
+            continue
+        try:
+            part, side = key.removeprefix("part").split("/")
+            axis, high = "xyz".index(side[0]), int(side[1])
+            corners = [8 * int(part) + i for i in range(8) if i >> axis & 1 == high]
+            index = {v: k for k, v in enumerate(corners)}
+            own = [f for f in plain if all(i in index for i in f)]
+            if not own:
+                raise ValueError("the mesh has no triangle on this face")
+            quad = [vertices[i] for i in corners]
+            atlas = _photo_atlas(texture, artifact_store, quad)
+        except Exception as exc:  # noqa: BLE001 -- a bad photo must not cost the model; it is reported instead
+            if warnings is not None:
+                warnings.append(f"{entity_id}: photo texture of {key} not exported ({type(exc).__name__}: {exc})")
+            continue
+        textured.append((key, quad, [tuple(index[i] for i in f) for f in own], atlas))
+        plain = [f for f in plain if not all(i in index for i in f)]
+    return plain, textured
+
+
+def _add_triangles(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, tri: dict) -> dict:
+    """Append a ``_real_triangles_mesh`` result to the binary buffer and return its glTF primitive."""
+
+    def accessor(data: bytes, spec: dict, target: int) -> int:
+        offset = base_buffer_len + len(tail_buffer)
+        tail_buffer.extend(data)
+        gltf["bufferViews"].append({"buffer": 0, "byteOffset": offset, "byteLength": len(data), "target": target})
+        gltf["accessors"].append({"bufferView": len(gltf["bufferViews"]) - 1, "byteOffset": 0, **spec})
+        return len(gltf["accessors"]) - 1
+
+    attributes = {"POSITION": accessor(tri["position_bytes"], tri["accessor"], 34962)}
+    indices = accessor(tri["index_bytes"], tri["index_accessor"], 34963)
+    if tri.get("uv_bytes") and tri.get("uv_accessor"):
+        tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))
+        attributes["TEXCOORD_0"] = accessor(tri["uv_bytes"], tri["uv_accessor"], 34962)
+    tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))        # keep the next accessor 4-byte aligned
+    return {"attributes": attributes, "indices": indices, "mode": 4}
+
+
 def _resolve_material(
     world: "WorldIR",
     entity,
@@ -464,51 +515,25 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
             except Exception as exc:  # noqa: BLE001 -- a bad photo must not cost the model; it is reported instead
                 if _warnings is not None:
                     _warnings.append(f"{entity.id}: photo texture not exported ({type(exc).__name__}: {exc})")
+        textured: list = []
         if real_mesh is not None and real_mesh[0] and real_mesh[1]:
             vertices, faces = real_mesh[0], real_mesh[1]
             uvs = atlas[2] if atlas else real_mesh[2] if len(real_mesh) > 2 else None
-            tri = _real_triangles_mesh(vertices, faces, (pos["x"], pos["y"], pos["z"]), uvs=uvs)
-            base_offset = len(buffer_bytes) + len(tail_buffer)
-            pv_index = len(gltf["bufferViews"])
-            tail_buffer.extend(tri["position_bytes"])
-            gltf["bufferViews"].append({
-                "buffer": 0, "byteOffset": base_offset,
-                "byteLength": len(tri["position_bytes"]), "target": 34962,
-            })
-            pos_acc = len(gltf["accessors"])
-            gltf["accessors"].append({"bufferView": pv_index, "byteOffset": 0, **tri["accessor"]})
-            base_offset = len(buffer_bytes) + len(tail_buffer)
-            iv_index = len(gltf["bufferViews"])
-            tail_buffer.extend(tri["index_bytes"])
-            gltf["bufferViews"].append({
-                "buffer": 0, "byteOffset": base_offset,
-                "byteLength": len(tri["index_bytes"]), "target": 34963,
-            })
-            idx_acc = len(gltf["accessors"])
-            gltf["accessors"].append({"bufferView": iv_index, "byteOffset": 0, **tri["index_accessor"]})
-
-            prim_attrs: dict[str, int] = {"POSITION": pos_acc}
-            if tri.get("uv_bytes") and tri.get("uv_accessor"):
-                base_offset = len(buffer_bytes) + len(tail_buffer)
-                uv_index = len(gltf["bufferViews"])
-                tail_buffer.extend(tri["uv_bytes"])
-                gltf["bufferViews"].append({
-                    "buffer": 0, "byteOffset": base_offset,
-                    "byteLength": len(tri["uv_bytes"]), "target": 34962,
-                })
-                uv_acc = len(gltf["accessors"])
-                gltf["accessors"].append({"bufferView": uv_index, "byteOffset": 0, **tri["uv_accessor"]})
-                prim_attrs["TEXCOORD_0"] = uv_acc
-
+            origin = (pos["x"], pos["y"], pos["z"])
+            faces, textured = (faces, []) if authored is not None else \
+                _furniture_faces(cp, geometry, artifact_store, vertices, faces, entity.id, _warnings)
+            prims = []
+            if faces:
+                prims.append(_add_triangles(gltf, tail_buffer, len(buffer_bytes),
+                                            _real_triangles_mesh(vertices, faces, origin, uvs=uvs)))
+            for _key, face_vertices, face_triangles, face_atlas in textured:
+                prim = _add_triangles(gltf, tail_buffer, len(buffer_bytes), _real_triangles_mesh(
+                    face_vertices, face_triangles, origin, uvs=face_atlas[2]))
+                prim["material"] = _resolve_material(world, entity, gltf, material_map, tail_buffer=tail_buffer,
+                                                     base_buffer_len=len(buffer_bytes), atlas=face_atlas)
+                prims.append(prim)
             mesh_index = len(gltf["meshes"])
-            gltf["meshes"].append({
-                "primitives": [{
-                    "attributes": prim_attrs,
-                    "indices": idx_acc, "mode": 4,
-                }]
-            })
-            # keep the next accessor 4-byte aligned
-            tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))
+            gltf["meshes"].append({"primitives": prims})
         else:
             real_points = _resolve_real_points(artifact_store, geometry)
             if real_points is not None and len(real_points) >= 1:
@@ -556,7 +581,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                     mesh_index = new_idx
         elif mat_idx is not None:
             for prim in gltf["meshes"][mesh_index]["primitives"]:
-                prim["material"] = mat_idx
+                prim.setdefault("material", mat_idx)        # a textured face keeps its photo
 
         node_entry = {
             "name": entity.name or entity.id,
@@ -568,6 +593,10 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
         surface = getattr(entity.type, "value", None) in ("wall", "floor", "ceiling")
         if authored is None and (unmeasured or (surface and not appearance)):
             node_entry["extras"] = {"color_state": "not_measured"}
+        if textured:
+            cast(dict[str, Any], node_entry.setdefault("extras", {}))["furniture_appearance"] = {
+                "shape": "estimated", "textured_faces": [t[0] for t in textured],
+                "note": "the photo texture lies on an estimated shape (a furniture template, not a scan)"}
 
         # Export attributes to glTF extras (BUILD_SPEC B19)
         attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")

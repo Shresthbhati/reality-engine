@@ -534,124 +534,142 @@ def _resolve_ifc_class(entity: Entity) -> str:
     return "IfcBuildingElementProxy"
 
 
-def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float],
+def _plain_box(geometry, up: tuple) -> Optional[tuple]:
+    """(long side, short side, height) of an authored box or plane, the only bounds that ARE the element's size. The bounds of a
+    mesh or of points are a hull (a turned wall's gives neither area nor thickness), and so is anything under a tilted up."""
+    if geometry.type not in (GeometryType.BOX, GeometryType.PLANE) or geometry.data_uri or max(map(abs, up)) < 1.0 - 1e-6:
+        return None
+    ext = [getattr(geometry.bounds_max, a) - getattr(geometry.bounds_min, a) for a in "xyz"]
+    if min(ext) <= 0:
+        return None
+    height = ext.pop(max(range(3), key=lambda i: abs(up[i])))
+    return max(ext), min(ext), height
+
+
+def _area_3d(points) -> float:
+    """Area of a planar polygon at any tilt (Newell)."""
+    n = [0.0, 0.0, 0.0]
+    for p, q in zip(points, list(points[1:]) + [points[0]]):
+        for i, c in enumerate(_cross(p, q)):
+            n[i] += c
+    return math.hypot(*n) / 2.0
+
+
+def _wall_sizes(entity: Entity, box: Optional[tuple]) -> tuple:
+    """(side area, thickness); None where the world does not say."""
+    props = entity.custom_properties
+    slab = props.get("wall_slab") or {}
+    if slab:
+        length, height = slab.get("length_m"), slab.get("height_m")
+        if not length and slab.get("start_xyz_m") and slab.get("end_xyz_m") and not slab.get("arc"):
+            length = math.dist(slab["start_xyz_m"], slab["end_xyz_m"])
+        area = length * height if length and height else None
+        assumed = props.get("thickness_basis") == "default_unmeasured"
+        return area, None if assumed else slab.get("thickness_m")
+    thickness = None if props.get("thickness_basis") == "default_unmeasured" else props.get("thickness_m")
+    if box and box[0] >= 4 * box[1]:  # ponytail: a squat bounds-only box may be a turned wall, so it states nothing
+        return box[0] * box[2], thickness or box[1]
+    return None, thickness
+
+
+def _enrich_element_property_sets(ifc_api, model, element, world, entity: Entity, geometry: Geometry, up: tuple,
                                   ifc_class: str) -> None:
     """Enrich IFC element with buildingSMART standard property sets (Epic E10-1). `ifc_class` is the IFC4 meaning,
-    which IFC2X3 may write under a more general class."""
+    which IFC2X3 may write under a more general class.
+
+    An architect may rely on these: a property is written only when the world holds a value for it (or it follows from
+    real geometry). The held-only ones it lacks are named in Pset_RealityEngine.UnknownProperties."""
     name = entity.name or entity.id
     props = entity.custom_properties
+    box = _plain_box(geometry, up)
+    unknown: list = []
 
-    # 1. Pset_WallCommon
+    def held(prop: str, key: str, cast) -> dict:
+        if props.get(key) is None:
+            unknown.append(prop)
+            return {}
+        return {prop: cast(props[key])}
+
+    def sized(**values) -> dict:
+        return {k: float(round(v, 3)) for k, v in values.items() if v}
+
+    def write(pset_name: str, values: dict) -> None:
+        pset = ifc_api.run("pset.add_pset", model, product=element, name=pset_name)
+        ifc_api.run("pset.edit_pset", model, pset=pset, properties={"Reference": name, **values})
+
+    # vertical extent is right however the element is turned about up
+    rise = None
+    if max(map(abs, up)) > 1.0 - 1e-6:
+        low, high = _heights(geometry, up)
+        rise = high - low if high - low > 0.02 else None
+
     if ifc_class == "IfcWall":
-        p_wall = ifc_api.run("pset.add_pset", model, product=element, name="Pset_WallCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_wall, properties={
-            "Reference": name,
-            "LoadBearing": bool(props.get("load_bearing", True)),
-            "IsExternal": bool(props.get("is_external", False)),
-            "ExtendToStructure": True,
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "GrossSideArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
-            "NominalThickness": float(round(min(extent[0], extent[1]), 3)),
-        })
-        slab = props.get("wall_slab") or {}
-        if slab.get("arc"):                      # the bounding box of a curve is neither its length nor its thickness
-            ifc_api.run("pset.edit_pset", model, pset=p_wall, properties={
-                "GrossSideArea": float(round(slab["length_m"] * slab["height_m"], 3)),
-                "NominalThickness": float(round(slab["thickness_m"], 3)),
-            })
+        area, thickness = _wall_sizes(entity, box)
+        write("Pset_WallCommon", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool),
+            **held("ExtendToStructure", "extend_to_structure", bool), **held("FireRating", "fire_rating", str),
+            **sized(GrossSideArea=area, NominalThickness=thickness)})
 
-    # 2. Pset_SpaceCommon (Rooms)
     elif ifc_class == "IfcSpace":
-        p_space = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SpaceCommon")
-        area = float(round(extent[0] * extent[1], 3))
-        volume = float(round(extent[0] * extent[1] * extent[2], 3))
-        ifc_api.run("pset.edit_pset", model, pset=p_space, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", False)),
-            "GrossFloorArea": area,
-            "NetFloorArea": area,
-            "GrossVolume": volume,
-            "Height": float(round(extent[2], 3)),
-        })
+        polygon = props.get("footprint_polygon_m")
+        area = props.get("floor_area_m2")
+        if not area and polygon:
+            area = _area_3d([(p[0], p[1], 0.0) for p in polygon])
+        if not area and box:
+            area = box[0] * box[1]
+        height = props.get("height_m") or rise
+        write("Pset_SpaceCommon", {
+            **held("IsExternal", "is_external", bool),
+            **sized(GrossFloorArea=area, NetFloorArea=area, Height=height,
+                    GrossVolume=area * height if area and height else None)})
 
-    # 3. Pset_DoorCommon
     elif ifc_class == "IfcDoor":
-        p_door = ifc_api.run("pset.add_pset", model, product=element, name="Pset_DoorCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_door, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", False)),
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "AcousticRating": str(props.get("acoustic_rating", "Unrated")),
-            "SecurityRating": str(props.get("security_rating", "Unrated")),
-        })
+        write("Pset_DoorCommon", {
+            **held("IsExternal", "is_external", bool), **held("FireRating", "fire_rating", str),
+            **held("AcousticRating", "acoustic_rating", str), **held("SecurityRating", "security_rating", str)})
 
-    # 4. Pset_WindowCommon
     elif ifc_class == "IfcWindow":
-        p_win = ifc_api.run("pset.add_pset", model, product=element, name="Pset_WindowCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_win, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", True)),
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "AcousticRating": str(props.get("acoustic_rating", "Unrated")),
-            "GlazingArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
-        })
+        opening = next((o for w in world.entities.values()
+                        for o in (w.custom_properties.get("wall_slab") or {}).get("openings") or []
+                        if o.get("entity_id") == entity.id), props)
+        width, height = opening.get("width_m"), opening.get("height_m")
+        area = width * height if width and height else box[0] * box[2] if box else None
+        write("Pset_WindowCommon", {
+            **held("IsExternal", "is_external", bool), **held("FireRating", "fire_rating", str),
+            **held("AcousticRating", "acoustic_rating", str), **sized(GlazingArea=area)})
 
-    # 5. Pset_SlabCommon
     elif ifc_class == "IfcSlab":
-        p_slab = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SlabCommon")
-        is_floor = (getattr(entity.type, "value", entity.type) == EntityType.FLOOR.value)
-        ifc_api.run("pset.edit_pset", model, pset=p_slab, properties={
-            "Reference": name,
-            "LoadBearing": bool(props.get("load_bearing", is_floor)),
-            "IsExternal": bool(props.get("is_external", False)),
-            "GrossArea": float(round(extent[0] * extent[1], 3)),
-            "Thickness": float(round(extent[2], 3)),
-        })
+        slab = props.get("slab") or {}
+        polygon = slab.get("polygon_xyz_m")
+        area = props.get("floor_area_m2") or (_area_3d(polygon) if polygon and len(polygon) >= 3 else None)
+        if not area and box:
+            area = box[0] * box[1]
+        thickness = None
+        if props.get("thickness_basis") != "default_unmeasured":
+            thickness = slab.get("thickness_m") or props.get("thickness_m") or (box[2] if box else None)
+        write("Pset_SlabCommon", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool),
+            **sized(GrossArea=area, Thickness=thickness)})
 
-    # 6. Pset_ColumnCommon
-    elif ifc_class == "IfcColumn":
-        p_col = ifc_api.run("pset.add_pset", model, product=element, name="Pset_ColumnCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_col, properties={
-            "Reference": name,
-            "LoadBearing": True,
-            "IsExternal": bool(props.get("is_external", False)),
-        })
+    elif ifc_class in ("IfcColumn", "IfcBeam"):
+        write(f"Pset_{ifc_class[3:]}Common", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool)})
 
-    # 7. Pset_BeamCommon
-    elif ifc_class == "IfcBeam":
-        p_beam = ifc_api.run("pset.add_pset", model, product=element, name="Pset_BeamCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_beam, properties={
-            "Reference": name,
-            "LoadBearing": True,
-            "IsExternal": bool(props.get("is_external", False)),
-        })
-
-    # 8. Pset_OutletCommon
     elif ifc_class == "IfcOutlet":
-        p_out = ifc_api.run("pset.add_pset", model, product=element, name="Pset_OutletCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_out, properties={
-            "Reference": name,
-            "NominalVoltage": float(props.get("voltage", 230.0)),
-            "NumberOfGangs": int(props.get("gangs", 1)),
-        })
+        write("Pset_OutletCommon", {
+            **held("NominalVoltage", "voltage", float), **held("NumberOfGangs", "gangs", int)})
 
-    # 9. Pset_SwitchCommon
     elif ifc_class == "IfcSwitchingDevice":
-        p_sw = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SwitchCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_sw, properties={
-            "Reference": name,
-            "SwitchFunction": str(props.get("function", "LIGHTING")),
-            "NumberOfGangs": int(props.get("gangs", 1)),
-        })
+        write("Pset_SwitchCommon", {
+            **held("SwitchFunction", "function", str), **held("NumberOfGangs", "gangs", int)})
 
-    # 10. Pset_SanitaryTerminalTypeCommon
     elif ifc_class == "IfcSanitaryTerminal":
-        p_san = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SanitaryTerminalTypeCommon")
-        term_type = "SINK" if "sink" in (entity.name or entity.id).lower() else "TOILET"
-        ifc_api.run("pset.edit_pset", model, pset=p_san, properties={
-            "Reference": name,
-            "SanitaryTerminalType": str(props.get("terminal_type", term_type)),
-        })
+        words = f"{entity.name or entity.id} {props.get('entity_class', '')}".lower().replace(".", " ").split()
+        kind = props.get("terminal_type") or ("SINK" if any("sink" in w for w in words) else
+                                              "TOILET" if {"toilet", "wc"} & set(words) else None)
+        if not kind:
+            unknown.append("SanitaryTerminalType")
+        write("Pset_SanitaryTerminalTypeCommon", {"SanitaryTerminalType": str(kind)} if kind else {})
 
     # 11. RealityEngine_Metadata
     meta = ifc_api.run("pset.add_pset", model, product=element, name="RealityEngine_Metadata")
@@ -682,19 +700,20 @@ def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, exten
             if isinstance(attr_data, dict):
                 val = attr_data.get("value")
                 basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
-                conf = float(attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0))
+                conf = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence")
                 if val is not None and basis != "unknown":
                     props_re[safe_name] = str(val)
                 props_re[f"{safe_name}_Basis"] = basis
-                props_re[f"{safe_name}_Confidence"] = float(round(conf, 3))
+                if conf is not None:
+                    props_re[f"{safe_name}_Confidence"] = float(round(float(conf), 3))
             elif attr_data is not None:
                 props_re[safe_name] = str(attr_data)
                 props_re[f"{safe_name}_Basis"] = "user_stated"
-                props_re[f"{safe_name}_Confidence"] = 1.0
             else:
                 props_re[f"{safe_name}_Basis"] = "unknown"
-                props_re[f"{safe_name}_Confidence"] = 0.0
 
+    if unknown:
+        props_re["UnknownProperties"] = ", ".join(unknown)
     ifc_api.run("pset.edit_pset", model, pset=pset_re, properties=props_re)
 
 
@@ -924,7 +943,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                                     items=solid)
         ifc_api.run("geometry.assign_representation", model,
                     product=element, representation=representation)
-        _enrich_element_property_sets(ifc_api, model, element, entity, extent, ifc_class)
+        _enrich_element_property_sets(ifc_api, model, element, world, entity, geometry, up, ifc_class)
         written.append(entity_id)
         created_products[entity_id] = element
         entity_geoms[entity_id] = geometry

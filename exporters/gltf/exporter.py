@@ -577,34 +577,23 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
         if isinstance(attrs, dict) and attrs:
             extras_attrs = {}
             for attr_name, attr_data in attrs.items():
+                entry: dict[str, Any] = {}
+                conf = None
                 if isinstance(attr_data, dict):
                     val = attr_data.get("value")
                     basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
-                    _conf_raw = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0)
-                    conf = float(_conf_raw) if _conf_raw is not None else 0.0
+                    conf = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence")
                     # Unknown attributes export as absent with Basis = "unknown", never a default
-                    if val is None or basis == "unknown":
-                        extras_attrs[attr_name] = {
-                            "basis": "unknown",
-                            "confidence": float(round(conf, 3)),
-                        }
-                    else:
-                        extras_attrs[attr_name] = {
-                            "value": val,
-                            "basis": basis,
-                            "confidence": float(round(conf, 3)),
-                        }
+                    if val is not None and basis != "unknown":
+                        entry["value"] = val
+                    entry["basis"] = basis if "value" in entry else "unknown"
                 elif attr_data is not None:
-                    extras_attrs[attr_name] = {
-                        "value": attr_data,
-                        "basis": "user_stated",
-                        "confidence": 1.0,
-                    }
+                    entry = {"value": attr_data, "basis": "user_stated"}
                 else:
-                    extras_attrs[attr_name] = {
-                        "basis": "unknown",
-                        "confidence": 0.0,
-                    }
+                    entry = {"basis": "unknown"}
+                if conf is not None:  # a confidence nobody recorded is not stated
+                    entry["confidence"] = float(round(float(conf), 3))
+                extras_attrs[attr_name] = entry
             if extras_attrs:
                 _extras = cast(dict[str, Any], node_entry.setdefault("extras", {}))
                 _extras["attributes"] = extras_attrs

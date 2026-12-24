@@ -148,10 +148,11 @@ def test_compose_validates_connectors_and_double_placement(env):
 
 def test_anchor_roundtrip_and_validation(env):
     sid = _site(env)
-    assert env.c.get(f"/api/sites/{sid}/anchor").json() == {"lat": None, "lon": None, "rotation_deg": None}
+    assert env.c.get(f"/api/sites/{sid}/anchor").json() == dict.fromkeys(("lat", "lon", "rotation_deg", "accuracy_m", "source"))
     assert env.c.get(f"/api/sites/{sid}").json()["anchor"] is None
     r = env.c.put(f"/api/sites/{sid}/anchor", json={"lat": 12.97, "lon": 77.59, "rotation_deg": -30})
-    assert r.status_code == 200 and r.json() == {"lat": 12.97, "lon": 77.59, "rotation_deg": 330.0}
+    assert r.status_code == 200 and r.json() == {
+        "lat": 12.97, "lon": 77.59, "rotation_deg": 330.0, "accuracy_m": None, "source": "manual"}
     assert env.c.get(f"/api/sites/{sid}/anchor").json() == r.json()
     site = env.c.get(f"/api/sites/{sid}").json()
     assert site["anchor"] == r.json() and {"id", "name", "grid_cell_m", "placements", "overlaps"} <= set(site)

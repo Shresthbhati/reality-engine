@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   viewModeToRender, renderToViewMode, loadStoredMode, storeMode, cutawayHides, niceScale, axisGizmo, dollyForFov,
-  parseHexColor, formatMeters, upAxisOf, PERSPECTIVE_FOV, ORTHO_FOV, VIEW_MODES,
+  parseHexColor, formatMeters, upAxisOf, PERSPECTIVE_FOV, ORTHO_FOV, VIEW_MODES, orthoFrustum,
 } from "../../src/lib/viewport/view-model.ts";
 import {
   partMaterial, confidenceRamp, DEFAULT_CONF_PALETTE, type ShellPart,
@@ -121,4 +121,12 @@ test("up axis comes from the world's compiled_from.up; anything else is Y-up", (
   assert.equal(upAxisOf(w(undefined)), "y");
   assert.equal(upAxisOf(w(["a", 0, 1])), "y");
   assert.equal(upAxisOf(null), "y");
+});
+
+test("orthoFrustum fits the whole plan at any aspect", () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  const wide = orthoFrustum({ w: 4, h: 3 }, 2);
+  near(wide.top, 1.65); near(wide.right, 3.3); near(wide.left, -3.3); near(wide.bottom, -1.65);
+  const square = orthoFrustum({ w: 4, h: 3 }, 1);
+  near(square.right, 2.2); near(square.top, 2.2);
 });

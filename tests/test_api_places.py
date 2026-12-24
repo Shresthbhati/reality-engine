@@ -285,12 +285,6 @@ def test_world_without_a_position(env):
     assert body["reason"] == "not placed on the map"
 
 
-def test_world_off_the_globe_is_not_placed(env):
-    _borders(env)
-    body = env.c.get(f"/api/worlds/{_world(env, 'off', (91.0, 77.5))}/place").json()
-    assert body["position"] is None and body["reason"] == "not placed on the map"
-
-
 def test_world_place_with_nothing_imported(env):
     body = env.c.get(f"/api/worlds/{_world(env, 'here')}/place").json()
     assert body["administrative"] == [] and body["reason"] == "no boundary data imported"

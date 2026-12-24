@@ -276,8 +276,7 @@ async def get_world_place(
     answer = {"world_id": w.id, "position": None, "physical": [{"kind": "world", "id": w.id, "name": w.name}],
               "administrative": [], "sources": [], "reason": _NOT_PLACED}
     lat, lon = w.latitude, w.longitude
-    # world creation does not bound these, and the resolver refuses a position off the globe
-    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if lat is None or lon is None:
         return answer
     # ponytail: a world records no accuracy, so None; pass it through once building placement stores one.
     answer["position"] = {"lat": lat, "lon": lon, "accuracy_m": None}

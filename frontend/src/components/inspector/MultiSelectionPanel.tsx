@@ -23,6 +23,7 @@ export function MultiSelectionPanel({
   activeVersion,
   selectedEntityIds,
   isHistoricalVersion,
+  canEdit,
   onSelectEntity,
   onSelectEntities,
   onVersionMutated,
@@ -32,6 +33,8 @@ export function MultiSelectionPanel({
   activeVersion?: string;
   selectedEntityIds: string[];
   isHistoricalVersion: boolean;
+  /** the Studio is in Edit mode */
+  canEdit: boolean;
   onSelectEntity: (id: string | null) => void;
   onSelectEntities?: (ids: string[]) => void;
   onVersionMutated?: () => void;
@@ -160,56 +163,58 @@ export function MultiSelectionPanel({
           ))}
         </div>
 
-        <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
-          <SectionTitle>Batch action</SectionTitle>
-          {isHistoricalVersion && (
-            <p className="text-[11px] text-[var(--warning)]">
-              Viewing a historical version (read-only). Return to the current version to merge.
-            </p>
-          )}
-          <input
-            type="text"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for merge"
-            className="w-full h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] font-mono"
-          />
-          {!confirmMerge ? (
-            <button
-              type="button"
-              disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
-              title={!activeVersion ? "Requires a committed version" : undefined}
-              onClick={() => setConfirmMerge(true)}
-              className="w-full py-1.5 rounded bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-on-primary font-medium text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-            >
-              <Merge className="h-3.5 w-3.5" />
-              <span>{`Merge ${secondaries.length} into ${primary ? displayName(primary) : "primary"}`}</span>
-            </button>
-          ) : (
-            <div className="space-y-2 rounded border border-[var(--warning)]/40 bg-[var(--warning-subtle)] p-2 text-[11px]">
-              <p className="text-[var(--warning)]">
-                Merge {secondaries.length} {secondaries.length === 1 ? "entity" : "entities"} into {primary ? displayName(primary) : "primary"}? This commits a new version.
+        {canEdit && (
+          <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+            <SectionTitle>Batch action</SectionTitle>
+            {isHistoricalVersion && (
+              <p className="text-[11px] text-[var(--warning)]">
+                Viewing a historical version (read-only). Return to the current version to merge.
               </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmMerge(false)}
-                  className="flex-1 py-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
-                  onClick={handleMerge}
-                  className="flex-1 py-1 rounded bg-[var(--warning)] font-semibold text-on-accent hover:opacity-90 disabled:opacity-40 cursor-pointer"
-                >
-                  {merging ? "Merging…" : "Confirm merge"}
-                </button>
+            )}
+            <input
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Reason for merge"
+              className="w-full h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] font-mono"
+            />
+            {!confirmMerge ? (
+              <button
+                type="button"
+                disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
+                title={!activeVersion ? "Requires a committed version" : undefined}
+                onClick={() => setConfirmMerge(true)}
+                className="w-full py-1.5 rounded bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-on-primary font-medium text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              >
+                <Merge className="h-3.5 w-3.5" />
+                <span>{`Merge ${secondaries.length} into ${primary ? displayName(primary) : "primary"}`}</span>
+              </button>
+            ) : (
+              <div className="space-y-2 rounded border border-[var(--warning)]/40 bg-[var(--warning-subtle)] p-2 text-[11px]">
+                <p className="text-[var(--warning)]">
+                  Merge {secondaries.length} {secondaries.length === 1 ? "entity" : "entities"} into {primary ? displayName(primary) : "primary"}? This commits a new version.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMerge(false)}
+                    className="flex-1 py-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={merging || isHistoricalVersion || secondaries.length === 0 || !activeVersion}
+                    onClick={handleMerge}
+                    className="flex-1 py-1 rounded bg-[var(--warning)] font-semibold text-on-accent hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                  >
+                    {merging ? "Merging…" : "Confirm merge"}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

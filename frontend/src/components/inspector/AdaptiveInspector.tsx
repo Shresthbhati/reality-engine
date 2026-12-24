@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useStudioStore } from "@/lib/workspace/studio-store";
 import { positionOf } from "@/lib/inspector/pose";
 import { fetchEntityProvenance, type EntityProvenance } from "@/lib/api/provenance";
 import { extractAsset, type ExtractedAssetDto } from "@/lib/api/worlds";
@@ -111,6 +112,9 @@ export default function AdaptiveInspector({
   const [tab, setTab] = useState<InspectorTab>("properties");
   const [isEditing, setIsEditing] = useState(false);
   const [previewImageId, setPreviewImageId] = useState<string | null>(null);
+  // Edit actions exist only in the Studio's Edit mode.
+  const canEdit = useStudioStore((s) => s.mode === "edit");
+  if (!canEdit && isEditing) setIsEditing(false);
 
   const entity: Entity | null =
     world && selectedEntityId && world.entities
@@ -142,6 +146,7 @@ export default function AdaptiveInspector({
           activeVersion={activeVersion}
           selectedEntityIds={selectedEntityIds}
           isHistoricalVersion={isHistoricalVersion}
+          canEdit={canEdit}
           onSelectEntity={onSelectEntity}
           onSelectEntities={onSelectEntities}
           onVersionMutated={onVersionMutated}
@@ -165,6 +170,7 @@ export default function AdaptiveInspector({
           onVersionMutated={onVersionMutated}
           isHistoricalVersion={isHistoricalVersion}
           onOpenDiff={onOpenDiff}
+          canEdit={canEdit}
           isEditing={isEditing}
           setIsEditing={setIsEditing}
           previewImageId={previewImageId}
@@ -175,7 +181,7 @@ export default function AdaptiveInspector({
           world={world}
           worldId={worldId}
           activeVersion={activeVersion}
-          onOpenRoomConstruction={onOpenRoomConstruction}
+          onOpenRoomConstruction={canEdit ? onOpenRoomConstruction : undefined}
           onExport={onExport}
           loadError={loadError}
           onRetryLoad={onRetryLoad}
@@ -202,6 +208,7 @@ function EntityDetails({
   onVersionMutated,
   isHistoricalVersion = false,
   onOpenDiff,
+  canEdit,
   isEditing,
   setIsEditing,
   previewImageId,
@@ -227,6 +234,7 @@ function EntityDetails({
   onVersionMutated?: () => void;
   isHistoricalVersion?: boolean;
   onOpenDiff?: (base?: string, head?: string) => void;
+  canEdit: boolean;
   isEditing: boolean;
   setIsEditing: (v: boolean) => void;
   previewImageId: string | null;
@@ -274,6 +282,11 @@ function EntityDetails({
   ).filter(([, v]) => v && typeof v.value === "number");
   const [dimensionProp, setDimensionProp] = useState<string>(dimensionEntries[0]?.[0] ?? "");
   const [isPreviewing, setIsPreviewing] = useState(false);
+  if (!canEdit && isPreviewing) setIsPreviewing(false);
+  // Leaving Edit drops an unsaved preview from the 3D view.
+  useEffect(() => {
+    if (!canEdit) window.dispatchEvent(new CustomEvent("clear-correction-preview"));
+  }, [canEdit]);
 
   const childrenList = useMemo<Entity[]>(() => {
     if (!world?.entities) return [];
@@ -409,23 +422,25 @@ function EntityDetails({
               </button>
             </p>
           </div>
-          <button
-            type="button"
-            disabled={isHistoricalVersion}
-            onClick={toggleEditing}
-            aria-pressed={isEditing}
-            title={
-              isHistoricalVersion
-                ? "Read-only: return to the current version to edit"
-                : isEditing
-                  ? "Close the correction form"
-                  : "Correct this item"
-            }
-            aria-label="Correct this item"
-            className={`${iconBtn} disabled:opacity-35 disabled:cursor-not-allowed ${isEditing ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : ""}`}
-          >
-            <Edit3 className="h-4 w-4" />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              disabled={isHistoricalVersion}
+              onClick={toggleEditing}
+              aria-pressed={isEditing}
+              title={
+                isHistoricalVersion
+                  ? "Read-only: return to the current version to edit"
+                  : isEditing
+                    ? "Close the correction form"
+                    : "Correct this item"
+              }
+              aria-label="Correct this item"
+              className={`${iconBtn} disabled:opacity-35 disabled:cursor-not-allowed ${isEditing ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : ""}`}
+            >
+              <Edit3 className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -509,7 +524,7 @@ function EntityDetails({
             allRows={allRows}
             extentDimensions={extentDimensions}
             geomUnits={geomUnits}
-            onCorrect={onCommitCorrection ? correctDimension : undefined}
+            onCorrect={canEdit && onCommitCorrection ? correctDimension : undefined}
           />
         )}
         {tab === "issues" && <IssuesTab entity={entity} kind={kind} conf={conf} hypotheses={evidence.hypotheses} />}
@@ -549,7 +564,7 @@ function EntityDetails({
             asset={{ extracting, extractedAsset, extractError, onExtract: handleExtractAsset }}
             onFocusEntity={focusEntity}
             onSelectEntity={onSelectEntity}
-            onCommitCorrection={onCommitCorrection}
+            onCommitCorrection={canEdit ? onCommitCorrection : undefined}
           />
         )}
       </div>

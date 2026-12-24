@@ -10,7 +10,6 @@ import { isApiError } from "@/lib/api/client";
 import {
   Armchair,
   BrickWall,
-  Camera,
   Check,
   ChevronRight,
   Download,
@@ -20,10 +19,7 @@ import {
   AppWindow,
   GitBranch,
   House,
-  Image as ImageIcon,
   Layers,
-  Link2,
-  Maximize2,
   Merge,
   Plus,
   Scissors,
@@ -34,16 +30,13 @@ import {
   AlertTriangle,
   Box,
   Building,
-  FileSearch,
-  Shield,
-  Sparkles,
 } from "lucide-react";
 import type { CamerasPayload, Entity, Geometry, WorldIR } from "@/types/worldir";
 import EvidenceBadge from "@/components/ui/EvidenceBadge";
 import {
-  buildEntityEvidence, fmtConfidence, NOT_RECORDED, type DomainHypothesesEvidence,
+  buildEntityEvidence, hasConflictingHypotheses,
 } from "@/lib/viewport/inspector-evidence-model";
-import { buildConfidenceFacets, readConfidence, roomMembers, TONE_TOKEN } from "@/lib/inspector/confidence-model";
+import { buildConfidenceFacets, readConfidence, roomMembers } from "@/lib/inspector/confidence-model";
 import {
   allDimensionRows, anyUncalibrated, countWorld, describeWorldCounts, displayName, entityKind, fmtValue,
   geometryUnitContext, hostedOpeningIds, isEvidencePlane, kindLabel, materialSwatches, openingHostId,
@@ -51,17 +44,16 @@ import {
 } from "@/lib/inspector/entity-facts";
 import { describeScale } from "@/lib/api/scale-model";
 import {
-  ChipGroup, ConfidenceBars, DimensionRows, Disclosure, EntityChip, FactList, KV, MaterialCards, Muted, SectionTitle,
+  Disclosure,
+  KV,
+  SectionTitle,
 } from "./InspectorParts";
-import { InspectorAttributes } from "./InspectorAttributes";
-import { InspectorContainerInterior, isContainerEntity } from "./InspectorContainerInterior";
 import { WorldFindSearchBar } from "./WorldFindSearchBar";
 import { PropertiesTab } from "./tabs/PropertiesTab";
-import { EvidenceTab, PhotoThumb } from "./tabs/EvidenceTab";
+import { EvidenceTab } from "./tabs/EvidenceTab";
 import { IssuesTab } from "./tabs/IssuesTab";
 import { MeasurementsTab } from "./tabs/MeasurementsTab";
 import RoomBoundaryEditor from "@/components/studio/RoomBoundaryEditor";
-import { listEntityRepresentations } from "@/lib/studio/representation-model";
 import {
   buildOpeningHostCorrectionPayload,
   listHostWallOptions,
@@ -440,11 +432,20 @@ function EntityDetails({
   // Real, entity-specific trace-to-evidence -- refetched whenever the
   // selected entity (or world) changes.
   const [provenance, setProvenance] = useState<EntityProvenance | null | undefined>(undefined);
+  // A failed load is not "no photographs": only a 404 (null) means there is nothing to trace.
+  const [provenanceFailed, setProvenanceFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchEntityProvenance(worldId, entity.id).then((p) => {
-      if (!cancelled) setProvenance(p);
-    });
+    fetchEntityProvenance(worldId, entity.id).then(
+      (p) => {
+        if (!cancelled) setProvenance(p);
+      },
+      () => {
+        if (cancelled) return;
+        setProvenance(null);
+        setProvenanceFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -582,7 +583,6 @@ function EntityDetails({
   const swatches = useMemo(() => materialSwatches(entity), [entity]);
   const materialReading = readConfidence(entity.custom_properties?.material_confidence);
   const photos = (provenance?.evidence ?? []).filter((ev) => ev.evidence_type === "photo");
-  const otherEvidence = (provenance?.evidence ?? []).filter((ev) => ev.evidence_type !== "photo");
 
   const stateSuffix = (s: Parameters<typeof stateWord>[0]) => (s === "MEASURED" || s === "VERIFIED" || s === null ? "" : ` (${stateWord(s).toLowerCase()})`);
   const rowFacts: Fact[] = dimRows.map((r) => ({
@@ -592,6 +592,12 @@ function EntityDetails({
   const parentLevel = entity.parent_id ? entities[entity.parent_id] : undefined;
   const levelName = parentLevel && (parentLevel.type === "storey" || parentLevel.type === "level") ? displayName(parentLevel) : null;
   const overviewFacts: Fact[] = kind === "room" ? roomFacts(entity, evidence.dimensions, levelName) : rowFacts;
+  const mainSize = kind === "room" ? overviewFacts.find((f) => f.label.startsWith("Area")) : overviewFacts[0];
+  const photoCount = provenanceLoading
+    ? "Photos: …"
+    : provenanceFailed
+      ? "Photos: unknown"
+      : `${photos.length} ${provenance?.trace_level === "session" ? "session " : ""}photo${photos.length === 1 ? "" : "s"}`;
 
   const roomOf = (e: Entity): string | null => {
     const direct = e.custom_properties?.room_id;
@@ -674,11 +680,23 @@ function EntityDetails({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <h2 className="truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]" title={title}>{title}</h2>
-              {entity.provenance && (
-                <EvidenceBadge provenance={entity.provenance} className="text-[9px]" />
-              )}
+              <EvidenceBadge provenance={entity.provenance} hasConflict={hasConflictingHypotheses(evidence)} className="text-[9px]" />
             </div>
             <p className="truncate text-[12px] text-[var(--text-secondary)]">{subtitle}</p>
+            <p className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+              <span className="truncate font-mono-num" data-testid="inspector-main-size">
+                {mainSize ? `${mainSize.label} ${mainSize.value}` : "Size not recorded"}
+              </span>
+              <button
+                type="button"
+                data-testid="inspector-photo-count"
+                onClick={() => setTab("evidence")}
+                title="Show the evidence"
+                className="shrink-0 cursor-pointer text-[var(--accent)] hover:underline"
+              >
+                {photoCount}
+              </button>
+            </p>
           </div>
           <button
             type="button"
@@ -713,7 +731,21 @@ function EntityDetails({
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <div role="tablist" aria-label="Item properties" className="mt-3 flex gap-5">
+        <div
+          role="tablist"
+          aria-label="Item properties"
+          className="mt-3 flex gap-4"
+          onKeyDown={(e) => {
+            const i = TABS.findIndex((t) => t.id === tab);
+            const n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+            if (n === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const next = TABS[(n + TABS.length) % TABS.length].id;
+            setTab(next);
+            document.getElementById(`insp-tab-${next}`)?.focus();
+          }}
+        >
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -722,6 +754,7 @@ function EntityDetails({
               type="button"
               aria-selected={tab === t.id}
               aria-controls="insp-panel"
+              tabIndex={tab === t.id ? 0 : -1}
               onClick={() => setTab(t.id)}
               className={`-mb-px border-b-2 pb-2 text-[12px] transition-colors cursor-pointer ${
                 tab === t.id
@@ -1587,7 +1620,6 @@ function EntityDetails({
         </div>
       )}
 
-        </Disclosure>
         {tab === "measurements" && (
           <MeasurementsTab
             world={world}
@@ -1612,7 +1644,7 @@ function EntityDetails({
             facets={facets}
             observations={observations}
             provenance={provenance}
-            provenanceFailed={false}
+            provenanceFailed={provenanceFailed}
             previewImageId={previewImageId}
             setPreviewImageId={setPreviewImageId}
             onTraceEvidence={onTraceEvidence}
@@ -1631,7 +1663,7 @@ function EntityDetails({
             materialReading={materialReading}
             parentEntity={parentEntity}
             childrenList={childrenList}
-            versionLabel={provenanceLoading ? "…" : provenance?.version_id || activeVersion || "Not compiled"}
+            versionLabel={provenanceLoading ? "…" : provenance?.version_id || activeVersion || (provenanceFailed ? "Unknown" : "Not compiled")}
             position={pos ? `${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}` : "Unavailable"}
             volume={extentDimensions ? `${extentDimensions.volume.toFixed(2)} ${geomUnits.volumeLabel}` : "Unavailable"}
             asset={{ extracting, extractedAsset, extractError, onExtract: handleExtractAsset }}
@@ -1789,6 +1821,7 @@ function WorldOverview({
               {meta.depth.note && <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">{meta.depth.note}</p>}
             </div>
           )}
+        </Disclosure>
       </div>
     </>
   );

@@ -52,10 +52,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import os
 import struct
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Sequence, Tuple
+from xml.parsers import expat
 
 from evidence.frames import FrameCandidate, IFrameSelectionStrategy, UniformTimeSamplingStrategy
 from evidence.packages import (
@@ -71,6 +75,9 @@ __all__ = [
     "FolderImportReport",
     "import_file",
     "import_folder",
+    "TrackPoint",
+    "GpsTrack",
+    "read_gps_track",
 ]
 
 # ---------------------------------------------------------------------+
@@ -126,6 +133,227 @@ NEAR_DUPLICATE_HAMMING_THRESHOLD = 10
 
 def _extension_of(path: str) -> str:
     return os.path.splitext(path)[1].lower()
+
+
+# ---------------------------------------------------------------------+
+# GPS tracks (GPX, NMEA): the files come from strangers                |
+# ---------------------------------------------------------------------+
+
+#: A day of 1 Hz GPX is about 15 MB; anything bigger is refused unread.
+MAX_TRACK_BYTES = 20 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class TrackPoint:
+    """One measured position. None means the file did not say."""
+
+    latitude_deg: float
+    longitude_deg: float
+    altitude_m: Optional[float] = None
+    time_utc: Optional[float] = None  # epoch seconds
+    hdop: Optional[float] = None  # dilution of precision, a ratio: never metres
+    accuracy_m: Optional[float] = None  # neither GPX nor GGA/RMC carries one
+
+
+@dataclass(frozen=True)
+class GpsTrack:
+    points: List[TrackPoint]
+    skipped: Dict[str, int]  # reason -> count
+
+    @property
+    def matchable(self) -> List[TrackPoint]:
+        """The points that may be matched to a photo: those with a known time."""
+        return [p for p in self.points if p.time_utc is not None]
+
+
+def _count(skipped: Dict[str, int], reason: str) -> None:
+    skipped[reason] = skipped.get(reason, 0) + 1
+
+
+def _finite(text: Optional[str]) -> Optional[float]:
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _hdop(text: Optional[str]) -> Optional[float]:
+    value = _finite(text)
+    return value if value is not None and value >= 0 else None
+
+
+def _on_earth(lat: Optional[float], lon: Optional[float]) -> bool:
+    return lat is not None and lon is not None and abs(lat) <= 90 and abs(lon) <= 180
+
+
+def _refuse_doctype(*_args) -> None:
+    raise CorruptEvidenceError("GPX with a DOCTYPE (entity declarations) is refused")
+
+
+def _read_gpx(data: bytes, path: str) -> GpsTrack:
+    # expat sees the DOCTYPE whatever the text encoding, and before any entity in it is declared.
+    guard = expat.ParserCreate()
+    guard.StartDoctypeDeclHandler = _refuse_doctype
+    try:
+        guard.Parse(data, True)
+        root = ET.fromstring(data)
+    except (expat.ExpatError, ET.ParseError, LookupError, ValueError) as exc:
+        if isinstance(exc, CorruptEvidenceError):
+            raise
+        raise CorruptEvidenceError(f"{path}: not readable XML (truncated or not GPX): {exc}") from exc
+    if root.tag.rsplit("}", 1)[-1] != "gpx":
+        raise CorruptEvidenceError(f"{path}: not a GPX file (root element is {root.tag!r})")
+
+    points: List[TrackPoint] = []
+    skipped: Dict[str, int] = {}
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "trkpt":
+            continue
+        lat, lon = _finite(element.get("lat")), _finite(element.get("lon"))
+        if not _on_earth(lat, lon):
+            _count(skipped, "bad_position")
+            continue
+        child = {c.tag.rsplit("}", 1)[-1]: (c.text or "").strip() for c in element}
+        time_utc = None
+        if child.get("time"):
+            try:
+                when = datetime.fromisoformat(child["time"].replace("Z", "+00:00"))
+            except ValueError:
+                _count(skipped, "bad_time")
+            else:
+                if when.tzinfo is None:
+                    _count(skipped, "time_without_zone")
+                else:
+                    time_utc = when.timestamp()
+        points.append(TrackPoint(lat, lon, _finite(child.get("ele")), time_utc, _hdop(child.get("hdop"))))
+    return GpsTrack(points, skipped)
+
+
+def _nmea_angle(value: str, hemisphere: str, positive: str, negative: str) -> Optional[float]:
+    """ddmm.mmmm / dddmm.mmmm plus hemisphere letter -> signed degrees."""
+    number = _finite(value)
+    if number is None or number < 0 or hemisphere not in (positive, negative):
+        return None
+    degrees, minutes = divmod(number, 100)
+    if minutes >= 60:
+        return None
+    return (degrees + minutes / 60) * (1 if hemisphere == positive else -1)
+
+
+def _nmea_seconds(text: str) -> Optional[float]:
+    """hhmmss(.sss) -> seconds after UTC midnight."""
+    value = _finite(text)
+    if value is None or len(text.split(".")[0]) != 6 or value < 0:
+        return None
+    hours, rest = divmod(value, 10000)
+    minutes, seconds = divmod(rest, 100)
+    if hours > 23 or minutes > 59 or seconds >= 61:
+        return None
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def _nmea_midnight(text: str) -> Optional[float]:
+    """ddmmyy -> epoch seconds at that UTC midnight (80..99 are the 1900s)."""
+    if len(text) != 6 or not text.isdigit():
+        return None
+    year = int(text[4:])
+    try:
+        day = datetime(year + (1900 if year >= 80 else 2000), int(text[2:4]), int(text[:2]), tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return day.timestamp()
+
+
+def _read_nmea(data: bytes, path: str) -> GpsTrack:
+    skipped: Dict[str, int] = {}
+    # (is_gga, seconds after midnight, date midnight or None, lat, lon, alt, hdop)
+    fixes: List[tuple] = []
+    sentences = 0
+    for line in data.decode("ascii", errors="replace").splitlines():
+        line = line.strip()
+        if not line.startswith("$"):
+            continue
+        sentences += 1
+        body, star, checksum = line[1:].partition("*")
+        if not star:
+            _count(skipped, "missing_checksum")  # cannot be verified, so not believed
+            continue
+        expected = 0
+        for char in body:
+            expected ^= ord(char)
+        if checksum.upper() != f"{expected:02X}":
+            _count(skipped, "bad_checksum")
+            continue
+        f = body.split(",")
+        kind = f[0][2:] if len(f[0]) == 5 else ""
+        if kind == "GGA" and len(f) >= 11:
+            if f[6] in ("", "0"):
+                _count(skipped, "no_fix")
+                continue
+            lat, lon = _nmea_angle(f[2], f[3], "N", "S"), _nmea_angle(f[4], f[5], "E", "W")
+            fix = (True, _nmea_seconds(f[1]), None, lat, lon,
+                   _finite(f[9]) if f[10] == "M" else None, _hdop(f[8]))
+        elif kind == "RMC" and len(f) >= 10:
+            if f[2] != "A":
+                _count(skipped, "no_fix")
+                continue
+            lat, lon = _nmea_angle(f[3], f[4], "N", "S"), _nmea_angle(f[5], f[6], "E", "W")
+            fix = (False, _nmea_seconds(f[1]), _nmea_midnight(f[9]), lat, lon, None, None)
+        else:
+            continue  # other sentence types carry no position we use
+        if not _on_earth(fix[3], fix[4]):
+            _count(skipped, "bad_position")
+            continue
+        fixes.append(fix)
+    if not sentences:
+        raise CorruptEvidenceError(f"{path}: not NMEA (no '$' sentence in the file)")
+
+    # Only RMC has a date. A GGA borrows it from the RMC before or after it, whichever is closer in time of day.
+    dated = [f if f[1] is not None and f[2] is not None else None for f in fixes]
+    before, after, last = [], [None] * len(fixes), None
+    for anchor in dated:
+        last = anchor or last
+        before.append(last)
+    last = None
+    for i in range(len(fixes) - 1, -1, -1):
+        last = dated[i] or last
+        after[i] = last
+
+    points: List[TrackPoint] = []
+    previous_gga = False
+    for i, (is_gga, tod, midnight, lat, lon, alt, hdop) in enumerate(fixes):
+        time_utc = None
+        if tod is not None and midnight is not None:
+            time_utc = midnight + tod
+        elif tod is not None and is_gga:
+            # signed difference on the 24 h circle: +2 s from 23:59:59 is 00:00:01 the next day
+            near = [((tod - a[1] + 43200) % 86400 - 43200, a) for a in (before[i], after[i]) if a]
+            if near:
+                delta, anchor = min(near, key=lambda n: abs(n[0]))
+                # ponytail: an RMC over an hour away does not date this fix; a whole-day gap in the log is not detectable
+                if abs(delta) <= 3600:
+                    time_utc = anchor[2] + anchor[1] + delta
+        point = TrackPoint(lat, lon, alt, time_utc, hdop)
+        # GGA and RMC of one epoch are one position: keep the GGA (it has altitude and HDOP).
+        if points and time_utc is not None and points[-1].time_utc == time_utc and is_gga != previous_gga:
+            if is_gga:
+                points[-1] = point
+        else:
+            points.append(point)
+        previous_gga = is_gga
+    return GpsTrack(points, skipped)
+
+
+def read_gps_track(path: str) -> GpsTrack:
+    """Read a .gpx file, or otherwise an NMEA log, into positions. Raises CorruptEvidenceError."""
+    with open(path, "rb") as handle:
+        data = handle.read(MAX_TRACK_BYTES + 1)
+    if len(data) > MAX_TRACK_BYTES:
+        raise CorruptEvidenceError(f"{path}: track file is larger than {MAX_TRACK_BYTES} bytes")
+    if not data.strip():
+        raise CorruptEvidenceError(f"{path}: track file is empty")
+    return (_read_gpx if _extension_of(path) == ".gpx" else _read_nmea)(data, path)
 
 
 # ---------------------------------------------------------------------+

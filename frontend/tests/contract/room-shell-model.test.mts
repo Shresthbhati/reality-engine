@@ -262,3 +262,77 @@ test("outlineSegments: a wall split around a door shows its outline, never the c
   }
   assert.ok(Math.abs(total - 16) < 1e-6, `outline length ${total}`);
 });
+
+// a half circle of radius 2 about the origin (y up), 0.2 thick outwards, with one door
+function arcWorld(arc: unknown, door = true) {
+  return { id: "w", entities: {
+    "room-1": { id: "room-1", type: "room", custom_properties: {} },
+    "wall-a": { id: "wall-a", type: "wall", custom_properties: { room_id: "room-1", wall_slab: {
+      start_xyz_m: [2, 0, 0], end_xyz_m: [-2, 0, 0], direction: [-1, 0, 0], outward: [0, 0, 1], up: [0, 1, 0],
+      length_m: 2 * Math.PI, height_m: 2.5, thickness_m: 0.2,
+      openings: door ? [{ entity_id: "d1", kind: "door", offset_m: 2, width_m: 1, sill_m: 0, height_m: 2.1 }] : [],
+      ...(arc === undefined ? {} : { arc }),
+    } } },
+  } } as never;
+}
+const ARC = { center_xyz_m: [0, 0, 0], e1: [1, 0, 0], e2: [0, 0, 1], radius_m: 2, start_angle_rad: 0, sweep_rad: Math.PI };
+
+test("a curved slab follows its arc, leaves the door open and shades smoothly", () => {
+  const walls = buildRoomShellParts(arcWorld(ARC)).filter((p) => p.kind === "wall");
+  assert.ok(walls.length >= 2);
+  let inner = 0;
+  const seen = new Map<string, number>(); // inner-face normals by position, across pieces
+  for (const p of walls) {
+    const at = (i: number) => [p.positions[i * 3], p.positions[i * 3 + 1], p.positions[i * 3 + 2]];
+    const normal = new Map<number, number[]>();
+    for (let t = 0; t < p.indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(p.indices[t + k]));
+      const u = b.map((n, k) => n - a[k]), v = c.map((n, k) => n - a[k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      for (let k = 0; k < 3; k++) {
+        const acc = normal.get(p.indices[t + k]) ?? [0, 0, 0];
+        normal.set(p.indices[t + k], acc.map((x, j) => x + n[j]));
+      }
+      const mid = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+      const s = Math.atan2(mid[2], mid[0]) * 2;
+      assert.ok(!(s > 2.01 && s < 2.99 && mid[1] < 2.09), `wall across the door at s=${s}`);
+    }
+    for (const [i, n] of normal) {
+      const q = at(i), r = Math.hypot(q[0], q[2]);
+      assert.ok(Math.abs(r - 2) < 1e-3 || Math.abs(r - 2.2) < 1e-3, `radius ${r}`);
+      const L = Math.hypot(...n), radial = (n[0] * q[0] + n[2] * q[2]) / (L * r);
+      // the curved faces' normals point along the radius (into the room on the inner face); flat faces have none of it
+      if (Math.abs(radial) > 0.9) {
+        assert.ok(Math.abs(radial) > 0.997, `normal off the radius: ${radial}`);
+        assert.equal(Math.sign(radial), r < 2.1 ? -1 : 1);
+        if (r > 2.1) continue;
+        inner++;
+        const key = q.map((x) => x.toFixed(5)).join();
+        const other = seen.get(key);
+        if (other !== undefined) assert.ok(Math.abs(other - radial) < 1e-4, `band where two pieces meet: ${other} ${radial}`);
+        seen.set(key, radial);
+      }
+    }
+  }
+  assert.ok(inner > 20, "the inner face is in short pieces");
+});
+
+test("a slab without arc is unchanged, and a broken arc falls back to that straight wall", () => {
+  const straight = buildRoomShellParts(arcWorld(undefined, false));
+  const box = straight.find((p) => p.id === "wall-a:box0")!;
+  assert.deepEqual(box.positions.slice(0, 6), [2, 0, 0, 2 - 2 * Math.PI, 0, 0]);
+  for (const broken of [{ ...ARC, radius_m: undefined }, { ...ARC, sweep_rad: NaN }, { ...ARC, e1: null }, "arc"]) {
+    const parts = buildRoomShellParts(arcWorld(broken, false));
+    assert.deepEqual(parts.map((p) => p.id), ["wall-a:box0"]);
+    assert.deepEqual(parts[0].positions.slice(0, 6), [2, 0, 0, -2, 0, 0]); // start to end, not the arc's length
+  }
+});
+
+test("the legend explains blocks only when the scene has them, in the styles that draw them", () => {
+  const has = (mode: ShellRenderMode, blocks?: boolean) => legendFor(mode, blocks).some((l) => l.label === "Block = size known, shape not known");
+  assert.equal(has("solid", true), true);
+  assert.equal(has("clay", true), true);
+  assert.equal(has("solid"), false);
+  assert.equal(has("clay", false), false);
+  for (const mode of ["xray", "wireframe", "confidence"] as const) assert.equal(has(mode, true), false); // outlines there
+});

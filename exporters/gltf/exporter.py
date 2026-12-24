@@ -55,7 +55,7 @@ import numpy as np
 from PIL import Image
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.geometry_data import PointCloudData
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import GeometryType, RelationshipKind
 
 from exporters.report import ExportReport, content_hash
@@ -439,7 +439,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
         mesh_index = 0  # default: shared placeholder cube
         points_mesh_index = None
 
-        expects_payload = artifact_store is not None and bool(getattr(geometry, "data_uri", None))
+        expects_payload = artifact_store is not None and bool(getattr(geometry, "data_uri", None)) and not payload_is_observations(geometry)
         real_mesh = _resolve_real_mesh(artifact_store, geometry)
         if expects_payload and not (real_mesh is not None and real_mesh[0] and real_mesh[1]):
             # The geometry names a payload this store cannot resolve (missing, truncated or corrupt). Drawing the
@@ -702,7 +702,7 @@ def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> O
     resolvable real data (no store, no data_uri, or the store doesn't
     have this artifact) -- never fabricated, the caller falls back to
     the placeholder cube."""
-    if artifact_store is None or not geometry.data_uri:
+    if artifact_store is None or not geometry.data_uri or payload_is_observations(geometry):
         return None
     try:
         payload = artifact_store.get(geometry.data_uri)

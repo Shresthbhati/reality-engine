@@ -321,6 +321,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/sites/{site_id}`**: Get Site
 - **`GET /api/sites/{site_id}/anchor`**: Get Anchor
 - **`PUT /api/sites/{site_id}/anchor`**: Put Anchor
+- **`POST /api/sites/{site_id}/anchor/suggest`**: Suggest Anchor
 - **`POST /api/sites/{site_id}/compose`**: Compose Site
 - **`POST /api/sites/{site_id}/placements`**: Add Placement
 - **`DELETE /api/sites/{site_id}/placements/{placement_id}`**: Delete Placement

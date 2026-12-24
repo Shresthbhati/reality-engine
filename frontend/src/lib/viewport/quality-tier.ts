@@ -8,3 +8,13 @@ export function nextTier(current: Tier, medianFrameMs: number): Tier {
   if (medianFrameMs < 14) return Math.min(2, current + 1) as Tier;
   return current;
 }
+
+/**
+ * A tier is dropped at once but won back only after three fast measurements in a row, so one slow moment does not
+ * stick and alternating ones do not flip it.
+ */
+export function settleTier(state: { tier: Tier; fast: number }, medianRenderMs: number): { tier: Tier; fast: number } {
+  const tier = nextTier(state.tier, medianRenderMs);
+  if (tier <= state.tier) return { tier, fast: 0 };
+  return state.fast < 2 ? { tier: state.tier, fast: state.fast + 1 } : { tier, fast: 0 };
+}

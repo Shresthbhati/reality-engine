@@ -6,7 +6,11 @@ Earth or how two worlds relate; the grid is just a layout surface.
 
 from __future__ import annotations
 
+import asyncio
 import math
+import shutil
+import tempfile
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
@@ -19,8 +23,11 @@ from apps.api.tenancy import assert_visible, site_scope, team_stamp, visible
 from typing import Literal
 
 from apps.api import worldstore_service
-from apps.api.models import Site, SiteAnchor, SiteComposite, SitePlacement, World, new_id, utcnow
+from apps.api.models import Evidence, Site, SiteAnchor, SiteComposite, SitePlacement, World, new_id, utcnow
 from apps.api.routes_worlds import _load_world_or_409, _version_row
+from apps.api.storage import resolve_artifact
+from evidence.importers import MAX_TRACK_BYTES, CorruptEvidenceError, TrackPoint, _extension_of, read_gps_track
+from geo.site_suggest import suggest_position
 from world_ir.compose import ComposeError, _up_axis, compose_worlds
 from world_ir.connectors import is_generated, make_connector
 from world_ir.schema_v1 import EntityType
@@ -271,6 +278,56 @@ async def put_anchor(site_id: str, body: AnchorIn, db: AsyncSession = Depends(ge
         a.accuracy_m, a.source = body.accuracy_m, body.source
     await db.commit()
     return _anchor_dict(a)
+
+
+class SuggestIn(BaseModel):
+    photo_ids: list[str] = Field(max_length=500)
+    track_id: str | None = None
+    # seconds added to the camera's clock to get UTC (camera on UTC+5:30 -> -19800)
+    clock_offset_s: float | None = Field(default=None, ge=-31_622_400, le=31_622_400, **_F)
+
+
+async def _evidence(db: AsyncSession, evidence_id: str, kind: str, auth: AuthContext) -> Evidence:
+    await assert_visible(db, Evidence, evidence_id, auth)
+    ev = await db.get(Evidence, evidence_id)
+    if ev is None:
+        raise HTTPException(404, "Evidence not found")
+    if ev.type != kind:
+        raise HTTPException(422, f"Evidence '{evidence_id}' is not of type {kind}")
+    return ev
+
+
+def _timed_points(blob: Path | None, name: str) -> list[TrackPoint]:
+    """The stored blob has no extension, which is how read_gps_track tells GPX from NMEA: read a named copy."""
+    if blob is None:
+        raise HTTPException(422, "Track file is missing")
+    if blob.stat().st_size > MAX_TRACK_BYTES:
+        raise HTTPException(422, f"Track file is larger than {MAX_TRACK_BYTES} bytes")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / f"track{'.gpx' if _extension_of(name) == '.gpx' else '.nmea'}"
+        shutil.copyfile(blob, copy)
+        try:
+            return read_gps_track(str(copy)).matchable
+        except CorruptEvidenceError as exc:
+            raise HTTPException(422, str(exc).replace(str(copy), "track file")) from None
+
+
+@sites.post("/{site_id}/anchor/suggest")
+async def suggest_anchor(
+    site_id: str, body: SuggestIn, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+) -> dict:
+    """Where the given photos suggest the site is. Writes nothing: the user saves it with PUT .../anchor."""
+    await _site_or_404(db, site_id)
+    # every id is checked before any file is opened
+    photos = [await _evidence(db, i, "photo", auth) for i in dict.fromkeys(body.photo_ids)]
+    track = await _evidence(db, body.track_id, "gnss", auth) if body.track_id else None
+    files = [(e.id, resolve_artifact(e.artifact_uri or "")) for e in photos]
+
+    def run() -> dict:
+        points = None if track is None else _timed_points(resolve_artifact(track.artifact_uri or ""), track.name)
+        return suggest_position(files, points, body.clock_offset_s)
+
+    return await asyncio.to_thread(run)
 
 
 # ---- compose ------------------------------------------------------------------------------------------------------

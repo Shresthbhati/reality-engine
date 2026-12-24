@@ -7,6 +7,7 @@
  */
 import type { Entity, WorldIR } from "@/types/worldir";
 import { geometryUnitContext } from "../inspector/entity-facts.ts";
+import { curvedWall } from "../viewport/room-shell-model.ts";
 
 export type FloorPlanKind = "room" | "wall" | "door" | "window" | "furniture" | "other";
 
@@ -84,6 +85,18 @@ function extractXzPolygon(raw: unknown): [number, number][] | null {
   return pts.length >= 3 ? pts : null;
 }
 
+/** Plan outline of a curved wall: along the room face, then back along the far face. Null when not curved. */
+function arcBand(slab: unknown): [number, number][] | null {
+  const wall = curvedWall(slab);
+  const thickness = (slab as { thickness_m?: unknown } | undefined)?.thickness_m;
+  if (!wall || typeof thickness !== "number" || !Number.isFinite(thickness)) return null;
+  const face = (t: number) => wall.steps(0, wall.length).map((s): [number, number] => {
+    const p = wall.at(s, t, 0);
+    return [p[0], p[2]];
+  });
+  return [...face(0), ...face(thickness).reverse()];
+}
+
 export function buildFloorPlan(
   world: WorldIR | null | undefined,
   activeStoreyId: string | null = null,
@@ -151,6 +164,7 @@ export function buildFloorPlan(
 
     const cp = (e.custom_properties ?? {}) as Record<string, unknown>;
     const poly =
+      (kind === "wall" ? arcBand(cp.wall_slab) : null) ??
       extractXzPolygon(cp.footprint_polygon_xyz_m) ??
       extractXzPolygon(cp.polygon_xyz_m) ??
       extractXzPolygon(cp.footprint);

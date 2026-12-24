@@ -546,3 +546,33 @@ class TestIfcUnits:
         converted.write(str(out))
         assert calculate_unit_scale(ifcopenshell.open(str(out))) == 0.001
         assert _imported_extent(out, "wall-1") == (4.0, 0.2, 2.5)
+
+
+class TestIfcSlabOpenings:
+    @pytest.mark.parametrize(
+        "direction, wall_max, expected",
+        [
+            ([1, 0, 0], (4.0, 0.2, 2.5), ((1.0, -0.02, 0.9), (2.2, 0.22, 1.9))),
+            ([0, 1, 0], (0.2, 4.0, 2.5), ((-0.02, 1.0, 0.9), (0.22, 2.2, 1.9))),
+        ],
+        ids=["wall-along-x", "wall-along-y"],
+    )
+    def test_slab_opening_is_cut_where_the_slab_says(self, tmp_path, direction, wall_max, expected):
+        world = WorldIR()
+        world.geometries["geom-wall"] = Geometry(
+            id="geom-wall", type=GeometryType.PLANE, bounds_min=Vector3(0.0, 0.0, 0.0), bounds_max=Vector3(*wall_max))
+        slab = {"start_xyz_m": [0, 0, 0], "direction": direction, "up": [0, 0, 1],
+                "openings": [{"offset_m": 1.0, "width_m": 1.2, "sill_m": 0.9, "height_m": 1.0}]}
+        world.entities["wall-1"] = Entity(
+            id="wall-1", name="Wall", type=EntityType.WALL, geometry_ids=["geom-wall"],
+            custom_properties={"wall_slab": slab})
+        out = tmp_path / "world.ifc"
+        export_world_to_ifc(world, out)
+
+        (opening,) = ifcopenshell.open(str(out)).by_type("IfcOpeningElement")
+        solid = opening.Representation.Representations[0].Items[0]
+        xs, ys = zip(*solid.SweptArea.OuterCurve.Points.CoordList)
+        z = solid.Position.Location.Coordinates[2]
+        got = ((min(xs), min(ys), z), (max(xs), max(ys), z + solid.Depth))
+        assert got[0] == pytest.approx(expected[0])
+        assert got[1] == pytest.approx(expected[1])

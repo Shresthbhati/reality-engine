@@ -464,61 +464,6 @@ def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: floa
                            extrusion_vector=(0.0, 0.0, 1.0))
 
 
-def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
-    """Construct an opening cutout solid from wall_slab parameters and in-wall opening rect."""
-    offset = float(op.get("offset_m", 0.0))
-    sill = float(op.get("sill_m", 0.0))
-    width = float(op.get("width_m", 0.9))
-    height = float(op.get("height_m", 2.1))
-
-    if ws.get("arc"):
-        return _make_arc_solid(builder, ws, offset, offset + width, sill, sill + height, pad=0.02)
-
-    start = ws.get("start_xyz_m")
-    d = ws.get("direction")
-    u = ws.get("up")
-
-    if start and d and u:
-        import numpy as np
-
-        p0 = np.array(start, float) + offset * np.array(d, float) + sill * np.array(u, float)
-        p1 = p0 + width * np.array(d, float) + height * np.array(u, float)
-        obmin = (min(p0[0], p1[0]), min(p0[1], p1[1]), min(p0[2], p1[2]))
-        obmax = (max(p0[0], p1[0]), max(p0[1], p1[1]), max(p0[2], p1[2]))
-
-        wbmin, wbmax = wall_geom.bounds_min, wall_geom.bounds_max
-        assert wbmin is not None and wbmax is not None
-        wdx = wbmax.x - wbmin.x
-        wdy = wbmax.y - wbmin.y
-        wdz = wbmax.z - wbmin.z
-
-        odx = max(obmax[0] - obmin[0], 0.05)
-        ody = max(obmax[1] - obmin[1], 0.05)
-        odz = max(obmax[2] - obmin[2], 0.05)
-
-        # cut_pos_* is the lower-left corner builder.rectangle expects, not the centre
-        if wdx >= wdy:
-            cut_dy = wdy + 0.04
-            cut_pos_y = wbmin.y - 0.02
-            cut_dx = min(odx, wdx)
-            cut_pos_x = obmin[0]
-            cut_dz = min(odz, wdz)
-            cut_pos_z = max(wbmin.z, obmin[2])
-        else:
-            cut_dx = wdx + 0.04
-            cut_pos_x = wbmin.x - 0.02
-            cut_dy = min(ody, wdy)
-            cut_pos_y = obmin[1]
-            cut_dz = min(odz, wdz)
-            cut_pos_z = max(wbmin.z, obmin[2])
-
-        profile = builder.rectangle(size=(cut_dx, cut_dy), position=(cut_pos_x, cut_pos_y))
-        return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
-    else:
-        return _make_opening_solid(builder, wall_geom, wall_geom)
-
-
-
 def _resolve_ifc_class(entity: Entity) -> str:
     entity_class = entity.custom_properties.get("entity_class", "")
     if isinstance(entity_class, str) and entity_class:

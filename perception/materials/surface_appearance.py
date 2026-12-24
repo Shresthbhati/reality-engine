@@ -16,8 +16,9 @@ What it does
      ``approximate under capture lighting`` - never as albedo.
   4. Robust surface colour: weighted median in CIELAB over all samples after rejecting lightness outliers (specular
      highlights, shadows) and colour outliers (occluders).
-  5. Texture atlas: per texel, a robust blend of the views that saw it (median-gated, weight-averaged). Texels no view
-     saw stay alpha=0 and RGB=0 - they are never inpainted. Stored as PNG (RGBA) in the content-addressed
+  5. Texture atlas: per texel, a robust blend of the views that saw it (median-gated, then weighted average of the
+     two best-weighted inliers, so slightly mis-registered photos do not average into mush). Texels no view saw stay
+     alpha=0 and RGB=0 - they are never inpainted. Stored as PNG (RGBA) in the content-addressed
      ``ArtifactStore`` exactly like meshes; ``SurfaceAppearance.to_property()`` is the reference to store on the entity.
 
 Honest limits: no occlusion test without a depth map (the median/outlier gates are the only defence then); lens
@@ -358,10 +359,12 @@ def _blend_texels(tex_s: np.ndarray, lab_s: np.ndarray, wt_s: np.ndarray, outlie
     """Robust per-texel Lab blend, vectorised over texels by grouping them by sample count k.
 
     Same rule as the old per-texel loop, with each group held as (m, k, 3):
-      k >= 3: compare with the per-texel median, keep samples within ``outlier_delta_e``, weight-average them
-              (fall back to the median when no sample is inside the gate);
+      k >= 3: compare with the per-texel median, keep samples within ``outlier_delta_e``, then weight-average only
+              the two best-weighted inliers (fall back to the median when no sample is inside the gate);
       k == 2: if the two samples disagree by more than ``outlier_delta_e``, keep the better-weighted one;
+              else weight-average both (they are the two samples);
       k == 1: keep the sample.
+    The surface's overall colour (in ``_finish_surface``) still uses all samples.
     Returns (texel ids ascending, blended Lab (n_texels, 3)).
     """
     tex_s = np.asarray(tex_s)
@@ -383,9 +386,13 @@ def _blend_texels(tex_s: np.ndarray, lab_s: np.ndarray, wt_s: np.ndarray, outlie
             med = np.median(L, axis=1)                     # (m, 3)
             inl = np.linalg.norm(L - med[:, None, :], axis=2) <= outlier_delta_e
             w_inl = np.where(inl, W, 0.0)
-            w_sum = w_inl.sum(axis=1)
+            top = np.zeros_like(inl)                       # the two best-weighted inliers per texel
+            best = np.argsort(-w_inl, axis=1, kind="stable")[:, :2]
+            top[np.arange(len(sel))[:, None], best] = True
+            w_top = np.where(inl & top, W, 0.0)
+            w_sum = w_top.sum(axis=1)
             keep = inl.any(axis=1) & (w_sum > 0)
-            mean = (L * w_inl[:, :, None]).sum(axis=1) / np.where(keep, w_sum, 1.0)[:, None]
+            mean = (L * w_top[:, :, None]).sum(axis=1) / np.where(keep, w_sum, 1.0)[:, None]
             out[sel] = np.where(keep[:, None], mean, med)
         elif k == 2:
             disagree = np.linalg.norm(L[:, 0] - L[:, 1], axis=1) > outlier_delta_e

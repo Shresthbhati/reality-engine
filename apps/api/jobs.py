@@ -1182,6 +1182,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # ---- M2: measured colour + planar texture per solid room surface, from the posed photos ----
         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is
         # recorded on the world and never loses an otherwise valid reconstruction.
+        _depth = getattr(prog.vs_result, "metric_depth_by_id", {})     # no multi-view result -> no depth
         try:
             from perception.materials.room_surfaces import (
                 measure_world_appearance,
@@ -1190,12 +1191,14 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             # the compiler measures it itself when handed CompileOptions.appearance_views: do not repeat the work
             if not (world_ir.metadata.get("surface_appearance") or {}).get("available"):
                 _items_by_id = {it.id: it for it in items}
-                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id)
+                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id, _depth)
                 measure_world_appearance(world_ir, _views, artifact_store=artifact_store,
                                          intrinsics_sources=_intr_sources, skipped=_skipped)
         except Exception as exc:  # noqa: BLE001 -- appearance is an enrichment, not a precondition for the world
             world_ir.metadata["surface_appearance"] = {"available": False,
                                                        "reason": f"{type(exc).__name__}: {exc}"}
+        _depth.clear()                                  # per-photo maps are large: release them with the measurement
+        _views = None
 
         # Provenance + determinism record: stamp every reconstructed entity
         # with the session, backend, and pipeline configuration it was built

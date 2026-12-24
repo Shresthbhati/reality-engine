@@ -6,6 +6,8 @@ not real-room accuracy.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import math
 
 import numpy as np
@@ -200,3 +202,77 @@ def test_unknown_gsd_stays_unknown_per_surface(tmp_path, monkeypatch):
     for floor in (0.01, 0.0):
         _, per_surface = _measure_per_surface(surfaces, views, MemoryArtifactStore(), 2048, floor=floor)
         assert all(v["texel_m"] is None and v["median_gsd_m"] is None for v in per_surface.values()), per_surface
+
+
+def test_something_in_front_of_the_wall_is_not_painted_onto_it(tmp_path):
+    """TX03. A red box 1 m in front of the y=0 wall, seen by one photo taken 2 m from the wall."""
+    import cv2
+
+    _obs, world, _diag = _compiled("albedo", False)
+    img = np.full((H, W, 3), (GREEN[2], GREEN[1], GREEN[0]), np.uint8)
+    img[40:80, 60:100] = (0, 0, 255)
+    path = tmp_path / "boxed.png"
+    cv2.imwrite(str(path), img)
+    item = EvidenceItem(id="ev-b", kind=EvidenceKind.PHOTO, source_uri=str(path),
+                        metadata={"intrinsics": {"fx": 110.0, "fy": 110.0}})
+    pose = ("ev-b", (2.5, 2.0, 1.3), _quat_looking_at((2.5, 2.0, 1.3), (2.5, 0.0, 1.3)))
+    depth = np.full((H // 2, W // 2), 2.0, np.float32)          # depth is smaller than the photo, as from a real backend
+    depth[20:40, 30:50] = 1.0
+
+    def measure(depth_by_id):
+        views, _, _ = views_from_photos([pose], {"ev-b": item}, depth_by_id=depth_by_id)
+        store = MemoryArtifactStore()
+        summary = measure_world_appearance(world, views, artifact_store=store)
+        red = 0
+        for e in world.entities.values():
+            tex = ((e.custom_properties or {}).get("appearance") or {}).get("texture")
+            if tex:
+                bgra = cv2.imdecode(np.frombuffer(store.get(tex["uri"]), np.uint8), cv2.IMREAD_UNCHANGED)
+                red += int(((bgra[..., 3] > 0) & (bgra[..., 2] > 150) & (bgra[..., 1] < 100)).sum())
+        return views, summary, red
+
+    views, summary, red = measure({"ev-b": depth})
+    assert views[0].depth_z.shape == (H, W)
+    assert set(np.unique(views[0].depth_z)) == {1.0, 2.0}, "nearest neighbour: no depth invented at the box edge"
+    assert red == 0
+    assert summary["occlusion"] == "tested"
+
+    _, summary, red = measure(None)
+    assert summary["occlusion"] == "not_tested" and red > 0
+
+    for unusable in (depth.T, np.zeros_like(depth)):            # a rotated map, or one without a single measurement
+        views, summary, _ = measure({"ev-b": unusable})
+        assert views[0].depth_z is None and summary["occlusion"] == "not_tested"
+
+
+def test_one_view_without_depth_is_partly_tested(tmp_path):
+    surfaces, views = _two_exposures_of_a_wall(tmp_path)
+    _obs, world, _diag = _compiled("albedo", False)
+    views = [dataclasses.replace(views[0], depth_z=np.full((H, W), 5.0, np.float32)), views[1]]
+    summary = measure_world_appearance(world, views, artifact_store=MemoryArtifactStore())
+    assert summary["occlusion"] == "partly"
+
+
+def test_the_slice_result_hands_back_the_metric_depth_maps_outside_the_world():
+    from types import SimpleNamespace as NS
+
+    from engine.pipeline.vertical_slice import run_finalize
+    from world_ir.depth import DepthMap
+
+    _obs, world, diag = _compiled("albedo", False)
+    values = np.array([[2.0, 3.0], [4.0, 5.0]], np.float32)
+    maps = [DepthMap("ev-d", 2, 2, values.copy(), unit="meters", valid_mask=np.array([[True, False], [True, True]])),
+            DepthMap("ev-r", 2, 2, values.copy(), unit="relative")]
+    out = run_finalize(
+        [], None, NS(diagnostics=NS(backend_name="fake", duration_s=0.0)),
+        NS(points=[], camera_poses=[], registration_status="success", registration_stats=None),
+        NS(meters_per_unit=1.0, scale_state="metric", scale_error=None, device_depth_facts=None, calibration=None),
+        NS(frame_record=NS(to_dict=dict), unit_k=1.0, unit_facts=None, scale_note=""), None,
+        NS(facts=None, metric_maps=maps), None, None,
+        NS(world=world, diagnostics=diag, dense_mvs_facts=None, dense_gate_facts=None, structure_facts=None,
+           plane_sweep_facts={}, fusion_facts={}),
+        None, clock={}, lap=lambda name: None)
+    assert list(out.metric_depth_by_id) == ["ev-d"], "relative depth is not metric depth"
+    assert out.metric_depth_by_id["ev-d"].tolist() == [[2.0, 0.0], [4.0, 5.0]], "a hole stays unknown"
+    assert "metric_depth" not in repr(out)
+    assert "metric_depth" not in json.dumps(out.world.metadata, default=str)

@@ -13,6 +13,7 @@ from engine.pipeline.stages.base import (
     compute_inputs_hash,
 )
 from engine.pipeline.stages.runner import StageCancelled, run_stages
+from engine.pipeline.stages.artifacts import put_json
 
 
 def _now() -> datetime:
@@ -222,3 +223,34 @@ def test_successive_stage_verdicts_do_not_block_later_stages(tmp_path):
     manifest = run_stages(stages, _ctx(tmp_path))
     assert [result.status for result in manifest.stages] == ["succeeded", "succeeded"]
     assert [stage.calls for stage in stages] == [1, 1]
+
+
+def test_kahn_orders_out_of_order_inputs(tmp_path, monkeypatch):
+    """B01: the runner orders stages by the inputs/outputs DAG (Kahn's algorithm), not by list order."""
+    monkeypatch.setenv("STORAGE_ROOT", str(tmp_path / "artifacts"))
+    log = []
+
+    class B01OrderedStage:
+        def __init__(self, name, inputs=(), output_name="out"):
+            self.spec = StageSpec(name=name, version="1", resource_class="cpu", required=True,
+                                  inputs=inputs, outputs=(output_name,))
+            self.output_name = output_name
+            self.calls = 0
+
+        def run(self, ctx):
+            self.calls += 1
+            log.append(self.spec.name)
+            sha = put_json({"name": self.spec.name})
+            return StageResult(
+                name=self.spec.name, status="succeeded", inputs_hash="",
+                outputs={self.output_name: sha},
+                metrics={}, warnings=[], error=None,
+                started_at=_now(), ended_at=_now(), peak_rss_mb=None,
+            )
+
+    # Deliberately handed to the runner in reverse dependency order.
+    a = B01OrderedStage("a", output_name="a_out")
+    b = B01OrderedStage("b", inputs=("a_out",), output_name="b_out")
+    c = B01OrderedStage("c", inputs=("b_out",))
+    run_stages([c, b, a], _ctx(tmp_path))
+    assert log == ["a", "b", "c"], "Kahn's algorithm must order by the inputs/outputs DAG"

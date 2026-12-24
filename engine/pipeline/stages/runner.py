@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import heapq
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -151,6 +152,46 @@ class NullCheckpointStore:
         return None
 
 
+def _kahn_order(stages: Sequence[Stage]) -> list[Stage]:
+    """Order stages by the inputs/outputs DAG (Kahn's algorithm).
+
+    The ready set is a heapq keyed by the stage's original index, so stages with no
+    intra-list dependencies run in their given order and ties stay deterministic.
+    """
+    items = list(stages)
+    n = len(items)
+    produced: list[set[str]] = [set(s.spec.outputs or ()) for s in items]
+    producers: dict[str, list[int]] = {}
+    for i, outs in enumerate(produced):
+        for artifact in outs:
+            producers.setdefault(artifact, []).append(i)
+
+    deps: list[set[int]] = [set() for _ in range(n)]
+    dependents: list[list[int]] = [[] for _ in range(n)]
+    for i, stage in enumerate(items):
+        declared = stage.spec.inputs if stage.spec.inputs is not None else ()
+        for artifact in declared:
+            for producer in producers.get(artifact, ()):
+                if producer != i:
+                    deps[i].add(producer)
+                    dependents[producer].append(i)
+
+    indegree = [len(d) for d in deps]
+    ready = [i for i in range(n) if indegree[i] == 0]
+    heapq.heapify(ready)
+    order: list[int] = []
+    while ready:
+        i = heapq.heappop(ready)
+        order.append(i)
+        for dependent in dependents[i]:
+            indegree[dependent] -= 1
+            if indegree[dependent] == 0:
+                heapq.heappush(ready, dependent)
+    if len(order) != n:  # cycle: fall back to the given order for the remaining stages
+        order.extend(i for i in range(n) if i not in set(order))
+    return [items[i] for i in order]
+
+
 def run_stages(
     stages: Sequence[Stage],
     ctx: StageContext,
@@ -168,6 +209,7 @@ def run_stages(
     abort: threading.Event | None = None,
 ) -> RunManifest:
     manifest = RunManifest(pipeline_profile=pipeline_profile, pipeline_version=pipeline_version, stages=[])
+    stages = _kahn_order(stages)  # deterministic data-flow order over the inputs/outputs DAG
     for stage in stages:
         spec = stage.spec
         cancelled_mid_stage = False

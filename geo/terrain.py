@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 
 from provenance import Provenance, Uncertainty
 from reconstruction.meshing.mesh import MeshData
@@ -88,7 +90,7 @@ def import_elevation_tile_geotiff(
     Raster order is preserved exactly as in the file (row 0 first, as
     written). ``bounds`` is the file-CRS extent (west, south, east, north)
     from the tiepoint and pixel scale, and ``resolution_m`` carries the file
-    cell size in file CRS units (metres for a projected CRS); no
+    cell size in metres; a tile whose CRS is not in metres is refused, as no
     reprojection or unit conversion is performed. Cells equal to the file's
     nodata value, NaN, or non-finite are missing: they stay as written in
     ``elevation`` and are counted by ``grid.missing_cell_count`` -- never
@@ -211,6 +213,15 @@ def import_elevation_tile_geotiff(
                 f"{tile_path}: GeoTIFF does not state an EPSG CRS (GeoKey 2048/3072); "
                 "refusing to invent one"
             )
+        try:
+            metric = all(axis.unit_name == "metre" for axis in CRS.from_epsg(epsg).axis_info[:2])
+        except CRSError:
+            metric = False
+        if not metric:
+            raise ValueError(
+                f"{tile_path}: EPSG:{epsg} is not a known CRS measured in metres (degrees and feet are not "
+                "converted here); reproject the tile to a metric CRS first"
+            )
 
         raw_nodata = tags.get(42113)  # GDAL_NODATA
         if raw_nodata is None:
@@ -332,7 +343,7 @@ def generate_terrain_mesh_from_grid(
     z_coords = np.linspace(min_z, max_z, rows)
 
     # Replace nodata values with minimum valid elevation
-    valid_mask = grid.elevation != grid.nodata
+    valid_mask = np.isfinite(grid.elevation) & (grid.elevation != grid.nodata)
     if not np.any(valid_mask):
         raise ValueError("Elevation grid contains only nodata values")
 

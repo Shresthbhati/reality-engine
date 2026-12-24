@@ -28,6 +28,7 @@ import {
 import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
+import { furnitureRecord, furnitureSurfaces, parseMesh, type FitMesh } from "./furniture-appearance";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
 import { entityDisplay } from "./entity-display";
@@ -261,6 +262,8 @@ export class WorldSceneController {
   private distanceCap = 200;
   private gridCustom = false;
   private shellParts: ShellPart[] = [];
+  /** fitted-furniture mesh uri -> parsed mesh, "loading", or "failed" (the object then stays a block) */
+  private fitCache = new Map<string, FitMesh | "loading" | "failed">();
   /** atlas uri -> loaded texture, "loading", or "failed" (a failed atlas falls back to the flat/striped material) */
   private atlasCache = new Map<string, THREE.Texture | "loading" | "failed">();
   private shellSolid: THREE.Object3D[] = [];
@@ -900,6 +903,85 @@ export class WorldSceneController {
   private disposeAtlases() {
     for (const tex of this.atlasCache.values()) if (tex instanceof THREE.Texture) tex.dispose();
     this.atlasCache.clear();
+    this.fitCache.clear();
+  }
+
+  private fitFor(uri: string): FitMesh | null {
+    const hit = this.fitCache.get(uri);
+    if (hit) return typeof hit === "string" ? null : hit;
+    const url = atlasUrl(uri, this.world?.id);
+    this.fitCache.set(uri, url ? "loading" : "failed");
+    if (!url) return null;
+    fetch(url)
+      .then(async (r) => (r.ok ? parseMesh(await r.arrayBuffer()) : null))
+      .catch(() => null)
+      .then((data) => {
+        if (this.fitCache.get(uri) !== "loading") return; // the world changed meanwhile
+        this.fitCache.set(uri, data ?? "failed");
+        if (!data) console.warn(`[viewer] fitted mesh ${uri} could not be read; the object stays a block`);
+        this.redraw();
+        this.applyEntityDisplay();
+      });
+    return null;
+  }
+
+  private removeFit(mesh: THREE.Mesh) {
+    const u = mesh.userData;
+    for (const face of (u.fitFaces ?? []) as THREE.Mesh[]) {
+      mesh.remove(face);
+      face.geometry.dispose();
+      (face.material as THREE.Material).dispose(); // the atlas itself stays in atlasCache
+    }
+    u.fitFaces = [];
+    if (u.boxGeometry) {
+      mesh.geometry.dispose();
+      mesh.geometry = u.boxGeometry;
+      u.boxGeometry = null;
+    }
+  }
+
+  /**
+   * TX06, Real style only: a fitted object with photos takes its fitted shape (the mesh keeps its own plain material,
+   * which is what shows wherever no photo looked) and the pictures are laid on top of its faces.
+   */
+  private showFit(entityId: string, mesh: THREE.Mesh, want: boolean) {
+    this.removeFit(mesh);
+    const record = want ? furnitureRecord(this.world, entityId) : null;
+    const data = record && this.fitFor(record.meshUri);
+    const surfaces = record && data ? furnitureSurfaces(data, record) : null;
+    if (!surfaces) return;
+    const u = mesh.userData;
+    const home = u.home as THREE.Vector3; // the geometry is in world coordinates, the mesh sits at its box centre
+    const geometry = (positions: number[]) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      g.translate(-home.x, -home.y, -home.z);
+      g.computeVertexNormals();
+      return g;
+    };
+    u.boxGeometry = mesh.geometry;
+    mesh.geometry = geometry(surfaces.plain);
+    const base = mesh.material as THREE.MeshStandardMaterial;
+    for (const f of surfaces.textured) {
+      const map = this.atlasFor({ texture: { uri: f.uri } });
+      if (!map) continue; // still loading or failed: the plain object shows
+      const material = surfaceMaterial("wall", {
+        map, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      }, false) as THREE.MeshStandardMaterial;
+      const g = geometry(f.positions);
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(f.uvs, 2));
+      const face = new THREE.Mesh(g, material);
+      face.receiveShadow = true;
+      face.raycast = () => {}; // picking goes to the object's own shape
+      face.onBeforeRender = () => {
+        // a dimmed object shows only its dimmed plain shape; the selection tint carries over
+        material.colorWrite = material.depthWrite = base.opacity >= 1;
+        material.emissive.copy(base.emissive);
+        material.emissiveIntensity = base.emissiveIntensity;
+      };
+      mesh.add(face);
+      u.fitFaces.push(face);
+    }
   }
 
   private clearSceneLayers() {
@@ -911,6 +993,7 @@ export class WorldSceneController {
     if (this.layers.entities) {
       this.root.remove(this.layers.entities);
       for (const mesh of this.entityMeshes.values()) {
+        this.removeFit(mesh);
         mesh.traverse((child) => {
           if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineSegments) {
             child.geometry.dispose();
@@ -1084,6 +1167,7 @@ export class WorldSceneController {
           (mn[2] + mx[2]) / 2
         );
         mesh.userData = {
+          home: mesh.position.clone(),
           coveredByShell: this.isCoveredByShell(e),
           entityId: e.id,
           entityType: e.type.toLowerCase(),
@@ -1301,7 +1385,7 @@ export class WorldSceneController {
    * overlay) and in which of the solid / edge objects are visible.
    */
   /** The loaded atlas for a part, or null while loading / after a failure (then the part uses its flat/striped fallback). */
-  private atlasFor(part: ShellPart): THREE.Texture | null {
+  private atlasFor(part: { texture?: { uri: string } }): THREE.Texture | null {
     const uri = part.texture?.uri;
     if (!uri) return null;
     const hit = this.atlasCache.get(uri);
@@ -2150,6 +2234,7 @@ export class WorldSceneController {
       const block = show === "bounds" && (mode === "realistic" || mode === "clay");
       mat.visible = show !== "hidden"; // the mesh itself stays as an invisible picking proxy
       mesh.children.forEach((c) => { c.visible = show !== "hidden" && !block; });
+      this.showFit(eid, mesh, block && mode === "realistic" && !this.layerVisibility.uncertainty);
       if (block === !!u.block) continue;
       u.block = block;
       // neutral, unless the uncertainty layer is colouring by confidence

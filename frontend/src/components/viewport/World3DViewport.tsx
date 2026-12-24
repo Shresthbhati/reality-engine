@@ -62,6 +62,7 @@ import type {
   WorldIR,
 } from "@/types/worldir";
 import { legendFor } from "@/lib/viewport/room-shell-model";
+import { furnitureRecord } from "@/lib/viewport/furniture-appearance";
 import { sameView, type FocusLink, type ViewFocus } from "@/lib/viewport/linked-camera";
 import { focusFromPose, poseFromFocus } from "@/lib/viewport/split-model";
 import { outdoorSummary } from "@/lib/viewport/outdoor-model";
@@ -1447,7 +1448,9 @@ export default function World3DViewport({
     if (controller) setHasBlocks(controller.hasBlocks());
   }, [mode, layers, world, points, cameras, mesh, structurePoints, unplaced, hiddenEntityIds]);
 
-  const legend = hasModes ? legendFor(viewModeToRender(mode), hasBlocks).filter((item) => hasShell || !item.hatch) : [];
+  // from the record, not from what has loaded: the line must be there as soon as a picture can appear
+  const hasPhotoShapes = Object.keys(world?.entities ?? {}).some((id) => furnitureRecord(world, id));
+  const legend = hasModes ? legendFor(viewModeToRender(mode), hasBlocks, hasPhotoShapes).filter((item) => hasShell || !item.hatch) : [];
 
   return (
     <div className="flex h-full w-full select-none flex-col overflow-hidden bg-[var(--bg-base)]">

@@ -370,7 +370,11 @@ class Material:
 
 @dataclass
 class Geometry:
-    """3D geometry representation."""
+    """3D geometry representation.
+
+    bounds_min / bounds_max, and the vertices and points behind data_uri, are in WORLD coordinates. Entity.transform
+    position is where the producer says the thing is (usually its centre); it is never added to them.
+    """
     id: str = field(default_factory=lambda: f"geom-{uuid4()}")
     type: GeometryType = GeometryType.UNKNOWN
     lod_level: int = 0  # Level of detail (0=coarse, higher=detail)

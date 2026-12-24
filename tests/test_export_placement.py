@@ -103,13 +103,16 @@ def read_centre(fmt, content):
     if fmt == "ifc":
         import ifcopenshell
         import ifcopenshell.geom
+        import ifcopenshell.util.unit
 
         model = ifcopenshell.file.from_string(content.decode("utf-8"))
         settings = ifcopenshell.geom.settings()
         settings.set("use-world-coords", True)
         (element,) = [e for e in model.by_type("IfcElement") if e.Representation]
         verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
-        return centre_of([verts[i:i + 3] for i in range(0, len(verts), 3)])
+        # back to the numbers written in the file: whether the declared length unit is right is not placement
+        scale = ifcopenshell.util.unit.calculate_unit_scale(model)
+        return centre_of([[v / scale for v in verts[i:i + 3]] for i in range(0, len(verts), 3)])
     if fmt == "geojson":
         (feature,) = json.loads(content)["features"]
         x, y = centre_of(feature["geometry"]["coordinates"][0])

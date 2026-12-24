@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Layers, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import type { WorldIR } from "@/types/worldir";
 import { buildFloorPlan, type FloorPlanItem } from "@/lib/studio/floor-plan-model";
+import type { FocusLink, ViewFocus } from "@/lib/viewport/linked-camera";
 
 interface FloorPlanViewProps {
   world: WorldIR | null;
@@ -14,6 +15,8 @@ interface FloorPlanViewProps {
   storeyId?: string | null;
   onStoreyChange?: (id: string | null) => void;
   hiddenEntityIds?: ReadonlySet<string>;
+  /** follow, and lead, the view the other panes show */
+  link?: FocusLink;
 }
 
 const KIND_STYLE: Record<FloorPlanItem["kind"], { fill: string; stroke: string; strokeWidth: number }> = {
@@ -34,12 +37,16 @@ export default function FloorPlanView({
   storeyId: storeyIdProp,
   onStoreyChange,
   hiddenEntityIds,
+  link,
 }: FloorPlanViewProps) {
   const [internalStoreyId, setInternalStoreyId] = useState<string | null>(null);
   const storeyId = storeyIdProp !== undefined ? storeyIdProp : internalStoreyId;
   const setStoreyId = onStoreyChange ?? setInternalStoreyId;
   const [zoom, setZoom] = useState(1);
   const [hoverCoord, setHoverCoord] = useState<{ x: number; z: number } | null>(null);
+  const [focus, setFocus] = useState<ViewFocus | null>(() => link?.focus ?? null);
+  useEffect(() => link?.join("plan", setFocus), [link]);
+  const drawing = useRef<SVGGElement>(null);
 
   const plan = useMemo(() => buildFloorPlan(world, storeyId), [world, storeyId]);
   const visibleItems = useMemo(
@@ -65,10 +72,17 @@ export default function FloorPlanView({
   const pad = Math.max((plan.bounds.maxX - plan.bounds.minX) * 0.1, (plan.bounds.maxZ - plan.bounds.minZ) * 0.1, 0.5);
   const baseW = plan.bounds.maxX - plan.bounds.minX + pad * 2;
   const baseH = plan.bounds.maxZ - plan.bounds.minZ + pad * 2;
-  const viewW = baseW / zoom;
-  const viewH = baseH / zoom;
-  const cx = (plan.bounds.minX + plan.bounds.maxX) / 2;
-  const cz = (plan.bounds.minZ + plan.bounds.maxZ) / 2;
+  // a shared focus fixes the width shown: a flat viewBox makes "meet" fit the width, whatever the pane's height
+  const viewW = focus ? focus.widthM : baseW / zoom;
+  const viewH = focus ? focus.widthM / 100 : baseH / zoom;
+  const cx = focus ? focus.x : (plan.bounds.minX + plan.bounds.maxX) / 2;
+  const cz = focus ? focus.z : (plan.bounds.minZ + plan.bounds.maxZ) / 2;
+  const zoomBy = (factor: number) => {
+    if (!focus) return setZoom((z) => Math.min(8, Math.max(0.5, z * factor)));
+    const next = { ...focus, widthM: focus.widthM / factor };
+    setFocus(next);
+    link?.send("plan", next);
+  };
   const vx = cx - viewW / 2;
   const vz = cz - viewH / 2;
 
@@ -109,7 +123,7 @@ export default function FloorPlanView({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(8, z * 1.25))}
+            onClick={() => zoomBy(1.25)}
             aria-label="Zoom in floor plan"
             className="rounded border border-[var(--border)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
@@ -117,7 +131,7 @@ export default function FloorPlanView({
           </button>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}
+            onClick={() => zoomBy(1 / 1.25)}
             aria-label="Zoom out floor plan"
             className="rounded border border-[var(--border)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
@@ -125,7 +139,7 @@ export default function FloorPlanView({
           </button>
           <button
             type="button"
-            onClick={() => setZoom(1)}
+            onClick={() => { setFocus(null); setZoom(1); }}
             aria-label="Reset floor plan zoom"
             className="rounded border border-[var(--border)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
@@ -141,13 +155,14 @@ export default function FloorPlanView({
           viewBox={`${vx} ${vz} ${viewW} ${viewH}`}
           preserveAspectRatio="xMidYMid meet"
           onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const nx = (e.clientX - rect.left) / rect.width;
-            const nz = (e.clientY - rect.top) / rect.height;
-            setHoverCoord({ x: vx + nx * viewW, z: vz + nz * viewH });
+            const matrix = drawing.current?.getScreenCTM();
+            if (!matrix) return;
+            const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+            setHoverCoord({ x: at.x, z: at.y });
           }}
           onMouseLeave={() => setHoverCoord(null)}
         >
+          <g ref={drawing} transform={focus ? `rotate(${-focus.bearingDeg} ${cx} ${cz})` : undefined}>
           {visibleItems.map((item) => {
             const st = KIND_STYLE[item.kind];
             const selected = item.id === selectedEntityId;
@@ -186,6 +201,7 @@ export default function FloorPlanView({
               </g>
             );
           })}
+          </g>
         </svg>
 
         {hoverCoord && (

@@ -3849,6 +3849,7 @@ export class WorldSceneController {
     this.lighting.dispose();
     this.controls.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss(); // layouts mount and drop scenes: free the context, do not wait for collection
     if (this.renderer.domElement.parentElement) {
       this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
     }

@@ -43,13 +43,18 @@ function Row({ label, levels }: { label: string; levels: PlaceLevel[] }) {
 }
 
 /** A position is set on a site's page (AnchorMapPanel): the site holding this world, else the list of sites. */
-async function sitePage(worldId: string): Promise<string> {
+export async function sitePage(worldId: string): Promise<string> {
+  const site = await findWorldSite(worldId);
+  return site ? `/sites/${encodeURIComponent(site.id)}` : "/sites";
+}
+
+/** The site holding this world; null when none does or the sites cannot be read (their list page says why). */
+export async function findWorldSite(worldId: string) {
   try {
     const sites = await Promise.all((await listSites()).filter((s) => s.placement_count > 0).map((s) => getSite(s.id)));
-    const site = sites.find((s) => s.placements.some((p) => p.world_id === worldId));
-    return site ? `/sites/${encodeURIComponent(site.id)}` : "/sites";
+    return sites.find((s) => s.placements.some((p) => p.world_id === worldId)) ?? null;
   } catch {
-    return "/sites"; // the list page says itself what could not be loaded
+    return null;
   }
 }
 

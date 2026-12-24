@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Box, Columns2, Download, ImagePlus, LayoutGrid, Map as MapIcon, Redo2, Share2, Undo2 } from "lucide-react";
+import { Box, Columns2, Download, ImagePlus, LayoutGrid, Map as MapIcon, MapPinned, Redo2, Share2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/lib/api/hooks";
 import { listProposals } from "@/lib/api/proposals";
@@ -12,12 +12,13 @@ import type { WorldIR } from "@/types/worldir";
 import type { PeerPresence } from "@/lib/studio/collab-presence-model";
 import { useStudioStore, type StudioMode } from "@/lib/workspace/studio-store";
 
-type View = "3d" | "plan" | "split" | "map";
+type View = "3d" | "plan" | "split" | "map" | "map3d";
 const VIEWS = [
   ["3d", "3D Studio", Box],
   ["plan", "2D Plan", LayoutGrid],
-  ["split", "3D + 2D", Columns2],
+  ["split", "Plan + 3D", Columns2],
   ["map", "Map", MapIcon],
+  ["map3d", "Map + 3D", MapPinned],
 ] as const;
 const MODES: [StudioMode, string][] = [["inspect", "Inspect"], ["edit", "Edit"], ["review", "Review"]];
 

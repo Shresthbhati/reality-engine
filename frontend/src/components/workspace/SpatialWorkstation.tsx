@@ -27,7 +27,8 @@ import { activeMultiSelection, keepOnSelect } from "@/lib/api/multi-selection-mo
 import ReconstructionQualityModal from "@/components/studio/ReconstructionQualityModal";
 import FloorPlanView from "@/components/viewport/FloorPlanView";
 import type { WorldIR } from "@/types/worldir";
-import MapPlotView from "@/components/map/MapPlotView";
+import SplitView from "@/components/studio/SplitView";
+import { createFocusLink } from "@/lib/viewport/linked-camera";
 import {
   useWorlds,
   useSessions,
@@ -125,7 +126,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map">("3d");
+  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map" | "map3d">("3d");
   const diffModalOpen = tool === "version-diff";
   const qualityModalOpen = tool === "quality";
   const constructionModalOpen = tool === "construction";
@@ -164,6 +165,10 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
   const [savedVersionBadge, setSavedVersionBadge] = useState<string | null>(null);
+
+  // one shared view per world: another world's focus would point at the wrong place
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const focusLink = useMemo(() => createFocusLink(), [worldId]);
 
   // Live reconstruction status: polls while the engine works. Geometry is
   // refetched whenever a NEW current version lands (modelVersionKey below).
@@ -519,6 +524,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         setViewMode("split");
       } else if (e.key === "4") {
         setViewMode("map");
+      } else if (e.key === "5") {
+        setViewMode("map3d");
       } else if (e.key.toLowerCase() === "q" && !e.ctrlKey && !e.metaKey) {
         dispatch(useStudioStore.getState().drawer === "quality" ? { type: "closeDrawer" } : { type: "openDrawer", tool: "quality" });
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -736,8 +743,18 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       mainHidden={!showCentre}
       main={
         <>
-          {viewMode === "3d" ? (
-            <World3DViewport
+          <SplitView
+            key={worldId}
+            layout={viewMode}
+            link={focusLink}
+            worldId={worldId}
+            world={evidenceView?.world ?? activeWorldIR}
+            ownPosition={currentWorldRow ?? null}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={handleSelectEntity}
+            three={
+                <World3DViewport
+                  focusLink={focusLink}
               world={evidenceView?.world ?? activeWorldIR}
               points={evidenceView ? null : activePoints}
               cameras={evidenceView ? null : activeCameras}
@@ -760,77 +777,24 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               worldId={worldId || null}
               onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
             />
-          ) : viewMode === "plan" ? (
-            <FloorPlanView
-              world={evidenceView?.world ?? activeWorldIR}
-              selectedEntityId={selectedEntityId}
-              onSelectEntity={handleSelectEntity}
-              hoveredEntityId={hoveredEntityId}
-              onHoverEntity={setHoveredEntityId}
-              storeyId={selectedStoreyId}
-              onStoreyChange={setSelectedStoreyId}
-              hiddenEntityIds={hiddenIds}
-            />
-          ) : viewMode === "split" ? (
-            <div className="grid h-full w-full grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x lg:divide-y-0" data-testid="split-3d-2d-view">
-              <div className="relative h-full min-h-0 overflow-hidden">
-                <World3DViewport
-                  world={evidenceView?.world ?? activeWorldIR}
-                  points={evidenceView ? null : activePoints}
-                  cameras={evidenceView ? null : activeCameras}
-                  mesh={evidenceView ? null : activeMesh}
-                  structurePoints={structurePoints}
-                  captureQuality={captureQuality}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={handleSelectEntity}
-                  selectedEntityIds={selectedEntityIds}
-                  onSelectEntities={handleSelectEntities}
-                  highlightedEvidenceId={selectedEvidenceId}
-                  onSelectEvidence={setSelectedEvidenceId}
-                  queryMatchingIds={queryMatchingIds}
-                  hiddenEntityIds={hiddenIds}
-                  activeStoreyId={selectedStoreyId ?? undefined}
-                  onSelectStorey={setSelectedStoreyId}
-                  isLoading={isIrLoading}
-                  hasNoWorldData={!has3DContent}
-                  onMeasurementChange={setMeasurement}
-                  worldId={worldId || null}
-                  onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
-                />
-              </div>
-              <div className="relative h-full min-h-0 overflow-hidden">
-                <FloorPlanView
-                  world={evidenceView?.world ?? activeWorldIR}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={(id) => {
-                    handleSelectEntity(id);
-                    handleFrameEntity(id);
-                  }}
-                  hoveredEntityId={hoveredEntityId}
-                  onHoverEntity={setHoveredEntityId}
-                  storeyId={selectedStoreyId}
-                  onStoreyChange={setSelectedStoreyId}
-                  hiddenEntityIds={hiddenIds}
-                />
-              </div>
-            </div>
-          ) : (
-            <MapPlotView
-              worldId={worldId}
-              worldName={currentWorldRow?.name}
-              world={activeWorldIR}
-              cameras={activeCameras}
-              worldLat={currentWorldRow?.lat ?? null}
-              worldLng={currentWorldRow?.lng ?? null}
-              sessions={sessions}
-              evidence={evidence}
-              selectedEntityId={selectedEntityId}
-              onSelectEntity={handleSelectEntity}
-              selectedEvidenceId={selectedEvidenceId}
-              onSelectEvidence={setSelectedEvidenceId}
-              onOpen3D={() => setViewMode("3d")}
-            />
-          )}
+            }
+            plan={
+              <FloorPlanView
+                link={focusLink}
+                world={evidenceView?.world ?? activeWorldIR}
+                selectedEntityId={selectedEntityId}
+                onSelectEntity={(id) => {
+                  handleSelectEntity(id);
+                  handleFrameEntity(id);
+                }}
+                hoveredEntityId={hoveredEntityId}
+                onHoverEntity={setHoveredEntityId}
+                storeyId={selectedStoreyId}
+                onStoreyChange={setSelectedStoreyId}
+                hiddenEntityIds={hiddenIds}
+              />
+            }
+          />
 
           {!has3DContent && viewMode === "3d" && (
             <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />

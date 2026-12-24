@@ -62,6 +62,8 @@ import type {
   WorldIR,
 } from "@/types/worldir";
 import { legendFor } from "@/lib/viewport/room-shell-model";
+import { sameView, type FocusLink, type ViewFocus } from "@/lib/viewport/linked-camera";
+import { focusFromPose, poseFromFocus } from "@/lib/viewport/split-model";
 import { outdoorSummary } from "@/lib/viewport/outdoor-model";
 import {
   VIEW_MODES,
@@ -155,6 +157,8 @@ const NO_SHELL_REASON =
 const PANEL = { background: "var(--bg-surface)", border: "1px solid var(--border)" } as const;
 
 interface World3DViewportProps {
+  /** share this camera's view with the other panes of a split view */
+  focusLink?: FocusLink;
   /** Engineer overlays (stats, layer toggles, compass, empty/failed explanations). Default on; Simple mode turns it off. */
   chrome?: boolean;
   /** Layer visibility the scene starts with (merged over the defaults). */
@@ -264,6 +268,7 @@ export default function World3DViewport({
   initialLayers = null,
   bandOverlay = null,
   frameSignal = 0,
+  focusLink,
 }: World3DViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<WorldSceneController | null>(null);
@@ -301,6 +306,40 @@ export default function World3DViewport({
   const [outdoorInfo, setOutdoorInfo] = useState<{ summary: string; total: number; imported: number; generated: number; skipped: number } | null>(null);
   // the view modes apply to the room shell AND to map-imported / generated outdoor parts
   const hasModes = hasShell || outdoorInfo !== null;
+
+  // Linked panes. The camera is read four times a second (no render loop): every way of moving it is covered.
+  const hasWorld = Boolean(world);
+  useEffect(() => {
+    if (!focusLink || !hasWorld) return;
+    let last: ViewFocus | null = null;
+    let ticks = 0;
+    const aspect = () => {
+      const el = containerRef.current;
+      return el?.clientHeight ? el.clientWidth / el.clientHeight : 1;
+    };
+    const apply = (focus: ViewFocus) => {
+      const controller = controllerRef.current;
+      if (!controller || ticks < 2) return;
+      const pose = poseFromFocus(focus, controller.getCameraPose(), aspect());
+      controller.flyToBookmark(pose.position, pose.target, false);
+      last = focusFromPose(controller.getCameraPose(), aspect());
+    };
+    const leave = focusLink.join("3d", apply);
+    const timer = setInterval(() => {
+      const controller = controllerRef.current;
+      // half a second for the first framing animation to end before the shared view takes over
+      if (!controller || ++ticks < 2) return;
+      if (ticks === 2 && focusLink.focus) return apply(focusLink.focus);
+      const now = focusFromPose(controller.getCameraPose(), aspect());
+      if (last && sameView(now, last)) return;
+      last = now;
+      focusLink.send("3d", now);
+    }, 250);
+    return () => {
+      clearInterval(timer);
+      leave();
+    };
+  }, [focusLink, hasWorld]);
   const [tool, setTool] = useState<PointerTool>("select");
   const [gizmoMode, setGizmoMode] = useState<TransformGizmoMode>("translate");
   const [snapConfig, setSnapConfig] = useState<SnapConfig>(DEFAULT_SNAP_CONFIG);

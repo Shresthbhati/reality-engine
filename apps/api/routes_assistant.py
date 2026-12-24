@@ -25,7 +25,7 @@ from apps.api import worldstore_service
 from apps.api.auth import AuthContext, get_auth_context
 from apps.api.db import get_db
 from apps.api.tenancy import world_scope
-from apps.api.models import Base, World, WorldMeasurement, WorldVersion, new_id, utcnow
+from apps.api.models import Base, World, WorldMeasurement, new_id, utcnow
 from apps.api.routes_procedural import (
     _BUILDERS, _PATCH_FIX, ApartmentPatch, BuildingPatch, CityPatch, CorridorPatch, DistrictPatch, RoomPatch,
     _find_spec, _generate_and_commit,
@@ -321,9 +321,7 @@ async def confirm(world_id: str, body: ConfirmIn, db: AsyncSession = Depends(get
         worldir.id = world_id
         inverse = apply_command(worldir, command, entity_id, params)
         desc = f"Agent: {command} {entity_id}"
-        version_id = await commit_edit(db, world_id, worldir, base, desc)
         record = dict(cmd_type=command, entity_id=entity_id, params=params, inverse_params=inverse)
-        added = [entity_id] if command == "create" else []
     else:
         stats: dict = {}
         gen = _gen_for(op, stats)
@@ -334,14 +332,20 @@ async def confirm(world_id: str, body: ConfirmIn, db: AsyncSession = Depends(get
             return gen(current)
 
         verb = "updated" if op["op"] == "update_generated" else "deleted"
-        result = await _generate_and_commit(db, w, world_id, op["kind"], op["name"], on_base, verb=verb)
-        version_id, added = result["version_id"], result["entity_ids_added"]
         desc = f"Agent: {verb} {op['kind']} {op['name']}"
-        await db.execute(update(WorldVersion).where(WorldVersion.id == version_id).values(label=desc))
         record = dict(cmd_type=op["op"], entity_id=op["name"][:128], params=op, inverse_params={})
 
-    await db.execute(update(AssistantPlan).where(AssistantPlan.id == plan_id).values(result_version_id=version_id))
-    await record_command(db, w, description=desc, before=base, after=version_id, **record)
+    async def history(version_id):  # committed together with the new version, or not at all
+        await db.execute(update(AssistantPlan).where(AssistantPlan.id == plan_id).values(result_version_id=version_id))
+        await record_command(db, w, description=desc, before=base, after=version_id, **record)
+
+    if op["op"] == "entity_command":
+        version_id = await commit_edit(db, world_id, worldir, base, desc, before_commit=history)
+        added = [entity_id] if command == "create" else []
+    else:
+        result = await _generate_and_commit(db, w, world_id, op["kind"], op["name"], on_base, verb=verb,
+                                            label=desc, before_commit=history)
+        version_id, added = result["version_id"], result["entity_ids_added"]
     return {"plan_id": plan_id, "status": "confirmed", "version_id": version_id,
             "entity_ids_added": added, "preview": preview}
 

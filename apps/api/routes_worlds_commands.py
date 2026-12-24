@@ -222,7 +222,7 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
 
 async def record_command(db: AsyncSession, w: World, *, cmd_type: str, entity_id: str, description: str,
                          params: dict, inverse_params: dict, before: str | None, after: str) -> WorldEditCommand:
-    """Add one edit to the world's undo history and commit."""
+    """Add one edit to the world's undo history; the caller commits (see commit_edit's before_commit)."""
     seq = (await db.execute(
         select(func.max(WorldEditCommand.sequence)).where(WorldEditCommand.world_id == w.id))).scalar() or 0
     record = WorldEditCommand(
@@ -231,22 +231,36 @@ async def record_command(db: AsyncSession, w: World, *, cmd_type: str, entity_id
         version_id_after=after, undone=False, sequence=seq + 1, created_at=utcnow(),
     )
     db.add(record)
-    await db.commit()
     return record
 
 
-async def commit_edit(db: AsyncSession, world_id: str, worldir: WorldIR, base: str | None, label: str) -> str:
+async def commit_edit(db: AsyncSession, world_id: str, worldir: WorldIR, base: str | None, label: str,
+                      before_commit=None) -> str:
     """Save `worldir` as a new version only if HEAD is still `base` (atomic, in commit_version)."""
     parent = await db.get(WorldVersion, base) if base else None
     try:
         row = await wss.commit_version(db, world_id=world_id, world=worldir, parent=base,
-                                       expect_parent=base, label=label,
+                                       expect_parent=base, label=label, before_commit=before_commit,
                                        source_session_ids=list(parent.source_session_ids or []) if parent else [])
     except wss.ConcurrentModificationError:
         await db.rollback()
         raise HTTPException(409, "the world changed while this edit was being applied; "
                                  "propose the edit again") from None
     return row.id
+
+
+def _unedit(current: dict, old: dict, new: dict) -> dict:
+    """`current` with what one edit changed (old -> new) put back; anything changed again since then stays."""
+    result = dict(current)
+    for key in {*current, *old, *new}:
+        if key == "custom_properties":
+            result[key] = _unedit(current.get(key) or {}, old.get(key) or {}, new.get(key) or {})
+        elif current.get(key) == new.get(key):
+            if key in old:
+                result[key] = old[key]
+            else:
+                result.pop(key, None)
+    return result
 
 
 @commands_router.post("/{world_id}/commands", status_code=201)
@@ -276,9 +290,15 @@ async def execute_world_command(
     base = w.current_version_id
     inverse_params = apply_command(worldir, cmd_type, entity_id, body.params)
     desc = body.description or f"{cmd_type.capitalize()} {entity_id}"
-    version_id = await commit_edit(db, world_id, worldir, base, desc)
-    record = await record_command(db, w, cmd_type=cmd_type, entity_id=entity_id, description=desc,
-                                  params=body.params, inverse_params=inverse_params, before=base, after=version_id)
+    records: list[WorldEditCommand] = []
+
+    async def history(version_id):
+        records.append(await record_command(db, w, cmd_type=cmd_type, entity_id=entity_id, description=desc,
+                                            params=body.params, inverse_params=inverse_params,
+                                            before=base, after=version_id))
+
+    version_id = await commit_edit(db, world_id, worldir, base, desc, before_commit=history)
+    record = records[0]
 
     return {
         "command_id": record.id,
@@ -345,7 +365,13 @@ async def undo_world_command(
             for mid in ent.material_ids:
                 worldir.materials.pop(mid, None)
     elif inv.get("entity"):
-        worldir.entities[cmd.entity_id] = Entity.from_dict(inv["entity"])
+        ent = worldir.entities.get(cmd.entity_id)
+        made = wss.load_worldir_from_store(w, cmd.version_id_after)
+        new = made.entities.get(cmd.entity_id) if made else None
+        old = inv["entity"]
+        if ent is not None and new is not None:
+            old = _unedit(ent.to_dict(), old, new.to_dict())
+        worldir.entities[cmd.entity_id] = Entity.from_dict(old)
     else:  # records written before the whole entity was stored
         ent = worldir.entities.get(cmd.entity_id)
         if ent:
@@ -428,18 +454,15 @@ async def redo_world_command(
 
     if cmd.command_type.endswith("_generated"):
         raise HTTPException(409, "an undone room or building edit cannot be redone; propose it again")
+    base = w.current_version_id
     cmd.inverse_params = apply_command(worldir, cmd.command_type.lower(), cmd.entity_id, cmd.params or {})
-
-    vrow = await wss.commit_version(
-        db,
-        world_id=w.id,
-        world=worldir,
-        parent=w.current_version_id,
-        label=f"Redo: {cmd.description}",
-    )
-
     cmd.undone = False
     cmd.undone_at = None
+
+    async def history(version_id):  # undo compares against the versions around the edit as last applied
+        cmd.version_id_before, cmd.version_id_after = base, version_id
+
+    version_id = await commit_edit(db, world_id, worldir, base, f"Redo: {cmd.description}", before_commit=history)
     await db.commit()
 
     return {
@@ -448,7 +471,7 @@ async def redo_world_command(
         "command_type": cmd.command_type,
         "entity_id": cmd.entity_id,
         "sequence": cmd.sequence,
-        "current_version_id": vrow.id,
+        "current_version_id": version_id,
         "description": f"Redo: {cmd.description}",
     }
 

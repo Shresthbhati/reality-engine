@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   entityKind, displayName, kindLabel, primaryDimensionRows, dimensionTooltip, roomFacts, hostedOpeningIds,
   openingHostId, materialSwatches, colourName, countWorld, describeWorldCounts, scaleSentence, unitText, fmtValue,
@@ -125,4 +126,22 @@ test("geometryUnitContext respects length_units=sfm_gauge and is_physically_metr
   assert.equal(metric.isMetric, true);
   assert.equal(metric.unitLabel, "m");
   assert.equal(metric.volumeLabel, "m³");
+});
+
+const src = (p: string) => readFileSync(new URL(`../../src/components/inspector/${p}`, import.meta.url), "utf8");
+const holds = (file: string, marks: string[]) => {
+  const s = src(file);
+  assert.ok(s.split("\n").length <= 600, `${file} is over 600 lines`);
+  for (const m of marks) assert.ok(s.includes(m), `${file} lost "${m}"`);
+};
+
+test("Properties and Measurements tabs own their sections", () => {
+  holds("tabs/PropertiesTab.tsx", ["extract-asset-card", "InspectorAttributes", "InspectorContainerInterior", "ChipGroup", "MaterialCards", "Spatial Topology Graph", "inspector-details", "Coordinate frame"]);
+  holds("tabs/MeasurementsTab.tsx", ["DimensionRows", "Every recorded dimension", "Geometry & Bounds", "Representations", "Its 3D box measures"]);
+});
+
+test("four real tabs with arrow keys, and a header that shows size and photo count", () => {
+  const s = src("AdaptiveInspector.tsx");
+  for (const m of ['role="tablist"', 'role="tab"', "ArrowRight", "ArrowLeft", "tabIndex={tab === t.id ? 0 : -1}", "inspector-main-size", "inspector-photo-count",
+    'label: "Properties"', 'label: "Evidence"', 'label: "Measurements"', 'label: "Issues"']) assert.ok(s.includes(m), `missing ${m}`);
 });

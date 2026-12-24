@@ -141,24 +141,26 @@ export function InspectorContainerInterior({
         )}
 
         {/* User stated contents */}
-        {userStated && !editing && (
+        {userStated && !(editing && onCommitCorrection) && (
           <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
               <span>Stated items:</span>
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Edit2 className="h-3 w-3" /> Edit
-              </button>
+              {onCommitCorrection && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Edit2 className="h-3 w-3" /> Edit
+                </button>
+              )}
             </div>
             <p className="font-medium text-[var(--text-primary)]">{userStated}</p>
           </div>
         )}
 
         {/* Editor form */}
-        {editing && (
+        {editing && onCommitCorrection && (
           <div className="space-y-2 rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-2.5">
             <label htmlFor="user-stated-input" className="block text-[11px] text-[var(--text-tertiary)]">
               State known contents:

@@ -9,7 +9,6 @@ import {
   Ruler,
   ShieldAlert,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import {
   type BeamDeflectionReport,
@@ -31,7 +30,6 @@ export interface SurfaceQualityPanelProps {
   onSelectBeam?: (beam: BeamDeflectionReport) => void;
   onRefreshQuality?: () => void;
   onDownloadCertificate?: () => void;
-  onClose: () => void;
   isLoading?: boolean;
   className?: string;
 }
@@ -45,7 +43,6 @@ export function SurfaceQualityPanel({
   onSelectBeam,
   onRefreshQuality,
   onDownloadCertificate,
-  onClose,
   isLoading = false,
   className = "",
 }: SurfaceQualityPanelProps) {
@@ -59,7 +56,7 @@ export function SurfaceQualityPanel({
 
   return (
     <div
-      className={`fixed top-16 right-4 w-96 max-h-[calc(100vh-5rem)] bg-panel border border-border rounded-xl shadow-2xl flex flex-col z-30 overflow-hidden backdrop-blur-md ${className}`}
+      className={`flex h-full flex-col overflow-hidden ${className}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface/50">
@@ -83,12 +80,6 @@ export function SurfaceQualityPanel({
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
             </button>
           )}
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-md hover:bg-surface text-muted-fg hover:text-fg transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 

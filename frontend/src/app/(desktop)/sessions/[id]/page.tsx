@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Map, FileText } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import StateBlock, { RefreshRetryBlock } from "@/components/ui/StateBlock";
 import StatusBadge from "@/components/ui/StatusBadge";
 import SessionTimeline from "@/components/ui/SessionTimeline";
 import { getSession, listEvidence, isApiError, unsupportedForAnalysis } from "@/lib/api";
@@ -16,8 +17,24 @@ export default async function SessionDetailPage({
 }) {
   const { id } = await params;
   let session;
-  try { session = (await getSession(id)).row; }
-  catch (e) { if (isApiError(e) && e.code === "not_found") notFound(); throw e; }
+  let sessionError: string | null = null;
+  try {
+    session = (await getSession(id)).row;
+  } catch (e) {
+    if (isApiError(e) && e.code === "not_found") notFound();
+    sessionError = isApiError(e) ? e.describe() : (e as Error).message;
+  }
+
+  if (sessionError || !session) {
+    return (
+      <div className="flex flex-col h-full">
+        <PageHeader title="Session" />
+        <div className="mx-6 mt-4">
+          <RefreshRetryBlock title="Couldn't load session." loadingTitle="Loading session…" reason={sessionError ?? undefined} />
+        </div>
+      </div>
+    );
+  }
 
   let evidenceList: { id: string; name: string; type: string; processingState?: string }[] = [];
   let evidenceError: string | null = null;
@@ -92,7 +109,7 @@ export default async function SessionDetailPage({
           </InfoSection>
 
           <InfoSection title="Evidence">
-            <InfoRow label="Items" value={String(evidenceList.length)} />
+            <InfoRow label="Items" value={evidenceError ? "Unavailable" : String(evidenceList.length)} />
           </InfoSection>
         </aside>
       </div>
@@ -111,10 +128,10 @@ export default async function SessionDetailPage({
         <h3 className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: "var(--text-tertiary)" }}>
           Evidence
         </h3>
-        {evidenceList.length === 0 || evidenceError ? (
-          <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
-            {evidenceError ?? "No Evidence recorded for this Session."}
-          </p>
+        {evidenceError ? (
+          <RefreshRetryBlock title="Couldn't load evidence." loadingTitle="Loading evidence…" reason={evidenceError} />
+        ) : evidenceList.length === 0 ? (
+          <StateBlock kind="empty" title="No evidence yet." />
         ) : (
           <div className="flex flex-col gap-1.5">
             {evidenceList.map((e) => (
@@ -188,7 +205,12 @@ export default async function SessionDetailPage({
         <h3 className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: "var(--text-tertiary)" }}>
           Provenance
         </h3>
-        <ProvenanceChain evidenceCount={evidenceList.length} analysisCount={analysis.length} resultCount={results.length} />
+        {evidenceError ? (
+          // A chain without its Evidence step would read as "there is none".
+          <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>Unavailable</p>
+        ) : (
+          <ProvenanceChain evidenceCount={evidenceList.length} analysisCount={analysis.length} resultCount={results.length} />
+        )}
       </div>
     </div>
   );

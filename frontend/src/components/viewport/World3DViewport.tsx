@@ -117,16 +117,11 @@ import {
   fetchTemporalCompare,
 } from "@/lib/api/temporal";
 
-import dynamic from "next/dynamic";
-// Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
-const ClashDetectionPanel = dynamic(() => import("@/components/studio/ClashDetectionPanel").then((m) => m.ClashDetectionPanel), { ssr: false });
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
-import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-const SectionDrawingModal = dynamic(() => import("@/components/studio/SectionDrawingModal").then((m) => m.SectionDrawingModal), { ssr: false });
-const TakeoffScheduleModal = dynamic(() => import("@/components/studio/TakeoffScheduleModal").then((m) => m.TakeoffScheduleModal), { ssr: false });
-const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
-const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
+// Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel, MepTopologyPanel } from "@/components/studio/AnalyzeDrawer";
+import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
 import type { PeerPresence, SpatialMarkup, MarkupTrade, MarkupStatus } from "@/lib/studio/collab-presence-model";
@@ -136,7 +131,6 @@ import {
   createSpatialMarkup,
   deleteSpatialMarkup,
 } from "@/lib/api/collab";
-const MepTopologyPanel = dynamic(() => import("@/components/studio/MepTopologyPanel").then((m) => m.MepTopologyPanel), { ssr: false });
 import type { MepFacilityTopology, MepSegment } from "@/lib/studio/mep-topology-model";
 import {
   fetchMepTopology,
@@ -385,15 +379,30 @@ export default function World3DViewport({
     }
   }, [world]);
 
+  // The Analyze drawer: the studio store holds which tool is open, this component holds the tool's data.
+  const drawer = useStudioStore((s) => s.drawer);
+  const openDrawer = useCallback((tool: Exclude<DrawerTool, null>) => useStudioStore.getState().dispatch({ type: "openDrawer", tool }), []);
+  /** Opens `tool`, or closes it when it is already open; returns whether it is now open. */
+  const toggleDrawer = useCallback((tool: Exclude<DrawerTool, null>) => {
+    const { drawer: current, dispatch } = useStudioStore.getState();
+    dispatch(current === tool ? { type: "closeDrawer" } : { type: "openDrawer", tool });
+    return current !== tool;
+  }, []);
+  // Leaving the 3D view drops these tools' data, so their drawer closes with it.
+  useEffect(() => () => {
+    const { drawer: current, dispatch } = useStudioStore.getState();
+    const mine: DrawerTool[] = ["drawings", "quantities", "clash", "life-safety", "thermal", "surface-quality", "services"];
+    if (mine.includes(current)) dispatch({ type: "closeDrawer" });
+  }, []);
+
   // MEP Facility Topology state and handlers
-  const [showMepTopology, setShowMepTopology] = useState(false);
+  const showMepTopology = drawer === "services";
   const [mepTopology, setMepTopology] = useState<MepFacilityTopology | null>(null);
   const [selectedMepSegment, setSelectedMepSegment] = useState<MepSegment | null>(null);
   const [isMepLoading, setIsMepLoading] = useState(false);
 
   const handleToggleMepTopology = useCallback(async () => {
-    const next = !showMepTopology;
-    setShowMepTopology(next);
+    const next = toggleDrawer("services");
     if (next && !mepTopology && world?.id) {
       setIsMepLoading(true);
       try {
@@ -405,7 +414,7 @@ export default function World3DViewport({
         setIsMepLoading(false);
       }
     }
-  }, [showMepTopology, mepTopology, world]);
+  }, [toggleDrawer, mepTopology, world]);
 
   const handleRefreshMepTopology = useCallback(async () => {
     if (!world?.id) return;
@@ -426,7 +435,6 @@ export default function World3DViewport({
   const [isPinModeActive, setIsPinModeActive] = useState(false);
   const [collabPeers, setCollabPeers] = useState<PeerPresence[]>([]);
   const [collabMarkups, setCollabMarkups] = useState<SpatialMarkup[]>([]);
-  const [followedPeerId, setFollowedPeerId] = useState<string | null>(null);
   const clientIdRef = useRef<string>("");
 
   useEffect(() => {
@@ -511,26 +519,29 @@ export default function World3DViewport({
     [world],
   );
 
-  const handleFollowPeer = useCallback((peer: PeerPresence | null) => {
-    setFollowedPeerId(peer ? peer.client_id : null);
+  // The top bar shows who is here; this component owns the heartbeat.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("collab-peers", { detail: collabPeers }));
+  }, [collabPeers]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent("collab-peers", { detail: [] }));
   }, []);
 
   // Architectural Section & Elevation Drawings state
-  const [showSectionDrawings, setShowSectionDrawings] = useState(false);
-  const [showTakeoffModal, setShowTakeoffModal] = useState(false);
-  const [showLifeSafetyModal, setShowLifeSafetyModal] = useState(false);
-  const [showThermalModal, setShowThermalModal] = useState(false);
+  const showSectionDrawings = drawer === "drawings";
+  const showTakeoffModal = drawer === "quantities";
+  const showLifeSafetyModal = drawer === "life-safety";
+  const showThermalModal = drawer === "thermal";
 
   // Surface Quality & ASTM E1155 state and handlers
-  const [showSurfaceQuality, setShowSurfaceQuality] = useState(false);
+  const showSurfaceQuality = drawer === "surface-quality";
   const [surfaceReport, setSurfaceReport] = useState<SurfaceQualityReport | null>(null);
   const [surfaceHeatmap, setSurfaceHeatmap] = useState<HeatmapData | null>(null);
   const [isHeatmapVisible, setIsHeatmapVisible] = useState(true);
   const [isSurfaceLoading, setIsSurfaceLoading] = useState(false);
 
   const handleToggleSurfaceQuality = useCallback(async () => {
-    const next = !showSurfaceQuality;
-    setShowSurfaceQuality(next);
+    const next = toggleDrawer("surface-quality");
     if (next && !surfaceReport && world?.id) {
       setIsSurfaceLoading(true);
       try {
@@ -546,7 +557,7 @@ export default function World3DViewport({
         setIsSurfaceLoading(false);
       }
     }
-  }, [showSurfaceQuality, surfaceReport, world]);
+  }, [toggleDrawer, surfaceReport, world]);
 
   const handleRefreshSurfaceQuality = useCallback(async () => {
     if (!world?.id) return;
@@ -575,14 +586,13 @@ export default function World3DViewport({
   }, [world]);
 
   // Automated Issue & Clash Detection state and handlers
-  const [showClashes, setShowClashes] = useState(false);
+  const showClashes = drawer === "clash";
   const [clashReport, setClashReport] = useState<ClashReportSummary | null>(null);
   const [selectedClash, setSelectedClash] = useState<ClashItem | null>(null);
   const [isClashLoading, setIsClashLoading] = useState(false);
 
   const handleToggleClashes = useCallback(async () => {
-    const next = !showClashes;
-    setShowClashes(next);
+    const next = toggleDrawer("clash");
     if (next && !clashReport && world?.id) {
       setIsClashLoading(true);
       try {
@@ -594,7 +604,7 @@ export default function World3DViewport({
         setIsClashLoading(false);
       }
     }
-  }, [showClashes, clashReport, world]);
+  }, [toggleDrawer, clashReport, world]);
 
   const handleRefreshClashes = useCallback(async () => {
     if (!world?.id) return;
@@ -758,6 +768,12 @@ export default function World3DViewport({
       controllerRef.current = null;
     };
   }, []);
+
+  // The transform gizmo exists only in Edit mode.
+  const studioMode = useStudioStore((s) => s.mode);
+  useEffect(() => {
+    controllerRef.current?.setTransformGizmoEnabled(studioMode === "edit");
+  }, [studioMode]);
 
   // mode derives from modeProp ?? modeState
 
@@ -1303,6 +1319,25 @@ export default function World3DViewport({
     [worldId, walkPlayerPos, walkPlayerYaw, navData]
   );
 
+  // A tool opened by a ?panel= link never went through its button, so load its data here (and again per world).
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const { drawer: current } = useStudioStore.getState();
+      if (current === "clash") void handleRefreshClashes();
+      else if (current === "surface-quality") void handleRefreshSurfaceQuality();
+      else if (current === "services") void handleRefreshMepTopology();
+    });
+  }, [handleRefreshClashes, handleRefreshSurfaceQuality, handleRefreshMepTopology]);
+
+  // The four screening tools share one "Checks" drawer.
+  const checks = [
+    ["clash", "Clashes", handleToggleClashes],
+    ["life-safety", "Life safety", () => openDrawer("life-safety")],
+    ["thermal", "Thermal", () => openDrawer("thermal")],
+    ["surface-quality", "Surface quality", handleToggleSurfaceQuality],
+  ] as const;
+  const checkTool = checks.find(([tool]) => tool === drawer)?.[0];
+
   // Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1317,18 +1352,14 @@ export default function World3DViewport({
 
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
-        handleFrameAll();
+        // F frames the selection, or everything when nothing is selected. (1-4 belong to the workstation's views.)
+        if (selectedEntityId) window.dispatchEvent(new CustomEvent("frame-entity", { detail: { id: selectedEntityId } }));
+        else handleFrameAll();
       } else if (e.key === "0") {
         e.preventDefault();
         handleResetCamera();
       } else if (e.key === "b" || e.key === "B") {
         toggleLayer("bounds");
-      } else if (e.key === "1") {
-        toggleLayer("points");
-      } else if (e.key === "2") {
-        toggleLayer("entities");
-      } else if (e.key === "3") {
-        toggleLayer("cameras");
       } else if (e.key === "w" || e.key === "W") {
         toggleLayer("walls");
       } else if (e.key === "t" || e.key === "T") {
@@ -1357,7 +1388,7 @@ export default function World3DViewport({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleFrameAll, handleResetCamera, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity]);
+  }, [handleFrameAll, handleResetCamera, toggleLayer, toggleGrid, toggleMeasure, changeCutaway, cutaway, isMeasuring, isolatedSpaceId, onSelectEntity, selectedEntityId]);
 
   // Scale bar + axis gizmo (derived from the camera the controller reports)
   const scale = useMemo(() => (camInfo && metersKnown ? niceScale(camInfo.metersPerPx, 110) : null), [camInfo, metersKnown]);
@@ -1370,7 +1401,14 @@ export default function World3DViewport({
       ) ?? null
     );
   }, [highlightedEvidenceId, cameras]);
-  const legend = hasModes ? legendFor(viewModeToRender(mode)).filter((item) => hasShell || !item.hatch) : [];
+  // Read back after the scene effects above have run: what is drawn decides the block legend line.
+  const [hasBlocks, setHasBlocks] = useState(false);
+  useEffect(() => {
+    const controller = controllerRef.current;
+    if (controller) setHasBlocks(controller.hasBlocks());
+  }, [mode, layers, world, points, cameras, mesh, structurePoints, unplaced, hiddenEntityIds]);
+
+  const legend = hasModes ? legendFor(viewModeToRender(mode), hasBlocks).filter((item) => hasShell || !item.hatch) : [];
 
   return (
     <div className="flex h-full w-full select-none flex-col overflow-hidden bg-[var(--bg-base)]">
@@ -1686,7 +1724,7 @@ export default function World3DViewport({
         </div>
 
         {/* Interactive 3D Transform Gizmo Toolbar */}
-        {selectedEntityId && tool === "select" && (
+        {studioMode === "edit" && selectedEntityId && tool === "select" && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
             <TransformGizmoToolbar
               mode={gizmoMode}
@@ -1846,10 +1884,7 @@ export default function World3DViewport({
         {showCollabPresence && world && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
             <CollabPresenceBar
-              peers={collabPeers}
               activeMarkupCount={collabMarkups.length}
-              followedClientId={followedPeerId}
-              onFollowPeer={handleFollowPeer}
               onOpenMarkups={() => setShowMarkupModal(true)}
               onAddPin={() => setIsPinModeActive((prev) => !prev)}
               isPinModeActive={isPinModeActive}
@@ -1870,64 +1905,83 @@ export default function World3DViewport({
         )}
 
         {/* MEP Facility Topology Panel Overlay */}
-        {showMepTopology && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
-            <MepTopologyPanel
-              worldId={world?.id ?? ""}
-              topology={mepTopology}
-              selectedSegmentId={selectedMepSegment?.segment_id ?? null}
-              onSelectSegment={setSelectedMepSegment}
-              onRefresh={handleRefreshMepTopology}
-              onClose={() => setShowMepTopology(false)}
-              isOpen={showMepTopology}
-              isLoading={isMepLoading}
-            />
-          </div>
-        )}
-
-        {/* Building Envelope Thermal Performance Modal */}
-        {showThermalModal && (
-          <ThermalEnvelopeModal
+        <AnalyzeDrawer tool="services" title="Services">
+          <MepTopologyPanel
             worldId={world?.id ?? ""}
-            projectName={world?.name || "Architectural Reality Model"}
-            isOpen={showThermalModal}
-            onClose={() => setShowThermalModal(false)}
+            topology={mepTopology}
+            selectedSegmentId={selectedMepSegment?.segment_id ?? null}
+            onSelectSegment={setSelectedMepSegment}
+            onRefresh={handleRefreshMepTopology}
+            isOpen={showMepTopology}
+            isLoading={isMepLoading}
           />
-        )}
-
-        {/* Life Safety & ADA Accessibility Compliance Modal */}
-        {showLifeSafetyModal && (
-          <LifeSafetyAccessibilityModal
-            worldId={world?.id ?? ""}
-            projectName={world?.name || "Architectural Reality Model"}
-            isOpen={showLifeSafetyModal}
-            onClose={() => setShowLifeSafetyModal(false)}
-          />
-        )}
+        </AnalyzeDrawer>
 
         {/* Bill of Quantities (BoQ) & Material Takeoff Modal */}
-        {showTakeoffModal && (
+        <AnalyzeDrawer tool="quantities" title="Quantities">
           <TakeoffScheduleModal
             worldId={world?.id ?? ""}
             projectName={world?.name || "Architectural Reality Model"}
             isOpen={showTakeoffModal}
-            onClose={() => setShowTakeoffModal(false)}
           />
-        )}
+        </AnalyzeDrawer>
 
         {/* Architectural Section & Elevation Drawings Modal */}
-        {showSectionDrawings && (
+        <AnalyzeDrawer tool="drawings" title="Drawings">
           <SectionDrawingModal
             worldId={world?.id ?? ""}
             projectName={world?.name || "Architectural Reality Model"}
             isOpen={showSectionDrawings}
-            onClose={() => setShowSectionDrawings(false)}
           />
-        )}
+        </AnalyzeDrawer>
 
-        {/* Surface Quality & ASTM E1155 Panel Overlay */}
-        {showSurfaceQuality && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
+        {/* Multi-Trade Clash Perception & BCF Export Overlay */}
+        <AnalyzeDrawer
+          tool={checkTool ?? "clash"}
+          title="Checks"
+          switcher={
+            <div role="group" aria-label="Checks" className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2">
+              {checks.map(([tool, label, pick]) => (
+                <button
+                  key={tool}
+                  type="button"
+                  aria-pressed={drawer === tool}
+                  onClick={() => {
+                    if (drawer !== tool) pick();
+                  }}
+                  className={`cursor-pointer rounded border px-2 py-1 text-xs ${drawer === tool ? "border-accent text-accent" : "border-border text-fg-muted hover:text-fg"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {showClashes && (
+            <ClashDetectionPanel
+              report={clashReport}
+              selectedClashId={selectedClash?.id ?? null}
+              onSelectClash={handleSelectClash}
+              onExportBcf={handleExportBcf}
+              onRefreshClashes={handleRefreshClashes}
+              isLoading={isClashLoading}
+            />
+          )}
+          {showLifeSafetyModal && (
+            <LifeSafetyAccessibilityModal
+              worldId={world?.id ?? ""}
+              projectName={world?.name || "Architectural Reality Model"}
+              isOpen={showLifeSafetyModal}
+            />
+          )}
+          {showThermalModal && (
+            <ThermalEnvelopeModal
+              worldId={world?.id ?? ""}
+              projectName={world?.name || "Architectural Reality Model"}
+              isOpen={showThermalModal}
+            />
+          )}
+          {showSurfaceQuality && (
             <SurfaceQualityPanel
               report={surfaceReport}
               heatmap={surfaceHeatmap}
@@ -1935,26 +1989,10 @@ export default function World3DViewport({
               onToggleHeatmap={setIsHeatmapVisible}
               onRefreshQuality={handleRefreshSurfaceQuality}
               onDownloadCertificate={handleDownloadCertificate}
-              onClose={() => setShowSurfaceQuality(false)}
               isLoading={isSurfaceLoading}
             />
-          </div>
-        )}
-
-        {/* Multi-Trade Clash Perception & BCF Export Overlay */}
-        {showClashes && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
-            <ClashDetectionPanel
-              report={clashReport}
-              selectedClashId={selectedClash?.id ?? null}
-              onSelectClash={handleSelectClash}
-              onExportBcf={handleExportBcf}
-              onRefreshClashes={handleRefreshClashes}
-              onClose={() => setShowClashes(false)}
-              isLoading={isClashLoading}
-            />
-          </div>
-        )}
+          )}
+        </AnalyzeDrawer>{/* checks */}
 
         {/* Top right: XYZ axis gizmo */}
         {axes && (
@@ -2011,7 +2049,7 @@ export default function World3DViewport({
             <ZoomOut className="w-4 h-4" />
           </IconButton>
           <div className="my-0.5 h-px w-5" style={{ background: "var(--border)" }} />
-          <IconButton label="Camera frustums [3]" active={layers.cameras} onClick={() => toggleLayer("cameras")}>
+          <IconButton label="Camera frustums" active={layers.cameras} onClick={() => toggleLayer("cameras")}>
             <Camera className="w-4 h-4" />
           </IconButton>
           <IconButton label="Measure [M]" active={isMeasuring} onClick={toggleMeasure}>
@@ -2080,7 +2118,7 @@ export default function World3DViewport({
               <IconButton
                 label="Bill of Quantities & Material Takeoff (CSI MasterFormat)"
                 active={showTakeoffModal}
-                onClick={() => setShowTakeoffModal(true)}
+                onClick={() => openDrawer("quantities")}
               >
                 <Calculator className="w-4 h-4 text-accent" />
               </IconButton>
@@ -2088,7 +2126,7 @@ export default function World3DViewport({
               <IconButton
                 label="Architectural Sections & Elevations (DXF/SVG)"
                 active={showSectionDrawings}
-                onClick={() => setShowSectionDrawings(true)}
+                onClick={() => openDrawer("drawings")}
               >
                 <FileText className="w-4 h-4 text-accent" />
               </IconButton>
@@ -2155,8 +2193,8 @@ export default function World3DViewport({
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                 {([
-                  ["points", "Points [1]", layers.points, () => toggleLayer("points"), Eye],
-                  ["entities", "Entities [2]", layers.entities, () => toggleLayer("entities"), Box],
+                  ["points", "Points", layers.points, () => toggleLayer("points"), Eye],
+                  ["entities", "Entities", layers.entities, () => toggleLayer("entities"), Box],
                   ["walls", "Walls [W]", layers.walls, () => toggleLayer("walls"), Layers],
                   ["topology", "Topology [T]", layers.topology, () => toggleLayer("topology"), Workflow],
                   ["bounds", "Bounds [B]", Boolean(layers.bounds), () => toggleLayer("bounds"), Box],

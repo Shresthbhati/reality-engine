@@ -38,3 +38,26 @@ for (const route of ROUTES) {
     expect(bag.errors, `uncaught errors / console.error on ${route}`).toEqual([]);
   });
 }
+
+// Spec 36 §2, rows marked "redirect" whose destination exists and reads no query it needs today.
+// Left out (see next.config.ts): /results, /reports, /analysis, /team, and every row with ?mode / ?panel / ?view / ?tab.
+const REDIRECTS: Array<[string, string]> = [
+  ["/reconstruct", "/capture"],
+  ["/sessions/new", "/capture"],
+  ["/sessions", "/"],
+  ["/activity", "/"],
+  ["/evidence", "/"],
+  ["/m/sessions", "/m"],
+  ["/m/worlds", "/m"],
+  ["/m/evidence", "/m"],
+  ["/m/team", "/m"],
+  ["/m/more", "/m"],
+];
+
+for (const [from, to] of REDIRECTS) {
+  test(`old link ${from} lands on ${to}`, async ({ page }) => {
+    await page.goto(from);
+    const here = new URL(page.url());
+    expect(`${here.pathname}${here.search}`).toBe(to);
+  });
+}

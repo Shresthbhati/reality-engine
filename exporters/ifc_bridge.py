@@ -352,44 +352,91 @@ def _resolve_target_storey(
     return default_storey
 
 
-def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry):
+def _declared_up(world: WorldIR) -> tuple[float, ...]:
+    """The world's up axis as a unit axis vector; z (the IFC axis) when the world does not say."""
+    cf = world.metadata.get("compiled_from") if isinstance(world.metadata, dict) else None
+    up = cf.get("up") if isinstance(cf, dict) else None
+    if not (isinstance(up, (list, tuple)) and len(up) == 3):
+        return (0.0, 0.0, 1.0)
+    axis = max(range(3), key=lambda i: abs(float(up[i])))
+    return tuple(math.copysign(1.0, float(up[axis])) if i == axis else 0.0 for i in range(3))
+
+
+def _straight_slab(slab: Any, up: tuple) -> Optional[tuple]:
+    """(start, direction, outward, up, length, height, thickness) of a straight wall_slab that states them all."""
+    if not isinstance(slab, dict) or slab.get("arc"):
+        return None
+    start, end, out = slab.get("start_xyz_m"), slab.get("end_xyz_m"), slab.get("outward")
+    thickness, height = slab.get("thickness_m"), slab.get("height_m")
+    if not (start and out and thickness and height and (end or (slab.get("direction") and slab.get("length_m")))):
+        return None
+    d = slab.get("direction") or [e - s for s, e in zip(start, end)]
+    norm = math.hypot(*d)
+    if not norm:
+        return None
+    length = float(slab.get("length_m") or math.dist(start, end))
+    return (start, [v / norm for v in d], out, slab.get("up") or up, length, float(height), float(thickness))
+
+
+def _make_prism(builder, line: tuple, s0: float, s1: float, t0: float, t1: float, z0: float, z1: float):
+    """Box standing on a wall line: s along it, t from it towards outward, z along up. Any up axis, any turn."""
+    import numpy as np
+
+    start, d, out, up = (np.array(v, float) for v in line[:4])
+    ex = np.array((0.0, 1.0, 0.0) if abs(up[0]) > 0.9 else (1.0, 0.0, 0.0))
+    ey = np.cross(up, ex)
+    normal = np.cross(up, d)
+    normal = normal if normal @ out >= 0 else -normal
+    corners = [start + s * d + t * normal for s, t in ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
+    pts = [(float(p @ ex), float(p @ ey)) for p in corners]
+    base = float(start @ up) + z0
+    return builder.extrude(builder.profile(builder.polyline(pts, closed=True)), magnitude=float(z1 - z0),
+                           position=tuple(float(base * u) for u in up), position_z_axis=tuple(float(u) for u in up),
+                           position_x_axis=tuple(float(v) for v in ex), extrusion_vector=(0.0, 0.0, 1.0))
+
+
+def _make_box_cut(builder, wall_geom: Geometry, lo: tuple, hi: tuple, up: tuple):
+    """Cut the opening box ``lo``..``hi`` clean through the thickness of a wall known only by its bounds."""
+    w_lo, w_hi = ([getattr(v, a) for a in "xyz"] for v in (wall_geom.bounds_min, wall_geom.bounds_max))
+    size = [max(h - l, 0.05) for l, h in zip(lo, hi)]
+    up_i = max(range(3), key=lambda i: abs(up[i]))
+    a, b = (i for i in range(3) if i != up_i)
+    along, thin = (a, b) if w_hi[a] - w_lo[a] >= w_hi[b] - w_lo[b] else (b, a)
+    pos, dims = [0.0] * 3, [0.0] * 3
+    pos[along], dims[along] = lo[along], min(size[along], w_hi[along] - w_lo[along])
+    pos[thin], dims[thin] = w_lo[thin] - 0.02, max(w_hi[thin] - w_lo[thin] + 0.04, size[thin])
+    pos[up_i] = max(w_lo[up_i], lo[up_i])
+    dims[up_i] = min(size[up_i], w_hi[up_i] - w_lo[up_i])
+    profile = builder.rectangle(size=(dims[0], dims[1]), position=(pos[0], pos[1]))
+    return builder.extrude(profile, magnitude=dims[2], position=(0.0, 0.0, pos[2]))
+
+
+def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
     """Construct an extruded solid for an opening cutting completely through wall thickness."""
-    wbmin, wbmax = wall_geom.bounds_min, wall_geom.bounds_max
-    obmin, obmax = opening_geom.bounds_min, opening_geom.bounds_max
-    assert wbmin is not None and wbmax is not None and obmin is not None and obmax is not None
-    wdx = wbmax.x - wbmin.x
-    wdy = wbmax.y - wbmin.y
-    wdz = wbmax.z - wbmin.z
-    odx = max(obmax.x - obmin.x, 0.05)
-    ody = max(obmax.y - obmin.y, 0.05)
-    odz = max(obmax.z - obmin.z, 0.05)
+    lo, hi = ([getattr(v, a) for a in "xyz"] for v in (opening_geom.bounds_min, opening_geom.bounds_max))
+    return _make_box_cut(builder, wall_geom, lo, hi, up)
 
-    if wdx >= wdy:
-        # Wall lies mostly along X; thickness is along Y
-        y_min = wbmin.y - 0.02
-        y_max = wbmax.y + 0.02
-        cut_dy = max(y_max - y_min, ody + 0.04)
-        cut_pos_y = y_min
-        cut_dx = min(odx, wdx)
-        cut_pos_x = obmin.x
-        cut_dz = min(odz, wdz)
-        cut_pos_z = max(wbmin.z, obmin.z)
-    else:
-        # Wall lies mostly along Y; thickness is along X
-        x_min = wbmin.x - 0.02
-        x_max = wbmax.x + 0.02
-        cut_dx = max(x_max - x_min, odx + 0.04)
-        cut_pos_x = x_min
-        cut_dy = min(ody, wdy)
-        cut_pos_y = obmin.y
-        cut_dz = min(odz, wdz)
-        cut_pos_z = max(wbmin.z, obmin.z)
 
-    profile = builder.rectangle(
-        size=(cut_dx, cut_dy),
-        position=(cut_pos_x, cut_pos_y),
-    )
-    return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
+def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
+    """Construct an opening cutout solid from wall_slab parameters and in-wall opening rect."""
+    offset = float(op.get("offset_m", 0.0))
+    sill = float(op.get("sill_m", 0.0))
+    width = float(op.get("width_m", 0.9))
+    height = float(op.get("height_m", 2.1))
+
+    if ws.get("arc"):
+        return _make_arc_solid(builder, ws, offset, offset + width, sill, sill + height, pad=0.02)
+
+    line = _straight_slab(ws, up)
+    if line:
+        return _make_prism(builder, line, offset, offset + width, -0.02, line[6] + 0.02, sill, sill + height)
+
+    start, d, u = ws.get("start_xyz_m"), ws.get("direction"), ws.get("up")
+    if start and d and u:
+        p0 = [s + offset * a + sill * b for s, a, b in zip(start, d, u)]
+        p1 = [p + width * a + height * b for p, a, b in zip(p0, d, u)]
+        return _make_box_cut(builder, wall_geom, tuple(map(min, p0, p1)), tuple(map(max, p0, p1)), u)
+    return _make_opening_solid(builder, wall_geom, wall_geom, up)
 
 
 def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: float, pad: float = 0.0):
@@ -771,6 +818,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 relating_object=building)
 
     builder = shape_builder.ShapeBuilder(model)
+    up = _declared_up(world)
     written: list = []
     skipped: Dict[str, str] = {}
 
@@ -858,8 +906,11 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             )
 
         slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
+        line = _straight_slab(slab, up)
         if isinstance(slab, dict) and slab.get("arc"):
             solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
+        elif line:      # the wall's real turned slab: its bounds are only the hull of it
+            solid = _make_prism(builder, line, 0.0, line[4], 0.0, line[6], 0.0, line[5])
         elif polygon_2d and len(polygon_2d) >= 3:
             pts_2d = [(float(p[0]), float(p[1])) for p in polygon_2d]
             if (
@@ -923,10 +974,10 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 e_geom = entity_geoms[entity_id]
                 slab = world.entities[host_wall_id].custom_properties.get("wall_slab") or {}
                 op = next((o for o in slab.get("openings", []) if o.get("entity_id") == entity_id), None)
-                if slab.get("arc") and op:            # the box cut below would slice the whole curve
-                    cut_solid = _make_slab_opening_solid(builder, slab, op, host_wall_geom)
+                if op and (slab.get("arc") or _straight_slab(slab, up)):  # a box cut would slice a curve or turned wall
+                    cut_solid = _make_slab_opening_solid(builder, slab, op, host_wall_geom, up)
                 else:
-                    cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
+                    cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom, up)
                 rep = builder.get_representation(context=body_ctx, items=cut_solid)
                 ifc_api.run("geometry.assign_representation", model,
                             product=opening_elem, representation=rep)
@@ -965,7 +1016,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                        name=f"opening-{wall_id}-{idx + 1:02d}")
             opening_elem.GlobalId = _deterministic_guid(f"{world.id}/opening/{wall_id}/{idx}")
 
-            cut_solid = _make_slab_opening_solid(builder, ws, op, slab_host_geom)
+            cut_solid = _make_slab_opening_solid(builder, ws, op, slab_host_geom, up)
             rep = builder.get_representation(context=body_ctx, items=cut_solid)
             ifc_api.run("geometry.assign_representation", model,
                         product=opening_elem, representation=rep)
@@ -982,12 +1033,22 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             written.remove(entity_id)
             skipped[entity_id] = "opening has no host wall to cut"
 
-    # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19)
+    # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19). A door, window or opening is not a
+    # part of its wall: aggregated, the wall's own void would cut it away. It fills the hole and stands in its storey.
     for entity_id in written:
         entity = world.entities.get(entity_id)
         if not entity:
             continue
         parent_id = getattr(entity, "parent_id", None)
+        if entity.type in (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING) and entity_id in created_products:
+            elem = created_products[entity_id]
+            if elem.is_a() != "IfcOpeningElement" and elem.FillsVoids:
+                if not elem.ContainedInStructure:
+                    ifc_api.run("spatial.assign_container", model, products=[elem], relating_structure=
+                                _resolve_target_storey(world, entity, created_storeys, default_storey))
+                continue
+            if elem.is_a("IfcOpeningElement"):
+                continue
         if not parent_id:
             for rel in getattr(entity, "relationships", ()):
                 kind = getattr(rel, "kind", None)
@@ -1011,9 +1072,23 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             "empty BIM file")
 
     # IFC requires a placement on anything with a shape. Solids carry world coordinates, so each is the origin.
+    # IFC is z-up: a world that declares another up is turned by every product's placement, so it opens standing while
+    # the solids keep world coordinates (which is what import_ifc_to_world reads back).
+    uz = up[2]
+    turn = None
+    if uz != 1.0:
+        import numpy as np
+
+        axis = np.cross(up, (0.0, 0.0, 1.0))
+        if not axis.any():
+            axis = np.array((1.0, 0.0, 0.0))
+        k = np.array(((0.0, -axis[2], axis[1]), (axis[2], 0.0, -axis[0]), (-axis[1], axis[0], 0.0)))
+        turn = np.eye(4)
+        turn[:3, :3] = np.eye(3) + k + k @ k * (1.0 - uz) / float(axis @ axis)
     for product in model.by_type("IfcProduct"):
-        if product.Representation and product.ObjectPlacement is None:
-            ifc_api.run("geometry.edit_object_placement", model, product=product)
+        if product.Representation and (turn is not None or product.ObjectPlacement is None):
+            ifc_api.run("geometry.edit_object_placement", model, product=product,
+                        **({} if turn is None else {"matrix": turn.copy()}))
     if schema_ver == "IFC2X3":    # some API calls leave OwnerHistory empty, which IFC2X3 forbids
         history = ifc_api.run("owner.create_owner_history", model)
         for root in model.by_type("IfcRoot"):
@@ -1079,6 +1154,20 @@ def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Optional[Ge
                         (cx + dx / 2.0, cy + dy / 2.0),
                         (cx - dx / 2.0, cy + dy / 2.0),
                     ]
+
+                axes = getattr(pos, "Axis", None) is not None or getattr(pos, "RefDirection", None) is not None
+                if pts_2d and axes:    # an arc, or a wall standing on another up: read it through its own axes
+                    import ifcopenshell.util.placement
+
+                    m = ifcopenshell.util.placement.get_axis2placement(pos)
+                    corners = [(m @ (x, y, z, 1.0))[:3] * scale
+                               for x, y in pts_2d for z in (0.0, float(item.Depth))]
+                    lo, hi = ([float(f(c[i] for c in corners)) for i in range(3)] for f in (min, max))
+                    geom = Geometry(id=geom_id, type=GeometryType.BOX if len(pts_2d) == 4 else GeometryType.PLANE,
+                                    bounds_min=Vector3(*lo), bounds_max=Vector3(*hi))
+                    # a plan outline only means something when the solid stands on z
+                    flat = [(float(c[0]), float(c[1])) for c in corners[::2]]
+                    return geom, ({"boundary_polygon_2d": flat} if abs(m[2][2]) > 0.999 else {})
 
                 if pts_2d:
                     pts_2d = [(x * scale, y * scale) for x, y in pts_2d]

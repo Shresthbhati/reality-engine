@@ -199,10 +199,10 @@ def test_a_moved_wall_takes_its_door_to_every_export(store, frame):
 def test_a_turned_wall_takes_its_door_and_turning_back_restores_both(store, frame):
     world = build(store, frame)
     apply_command(world, "rotate", "wall", {"yaw_deg": 90})
-    check_everywhere(world, store, frame, [(2, -2), (2, 2)], (2, -0.55))
+    check_everywhere(world, store, frame, [(1.9, -2.1), (1.9, 1.9)], (1.9, -0.65))  # about the box's centre
     apply_command(world, "rotate", "wall", {"yaw_deg": 45})
     apply_command(world, "rotate", "wall", {"yaw_deg": 30})  # off the axes: a turned slab, not its hull box
-    check_everywhere(world, store, frame, [(0.267949, -1), (3.732051, 1)], (1.523686, -0.275))
+    check_everywhere(world, store, frame, [(0.217949, -1.013397), (3.682051, 0.986603)], (1.473686, -0.288397))
     apply_command(world, "rotate", "wall", {"yaw_deg": 0})
     check_everywhere(world, store, frame, [(0, 0), (4, 0)], (1.45, 0))
 
@@ -286,6 +286,7 @@ def test_the_less_common_coordinates_follow_too(store, frame):
     world = build(store, frame)
     e1, e2, u = FRAMES[frame]
     wall = world.entities["wall"]
+    _mesh(world, store, "g-wall", frame, (0, 4), (-0.1, 0.1), (0, 2.7))  # turns about the wall line here
     wall.custom_properties["wall_slab"]["arc"] = {"center_xyz_m": pt(frame, 2, 1), "e1": e1, "e2": e2}
     wall.custom_properties.update({
         "footprint_basis": {"e1": e1, "e2": e2},  # plan coordinates are read in this basis (else world x, y)

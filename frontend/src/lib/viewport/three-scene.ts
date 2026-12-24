@@ -1034,7 +1034,8 @@ export class WorldSceneController {
 
         const mesh = new THREE.Mesh(
           new THREE.BoxGeometry(size[0], size[1], size[2]),
-          new THREE.MeshLambertMaterial({
+          new THREE.MeshStandardMaterial({
+            roughness: 0.9,
             color: renderColor,
             transparent: true,
             opacity: baseOpacity,
@@ -1967,7 +1968,7 @@ export class WorldSceneController {
     // Update uncertainty shaders if uncertainty toggle changed
     if (layers.uncertainty !== undefined) {
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const conf = mesh.userData.confidence;
         if (this.layerVisibility.uncertainty && typeof conf === "number") {
           const hue = conf * 0.33;
@@ -1988,7 +1989,7 @@ export class WorldSceneController {
   public setBandOverlay(bands: Record<string, string> | null) {
     const BAND_COLORS: Record<string, number> = { good: 0x2ecc71, fair: 0xf5a623, weak: 0xe74c3c, unknown: 0x8a8fa3 };
     for (const [id, mesh] of this.entityMeshes) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const band = bands?.[id];
       const hex = band && band in BAND_COLORS ? BAND_COLORS[band] : mesh.userData.baseColor;
       mat.color.setHex(hex);
@@ -2092,7 +2093,7 @@ export class WorldSceneController {
         mesh.userData.entityType === "room" ||
         mesh.userData.entityType === "corridor" ||
         mesh.userData.entityType === "space";
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
 
       const matchesLevel = this.isEntityOnActiveLevel(eid);
 
@@ -2560,7 +2561,7 @@ export class WorldSceneController {
     }
 
     if (previewType) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const newColor = TYPE_COLORS[previewType.toLowerCase()] || TYPE_COLORS.default;
       mat.color.setHex(newColor);
       mat.emissive.setHex(newColor);
@@ -2579,7 +2580,7 @@ export class WorldSceneController {
     if (this.previewCorrection) {
       const mesh = this.entityMeshes.get(this.previewCorrection.entityId);
       if (mesh) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const isSel = this.previewCorrection.entityId === this.selectedEntityId;
         mat.color.setHex(mesh.userData.baseColor);
         mat.emissive.setHex(isSel ? 0x00e5ff : 0x000000);
@@ -2597,7 +2598,7 @@ export class WorldSceneController {
 
   public applyEntityFilter(matchingIds: Set<string> | null) {
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const conf = renderWeightFor(mesh.userData.confidence);
       const isOversized = mesh.userData.isOversized;
       const outlierScale = isOversized ? 0.25 : 1.0;
@@ -2628,7 +2629,7 @@ export class WorldSceneController {
     if (!changes || changes.length === 0) {
       this.temporalChanges = null;
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mesh.userData.baseColor) {
           mat.color.set(mesh.userData.baseColor);
         }
@@ -2657,7 +2658,7 @@ export class WorldSceneController {
     if (!this.temporalChanges) return;
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const change = this.temporalChanges.get(eid);
 
       if (!change) {
@@ -2713,7 +2714,8 @@ export class WorldSceneController {
       const isAdded = cl.change_kind === "added";
       const hexCol = isAdded ? 0x10b981 : 0xf43f5e;
 
-      const mat = new THREE.MeshLambertMaterial({
+      const mat = new THREE.MeshStandardMaterial({
+        roughness: 0.9,
         color: hexCol,
         transparent: true,
         opacity: 0.3,
@@ -2777,7 +2779,8 @@ export class WorldSceneController {
       const hexCol = colorToken.hex;
 
       const sphereGeo = new THREE.SphereGeometry(isSel ? 0.22 : 0.15, 16, 16);
-      const sphereMat = new THREE.MeshLambertMaterial({
+      const sphereMat = new THREE.MeshStandardMaterial({
+        roughness: 0.9,
         color: hexCol,
         emissive: new THREE.Color(hexCol),
         emissiveIntensity: isSel ? 0.8 : 0.4,
@@ -2970,7 +2973,7 @@ export class WorldSceneController {
     this.clearSelectionOutlines();
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const isSel = this.selectedEntityIds.has(eid);
       mat.emissive = new THREE.Color(isSel ? hex(this.palette.accent) : 0x000000);
       mat.emissiveIntensity = isSel ? 0.6 : 0;

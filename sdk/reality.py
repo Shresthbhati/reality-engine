@@ -73,7 +73,6 @@ from exporters.ros.exporter import export_to_sdf_with_report
 from exporters.sumo.exporter import export_to_sumo_with_report
 from exporters.unreal.exporter import export_to_unreal_script_with_report
 from exporters.usd.exporter import export_to_usda_with_report
-from reconstruction.scale import ScaleState
 from world_ir.artifact_store import ArtifactStore, MemoryArtifactStore
 from world_ir.diff import WorldDiff, diff_worlds
 from world_ir.validation import WorldValidationReport, validate_world_ir
@@ -343,7 +342,7 @@ def reconstruct(
         validation_report=validate_world_ir(prog.world),
         compile_diagnostics=prog.vs_result.compile if prog.vs_result is not None else None,
         evidence_package=package,
-        scale_state=ScaleState(prog.scale_state),
+        scale_state=prog.scale_state,
         telemetry={
             "stages": dict(prog.stage_facts), "attempts": prog.attempts, "level": prog.level,
             "degraded": prog.degraded, "excluded": prog.excluded, "ignored_options": ignored,

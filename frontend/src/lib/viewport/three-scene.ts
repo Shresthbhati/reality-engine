@@ -22,7 +22,7 @@ import {
 import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
-import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
+import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
@@ -1205,6 +1205,21 @@ export class WorldSceneController {
     };
     this.shellMeta = [];
     const floorCenters = this.shellParts.filter((p) => p.kind === "floor").map((p) => this.toScene(centroid(p.positions) as RGB));
+    // a wall split around its openings is several parts: they share one outline, so the cuts draw no line
+    const wallKey = (p: ShellPart) => p.kind === "wall" ? p.id.replace(/:(box)?\d+$/, "") : p.id;
+    const wallEdges = new Map<string, number[]>();
+    for (const part of this.shellParts) {
+      if (part.kind !== "wall") continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(part.positions, 3));
+      g.setIndex(part.indices);
+      const edges = new THREE.EdgesGeometry(g, 25);
+      const seg = wallEdges.get(wallKey(part)) ?? [];
+      for (const v of edges.getAttribute("position").array) seg.push(v);
+      wallEdges.set(wallKey(part), seg);
+      g.dispose(); edges.dispose();
+    }
+    const wallWires = new Map<string, THREE.LineSegments>();
     for (const part of this.shellParts) {
       const center = this.toScene(centroid(part.positions) as RGB);
       this.shellMeta.push({ center, roomCenter: nearestCenter(center, floorCenters) as RGB });
@@ -1218,11 +1233,20 @@ export class WorldSceneController {
       solid.castShadow = !receivesOnly;
       solid.receiveShadow = true;
       solid.userData = { entityId: part.entityId, shellKind: part.kind };
-      const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({
-        color: WIRE[part.kind], transparent: part.kind === "window_glass", opacity: part.kind === "window_glass" ? 0.8 : 1,
-      }));
-      wire.userData = { entityId: part.entityId, shellKind: part.kind };
-      group.add(solid, wire);
+      let wire = wallWires.get(wallKey(part));
+      if (!wire) {
+        const outline = wallEdges.get(wallKey(part));
+        const edges = outline
+          ? new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(outlineSegments(outline), 3))
+          : new THREE.EdgesGeometry(geo, 25);
+        wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+          color: WIRE[part.kind], transparent: part.kind === "window_glass", opacity: part.kind === "window_glass" ? 0.8 : 1,
+        }));
+        wire.userData = { entityId: part.entityId, shellKind: part.kind };
+        if (outline) wallWires.set(wallKey(part), wire);
+        group.add(wire);
+      }
+      group.add(solid);
       this.shellSolid.push(solid);
       this.shellWire.push(wire);
     }
@@ -1266,19 +1290,30 @@ export class WorldSceneController {
 
   /** The reconstructed mesh has no surface kind, so it draws with the wall default. */
   private meshMaterial(): SurfaceMaterial {
-    return surfaceMaterial("wall", { color: 0x8fb8d8, side: THREE.DoubleSide, transparent: true, opacity: 0.6 }, this.renderMode === "confidence");
+    const clay = this.renderMode === "clay";
+    return surfaceMaterial("wall", {
+      color: clay ? new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace) : 0x8fb8d8,
+      side: THREE.DoubleSide, transparent: true, opacity: this.renderMode === "xray" ? XRAY_OPACITY : 0.6,
+      depthWrite: this.renderMode !== "xray",
+    }, this.renderMode === "confidence");
+  }
+
+  /** Wireframe solids: written to depth only, so the edges behind them are hidden. */
+  private depthOnlyMaterial(): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   }
 
   private shellMaterial(part: ShellPart): SurfaceMaterial {
     // Textured only once its atlas is actually loaded; until then / on failure the honest flat (striped) fallback shows.
-    const atlas = part.texture && this.renderMode !== "confidence" ? this.atlasFor(part) : null;
+    if (this.renderMode === "wireframe") return this.depthOnlyMaterial();
+    const atlas = part.texture && this.renderMode !== "confidence" && this.renderMode !== "clay" ? this.atlasFor(part) : null;
     const m = partMaterial(atlas ? part : { ...part, texture: undefined }, this.renderMode, this.palette.conf);
     if (atlas) {
       // alpha=0 atlas texels are unobserved: they stay transparent (alphaTest), never inpainted or tinted
       // a textured part is never confidence mode (no atlas is used there)
       return surfaceMaterial(part.kind, {
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
@@ -1482,27 +1517,33 @@ export class WorldSceneController {
 
   /** One material per outdoor batch; a batch mixes walls, roofs, roads and trees, so it draws with the wall default. */
   private outdoorMaterial(tier: string): SurfaceMaterial {
-    const opacity = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
+    if (this.renderMode === "wireframe") return this.depthOnlyMaterial();
+    const tiered = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
+    const opacity = this.renderMode === "xray" ? XRAY_OPACITY : tiered;
     return surfaceMaterial("wall", {
-      vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated",
+      vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated" && this.renderMode !== "xray",
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }, this.renderMode === "confidence");
   }
 
-  /** Mode colours + selection tint + outline. Realistic = kind colours; Confidence = green/red/grey; Wireframe = edges only. */
+  /** Mode colours + selection tint + outline. Realistic = kind colours; Clay = one grey; Confidence = green/red/grey; Wireframe = edges only. */
   private applyOutdoorMode() {
     if (!this.outdoorBatches.length) return;
     const accent = (() => { const k = new THREE.Color(this.palette.accent[0] / 255, this.palette.accent[1] / 255, this.palette.accent[2] / 255).convertSRGBToLinear(); return [k.r, k.g, k.b]; })();
     for (const b of this.outdoorBatches) {
       const attr = b.solid.geometry.getAttribute("color") as THREE.BufferAttribute;
       attr.array.set(this.renderMode === "confidence" ? b.confidence : b.realistic);
+      if (this.renderMode === "clay") {
+        const c = new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace);
+        for (let v = 0; v < attr.array.length; v += 3) { attr.array[v] = c.r; attr.array[v + 1] = c.g; attr.array[v + 2] = c.b; }
+      }
       b.partIdx.forEach((gi, li) => {
         if (this.outdoor.parts[gi].entityId !== this.selectedEntityId) return;
         for (let v = b.vStart[li]; v < b.vStart[li] + b.vCount[li]; v++) { attr.array[3 * v] = accent[0]; attr.array[3 * v + 1] = accent[1]; attr.array[3 * v + 2] = accent[2]; }
       });
       attr.needsUpdate = true;
-      b.solid.visible = this.renderMode !== "wireframe";
-      b.wire.visible = this.renderMode !== "solid";
+      b.solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0; // depth first, then the edges
+      b.wire.visible = this.renderMode !== "solid" && this.renderMode !== "clay";
       (b.wire.material as THREE.Material).opacity = this.renderMode === "confidence" ? 0.4 : 1;
     }
     if (this.outdoorOutline) {
@@ -1590,6 +1631,7 @@ export class WorldSceneController {
   /** Mode visibility x explicit hides x cutaway (a selected entity is always revealed, even a cut-away wall). */
   public refreshShellVisibility() {
     const camPos: RGB = [this.camera.position.x, this.camera.position.y, this.camera.position.z];
+    for (const wire of this.shellWire) wire.visible = false; // pieces of one wall share a wire: any shown piece shows it
     const total = new Map<string, number>();
     const hidden = new Map<string, number>();
     this.shellParts.forEach((part, i) => {
@@ -1600,8 +1642,12 @@ export class WorldSceneController {
       const show = !userHidden && !cut;
       // the mesh arrays are rebuilt with the parts; a render-mode change that lands between the two has nothing to toggle yet
       const solid = this.shellSolid[i], wire = this.shellWire[i];
-      if (solid) solid.visible = show && this.renderMode !== "wireframe";
-      if (wire) wire.visible = show && this.renderMode !== "solid";
+      if (solid) {
+        // wireframe: solids only hide lines (drawn first); glass stays see-through there
+        solid.visible = show && !(this.renderMode === "wireframe" && part.kind === "window_glass");
+        solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0;
+      }
+      if (wire) wire.visible ||= show && this.renderMode !== "solid" && this.renderMode !== "clay";
       total.set(part.entityId, (total.get(part.entityId) ?? 0) + 1);
       if (!show) hidden.set(part.entityId, (hidden.get(part.entityId) ?? 0) + 1);
     });

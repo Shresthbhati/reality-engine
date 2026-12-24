@@ -184,6 +184,8 @@ def analyze_terrain_hydrology(
     stream_threshold: int = 10,
 ) -> TerrainHydrologyResult:
     """Execute complete hydrological analysis: D8 flow routing, accumulation, slope, and hillshade."""
+    if grid.missing_cell_count:  # the nodata value read as a height would be a cliff
+        raise ValueError(f"{grid.missing_cell_count} cells have no height; slope and drainage need a complete grid")
     flow_dir, slope_pct = compute_d8_flow_direction(grid.elevation, cell_size=grid.resolution_m)
     accumulation = compute_flow_accumulation(flow_dir)
     hillshade = compute_multidirectional_hillshade(grid.elevation, cell_size=grid.resolution_m)

@@ -143,3 +143,23 @@ test("Backend failure on split shows error alert and never reports success", asy
   };
   expect(worldAfter.current_version_id).toBe(worldBefore.current_version_id);
 });
+
+test("top bar: nothing clipped, Review needs a proposal, undo and redo only in Edit", async ({ page }) => {
+  await page.goto(WORLD);
+  const bar = page.getByTestId("studio-top-bar");
+  await expect(bar).toBeVisible();
+  for (const width of [1100, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const clipped = await bar.locator("button").evaluateAll((all) =>
+      all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    );
+    expect(clipped, `clipped at ${width}px`).toEqual([]);
+  }
+  // the seeded world has no pending proposal
+  await expect(bar.getByRole("button", { name: "Review", exact: true })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Inspect", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await bar.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(bar.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Redo", exact: true })).toBeVisible();
+});

@@ -20,6 +20,7 @@ inferred wall segments carry ``provenance=INFERRED`` and low confidence.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -27,9 +28,12 @@ import numpy as np
 from provenance import Provenance
 from world_ir import Entity, EntityType, Geometry, GeometryType, Relationship, RelationshipKind, Vector3
 
-from perception.architecture.openings import host_opening_on_wall
+from perception.architecture.openings import (
+    HOST_MAX_PLANE_DISTANCE_M, HOST_MIN_OVERLAP_FRACTION, InWallRect, host_opening_on_wall,
+)
 from perception.architecture.room_layout import (
-    VIEW_MODEL, polygon_slab_mesh, solve_room_layout, wall_slab_mesh, wall_view_grid,
+    VIEW_MODEL, _along, arc_coords, arc_points, curved_wall_mesh, polygon_slab_mesh, solve_room_layout, wall_slab_mesh,
+    wall_view_grid,
 )
 from perception.architecture.room_semantics import _basis, _plan
 
@@ -117,15 +121,17 @@ def layout_consistency(layout, ceiling_layers: Sequence[dict] = ()) -> dict:
     if not walls:
         return {"ok": False, "reason": "no walls to check", "extent_u_m": None, "extent_v_m": None,
                 "height_layers_m": [], "mismatches": []}
-    xs = [float(p) for w in walls for p in (w.a[0], w.b[0])]
-    ys = [float(p) for w in walls for p in (w.a[1], w.b[1])]
+    pts = [p for w in walls for p in (_outline(w) if getattr(w, "arc", None) else (w.a, w.b))]
+    xs = [float(p[0]) for p in pts]
+    ys = [float(p[1]) for p in pts]
     ext_u, ext_v = max(xs) - min(xs), max(ys) - min(ys)
     mismatches, seen = [], set()
-    for i, w in enumerate(walls):
+    straight = [w for w in walls if getattr(w, "arc", None) is None]
+    for i, w in enumerate(straight):
         L = w.length_m
         di = np.array([(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L])
         group = []                              # (wall, interval of it projected onto w)
-        for j, v in enumerate(walls):
+        for j, v in enumerate(straight):
             if j == i:
                 continue
             M = v.length_m
@@ -177,6 +183,33 @@ def layout_consistency(layout, ceiling_layers: Sequence[dict] = ()) -> dict:
             "length_m": round(max(ext_u, ext_v), 4), "width_m": round(min(ext_u, ext_v), 4),
             "height_m": max(heights) if heights else None, "wall_heights_m": heights,
             "height_layers_m": layer_heights or heights, "mismatches": mismatches}
+
+
+def _outline(w) -> np.ndarray:
+    return arc_points(w.arc.center_ab, w.arc.radius_m, w.arc.start_angle_rad, w.arc.sweep_rad)
+
+
+def _host_opening(cabh, walls) -> InWallRect | None:
+    """``host_opening_on_wall`` for the straight walls, the same rule along the arc for the curved ones."""
+    straight = [k for k, w in enumerate(walls) if w.arc is None]
+    best = host_opening_on_wall(cabh, [walls[k] for k in straight])
+    if best is not None:
+        best = InWallRect(straight[best.wall_index], best.offset_m, best.sill_m, best.width_m, best.height_m,
+                          best.plane_distance_m)
+    heights = [c[2] for c in cabh]
+    for k, w in enumerate(walls):
+        if w.arc is None:
+            continue
+        s, off = arc_coords([c[:2] for c in cabh], w.arc)
+        dist, width = float(off.mean()), float(s.max() - s.min())
+        inside = min(float(s.max()), w.length_m) - max(float(s.min()), 0.0)
+        sill = max(0.0, min(heights))
+        top = max(heights) if w.height_m is None else min(max(heights), w.height_m)
+        if (dist > HOST_MAX_PLANE_DISTANCE_M or width < 1e-6 or inside < HOST_MIN_OVERLAP_FRACTION * width
+                or inside < 0.1 or top - sill < 0.05 or (best is not None and dist >= best.plane_distance_m)):
+            continue
+        best = InWallRect(k, max(0.0, float(s.min())), sill, inside, top - sill, dist)
+    return best
 
 
 def promote_room_layout(world, result, up, *, wall_planes: Sequence[Tuple[str, np.ndarray]] = (),
@@ -231,6 +264,10 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
     if not layout.walls:
         return
     _purge(world, room.id)
+    curves = sum(1 for w in layout.walls if w.arc is not None)
+    if curves and (world.metadata.get("scale") or {}).get("state") != "metric":
+        report["warnings"].append(f"{room.id}: {curves} curved wall(s) accepted with metre thresholds applied to model "
+                                  "units: the world has no metric scale recorded at this stage")
 
     world_pt = lambda ab, h: ab[0] * e1 + ab[1] * e2 + h * u               # noqa: E731
 
@@ -244,7 +281,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
             continue
         corners = [(x, y, z) for x in (bmin[0], bmax[0]) for y in (bmin[1], bmax[1]) for z in (bmin[2], bmax[2])]
         cabh = [(float(c @ e1), float(c @ e2), float(c @ u) - floor_h) for c in np.asarray(corners, float)]
-        rect = host_opening_on_wall(cabh, layout.walls)
+        rect = _host_opening(cabh, layout.walls)
         if rect is None:
             continue
         placed.setdefault(rect.wall_index, []).append({"entity": ent, "rect": rect, "kind": ent.type.value})
@@ -257,31 +294,51 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
             report_room["skipped_walls"].append({"index": w.index, "reason": "no measured wall height: not extruded, not guessed"})
             continue
         L = w.length_m
-        d2 = np.array([(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L])
+        chord = math.dist(w.a, w.b)                         # = L for a straight wall
+        d2 = np.array([(w.b[0] - w.a[0]) / chord, (w.b[1] - w.a[1]) / chord])
         in2 = np.array(layout.inward(w))
         origin = world_pt(np.asarray(w.a), floor_h)
         dir_w, in_w = d2[0] * e1 + d2[1] * e2, in2[0] * e1 + in2[1] * e2
         eid = f"wall-{room.id}-{w.index + 1:02d}"
         # openings on this wall: viewed ones are carved, the rest are recorded as unobserved gaps
-        grid = wall_view_grid(origin, dir_w, in_w, u, L, w.height_m, getattr(result, "camera_poses", []))
+        poses = getattr(result, "camera_poses", [])
+        grid = None if w.arc is not None else wall_view_grid(origin, dir_w, in_w, u, L, w.height_m, poses)
         carve: List[dict] = []
         gaps: List[dict] = []
         for p in placed.get(w.index, []):
             r = p["rect"]
             sx0, sx1 = int(r.offset_m / 0.25), max(int(r.offset_m / 0.25) + 1, int(np.ceil((r.offset_m + r.width_m) / 0.25)))
             sy0, sy1 = int(r.sill_m / 0.25), max(int(r.sill_m / 0.25) + 1, int(np.ceil((r.sill_m + r.height_m) / 0.25)))
-            cells = grid[sy0:sy1, sx0:sx1]
+            if w.arc is None:
+                cells = grid[sy0:sy1, sx0:sx1]
+            else:       # view the flat piece spanning the opening's two ends
+                p0, p1 = (_along(_outline(w), x / L) for x in (r.offset_m, r.offset_m + r.width_m))
+                mid = (p0 + p1) / 2 - np.asarray(w.arc.center_ab)
+                n2 = -layout.radial_sign(w) * mid / max(float(np.linalg.norm(mid)), 1e-9)
+                run2 = (p1 - p0) / max(float(np.linalg.norm(p1 - p0)), 1e-9)
+                cells = wall_view_grid(world_pt(p0, floor_h), run2[0] * e1 + run2[1] * e2, n2[0] * e1 + n2[1] * e2, u,
+                                       float(np.linalg.norm(p1 - p0)), w.height_m, poses)[sy0:sy1]
             viewed = float(cells.mean()) if cells.size else 0.0
             rec = {"entity_id": p["entity"].id, "kind": p["kind"], **r.to_dict(), "viewed_fraction": round(viewed, 3)}
             (carve if viewed >= MIN_VIEWED_FRACTION else gaps).append(rec)
         slab_openings = [{k: v for k, v in c.items() if k in ("entity_id", "kind", "offset_m", "sill_m", "width_m", "height_m")}
                          for c in carve]
-        verts, faces = wall_slab_mesh(origin, dir_w, -in_w, u, L, w.height_m, w.thickness_m, slab_openings)
+        arc_record = None
+        if w.arc is None:
+            verts, faces = wall_slab_mesh(origin, dir_w, -in_w, u, L, w.height_m, w.thickness_m, slab_openings)
+        else:
+            centre = world_pt(np.asarray(w.arc.center_ab), floor_h)
+            verts, faces = curved_wall_mesh(centre, e1, e2, u, w.arc.radius_m, w.arc.start_angle_rad, w.arc.sweep_rad,
+                                            w.height_m, layout.radial_sign(w) * w.thickness_m, slab_openings)
+            arc_record = {"center_xyz_m": [round(float(v), 5) for v in centre],
+                          "e1": [round(float(v), 6) for v in e1], "e2": [round(float(v), 6) for v in e2],
+                          "radius_m": round(w.arc.radius_m, 5), "start_angle_rad": round(w.arc.start_angle_rad, 6),
+                          "sweep_rad": round(w.arc.sweep_rad, 6), "rms_m": round(w.arc.rms_m, 5)}
         conf = w.confidence
         prov = Provenance.RECONSTRUCTED if w.provenance == "OBSERVED" else Provenance.INFERRED
         geom = _store_mesh(world, artifact_store, f"geom-{eid}", verts, faces, conf, prov)
         ev = [pid for pid, xy in plan_wall_xy.items()
-              if len(xy) and _on_edge(xy, np.asarray(w.a), np.asarray(w.b))
+              if len(xy) and (_on_edge(xy, np.asarray(w.a), np.asarray(w.b)) if w.arc is None else _on_arc(xy, w.arc))
               >= max(EVIDENCE_MIN_POINTS, EVIDENCE_MIN_FRACTION * len(xy))]
         ent = Entity(id=eid, type=EntityType.WALL, name=f"Wall {w.index + 1}", transform=_centre(geom),
                      geometry_ids=[geom.id], semantic_labels=["wall_slab"] + (["inferred_wall_segment"] if w.provenance == "INFERRED" else []),
@@ -298,6 +355,8 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
                 "thickness_m": w.thickness_m, "openings": slab_openings,
                 "unobserved_gaps": [{k: v for k, v in g.items() if k in ("entity_id", "kind", "offset_m", "sill_m", "width_m", "height_m")} for g in gaps]},
         })
+        if arc_record:
+            ent.custom_properties["wall_slab"]["arc"] = arc_record
         col = _mean_rgb([world.entities[p] for p in ev if p in world.entities]) or cp.get("wall_color_rgb")
         if col:
             ent.custom_properties["mean_color_rgb"] = list(col)
@@ -337,6 +396,8 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
         lp, lxyz = layer.get("polygon_m"), layer.get("polygon_xyz_m")
         if not lp or not lxyz:
             continue
+        if curves and layer.get("plan_coverage_fraction", 0.0) >= 0.95 and layer.get("height_above_floor_m") is not None:
+            lp, lxyz = layout.polygon, xyz(layout.polygon, floor_h + float(layer["height_above_floor_m"]))
         slabs.append((f"ceiling-slab-{room.id}-{k + 1:02d}", EntityType.CEILING, lp, lxyz, CEILING_THICKNESS_M, 1,
                       {"ceiling_role": layer.get("role"), "height_above_floor_m": layer.get("height_above_floor_m")},
                       layer.get("color_rgb"), ([world.entities[i] for i in layer.get("entity_ids", []) if i in world.entities]
@@ -376,6 +437,11 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
         _store_mesh(world, artifact_store, vol_gid, room_verts, room_faces, 0.85, Provenance.RECONSTRUCTED)
         if vol_gid not in room.geometry_ids:
             room.geometry_ids.append(vol_gid)
+
+
+def _on_arc(xy: np.ndarray, arc) -> int:
+    s, off = arc_coords(xy, arc)
+    return int(((off < EVIDENCE_BAND_M) & (s > -0.05) & (s < arc.radius_m * abs(arc.sweep_rad) + 0.05)).sum())
 
 
 def _on_edge(xy: np.ndarray, a: np.ndarray, b: np.ndarray) -> int:

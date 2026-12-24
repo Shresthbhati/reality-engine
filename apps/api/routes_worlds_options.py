@@ -8,7 +8,7 @@ Extracted from routes_worlds.py into a modular router providing:
   - POST /{world_id}/views: save a camera view pose
   - GET /{world_id}/views: list saved camera views
   - DELETE /{world_id}/views/{view_id}: delete a saved camera view
-  - GET /{world_id}/render: render a still PNG from a saved camera view
+  - GET /{world_id}/render: render a still PNG from a saved view or a fixed camera (eye, look_at, fov)
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from apps.api.auth import AuthContext, Role, get_auth_context
 from apps.api.db import get_db
 from apps.api.models import World, WorldCameraView, WorldVersion, new_id
 from apps.api.tenancy import enforce_project_isolation
+from world_ir.measure import COORD_LIMIT
 
 options_router = APIRouter()
 
@@ -376,6 +377,17 @@ async def delete_camera_view(
     return {"status": "deleted", "id": view_id}
 
 
+def _camera_point(name: str, raw: str) -> dict:
+    """"x,y,z" -> {"x", "y", "z"}, or 422. The magnitude limit keeps the projection from overflowing."""
+    try:
+        values = [float(v) for v in raw.split(",")]
+    except ValueError:
+        values = []
+    if len(values) != 3 or not all(math.isfinite(v) and abs(v) <= COORD_LIMIT for v in values):
+        raise HTTPException(422, f"{name} must be three finite numbers: x,y,z")
+    return dict(zip("xyz", values))
+
+
 @options_router.get("/{world_id}/render")
 async def render_world_view(
     world_id: str,
@@ -383,10 +395,13 @@ async def render_world_view(
     version: Optional[str] = None,
     width: int = 1280,
     height: int = 720,
+    eye: Optional[str] = None,
+    look_at: Optional[str] = None,
+    fov: Optional[float] = None,
     db: AsyncSession = Depends(get_db),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Response:
-    """Render still PNG from saved camera view for client decks (T-4b.6)."""
+    """Render a still PNG from a saved camera view or a fixed camera (T-4b.6)."""
     w = await db.get(World, world_id)
     if w is None:
         raise HTTPException(404, "World not found")
@@ -395,10 +410,25 @@ async def render_world_view(
     row = await _resolve_version_row(db, world_id, version, auth=auth)
     worldir = _load_world_ir(row)
 
+    if not worldir.entities:
+        raise HTTPException(422, "Nothing to render: this world version has no objects.")
+
+    if view_id is not None and (eye is not None or look_at is not None or fov is not None):
+        raise HTTPException(422, "use either view_id or eye/look_at/fov, not both")
+    if (eye is None) != (look_at is None):
+        raise HTTPException(422, "eye and look_at must be given together")
+    if fov is not None and not (10.0 <= fov <= 120.0):
+        raise HTTPException(422, "fov must be within [10, 120]")
+
     view_name = "Default Perspective"
     pos = {"x": 0.0, "y": 1.6, "z": -4.0}
     tgt = {"x": 0.0, "y": 1.2, "z": 0.0}
-    fov = 60.0
+    fov_deg = 60.0 if fov is None else fov
+    if eye is not None:
+        view_name = "Fixed Camera"
+        pos, tgt = _camera_point("eye", eye), _camera_point("look_at", look_at)
+        if math.dist(tuple(pos.values()), tuple(tgt.values())) < 1e-6:
+            raise HTTPException(422, "eye and look_at must be different points")
 
     if view_id is not None:
         res = await db.execute(
@@ -415,7 +445,7 @@ async def render_world_view(
         view_name = view.name
         pos = view.position
         tgt = view.target
-        fov = view.fov_deg
+        fov_deg = view.fov_deg
 
     from apps.api.render_service import render_still_png
     png_bytes = render_still_png(
@@ -423,9 +453,9 @@ async def render_world_view(
         view_name=view_name,
         position=pos,
         target=tgt,
-        fov_deg=fov,
-        width=max(320, min(3840, width)),
-        height=max(240, min(2160, height)),
+        fov_deg=fov_deg,
+        width=max(320, min(2048, width)),
+        height=max(240, min(2048, height)),
         world_name=w.name,
         version_label=row.label or "as-built",
     )

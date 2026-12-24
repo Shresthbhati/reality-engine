@@ -18,7 +18,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Tuple
 
-from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData
+from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData, payload_is_observations
 from world_ir.schema_v1 import Geometry
 
 Issue = Tuple[str, str, str]  # (severity "error"|"warning", code, message)
@@ -172,7 +172,7 @@ def assess_geometry(g: Geometry, store) -> GeometryQuality:
                 g.id, "ok", n_vertices=len(cloud.points),
                 non_finite_vertices=sum(1 for p in cloud.points if not all(math.isfinite(c) for c in p)),
                 declared_count_mismatch=g.vertex_count is not None and g.vertex_count != len(cloud.points),
-                bounds_mismatch=_bounds_disagree(g, measured),
+                bounds_mismatch=not payload_is_observations(g) and _bounds_disagree(g, measured),
             )
     except Exception as exc:
         return GeometryQuality(g.id, "undecodable", f"{type(exc).__name__}: {exc}")

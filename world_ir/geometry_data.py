@@ -25,6 +25,14 @@ UV = Tuple[float, float]
 _MAGIC = b"RESPC001"  # Reality Engine Sparse Point Cloud, format v1
 _MESH_MAGIC = b"RESMSH01"  # Reality Engine Surface Mesh, format v1
 
+#: ``Geometry.quality_metrics["payload_role"]``: the payload is what was observed behind a declared box (an object's
+#: lifted points), not the geometry's surface. Exports and footprints use the box; its bounds need not be the payload's.
+OBSERVED_POINTS = "observed_points"
+
+
+def payload_is_observations(geometry) -> bool:
+    return (getattr(geometry, "quality_metrics", None) or {}).get("payload_role") == OBSERVED_POINTS
+
 
 @dataclass(frozen=True)
 class PointCloudData:

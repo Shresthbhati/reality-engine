@@ -209,6 +209,7 @@ async def commit_version(
     expect_parent: str | None = None,
     label: str | None = None,
     allow_branch: bool = False,
+    before_commit=None,
 ) -> WorldVersion:
     """Save a new WorldStore version and advance this World's HEAD.
 
@@ -272,6 +273,9 @@ async def commit_version(
                 if label is not None and row.label != label:
                     pass
                 else:
+                    if before_commit is not None:
+                        await before_commit(row.id)
+                        await db.commit()
                     return row
             # Mirror missing or diverged: fall through and save (safe).
 
@@ -333,6 +337,8 @@ async def commit_version(
             label=label,
         )
         db.add(row)
+        if before_commit is not None:
+            await before_commit(stored.version_id)  # the caller's own rows: same transaction as the HEAD move
         await db.commit()
     except Exception:
         # The HEAD move is still PENDING in the caller's open transaction, and the caller (the job runner) will

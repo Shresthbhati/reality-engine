@@ -29,7 +29,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple, cast
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.geometry_data import PointCloudData
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import EntityType, GeometryType, RelationshipKind
 
 from exporters.report import ExportReport, content_hash
@@ -83,7 +83,7 @@ def _sanitize_prim_name(entity_id: str) -> str:
 
 def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> Optional[list]:
     """Real point positions for `geometry`, or None if unresolvable."""
-    if artifact_store is None or not getattr(geometry, "data_uri", None):
+    if artifact_store is None or not getattr(geometry, "data_uri", None) or payload_is_observations(geometry):
         return None
     try:
         payload = artifact_store.get(geometry.data_uri)

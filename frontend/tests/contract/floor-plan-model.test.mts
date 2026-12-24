@@ -95,5 +95,5 @@ test("a curved wall is drawn as an arc band in the plan", () => {
   assert.ok(wall.polygon.length > 20);
   for (const [x, z] of wall.polygon) assert.ok([2, 2.2].some((r) => Math.abs(Math.hypot(x, z) - r) < 1e-3));
   assert.equal(wall.isBoundingBoxOnly, false);
-  assert.ok(Math.abs(wall.maxZ - 2.2) < 1e-3);
+  assert.ok(Math.abs(wall.maxZ - 2.2) < 0.01) // the pieces are chords of the arc;
 });

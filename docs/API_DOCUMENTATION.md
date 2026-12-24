@@ -232,6 +232,15 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 - **`GET /api/notifications`**: List Notifications
 
+### places
+
+- **`GET /api/places/resolve`**: Resolve Position
+- **`GET /api/places/{place_id}`**: Get Place
+- **`GET /api/places/{place_id}/children`**: Get Children
+- **`GET /api/places/{place_id}/geometry`**: Get Geometry
+- **`GET /api/places/{place_id}/worlds`**: Get Place Worlds
+- **`GET /api/worlds/{world_id}/place`**: Get World Place
+
 ### procedural
 
 - **`GET /api/procedural/templates`**: List Room Templates

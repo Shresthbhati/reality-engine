@@ -427,7 +427,8 @@ def compose_worlds(sources: Sequence[tuple], *, name: str, kind: str, connectors
         for e in c.entities:
             out.entities[e.id] = e
     _drop_overlapping_generated(out, tgt, warn)
-    out.global_confidence = min(s[2].global_confidence for s in sources)
+    known = [s[2].global_confidence for s in sources if s[2].global_confidence is not None]
+    out.global_confidence = min(known) if known else None
     out.metadata = {
         "composed_from": provenance,
         "compose": {"kind": kind, "name": name, "source_count": len(sources)},

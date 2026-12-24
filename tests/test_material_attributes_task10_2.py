@@ -43,8 +43,8 @@ def test_optical_color_evidence_material_classification():
         color_rgb=(140.0, 90.0, 45.0),
     )
     assert attr_opt.material_label == "wood"
-    assert attr_opt.material_confidence is not None
-    assert attr_opt.material_confidence >= 0.40
+    # No material classifier scored the colour inference, so there is no confidence to report.
+    assert attr_opt.material_confidence is None
 
     # Translucent / sky blue color [200, 220, 240] on window -> glass
     attr_glass = infer_entity_attributes(

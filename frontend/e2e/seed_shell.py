@@ -62,7 +62,6 @@ def _box(wir: WorldIR, eid: str, kind: EntityType, lo, hi, name: str, prov=Prove
 
 
 def _contains(parent: Entity, child: Entity) -> None:
-    child.parent_id = parent.id
     parent.relationships.append(Relationship(target_id=child.id, kind=RelationshipKind.CONTAINS))
 
 

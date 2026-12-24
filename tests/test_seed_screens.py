@@ -48,7 +48,8 @@ def test_the_screens_world_holds_everything_the_browser_check_looks_at(client):
     (curved,) = [s for s in slabs if "arc" in s]
     assert sorted(o["kind"] for o in curved["openings"]) == ["door", "window"]
     assert len(slabs) - 1 >= 6                                                    # straight walls
-    assert {entities[r]["parent_id"] for r in ("room-a", "room-b")} == {"demo-storey"}
+    on_storey = {r["target_id"] for r in entities["demo-storey"]["relationships"] if r["kind"] == "contains"}
+    assert on_storey == {"room-a", "room-b"}
     textured = [w for w in of("wall") if (cp(w).get("appearance") or {}).get("texture")]
     assert len(textured) == 1 and len(of("wall")) > 1
     assert entities["demo-scanned-cabinet"]["provenance"].lower() == "reconstructed"
@@ -61,4 +62,6 @@ def test_the_screens_world_holds_everything_the_browser_check_looks_at(client):
     assert [p["label"] for p in site["placements"]] == ["Demo site"]
     assert client.get(f"/api/worlds/{wid}/derived-artifacts").json()["artifacts"]
     place = client.get(f"/api/worlds/{wid}/place").json()
-    assert sorted(m["name"] for m in place["administrative"]) == ["Demo district", "Demo state"]
+    # a world records no accuracy, so each level is "uncertain" with its one candidate ("District: Demo district?")
+    named = [p["name"] for m in place["administrative"] for p in ([m["place"]] if m["place"] else m["candidates"])]
+    assert sorted(named) == ["Demo district", "Demo state"]

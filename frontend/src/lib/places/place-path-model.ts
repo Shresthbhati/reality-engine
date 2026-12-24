@@ -21,7 +21,7 @@ interface Node {
   type: string;
   name?: string;
   parent_id?: string;
-  relationships?: { type: string; target_id: string }[];
+  relationships?: { type?: string; kind?: string; target_id: string }[]; // the backend writes `kind`
 }
 
 const card = ({ name, source }: PlaceDto): PlaceCard => ({
@@ -51,7 +51,7 @@ const RUNGS: [string, string[]][] = [
 export function physicalPath(entities: Record<string, Node>, selectedId: string | null): PlaceLevel[] {
   const holder = new Map<string, string>();
   for (const e of Object.values(entities)) {
-    for (const r of e.relationships ?? []) if (r.type === "contains") holder.set(r.target_id, e.id);
+    for (const r of e.relationships ?? []) if ((r.kind ?? r.type) === "contains") holder.set(r.target_id, e.id);
   }
   const chain: Node[] = [];
   const seen = new Set<string>();

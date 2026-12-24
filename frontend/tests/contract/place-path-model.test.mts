@@ -50,3 +50,11 @@ test("Room, Storey, Building come from parent_id and contains, and only the leve
   };
   assert.deepEqual(physicalPath(entities, "c").map((l) => l.text), ["Kitchen", "Block"]);
 });
+
+test("the backend writes a relationship as `kind`, and that holds a level too", () => {
+  const entities = {
+    s: { id: "s", type: "storey", name: "Ground", relationships: [{ kind: "contains", target_id: "r" }] },
+    r: { id: "r", type: "room", name: "Kitchen" },
+  };
+  assert.deepEqual(physicalPath(entities, "r").map((l) => l.text), ["Kitchen", "Ground"]);
+});

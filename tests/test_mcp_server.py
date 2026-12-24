@@ -8,6 +8,7 @@ must see.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -306,3 +307,64 @@ async def test_the_docs_list_every_tool(client):  # noqa: F811
     async with _Harness(client) as h:
         tools = await h.server.list_tools()
     assert [t.name for t in tools if f"| `{t.name}` |" not in doc] == []
+
+
+# ---------------------------------------------------------------- MC03: the writing half
+
+WRITE_TOOLS = {"propose_edit", "confirm_edit", "undo"}
+
+
+async def test_write_tools_are_listed_only_when_switched_on(client, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("REALITY_MCP_WRITE", raising=False)
+    async with _Harness(client) as h:
+        assert not WRITE_TOOLS & {t.name for t in await h.server.list_tools()}
+    monkeypatch.setenv("REALITY_MCP_WRITE", "1")
+    async with _Harness(client) as h:
+        assert WRITE_TOOLS <= {t.name for t in await h.server.list_tools()}
+
+
+async def test_propose_confirm_undo_over_mcp(client, wall_world, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("REALITY_MCP_WRITE", "1")
+
+    def pos():
+        return client.get(f"/api/worlds/{wall_world}/worldir").json()["entities"]["wall-1"]["transform"]["position"]
+
+    start = pos()
+    async with _Harness(client) as h:
+        plan = await h.call("propose_edit", {"world_id": wall_world, "command_type": "move",
+                                             "entity_id": "wall-1", "params": {"position": [2, 0, 2]}})
+        assert pos() == start
+        await h.call("confirm_edit", {"world_id": wall_world, "plan_id": plan["plan_id"]})
+        assert pos() == {"x": 2.0, "y": 0.0, "z": 2.0}
+        await h.call("undo", {"world_id": wall_world})
+        assert pos() == start
+        with pytest.raises(ToolError, match="API 422"):
+            await h.call("propose_edit", {"world_id": wall_world, "command_type": "move",
+                                          "entity_id": "ghost", "params": {"position": [1, 0, 1]}})
+
+
+async def test_two_confirms_at_once_apply_at_most_one(client, wall_world, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("REALITY_MCP_WRITE", "1")
+    async with _Harness(client) as h:
+        plans = [await h.call("propose_edit", {"world_id": wall_world, "command_type": "move",
+                                               "entity_id": "wall-1", "params": {"position": [n, 0, 0]}})
+                 for n in (3, 4)]
+        for ids in ([plans[0]["plan_id"]] * 2, [plans[0]["plan_id"], plans[1]["plan_id"]]):
+            replies = await asyncio.gather(*(h.http.post(
+                f"/api/worlds/{wall_world}/assistant/confirm", json={"plan_id": i}) for i in ids))
+            assert sorted(r.status_code for r in replies).count(200) <= 1
+            assert all(r.status_code in (200, 409) for r in replies)
+    assert len(client.get(f"/api/worlds/{wall_world}/commands").json()["commands"]) == 1
+
+
+async def test_write_tools_refuse_ids_that_could_change_the_path(monkeypatch):
+    monkeypatch.setenv("REALITY_MCP_WRITE", "1")
+    sent = []
+    transport = httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200, json={"result": {}}))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+        server = build_server(client=http)
+        for tool, args in (("propose_edit", {"command_type": "delete", "entity_id": "e"}),
+                           ("confirm_edit", {"plan_id": "p"}), ("undo", {})):
+            with pytest.raises(ToolError, match="world_id"):
+                await server.call_tool(tool, {"world_id": "wld_1/archive#", **args})
+    assert sent == []

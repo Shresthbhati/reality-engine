@@ -1070,11 +1070,10 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         import numpy as np
 
         axis = np.cross(up, (0.0, 0.0, 1.0))
-        if not axis.any():
-            axis = np.array((1.0, 0.0, 0.0))
         k = np.array(((0.0, -axis[2], axis[1]), (axis[2], 0.0, -axis[0]), (-axis[1], axis[0], 0.0)))
         turn = np.eye(4)
-        turn[:3, :3] = np.eye(3) + k + k @ k * (1.0 - uz) / float(axis @ axis)
+        turn[:3, :3] = (np.eye(3) + k + k @ k * (1.0 - uz) / float(axis @ axis) if axis.any()
+                        else np.diag((1.0, -1.0, -1.0)))      # exactly upside down: half a turn about x
     for product in model.by_type("IfcProduct"):
         if product.Representation and (turn is not None or product.ObjectPlacement is None):
             ifc_api.run("geometry.edit_object_placement", model, product=product,

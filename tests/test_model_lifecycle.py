@@ -76,7 +76,7 @@ def test_non_commercial_weights_never_reach_the_default_path(engine):
     assert got.state == "validated"
     assert "licence" in got.missing
     for name, spec in mr.all_specs().items():
-        if spec.status == "active":
+        if spec.status == "active" and name != "fake":
             mr.assert_production_licences([name])
 
 

@@ -437,6 +437,26 @@ def test_undo_keeps_a_later_reclassification(client):
     assert all(ent[k] == corrected[k] for k in ("name", "type", "semantic_labels", "custom_properties")), (ent, corrected)
 
 
+def test_undo_of_a_move_does_not_bring_back_an_entity_removed_since(client):
+    from apps.api import worldstore_service as svc
+    import apps.api.db as db_mod
+
+    wid = _shell_world(client)
+    body = {"command_type": "move", "entity_id": "wall-n", "params": MOVE}
+    assert client.post(f"/api/worlds/{wid}/commands", json=body).status_code == 201
+
+    async def remove():  # as a re-scan does: a new version, no edit command
+        async with db_mod.get_sessionmaker()() as db:
+            world = await svc.get_current_worldir(db, wid)
+            del world.entities["wall-n"]
+            await svc.commit_version(db, world_id=wid, world=world, parent=_head(client, wid))
+
+    asyncio.run(remove())
+    head = _head(client, wid)
+    assert client.post(f"/api/worlds/{wid}/undo").status_code == 409
+    assert _head(client, wid) == head and "wall-n" not in _state(client, wid)["entities"]
+
+
 def test_agent_can_undo_again_after_a_redo(client):
     wid = _shell_world(client)
     _metric(client, wid)

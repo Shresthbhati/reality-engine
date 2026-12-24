@@ -16,7 +16,8 @@ from world_ir.world_v1 import WorldIR
 
 NOT_RECORDED = "Not recorded"
 EDIT_KINDS = ("room", "corridor", "city", "apartment", "building", "district")
-EDIT_OPS = ("update_generated", "delete_generated")
+EDIT_OPS = ("update_generated", "delete_generated", "entity_command")
+COMMAND_TYPES = ("move", "rotate", "transform", "replace", "surface_finish", "delete", "create")
 MAX_LIMIT = 500
 
 
@@ -208,7 +209,12 @@ _OPERATION = _obj({
     "name": {"type": "string"},
     "patch": {"type": "object", "description": "update_generated only: same fields as PUT /{kind}s/{name}"},
     "cascade": {"type": "boolean", "description": "delete_generated only: also delete dependents"},
-}, ["op", "kind", "name"])
+    "command_type": {"type": "string", "enum": list(COMMAND_TYPES), "description": "entity_command only"},
+    "entity_id": {"type": "string", "description": "entity_command only (not for create)"},
+    "params": {"type": "object", "description": "entity_command only: move position|dx,dy,dz; rotate yaw_deg|yaw_rad; "
+                                                "replace catalog_id; create catalog_id, position, yaw_deg. Lengths are "
+                                                "in world units (metres only if the world's scale is metric)."},
+}, ["op"])
 
 _LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}
 

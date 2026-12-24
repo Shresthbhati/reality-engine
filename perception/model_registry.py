@@ -21,6 +21,9 @@ Registry format (a frozen dataclass, not a dict of loose strings):
     ModelSpec(name, task, source, checkpoint, sha256=None,
               framework="", license="", input_contract="", output_contract="")
 
+Lifecycle: `lifecycle(name)` is the one word for how far an engine is (`LIFECYCLE`). It is computed from
+evidence each time and stored nowhere, so it cannot be set here by hand.
+
 `checkpoint_for`/`record_pretrained` keep the acquisition path in one
 place; `verify_checkpoint` gives offline users a real hash gate.
 """
@@ -28,9 +31,11 @@ place; `verify_checkpoint` gives offline users a real hash gate.
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, NamedTuple, Optional
 
 #: torch/torchvision's default checkpoint cache -- where a plain
 #: weights-API load lands (torch.hub.set_dir's default layout).
@@ -86,11 +91,12 @@ class ModelSpec:
             "output_contract": self.output_contract,
             "known_limitations": self.known_limitations,
             "present": self.checkpoint is not None and self.checkpoint.exists(),
+            "lifecycle": lifecycle(self.name).state,
         }
         if self.sha256:
             d["sha256"] = self.sha256
         if self.checkpoint is not None and self.checkpoint.exists() and self.sha256:
-            d["sha256_verified"] = verify_checkpoint(self.checkpoint, self.sha256)
+            d["sha256_verified"] = _hash_matches(self.checkpoint, self.sha256)
         return d
 
 
@@ -487,3 +493,69 @@ def assert_production_licences(model_names: Iterable[str]) -> None:
                 f"model {name!r} has licence {spec.license!r}, "
                 "not allowed for production"
             )
+
+
+# ------------------------------------------------------------------ lifecycle: computed from evidence, never stored
+
+LIFECYCLE = ("discovered", "audited", "installed", "operational", "validated", "integrated", "approved")
+
+#: Written by whatever ran the check: ``<name>/{test_run,benchmark,integration,approval}.json``. A record counts only when
+#: its "model" is that name and its "sha256" is the declared weights hash. None exist yet, approvals included.
+EVIDENCE_DIR = Path(__file__).resolve().parents[1] / "benchmarks" / "model_evidence"
+
+
+class Lifecycle(NamedTuple):
+    state: str
+    missing: str  # the evidence that would advance it; "" once approved
+
+
+@lru_cache(maxsize=None)
+def _hash_cached(path: str, sha256: str, size: int, mtime_ns: int) -> bool:
+    return verify_checkpoint(Path(path), sha256)
+
+
+def _hash_matches(path: Path, sha256: str) -> bool:
+    """`verify_checkpoint` once per file version per process. For reports only: loading uses `require_verified`."""
+    try:
+        st = Path(path).stat()
+        return _hash_cached(str(path), sha256, st.st_size, st.st_mtime_ns)
+    except OSError:  # absent, a directory, or unreadable: nothing was verified
+        return False
+
+
+def _record(path: Path, name: str, sha256: str) -> dict:
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) and d.get("model") == name and d.get("sha256") == sha256 else {}
+
+
+def lifecycle(name: str, records_dir: Optional[Path] = None) -> Lifecycle:
+    """How far the evidence for `name` (a registry name, or its checkpoint's file stem) reaches. Stops at the first
+    missing piece. Never loads a model or touches the network."""
+    spec = get(name) or next((s for s in _REGISTRY.values() if s.checkpoint and s.checkpoint.stem == name), None)
+    if spec is None:
+        return Lifecycle("discovered", "not declared in perception/model_registry.py")
+    if spec.license.strip().lower() in ("", "undeclared", "unknown"):
+        return Lifecycle("discovered", "no recorded weights licence")
+    if not spec.sha256:
+        return Lifecycle("audited", "no sha256 recorded for the weights")
+    if spec.checkpoint is None or not _hash_matches(spec.checkpoint, spec.sha256):
+        return Lifecycle("audited", "weights file absent or not matching its sha256")
+    base = (records_dir or EVIDENCE_DIR) / spec.name
+
+    def rec(kind: str) -> dict:
+        return _record(base / f"{kind}.json", spec.name, spec.sha256)
+
+    if rec("test_run").get("passed") is not True:
+        return Lifecycle("installed", "no passing test_run.json")
+    if not rec("benchmark"):
+        return Lifecycle("operational", "no benchmark.json")
+    if spec.license not in ALLOWED_PRODUCTION_LICENCES:
+        return Lifecycle("validated", f"licence {spec.license!r} is not allowed in production")
+    if rec("integration").get("passed") is not True:
+        return Lifecycle("validated", "no passing integration.json")
+    if not rec("approval").get("approved_by"):
+        return Lifecycle("integrated", "no recorded approval (approval.json)")
+    return Lifecycle("approved", "")

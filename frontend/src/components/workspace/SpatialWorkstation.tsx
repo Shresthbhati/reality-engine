@@ -13,6 +13,7 @@ import BuildModal from "@/components/workspace/BuildModal";
 import GeneratedPanel from "@/components/workspace/GeneratedPanel";
 import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
 import SceneTree from "@/components/workspace/SceneTree";
+import StudioLayout from "@/components/studio/StudioLayout";
 import InsightsPanel from "@/components/workspace/InsightsPanel";
 import ActionsMenu from "@/components/workspace/ActionsMenu";
 import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
@@ -66,19 +67,21 @@ const World3DViewport = World3DViewportBase as React.ComponentType<
   React.ComponentProps<typeof World3DViewportBase> & { hiddenEntityIds?: Set<string> }
 >;
 
-type Layout = "mobile" | "tablet" | "desktop";
+/** compact: a desktop under 1100 px, where the tree is an overlay. */
+type Layout = "mobile" | "tablet" | "compact" | "desktop";
 type MobilePane = "scene" | "view" | "details";
 
 function subscribeLayout(cb: () => void) {
-  const qs = [window.matchMedia("(min-width: 768px)"), window.matchMedia("(min-width: 1024px)")];
+  const qs = [window.matchMedia("(min-width: 768px)"), window.matchMedia("(min-width: 1024px)"), window.matchMedia("(min-width: 1100px)")];
   qs.forEach((q) => q.addEventListener("change", cb));
   return () => qs.forEach((q) => q.removeEventListener("change", cb));
 }
 function layoutSnapshot(): Layout {
-  if (window.matchMedia("(min-width: 1024px)").matches) return "desktop";
+  if (window.matchMedia("(min-width: 1100px)").matches) return "desktop";
+  if (window.matchMedia("(min-width: 1024px)").matches) return "compact";
   return window.matchMedia("(min-width: 768px)").matches ? "tablet" : "mobile";
 }
-/** <768 mobile (segmented switcher), 768-1023 tablet (slide-over drawers), >=1024 desktop (3 columns). */
+/** <768 mobile (segmented switcher), 768-1023 tablet (slide-over drawers), 1024-1099 compact, >=1100 desktop (3 columns). */
 function useLayout(): Layout {
   return useSyncExternalStore(subscribeLayout, layoutSnapshot, () => "desktop");
 }
@@ -492,10 +495,10 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       
       if (e.key === "[") {
         if (layout === "desktop") setNavOpen(prev => !prev);
-        else if (layout === "tablet") setDrawer(d => (d === "scene" ? null : "scene"));
+        else if (layout === "tablet" || layout === "compact") setDrawer(d => (d === "scene" ? null : "scene"));
         else setMobilePane(p => (p === "scene" ? "view" : "scene"));
       } else if (e.key === "]") {
-        if (layout === "desktop") setInspectorOpen(prev => !prev);
+        if (layout === "desktop" || layout === "compact") setInspectorOpen(prev => !prev);
         else if (layout === "tablet") setDrawer(d => (d === "inspector" ? null : "inspector"));
         else setMobilePane(p => (p === "details" ? "view" : "details"));
       } else if (e.key === "\\") {
@@ -632,13 +635,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     else setDrawer((d) => (d === "scene" ? null : "scene"));
   };
   const toggleInspector = () => {
-    if (layout === "desktop") setInspectorOpen((v) => !v);
+    if (layout === "desktop" || layout === "compact") setInspectorOpen((v) => !v);
     else setDrawer((d) => (d === "inspector" ? null : "inspector"));
   };
   // phones: collapsed unless asked for, so the viewport keeps the screen
   const insightsOpen = insightsPref ?? (layout !== "mobile" && insightsModel.hasInsights);
   const sceneOn = layout === "desktop" ? navOpen : drawer === "scene";
-  const inspectorOn = layout === "desktop" ? inspectorOpen : drawer === "inspector";
+  const inspectorOn = layout === "desktop" || layout === "compact" ? inspectorOpen : drawer === "inspector";
 
   const sceneEl = (
     <SceneTree
@@ -647,12 +650,12 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       hiddenIds={hiddenIds}
       onSelect={(id) => {
         handleSelectEntity(id);
-        if (layout === "tablet") setDrawer(null);
+        if (layout === "tablet" || layout === "compact") setDrawer(null);
         if (layout === "mobile") setMobilePane("view");
       }}
       onToggleVisibility={handleToggleHidden}
       onBrowse={() => setBrowseOpen(true)}
-      onClose={layout === "tablet" ? () => setDrawer(null) : undefined}
+      onClose={layout === "tablet" || layout === "compact" ? () => setDrawer(null) : undefined}
       loading={isIrLoading}
     />
   );
@@ -683,154 +686,152 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const showCentre = layout !== "mobile" || mobilePane === "view";
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)] select-none">
-      <header className="z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3">
-        {/* Left: studio identity, world, version */}
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-[var(--text-primary)] sm:inline">Reality Studio</span>
-          <span className="hidden text-[var(--text-tertiary)] sm:inline">/</span>
-          <span className="max-w-[160px] truncate text-xs font-medium text-[var(--text-primary)] sm:max-w-[260px]">
-            {currentWorldRow?.name ?? "No World Selected"}
-          </span>
-          <span className="hidden shrink-0 rounded border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-1.5 font-mono text-[10px] text-[var(--accent)] md:inline">
-            {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
-              ?? currentVersionId ?? "no version"}
-          </span>
-          {!viewingCurrent && (
-            <button
-              type="button"
-              onClick={() => setSelectedVersionId(null)}
-              data-testid="return-current-version"
-              title="Viewing a historical version (read-only). Click to return to current."
-              className="hidden shrink-0 rounded border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)] hover:opacity-90 md:inline cursor-pointer"
-            >
-              Historical · Return to current
-            </button>
-          )}
-          {savedVersionBadge && (
-            <span
-              role="status"
-              data-testid="save-status-badge"
-              className="hidden shrink-0 rounded border border-[var(--success)]/40 bg-[var(--success-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--success)] md:inline"
-            >
-              Saved {savedVersionBadge}
+    <StudioLayout
+      top={
+        <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3">
+          {/* Left: studio identity, world, version */}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-[var(--text-primary)] sm:inline">Reality Studio</span>
+            <span className="hidden text-[var(--text-tertiary)] sm:inline">/</span>
+            <span className="max-w-[160px] truncate text-xs font-medium text-[var(--text-primary)] sm:max-w-[260px]">
+              {currentWorldRow?.name ?? "No World Selected"}
             </span>
-          )}
-        </div>
-
-        {/* Centre: 3D / 2D Plan / Split / Map */}
-        <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-          {([
-            ["3d", "3D Studio", Box],
-            ["plan", "2D Plan", LayoutGrid],
-            ["split", "3D + 2D", Columns2],
-            ["map", "Map", MapIcon],
-          ] as const).map(([mode, label, Icon]) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setViewMode(mode)}
-              aria-pressed={viewMode === mode}
-              className={cn(
-                "flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium cursor-pointer",
-                viewMode === mode ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Right: panel toggles, the one primary action, the one Actions menu */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          {layout !== "mobile" && (
-            <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
+            <span className="hidden shrink-0 rounded border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-1.5 font-mono text-[10px] text-[var(--accent)] md:inline">
+              {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
+                ?? currentVersionId ?? "no version"}
+            </span>
+            {!viewingCurrent && (
               <button
                 type="button"
-                onClick={toggleScene}
-                aria-label="Toggle scene panel"
-                aria-pressed={sceneOn}
-                title="Scene panel [ [ ]"
-                className={cn("rounded p-1 cursor-pointer", sceneOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
+                onClick={() => setSelectedVersionId(null)}
+                data-testid="return-current-version"
+                title="Viewing a historical version (read-only). Click to return to current."
+                className="hidden shrink-0 rounded border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)] hover:opacity-90 md:inline cursor-pointer"
               >
-                <PanelLeft className="h-3.5 w-3.5" />
+                Historical · Return to current
+              </button>
+            )}
+            {savedVersionBadge && (
+              <span
+                role="status"
+                data-testid="save-status-badge"
+                className="hidden shrink-0 rounded border border-[var(--success)]/40 bg-[var(--success-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--success)] md:inline"
+              >
+                Saved {savedVersionBadge}
+              </span>
+            )}
+          </div>
+
+          {/* Centre: 3D / 2D Plan / Split / Map */}
+          <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
+            {([
+              ["3d", "3D Studio", Box],
+              ["plan", "2D Plan", LayoutGrid],
+              ["split", "3D + 2D", Columns2],
+              ["map", "Map", MapIcon],
+            ] as const).map(([mode, label, Icon]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                className={cn(
+                  "flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium cursor-pointer",
+                  viewMode === mode ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Right: panel toggles, the one primary action, the one Actions menu */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {layout !== "mobile" && (
+              <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
+                <button
+                  type="button"
+                  onClick={toggleScene}
+                  aria-label="Toggle scene panel"
+                  aria-pressed={sceneOn}
+                  title="Scene panel [ [ ]"
+                  className={cn("rounded p-1 cursor-pointer", sceneOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
+                >
+                  <PanelLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleInspector}
+                  aria-label="Toggle inspector"
+                  aria-pressed={inspectorOn}
+                  title="Inspector [ ] ]"
+                  className={cn("rounded p-1 cursor-pointer", inspectorOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
+                >
+                  <PanelRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={primary.run}
+              data-testid="add-photos"
+              title={primary.label === "Add evidence" ? "Add photographs to improve this model" : primary.label}
+              className="flex h-7 items-center gap-1 rounded bg-[var(--primary)] px-2.5 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] cursor-pointer"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{primary.label}</span>
+            </button>
+            <div className="flex items-center gap-0.5 border-r border-[var(--border)] pr-1.5 mr-1">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                title={canUndo && undoDesc ? `Undo: ${undoDesc} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
+                aria-label="Undo"
+                className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
-                onClick={toggleInspector}
-                aria-label="Toggle inspector"
-                aria-pressed={inspectorOn}
-                title="Inspector [ ] ]"
-                className={cn("rounded p-1 cursor-pointer", inspectorOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
+                onClick={handleRedo}
+                disabled={!canRedo}
+                title={canRedo && redoDesc ? `Redo: ${redoDesc} (Ctrl+Y)` : "Redo (Ctrl+Y)"}
+                aria-label="Redo"
+                className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
-                <PanelRight className="h-3.5 w-3.5" />
+                <Redo2 className="h-3.5 w-3.5" />
               </button>
             </div>
-          )}
-          <button
-            type="button"
-            onClick={primary.run}
-            data-testid="add-photos"
-            title={primary.label === "Add evidence" ? "Add photographs to improve this model" : primary.label}
-            className="flex h-7 items-center gap-1 rounded bg-[var(--primary)] px-2.5 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] cursor-pointer"
-          >
-            <ImagePlus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{primary.label}</span>
-          </button>
-          <div className="flex items-center gap-0.5 border-r border-[var(--border)] pr-1.5 mr-1">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={!canUndo}
-              title={canUndo && undoDesc ? `Undo: ${undoDesc} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
-              aria-label="Undo"
-              className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={!canRedo}
-              title={canRedo && redoDesc ? `Redo: ${redoDesc} (Ctrl+Y)` : "Redo (Ctrl+Y)"}
-              aria-label="Redo"
-              className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
+            <ActionsMenu
+              onAddEvidence={() => setAddPhotosOpen(true)}
+              onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
+              onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
+              onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
+              onConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+              onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
+              onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
+              onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
+              onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
+              onBrowse={() => setBrowseOpen(true)}
+              onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
+              onToggleScene={toggleScene}
+              onToggleInspector={toggleInspector}
+              onToggleInsights={() => setInsightsPref(!insightsOpen)}
+              onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
+            />
+            {/* Dialog hosts: opened from the Actions menu */}
+            <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
+            <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
           </div>
-          <ActionsMenu
-            onAddEvidence={() => setAddPhotosOpen(true)}
-            onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
-            onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
-            onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
-            onConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
-            onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
-            onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
-            onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
-            onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
-            onBrowse={() => setBrowseOpen(true)}
-            onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
-            onToggleScene={toggleScene}
-            onToggleInspector={toggleInspector}
-            onToggleInsights={() => setInsightsPref(!insightsOpen)}
-            onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
-          />
-          {/* Dialog hosts: opened from the Actions menu */}
-          <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
-          <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
-        </div>
-      </header>
-
-      {/* Studio: Scene tree | viewport | inspector */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {layout === "desktop" && navOpen && (
-          <aside aria-label="Scene" className="z-20 h-full w-[248px] shrink-0 border-r border-[var(--border)]">{sceneEl}</aside>
-        )}
-        {layout === "mobile" && mobilePane === "scene" && <div className="h-full w-full">{sceneEl}</div>}
-
-        <main className={cn("relative h-full min-w-0 flex-1 overflow-hidden bg-[var(--bg-base)]", !showCentre && "hidden")}>
+        </header>
+      }
+      left={layout === "desktop" && navOpen ? sceneEl : null}
+      pane={layout === "mobile" && mobilePane !== "view" ? (mobilePane === "scene" ? sceneEl : inspectorEl) : null}
+      mainHidden={!showCentre}
+      main={
+        <>
           {viewMode === "3d" ? (
             <World3DViewport
               world={evidenceView?.world ?? activeWorldIR}
@@ -980,89 +981,82 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               </button>
             </div>
           )}
-        </main>
-
-        {layout === "desktop" && inspectorOpen && (
-          <aside aria-label="Inspector" className="z-20 h-full w-[320px] shrink-0 border-l border-[var(--border)]">{inspectorEl}</aside>
-        )}
-        {layout === "mobile" && mobilePane === "details" && <div className="h-full w-full">{inspectorEl}</div>}
-
-        {/* Tablet: slide-over drawers */}
-        {layout === "tablet" && drawer && (
-          <>
-            <button type="button" aria-label="Close panel" onClick={() => setDrawer(null)} className="absolute inset-0 z-30 cursor-default bg-[var(--bg-base)]/70" />
-            <aside
-              aria-label={drawer === "scene" ? "Scene" : "Inspector"}
-              className={cn(
-                "absolute inset-y-0 z-40 w-[320px] max-w-[85%] border-[var(--border)] bg-[var(--bg-base)]",
-                drawer === "scene" ? "left-0 border-r" : "right-0 border-l",
-              )}
-            >
-              {drawer === "scene" ? sceneEl : inspectorEl}
-            </aside>
-          </>
-        )}
-
-        {/* Worlds, sessions, evidence, versions, places, queries (the previous navigation panel) */}
-        {browseOpen && (
-          <>
-            <button type="button" aria-label="Close browser" onClick={() => setBrowseOpen(false)} className="absolute inset-0 z-40 cursor-default bg-[var(--bg-base)]/70" />
-            <aside aria-label="Worlds and data" className="absolute inset-y-0 left-0 z-50 flex w-[340px] max-w-full flex-col border-r border-[var(--border)] bg-[var(--bg-base)]">
-              <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3">
-                <h2 className="text-xs font-semibold text-[var(--text-primary)]">Worlds, sessions, evidence</h2>
-                <button type="button" onClick={() => setBrowseOpen(false)} aria-label="Close" className="rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="min-h-0 flex-1">
-                <WorldNavPanel
-                  worlds={worlds || []}
-                  activeWorldId={worldId}
-                  onSelectWorld={(id) => {
-                    setBrowseOpen(false);
-                    handleSelectWorld(id);
-                  }}
-                  worldIR={worldIR}
-                  sessions={sessions}
-                  evidence={evidence || []}
-                  places={places}
-                  versions={versions}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={handleSelectEntity}
-                  onFrameEntity={handleFrameEntity}
-                  selectedEvidenceId={selectedEvidenceId}
-                  onSelectEvidence={handleSelectEvidence}
-                  onCompareVersions={handleOpenDiff}
-                  onRefineWorld={
-                    worldId
-                      ? async () => {
-                          const res = await refineWorld(worldId);
-                          if (res.committed) {
-                            handleVersionMutated(res.version_id ?? undefined);
+        </>
+      }
+      right={(layout === "desktop" || layout === "compact") && inspectorOpen ? inspectorEl : null}
+      overlay={
+        (layout === "tablet" || layout === "compact") && drawer
+          ? {
+              side: drawer === "scene" ? "left" : "right",
+              label: drawer === "scene" ? "Scene" : "Inspector",
+              node: drawer === "scene" ? sceneEl : inspectorEl,
+              onClose: () => setDrawer(null),
+            }
+          : null
+      }
+      over={
+        <>
+          {/* Worlds, sessions, evidence, versions, places, queries (the previous navigation panel) */}
+          {browseOpen && (
+            <>
+              <button type="button" aria-label="Close browser" onClick={() => setBrowseOpen(false)} className="absolute inset-0 z-40 cursor-default bg-[var(--bg-base)]/70" />
+              <aside aria-label="Worlds and data" className="absolute inset-y-0 left-0 z-50 flex w-[340px] max-w-full flex-col border-r border-[var(--border)] bg-[var(--bg-base)]">
+                <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3">
+                  <h2 className="text-xs font-semibold text-[var(--text-primary)]">Worlds, sessions, evidence</h2>
+                  <button type="button" onClick={() => setBrowseOpen(false)} aria-label="Close" className="rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1">
+                  <WorldNavPanel
+                    worlds={worlds || []}
+                    activeWorldId={worldId}
+                    onSelectWorld={(id) => {
+                      setBrowseOpen(false);
+                      handleSelectWorld(id);
+                    }}
+                    worldIR={worldIR}
+                    sessions={sessions}
+                    evidence={evidence || []}
+                    places={places}
+                    versions={versions}
+                    selectedEntityId={selectedEntityId}
+                    onSelectEntity={handleSelectEntity}
+                    onFrameEntity={handleFrameEntity}
+                    selectedEvidenceId={selectedEvidenceId}
+                    onSelectEvidence={handleSelectEvidence}
+                    onCompareVersions={handleOpenDiff}
+                    onRefineWorld={
+                      worldId
+                        ? async () => {
+                            const res = await refineWorld(worldId);
+                            if (res.committed) {
+                              handleVersionMutated(res.version_id ?? undefined);
+                            }
+                            return res;
                           }
-                          return res;
-                        }
-                      : undefined
-                  }
-                  onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
-                  onSelectPlace={(place) => {
-                    window.dispatchEvent(
-                      new CustomEvent("frame-position", {
-                        detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
-                      })
-                    );
-                  }}
-                  activeQuery={activeQuery}
-                  onUpdateQuery={setActiveQuery}
-                  onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
-                  onExport={handleExport}
-                />
-              </div>
-            </aside>
-          </>
-        )}
-      </div>
-
+                        : undefined
+                    }
+                    onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
+                    onSelectPlace={(place) => {
+                      window.dispatchEvent(
+                        new CustomEvent("frame-position", {
+                          detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
+                        })
+                      );
+                    }}
+                    activeQuery={activeQuery}
+                    onUpdateQuery={setActiveQuery}
+                    onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+                    onExport={handleExport}
+                  />
+                </div>
+              </aside>
+            </>
+          )}
+        </>
+      }
+    >
       {/* Reconstruction insights: real findings + supporting photographs */}
       {showCentre && (
         <InsightsPanel
@@ -1230,6 +1224,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           onClose={() => dispatch({ type: "closeDrawer" })}
         />
       </AnalyzeDrawer>
-    </div>
+    </StudioLayout>
   );
 }

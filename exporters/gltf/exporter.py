@@ -194,7 +194,7 @@ def _embed_texture(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, img
         "bufferView": img_bv_idx,
         "mimeType": mime,
     })
-    gltf["samplers"] = _SAMPLERS[:max(sampler + 1, len(gltf.get("samplers", ())))]
+    gltf["samplers"] = [dict(x) for x in _SAMPLERS[:max(sampler + 1, len(gltf.get("samplers", ())))]]
     tex_idx = len(gltf.setdefault("textures", []))
     gltf["textures"].append({"sampler": sampler, "source": img_idx})
     tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))  # accessors written after the image stay aligned

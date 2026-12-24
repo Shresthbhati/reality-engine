@@ -9,7 +9,7 @@ import {
   Sliders,
   X,
 } from "lucide-react";
-import type { Entity, Geometry, WorldIR } from "@/types/worldir";
+import type { Entity, WorldIR } from "@/types/worldir";
 
 import { CorrectionActions, isStaleVersionError } from "./CorrectionActions";
 import { CorrectionBanners } from "./CorrectionBanners";

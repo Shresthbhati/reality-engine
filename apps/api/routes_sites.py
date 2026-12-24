@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -235,6 +235,14 @@ class AnchorIn(BaseModel):
     rotation_deg: float = Field(default=0.0, **_F)
     accuracy_m: float | None = Field(default=None, ge=0, **_F)  # radius the position is good to
     source: Literal["manual", "exif_gps", "gnss", "survey"] = "manual"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _echoable(cls, data):
+        """A 422 repeats the input, and JSON cannot carry Infinity or NaN (the reply became a 500): pass them as text."""
+        if not isinstance(data, dict):
+            return data
+        return {k: str(v) if isinstance(v, float) and not math.isfinite(v) else v for k, v in data.items()}
 
 
 def _anchor_dict(a: SiteAnchor | None) -> dict | None:

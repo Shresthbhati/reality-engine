@@ -379,3 +379,76 @@ def test_agent_undo_leaves_a_persons_edit_alone(client):
     head = _head(client, wid)
     assert client.post(f"/api/worlds/{wid}/undo?agent_only=true").status_code == 409
     assert _head(client, wid) == head
+
+
+def _history(client, wid) -> list:
+    return client.get(f"/api/worlds/{wid}/commands").json()["commands"]
+
+
+def test_two_confirms_at_once_of_an_edit_that_changes_no_bytes(client):
+    # the version check cannot tell these two apart: only the single-use claim can
+    import httpx
+
+    import apps.api.main as main_mod
+
+    wid = _shell_world(client)
+    assert _confirm(client, wid, _plan(client, wid, "move", "wall-n", MOVE)["plan_id"]).status_code == 200
+    plan_id = _plan(client, wid, "move", "wall-n", MOVE)["plan_id"]
+
+    async def both():
+        transport = httpx.ASGITransport(app=main_mod.app, client=("127.0.0.1", 1))
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as http:
+            call = lambda: http.post(f"/api/worlds/{wid}/assistant/confirm", json={"plan_id": plan_id})
+            return await asyncio.gather(call(), call())
+
+    assert sorted(r.status_code for r in asyncio.run(both())) == [200, 409]
+    assert len(_history(client, wid)) == 2
+
+
+def test_a_failure_during_confirm_changes_neither_plan_nor_world(client, monkeypatch):
+    import apps.api.routes_worlds_commands as commands
+
+    wid = _shell_world(client)
+    plan_id = _plan(client, wid, "move", "wall-n", MOVE)["plan_id"]
+    head = _head(client, wid)
+
+    def boom():
+        raise RuntimeError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(commands, "utcnow", boom)  # fails while the history row is being written
+        with pytest.raises(RuntimeError):
+            _confirm(client, wid, plan_id)
+    assert _head(client, wid) == head and _history(client, wid) == []
+    assert _confirm(client, wid, plan_id).status_code == 200
+
+
+def test_undo_keeps_a_later_reclassification(client):
+    wid = _shell_world(client)
+    body = {"command_type": "move", "entity_id": "wall-n", "params": MOVE}
+    assert client.post(f"/api/worlds/{wid}/commands", json=body).status_code == 201
+    assert client.post(f"/api/worlds/{wid}/corrections/reclassify", json={
+        "entity_id": "wall-n", "new_class": "column", "note": "n", "parent_version_id": _head(client, wid)}).status_code == 200
+    assert client.post(f"/api/worlds/{wid}/undo").status_code == 200
+    ent = _state(client, wid)["entities"]["wall-n"]
+    assert ent["type"].lower() == "column" and not (ent["transform"] or {}).get("position"), ent
+
+
+def test_agent_can_undo_again_after_a_redo(client):
+    wid = _shell_world(client)
+    _metric(client, wid)
+    plan = _plan(client, wid, "create", None, {"catalog_id": "cc0-desk-office", "position": [1, 0, 1]})
+    assert _confirm(client, wid, plan["plan_id"]).status_code == 200
+    assert client.post(f"/api/worlds/{wid}/undo?agent_only=true").status_code == 200
+    before = _state(client, wid)
+    assert client.post(f"/api/worlds/{wid}/redo").status_code == 200
+    assert client.post(f"/api/worlds/{wid}/undo?agent_only=true").status_code == 200
+    assert _state(client, wid) == before
+
+
+@pytest.mark.parametrize("entity_id", ["a/b", "..", "", "x" * 65])
+def test_command_route_refuses_a_new_id_that_is_not_a_path_segment(client, entity_id):
+    wid = _shell_world(client)
+    body = {"command_type": "create", "entity_id": entity_id,
+            "params": {"catalog_id": "cc0-desk-office", "position": [0, 0, 0]}}
+    assert client.post(f"/api/worlds/{wid}/commands", json=body).status_code == 422

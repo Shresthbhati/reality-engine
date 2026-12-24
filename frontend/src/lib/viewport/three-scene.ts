@@ -10,7 +10,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { nextTier, type Tier } from "./quality-tier";
+import { settleTier, type Tier } from "./quality-tier";
 import type {
   CamerasPayload,
   WorldIR,
@@ -229,7 +229,7 @@ export class WorldSceneController {
   // drawn on demand: frames still owed, and the frame times measured once the camera comes to rest
   private framesLeft = 60;
   private movedAt = 0;
-  private lastFrameAt = 0;
+  private fastRuns = 0;
   private frameTimes: number[] | null = [];
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
@@ -3746,16 +3746,20 @@ export class WorldSceneController {
           this.framesLeft = 60;
         } else {
           this.framesLeft--;
-          if (this.frameTimes && this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
-          if (this.frameTimes && this.framesLeft === 0 && this.frameTimes.length >= 30) {
+          // render time, not the gap between frames: that is never under the screen's refresh period (16.7 ms at 60 Hz)
+          if (this.frameTimes) {
+            const gl = this.renderer.getContext();
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // waits for the GPU to finish
+            this.frameTimes.push(performance.now() - now);
+          }
+          if (this.frameTimes && this.framesLeft === 0) {
             const median = this.frameTimes.sort((a, b) => a - b)[this.frameTimes.length >> 1];
             this.frameTimes = null;
-            this.setTier(nextTier(this.tier, median));
+            const settled = settleTier({ tier: this.tier, fast: this.fastRuns }, median);
+            this.fastRuns = settled.fast;
+            this.setTier(settled.tier);
           }
         }
-        this.lastFrameAt = now;
-      } else {
-        this.lastFrameAt = 0;
       }
       this.animationFrameId = requestAnimationFrame(animate);
     };

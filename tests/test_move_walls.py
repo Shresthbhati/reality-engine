@@ -1,0 +1,250 @@
+"""Everything that says where an entity is must agree after it is moved or turned.
+
+What reads a position (checked by grep), and where this file checks it:
+  floor plan  room footprint_polygon_m + footprint_basis; wall_slab start/end/arc/openings   -> _room_walls
+  IFC         geometry bounds; wall_slab (arc, direction, up, openings); floor_polygon_2d,
+              boundary_polygon_2d, footprint; in_wall.wall_id                                -> exported file
+  glTF        transform.position; mesh vertices; bounds                                      -> exported file
+  elsewhere   footprint_polygon_xyz_m, ceiling_layers, floor_height_m, plan_obb_centre_m,
+              custom_properties bounds_min/max and position
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import struct
+
+import pytest
+
+from apps.api.routes_worlds_commands import apply_command
+from sdk import reality
+from tests.test_reconstruction_lifecycle_semantics import _setup, client  # noqa: F401
+from world_ir.artifact_store import FileArtifactStore
+from world_ir.geometry_data import MeshData
+from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Relationship, RelationshipKind, Vector3
+from world_ir.world_v1 import WorldIR
+
+# up axis -> (e1, e2 = up x e1, up)
+FRAMES = {"y": ([1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]), "z": ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0])}
+
+
+def pt(frame, a, b, h=0.0):
+    e1, e2, u = FRAMES[frame]
+    return [a * e1[i] + b * e2[i] + h * u[i] for i in range(3)]
+
+
+@pytest.fixture()
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDSTORE_ROOT", str(tmp_path / "ws"))
+    return FileArtifactStore(tmp_path / "ws" / "pipeline-artifacts")
+
+
+def _mesh(world, store, gid, frame, a, b, h):
+    corners = [pt(frame, x, y, z) for x in a for y in b for z in h]
+    faces = ((0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1),
+             (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3))
+    uri, digest = store.put(MeshData(vertices=tuple(map(tuple, corners)), faces=faces).to_bytes())
+    lo, hi = (Vector3(*(f(c[i] for c in corners) for i in range(3))) for f in (min, max))
+    world.geometries[gid] = Geometry(id=gid, type=GeometryType.MESH, data_uri=uri, data_hash=digest,
+                                     bounds_min=lo, bounds_max=hi)
+    return gid
+
+
+def _position(frame, a, b, h):
+    return {"position": dict(zip("xyz", pt(frame, a, b, h)))}
+
+
+def build(store, frame) -> WorldIR:
+    """A 4 x 3 room, a wall along its first edge and a door in that wall."""
+    e1, e2, u = FRAMES[frame]
+    world = WorldIR(id="w")
+    world.metadata["compiled_from"] = {"up": u}
+    outline = [[0, 0], [4, 0], [4, 3], [0, 3]]
+    corners = pt(frame, 0, 0), pt(frame, 4, 3, 2.7)
+    world.geometries["g-room"] = Geometry(id="g-room", type=GeometryType.BOX, bounds_min=Vector3(*map(min, *corners)),
+                                          bounds_max=Vector3(*map(max, *corners)))
+    world.entities["room"] = Entity(
+        id="room", name="room", type=EntityType.ROOM, geometry_ids=["g-room"],
+        transform=_position(frame, 2, 1.5, 1.35),
+        custom_properties={"footprint_polygon_m": outline, "footprint_basis": {"e1": e1, "e2": e2, "up": u},
+                           "footprint_polygon_xyz_m": [pt(frame, a, b) for a, b in outline],
+                           "floor_area_m2": 12.0, "floor_height_m": 0.0})
+    world.entities["wall"] = Entity(
+        id="wall", name="wall", type=EntityType.WALL, transform=_position(frame, 2, 0, 1.35),
+        geometry_ids=[_mesh(world, store, "g-wall", frame, (0, 4), (-0.1, 0.1), (0, 2.7))],
+        relationships=[Relationship(kind=RelationshipKind.PART_OF, target_id="room")],
+        custom_properties={"room_id": "room", "length_m": 4.0, "height_m": 2.7, "thickness_m": 0.2,
+                           "wall_slab": {"start_xyz_m": pt(frame, 0, 0), "end_xyz_m": pt(frame, 4, 0),
+                                         "direction": e1, "outward": [-v for v in e2], "up": u, "length_m": 4.0,
+                                         "height_m": 2.7, "thickness_m": 0.2,
+                                         "openings": [{"entity_id": "door", "kind": "door", "offset_m": 1.0,
+                                                       "sill_m": 0.0, "width_m": 0.9, "height_m": 2.1}]}})
+    world.entities["door"] = Entity(
+        id="door", name="door", type=EntityType.DOOR, transform=_position(frame, 1.45, 0, 1.05),
+        geometry_ids=[_mesh(world, store, "g-door", frame, (1.0, 1.9), (-0.1, 0.1), (0, 2.1))],
+        relationships=[Relationship(kind=RelationshipKind.PART_OF, target_id="wall")],
+        custom_properties={"in_wall": {"wall_id": "wall", "offset_m": 1.0, "width_m": 0.9}})
+    return world
+
+
+def centre(points):
+    return [(min(a) + max(a)) / 2 for a in zip(*points)]
+
+
+def gltf_centres(world, store):
+    content, _ = reality.export(world, "glb", store)
+    size = struct.unpack_from("<I", content, 12)[0]
+    doc, blob = json.loads(content[20:20 + size]), content[20 + size + 8:]
+    out = {}
+    for node in doc["nodes"]:
+        if node["name"] not in ("wall", "door"):
+            continue
+        accessor = doc["accessors"][doc["meshes"][node["mesh"]]["primitives"][0]["attributes"]["POSITION"]]
+        view = doc["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        points = [struct.unpack_from("<fff", blob, start + 12 * i) for i in range(accessor["count"])]
+        out[node["name"]] = [c + t for c, t in zip(centre(points), node["translation"])]
+    return out
+
+
+def ifc_centres(world):
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    import ifcopenshell.geom
+    import ifcopenshell.util.unit
+
+    content, _ = reality.export(world, "ifc")
+    model = ifcopenshell.file.from_string(content.decode("utf-8"))
+    scale = ifcopenshell.util.unit.calculate_unit_scale(model)
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    out = {}
+    for element in [*model.by_type("IfcWall"), *model.by_type("IfcDoor")]:
+        verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
+        out["door" if element.is_a("IfcDoor") else "wall"] = [
+            v / scale for v in centre([verts[i:i + 3] for i in range(0, len(verts), 3)])]
+    return out
+
+
+def plan(world):
+    """(wall end points, door centre) in plan coordinates, as the floor plan draws them."""
+    from exporters.floorplan import _room_walls
+
+    (wall,) = _room_walls(world, world.entities["room"])
+    (door,) = wall["openings"]
+    t = (door["offset_m"] + door["width_m"] / 2) / wall["length_m"]
+    return [wall["a"], wall["b"]], [a + (b - a) * t for a, b in zip(wall["a"], wall["b"])]
+
+
+def check_everywhere(world, store, frame, ends, door):
+    """`ends` and `door` are plan coordinates."""
+    want = {"wall": pt(frame, *[(a + b) / 2 for a, b in zip(*ends)], 1.35), "door": pt(frame, *door, 1.05)}
+    got_ends, got_door = plan(world)
+    assert [v for p in got_ends for v in p] == pytest.approx([v for p in ends for v in p], abs=1e-4)
+    assert got_door == pytest.approx(door, abs=1e-4)
+    for name, centres in (("gltf", gltf_centres(world, store)), ("ifc", ifc_centres(world))):
+        for eid in ("wall", "door"):
+            assert centres[eid] == pytest.approx(want[eid], abs=1e-3), (name, eid)
+
+
+def _uris(world):
+    return [world.geometries[g].data_uri for e in ("wall", "door") for g in world.entities[e].geometry_ids]
+
+
+@pytest.mark.parametrize("frame", ["y", "z"])
+def test_a_moved_wall_takes_its_door_to_every_export(store, frame):
+    world = build(store, frame)
+    check_everywhere(world, store, frame, [(0, 0), (4, 0)], (1.45, 0))
+    old = {uri: store.get(uri) for uri in _uris(world)}
+    result = apply_command(world, "move", "wall", {"position": pt(frame, 3, 1, 1.35)})
+    check_everywhere(world, store, frame, [(1, 1), (5, 1)], (2.45, 1))
+    assert set(result["carried"]) == {"door"}
+    assert any("room" in w for w in result["warnings"])
+    assert world.entities["room"].custom_properties["footprint_polygon_m"] == [[0, 0], [4, 0], [4, 3], [0, 3]]
+    assert world.entities["wall"].custom_properties["length_m"] == 4.0
+    # new payloads were written; the old ones are untouched, so older versions and undo keep theirs
+    assert not set(_uris(world)) & set(old)
+    assert {uri: store.get(uri) for uri in old} == old
+
+
+@pytest.mark.parametrize("frame", ["y", "z"])
+def test_a_turned_wall_takes_its_door_and_turning_back_restores_both(store, frame):
+    world = build(store, frame)
+    apply_command(world, "rotate", "wall", {"yaw_deg": 90})
+    check_everywhere(world, store, frame, [(2, -2), (2, 2)], (2, -0.55))
+    apply_command(world, "rotate", "wall", {"yaw_deg": 45})
+    apply_command(world, "rotate", "wall", {"yaw_deg": 0})
+    check_everywhere(world, store, frame, [(0, 0), (4, 0)], (1.45, 0))
+
+
+@pytest.mark.parametrize("frame", ["y", "z"])
+def test_a_moved_room_moves_its_own_coordinates_and_leaves_its_walls(store, frame):
+    world = build(store, frame)
+    wall = world.entities["wall"].to_dict()
+    result = apply_command(world, "move", "room", {"position": pt(frame, 3, 2.5, 1.85)})
+    cp = world.entities["room"].custom_properties
+    assert [v for p in cp["footprint_polygon_m"] for v in p] == pytest.approx([1, 1, 5, 1, 5, 4, 1, 4])
+    assert cp["footprint_polygon_xyz_m"][0] == pytest.approx(pt(frame, 1, 1, 0.5))
+    assert cp["floor_height_m"] == pytest.approx(0.5) and cp["floor_area_m2"] == 12.0
+    assert world.entities["wall"].to_dict() == wall and not result["carried"]
+    assert any("walls" in w for w in result["warnings"])
+
+
+async def test_replies_undo_redo_confirm_and_the_changed_entity_rule(client, tmp_path, monkeypatch):  # noqa: F811
+    from tests.test_adoption_safety import _commit
+
+    _, wid = await asyncio.to_thread(_setup, client, tmp_path, monkeypatch)
+    store = FileArtifactStore(tmp_path / "ws" / "pipeline-artifacts")
+
+    def add(world):
+        built = build(store, "y")
+        built.entities["lost"] = Entity(id="lost", name="lost", type=EntityType.WALL, geometry_ids=["g-lost"],
+                                        transform=_position("y", 0, 5, 0))
+        built.geometries["g-lost"] = Geometry(id="g-lost", type=GeometryType.MESH, data_uri="sha256://missing",
+                                              bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 1, 1))
+        world.entities.update(built.entities)
+        world.geometries.update(built.geometries)
+
+    await asyncio.to_thread(_commit, wid, add)
+
+    def state():
+        world = client.get(f"/api/worlds/{wid}/worldir").json()
+        return {eid: (world["entities"][eid], [world["geometries"][g]["bounds_min"]
+                                              for g in world["entities"][eid]["geometry_ids"]])
+                for eid in ("wall", "door")}
+
+    def ask(args):
+        return client.post(f"/api/worlds/{wid}/assistant/tools", json={
+            "tool": "propose_edit", "args": {"operation": {"op": "entity_command", **args}}})
+
+    # a payload that cannot be read is not moved, and both kinds of reply say so
+    lost = {"command_type": "move", "entity_id": "lost", "params": {"position": [2, 0, -5]}}
+    assert any("not moved" in w for w in ask(lost).json()["result"]["warnings"])
+    reply = client.post(f"/api/worlds/{wid}/commands", json=lost)
+    assert any("not moved" in w for w in reply.json()["warnings"]), reply.text
+
+    before = state()
+    args = {"command_type": "move", "entity_id": "wall", "params": {"position": [3, 1.35, -1]}}
+    preview = ask(args)
+    assert preview.status_code == 200, preview.text
+    assert any("room" in w for w in preview.json()["result"]["warnings"])
+    assert state() == before
+    confirmed = client.post(f"/api/worlds/{wid}/assistant/confirm",
+                            json={"plan_id": preview.json()["result"]["plan_id"]})
+    assert confirmed.status_code == 200, confirmed.text
+    moved = state()
+    assert moved["door"] != before["door"] and moved["wall"] != before["wall"]
+
+    assert client.post(f"/api/worlds/{wid}/undo").status_code == 200
+    assert state() == before
+    assert client.post(f"/api/worlds/{wid}/redo").status_code == 200
+    redone = state()
+    assert [redone[e][1] for e in redone] == [moved[e][1] for e in moved]
+    assert client.post(f"/api/worlds/{wid}/undo").status_code == 200
+    reply = client.post(f"/api/worlds/{wid}/commands", json=args)
+    assert any("room" in w for w in reply.json()["warnings"])
+
+    # the carried door is gone by the time of undo: nothing is half-undone
+    await asyncio.to_thread(_commit, wid, lambda world: world.entities.pop("door"))
+    refused = client.post(f"/api/worlds/{wid}/undo")
+    assert refused.status_code == 409, refused.text

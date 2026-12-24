@@ -1324,6 +1324,14 @@ export default function World3DViewport({
     [worldId, walkPlayerPos, walkPlayerYaw, navData]
   );
 
+  // A tool opened by a ?panel= link never went through its button, so load its data here (and again per world).
+  useEffect(() => {
+    const { drawer: current } = useStudioStore.getState();
+    if (current === "clash") void handleRefreshClashes();
+    else if (current === "surface-quality") void handleRefreshSurfaceQuality();
+    else if (current === "services") void handleRefreshMepTopology();
+  }, [handleRefreshClashes, handleRefreshSurfaceQuality, handleRefreshMepTopology]);
+
   // The four screening tools share one "Checks" drawer.
   const checks = [
     ["clash", "Clashes", handleToggleClashes],

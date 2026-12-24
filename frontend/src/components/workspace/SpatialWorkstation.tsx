@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
+import React, { useLayoutEffect, useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import WorldNavPanel, { type SpatialQueryFilter } from "@/components/navigation/WorldNavPanel";
 import World3DViewportBase from "@/components/viewport/World3DViewport";
@@ -57,7 +57,7 @@ import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
 import { Loader2, X, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
-import { useStudioStore } from "@/lib/workspace/studio-store";
+import { studioStateFromQuery, useStudioStore } from "@/lib/workspace/studio-store";
 
 /**
  * The viewport agent is adding optional props to World3DViewport. Until they land in its own
@@ -109,6 +109,11 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const tool = useStudioStore((s) => s.drawer);
   const dispatch = useStudioStore((s) => s.dispatch);
   const bottomOpen = useStudioStore((s) => s.timelineOpen);
+  // ?mode= and ?panel= deep links. A layout effect, so the viewport's own effects already see the drawer.
+  useLayoutEffect(() => {
+    const fromQuery = studioStateFromQuery(new URLSearchParams(window.location.search));
+    useStudioStore.setState(fromQuery.mode === "review" ? { ...fromQuery, timelineOpen: true } : fromQuery);
+  }, []);
   const exportPanelOpen = useStudioStore((s) => s.sheet === "export");
   useEffect(() => () => useStudioStore.setState(useStudioStore.getInitialState()), []);
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);

@@ -10,10 +10,10 @@ what the API would answer a person.
 Settings (environment):
     REALITY_API_URL    base URL of the API (default http://127.0.0.1:8000); no user name or password in it
     REALITY_API_TOKEN  bearer token, sent as Authorization; never printed
-    REALITY_MCP_WRITE  "1" adds propose_edit, confirm_edit and undo (MC03)
+    REALITY_MCP_WRITE  "1" adds propose_edit, confirm_edit, undo (MC03) and the create_* generators (MC04)
 
 The working loop for an agent is look -> propose -> preview -> confirm -> look
-again. Only confirm_edit changes a world, and only with a plan the API stored.
+again. Only confirm_edit (with a plan the API stored) and the create_* generators change a world.
 """
 
 from __future__ import annotations
@@ -226,6 +226,56 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         response = await _request("GET", _world_path(world_id, "/render"), params=params)
         return Image(data=response.content, format="png")
 
+    async def _scale(world_id: str) -> str:
+        """The API's own scale_state for a world ("metric" or "unknown")."""
+        return (await _assistant(world_id, "measure", {"kind": "distance", "points": [[0, 0, 0]] * 2}))["scale_state"]
+
+    @mcp.tool()
+    async def check(world_id: str) -> dict:
+        """Automated checks (clash, life safety, recorded validation) in one list. Not a professional review.
+
+        Anything that could not be checked is listed under "unknown"; an empty list is not a pass for those.
+        Without a metric scale there are no lengths, and no clearance or life-safety results.
+        """
+        metric = await _scale(world_id) == "metric"
+        results: list = []
+        unknown: list = []
+
+        clashes = (await _api("GET", _world_path(world_id, "/clashes")))["items"]
+        for c in sorted(clashes, key=lambda c: c["clash_type"] == "clearance"):  # overlaps before near misses
+            if c["clash_type"] == "clearance" and not metric:
+                continue
+            keys = ["clash_type", "severity", "entity_a_id", "entity_a_name", "entity_b_id", "entity_b_name", "title"]
+            if metric:
+                keys += ["penetration_depth_m", "clearance_distance_m", "intersection_volume_m3", "description"]
+            results.append({"source": "clash", **{k: c.get(k) for k in keys}})
+
+        if metric:
+            safety = await _api("GET", _world_path(world_id, "/life-safety"))
+            if not safety["checks"]:
+                unknown.append({"source": "life_safety", "reason": "nothing to audit (no rooms or doors found)"})
+            for c in safety["checks"]:
+                if c["status"] != "pass":
+                    # measured_value and message are left out: the audit assumes sizes the world never recorded.
+                    results.append({"source": "life_safety", **{k: c.get(k) for k in (
+                        "status", "severity", "title", "standard_ref", "required_value", "unit", "entity_id")},
+                        "assumptions": safety["assumptions"]})
+        else:
+            unknown += [{"source": s, "reason": "needs a metric scale"} for s in ("clearance", "life_safety")]
+
+        world = await _api("GET", _world_path(world_id, "/worldir"))
+        recorded = (world.get("metadata") or {}).get("room_geometry_validation")
+        if not recorded or "findings" not in recorded:
+            unknown.append({"source": "validation", "reason": "the API has no validation result for this version"})
+        else:
+            keys = ["code", "check", "severity", "status", "element_ids"] + (["message"] if metric else [])
+            results += [{"source": "validation", **{k: f.get(k) for k in keys}} for f in recorded["findings"]]
+
+        capped = _capped(results)
+        return {"note": "Automated checks only, on simplified boxes; not a professional or code-compliance review.",
+                "scale_state": "metric" if metric else "unknown", "results": capped.pop("items"), **capped,
+                "unknown": unknown}
+
     if os.environ.get("REALITY_MCP_WRITE") != "1":
         return mcp
 
@@ -254,6 +304,93 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     async def undo(world_id: str) -> dict:
         """Undo the latest edit if an agent made it; a person's edit is left alone."""
         return await _api("POST", _world_path(world_id, "/undo"), params={"agent_only": "true"})
+
+    async def _generate(world_id: str, kind: str, body: dict) -> dict:
+        """POST one generator. Sizes are metres, so a captured world without a metric scale is refused."""
+        if (await _api("GET", _world_path(world_id, ""))).get("current_version_id") and await _scale(world_id) != "metric":
+            async def count(**args) -> int:
+                return (await _assistant(world_id, "list_entities", {"limit": 1, **args}))["total"]
+
+            if await count() > await count(provenance="GENERATED") + await count(provenance="PROCEDURAL"):
+                raise RuntimeError("this world holds captured geometry and has no metric scale, so sizes in metres "
+                                   "cannot be placed in it; set a scale first or use an empty world")
+        out = await _api("POST", _world_path(world_id, f"/{kind}"),
+                         json={k: v for k, v in body.items() if v is not None})
+        added = _capped(out.pop("entity_ids_added"))
+        return {**out, "entity_ids_added": added.pop("items"), **added}
+
+    @mcp.tool()
+    async def create_room(world_id: str, name: str, width_m: float, depth_m: float, height_m: float,
+                          openings: list[dict] | None = None, origin: list[float] | None = None) -> dict:
+        """Add a room in metres. Commits a new version at once (no preview, and undo does not revert it).
+
+        name 1-200 chars, unused; sizes > 0. openings (at most 200): {wall: north|south|east|west,
+        kind: door|window, lateral_offset, width > 0, bottom >= 0, top > bottom}, all metres.
+        origin [x, y, z] is z-up: the room covers world x..x+width, z from -y down to -y-depth, height z.
+        """
+        return await _generate(world_id, "rooms", {"name": name, "width": width_m, "depth": depth_m,
+                                                   "height": height_m, "openings": openings, "origin": origin})
+
+    @mcp.tool()
+    async def create_corridor(world_id: str, name: str, length_m: float, width_m: float = 2.0,
+                              height_m: float = 2.6, axis: Literal["x", "y"] = "x",
+                              connects: list[str] | None = None, attach: dict | None = None,
+                              origin: list[float] | None = None) -> dict:
+        """Add a corridor in metres. Commits at once. Sizes > 0; connects: at most 50 room names;
+        attach {to: entity id of a room or corridor, side: north|south|east|west}; origin [x, y, z] z-up."""
+        return await _generate(world_id, "corridors", {
+            "name": name, "length": length_m, "width": width_m, "height": height_m, "axis": axis,
+            "connects": connects, "attach": attach, "origin": origin})
+
+    @mcp.tool()
+    async def create_city(world_id: str, name: str, blocks_x: int = 3, blocks_y: int = 3, lot_size_m: float = 20.0,
+                          street_width_m: float = 8.0, min_height_m: float = 6.0, max_height_m: float = 30.0,
+                          seed: int = 0, origin: list[float] | None = None) -> dict:
+        """Add a block city in metres. Commits at once. At least 1 block each way, at most 100 lots;
+        sizes > 0; max_height_m >= min_height_m; origin [x, y, z] z-up."""
+        return await _generate(world_id, "cities", {
+            "name": name, "blocks_x": blocks_x, "blocks_y": blocks_y, "lot_size": lot_size_m,
+            "street_width": street_width_m, "min_height": min_height_m, "max_height": max_height_m,
+            "seed": seed, "origin": origin})
+
+    @mcp.tool()
+    async def create_apartment(world_id: str, name: str, rooms: list[dict], entrance: str,
+                               footprint_m: list[float] | None = None, adjacency: list[list[str]] | None = None,
+                               plan_index: int = 0, seed: int = 0, origin: list[float] | None = None) -> dict:
+        """Add a solved apartment in metres. Commits at once. rooms (1-20): {id, kind, min_area > 0,
+        max_area >= min_area, aspect_max >= 1 optional}, areas in m2; entrance is a room id; adjacency
+        [[room_a, room_b, relation]]; footprint_m [width, depth]; plan_index 0-9; origin [x, y, z] z-up."""
+        return await _generate(world_id, "apartments", {
+            "name": name, "rooms": rooms, "entrance": entrance, "footprint": footprint_m,
+            "adjacency": adjacency, "plan_index": plan_index, "seed": seed, "origin": origin})
+
+    @mcp.tool()
+    async def create_building(world_id: str, name: str, footprint_m: list[float], storeys: int = 1,
+                              storey_heights_m: list[float] | None = None, floor_layout: dict | None = None,
+                              plan_index: int = 0, core: dict | None = None, facade: dict | None = None,
+                              roof: bool = True, seed: int = 0, origin: list[float] | None = None) -> dict:
+        """Add a building in metres. Commits at once. footprint_m [width, depth], each over 4 and at most 200;
+        storeys 1-30, heights 2.4-6.0 (one per storey); floor_layout {rooms, entrance, adjacency} as for
+        create_apartment; core {stairs, side}; facade {bay, window_w, window_h, sill, entrance};
+        plan_index 0-9; origin [x, y, z] z-up."""
+        return await _generate(world_id, "buildings", {
+            "name": name, "footprint": footprint_m, "storeys": storeys, "storey_heights": storey_heights_m,
+            "floor_layout": floor_layout, "plan_index": plan_index, "core": core, "facade": facade,
+            "roof": roof, "seed": seed, "origin": origin})
+
+    @mcp.tool()
+    async def create_district(world_id: str, name: str, layout: str = "grid", blocks_x: int = 4, blocks_y: int = 4,
+                              lot_w_m: float = 24.0, lot_d_m: float = 24.0, street_width_m: float = 8.0,
+                              setback_m: float = 3.0, cross_every: int = 4, families: list[dict] | None = None,
+                              detail: dict | None = None, parcels: dict | None = None, seed: int = 0,
+                              origin: list[float] | None = None) -> dict:
+        """Add a district in metres. Commits at once. At most 1000 parcels; families (1-12): {name, storeys,
+        storey_height, facade, stairs}; detail {max_full, full_within, focus}; parcels {"i,j": {family,
+        detail}}; origin [x, y, z] z-up."""
+        return await _generate(world_id, "districts", {
+            "name": name, "layout": layout, "blocks_x": blocks_x, "blocks_y": blocks_y, "lot_w": lot_w_m,
+            "lot_d": lot_d_m, "street_width": street_width_m, "setback": setback_m, "cross_every": cross_every,
+            "families": families, "detail": detail, "parcels": parcels, "seed": seed, "origin": origin})
 
     return mcp
 

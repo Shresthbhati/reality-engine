@@ -29,9 +29,13 @@ What is intentionally NOT exported, and why:
     BOX/PLANE entities still get the placeholder unit cube; their real
     AABB size (`bounds_min`/`bounds_max`) is not yet used to scale it
     here (see exporters/blender/exporter.py, which does use it).
-  - Materials, textures, skinning, animation, and node hierarchy/parenting:
-    out of scope for this pass; WorldIR's Entity/Geometry model does not
-    yet carry the data these would need either.
+  - Skinning and animation: out of scope; WorldIR's Entity/Geometry model
+    does not yet carry the data these would need either.
+
+A surface with a photo atlas (``custom_properties["appearance"]["texture"]``)
+and a real triangle mesh carries that image; texels no photo saw are cut out
+(alphaMode MASK). An authored material wins over the photo. A surface nobody
+photographed keeps the neutral colour and says ``color_state: not_measured``.
 
 Output is a single-file .gltf: all buffer data (the shared unit cube,
 plus any real per-entity point-cloud data) is embedded as one base64
@@ -41,9 +45,14 @@ data URI in `buffers[0].uri`, so no separate .bin file is produced.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import struct
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional, cast
+
+import numpy as np
+from PIL import Image
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
 from world_ir.geometry_data import PointCloudData
@@ -152,6 +161,71 @@ _SURFACE_DEFAULTS = {
 }
 
 
+def _authored_material(world: "WorldIR", entity):
+    """The WorldIR material the entity names, or None."""
+    mat_id = getattr(entity, "material_id", None)
+    if not mat_id and getattr(entity, "material_ids", None):
+        mat_id = entity.material_ids[0]
+    if not mat_id and hasattr(entity, "custom_properties") and isinstance(entity.custom_properties, dict):
+        mat_id = entity.custom_properties.get("material_id") or entity.custom_properties.get("material")
+    return world.materials.get(mat_id) if (mat_id and hasattr(world, "materials") and mat_id in world.materials) else None
+
+
+#: glTF sampler 0 tiles authored textures; sampler 1 clamps photo atlases, which cover their surface exactly once
+_SAMPLERS = [{"magFilter": 9729, "minFilter": 9987, "wrapS": wrap, "wrapT": wrap} for wrap in (10497, 33071)]
+
+
+def _embed_texture(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, img_bytes: bytes, mime: str,
+                   sampler: int = 0) -> int:
+    """Append an image to the binary buffer and return the index of a new texture using it."""
+    # 4-byte pad
+    pad = (-len(tail_buffer)) % 4
+    tail_buffer.extend(b"\x00" * pad)
+    img_offset = base_buffer_len + len(tail_buffer)
+    tail_buffer.extend(img_bytes)
+    img_bv_idx = len(gltf["bufferViews"])
+    gltf["bufferViews"].append({
+        "buffer": 0,
+        "byteOffset": img_offset,
+        "byteLength": len(img_bytes),
+    })
+    img_idx = len(gltf.setdefault("images", []))
+    gltf["images"].append({
+        "bufferView": img_bv_idx,
+        "mimeType": mime,
+    })
+    gltf["samplers"] = [dict(x) for x in _SAMPLERS[:max(sampler + 1, len(gltf.get("samplers", ())))]]
+    tex_idx = len(gltf.setdefault("textures", []))
+    gltf["textures"].append({"sampler": sampler, "source": img_idx})
+    tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))  # accessors written after the image stay aligned
+    return tex_idx
+
+
+def _photo_atlas(texture: dict, artifact_store: Optional[ArtifactStore], vertices) -> "tuple[str, bytes, list]":
+    """(uri, png, one UV per vertex) for a surface's photo atlas. ``vertices`` are WORLD positions, the space the atlas
+    frame is recorded in. Raises when the reference cannot be used."""
+    if vertices is None:
+        raise ValueError("there is no surface mesh to map it on")
+    if artifact_store is None:
+        raise ValueError("no artifact store was given")
+    frame = texture["frame"]
+    (u0, u1), (v0, v1) = frame["u_range_m"], frame["v_range_m"]
+    if not (u1 > u0 and v1 > v0):
+        raise ValueError(f"frame has an empty range: u {u0}..{u1}, v {v0}..{v1}")
+    png = artifact_store.get(texture["uri"])
+    with Image.open(io.BytesIO(png)) as image:
+        if image.format != "PNG":
+            raise ValueError(f"atlas is {image.format}, not PNG")
+        image.load()  # a truncated file opens fine and only fails here
+    p = np.asarray(vertices, float) - np.asarray(frame["origin"], float)
+    s = (p @ np.asarray(frame["u_axis"], float) - u0) / (u1 - u0)
+    t = (p @ np.asarray(frame["v_axis"], float) - v0) / (v1 - v0)
+    uv = np.stack([s, 1.0 - t], axis=1)  # glTF V runs down from the image's top row
+    if not np.isfinite(uv).all():
+        raise ValueError("frame gives non-finite texture coordinates")
+    return texture["uri"], png, uv.tolist()
+
+
 def _resolve_material(
     world: "WorldIR",
     entity,
@@ -160,15 +234,10 @@ def _resolve_material(
     artifact_store: Optional[ArtifactStore] = None,
     tail_buffer: Optional[bytearray] = None,
     base_buffer_len: int = 0,
+    atlas: "tuple[str, bytes, list] | None" = None,
 ) -> Optional[int]:
     """Resolve or create a glTF PBR material for an entity (Task 9.1)."""
-    mat_id = getattr(entity, "material_id", None)
-    if not mat_id and getattr(entity, "material_ids", None):
-        mat_id = entity.material_ids[0]
-    if not mat_id and hasattr(entity, "custom_properties") and isinstance(entity.custom_properties, dict):
-        mat_id = entity.custom_properties.get("material_id") or entity.custom_properties.get("material")
-
-    mat = world.materials.get(mat_id) if (mat_id and hasattr(world, "materials") and mat_id in world.materials) else None
+    mat = _authored_material(world, entity)
 
     if mat is not None:
         if mat.id in material_map:
@@ -204,26 +273,7 @@ def _resolve_material(
                     pass
 
             if img_bytes:
-                # 4-byte pad
-                pad = (-len(tail_buffer)) % 4
-                tail_buffer.extend(b"\x00" * pad)
-                img_offset = base_buffer_len + len(tail_buffer)
-                tail_buffer.extend(img_bytes)
-                img_bv_idx = len(gltf["bufferViews"])
-                gltf["bufferViews"].append({
-                    "buffer": 0,
-                    "byteOffset": img_offset,
-                    "byteLength": len(img_bytes),
-                })
-                img_idx = len(gltf.setdefault("images", []))
-                gltf["images"].append({
-                    "bufferView": img_bv_idx,
-                    "mimeType": props.get("texture_mime", "image/png"),
-                })
-                if not gltf.get("samplers"):
-                    gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
-                tex_idx = len(gltf.setdefault("textures", []))
-                gltf["textures"].append({"sampler": 0, "source": img_idx})
+                tex_idx = _embed_texture(gltf, tail_buffer, base_buffer_len, img_bytes, props.get("texture_mime", "image/png"))
                 _pbr = cast(dict[str, Any], mat_def["pbrMetallicRoughness"])
                 _pbr["baseColorTexture"] = {"index": tex_idx}
 
@@ -231,6 +281,21 @@ def _resolve_material(
         mat_idx = len(gltf["materials"]) - 1
         material_map[mat.id] = mat_idx
         return mat_idx
+
+    # Photo atlas: one material and one image per atlas, shared by every surface that references it
+    if atlas is not None and tail_buffer is not None:
+        uri, png, _uvs = atlas
+        key = f"atlas:{uri}"
+        if key not in material_map:
+            tex_idx = _embed_texture(gltf, tail_buffer, base_buffer_len, png, "image/png", sampler=1)
+            gltf.setdefault("materials", []).append({
+                "name": f"photo_{uri.rsplit('/', 1)[-1][:12]}",
+                "pbrMetallicRoughness": {"baseColorTexture": {"index": tex_idx}, "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                                         "metallicFactor": 0.0, "roughnessFactor": 0.7},
+                "alphaMode": "MASK",  # alpha=0 texels were seen by no photo
+            })
+            material_map[key] = len(gltf["materials"]) - 1
+        return material_map[key]
 
     # Check appearance in custom_properties
     cp = getattr(entity, "custom_properties", None)
@@ -286,7 +351,7 @@ def _scale_extras(world: "WorldIR") -> dict:
     sb = scale_block(world)
     return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "warnings")}
 def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
-                   _unresolved: Optional[list] = None) -> dict:
+                   _unresolved: Optional[list] = None, _warnings: Optional[list] = None) -> dict:
     """Build a glTF 2.0 JSON structure (as a plain dict) from `world`.
 
     Only entities with a transform position AND a BOX/PLANE/MESH
@@ -387,9 +452,21 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                                         "data_uri": getattr(geometry, "data_uri", None),
                                         "reason": "geometry payload could not be resolved from the artifact store"})
                 continue
+        cp = entity.custom_properties if isinstance(entity.custom_properties, dict) else {}
+        appearance = cp.get("appearance") if isinstance(cp.get("appearance"), dict) else {}
+        authored = _authored_material(world, entity)
+        unmeasured = appearance.get("color_state") == "not_measured"
+        atlas = None
+        if authored is None and not unmeasured and appearance.get("texture"):
+            try:
+                atlas = _photo_atlas(appearance["texture"], artifact_store,
+                                     real_mesh[0] if real_mesh is not None and real_mesh[1] else None)
+            except Exception as exc:  # noqa: BLE001 -- a bad photo must not cost the model; it is reported instead
+                if _warnings is not None:
+                    _warnings.append(f"{entity.id}: photo texture not exported ({type(exc).__name__}: {exc})")
         if real_mesh is not None and real_mesh[0] and real_mesh[1]:
             vertices, faces = real_mesh[0], real_mesh[1]
-            uvs = real_mesh[2] if len(real_mesh) > 2 else None
+            uvs = atlas[2] if atlas else real_mesh[2] if len(real_mesh) > 2 else None
             tri = _real_triangles_mesh(vertices, faces, (pos["x"], pos["y"], pos["z"]), uvs=uvs)
             base_offset = len(buffer_bytes) + len(tail_buffer)
             pv_index = len(gltf["bufferViews"])
@@ -458,7 +535,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
 
         has_real_mesh = mesh_index != 0  # False -> this node will be the shared unit cube
         # Material binding (Task 9.1)
-        mat_idx = _resolve_material(world, entity, gltf, material_map, artifact_store=artifact_store, tail_buffer=tail_buffer, base_buffer_len=len(buffer_bytes))
+        mat_idx = _resolve_material(world, entity, gltf, material_map, artifact_store=artifact_store, tail_buffer=tail_buffer, base_buffer_len=len(buffer_bytes), atlas=atlas)
         if mesh_index == 0:
             if mat_idx in cube_mesh_by_mat:
                 mesh_index = cube_mesh_by_mat[mat_idx]
@@ -486,6 +563,11 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
             "mesh": mesh_index,
             "translation": [float(pos["x"]), float(pos["y"]), float(pos["z"])],
         }
+
+        # a room surface with no appearance record was never photographed either: its neutral colour is not a measurement
+        surface = getattr(entity.type, "value", None) in ("wall", "floor", "ceiling")
+        if authored is None and (unmeasured or (surface and not appearance)):
+            node_entry["extras"] = {"color_state": "not_measured"}
 
         # Export attributes to glTF extras (BUILD_SPEC B19)
         attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")
@@ -738,17 +820,28 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
     return tuple(exported), tuple(skipped), tuple(reasons)
 
 
+@dataclass(frozen=True)
+class GltfExportReport(ExportReport):
+    #: exported entities that lost something on the way (e.g. an unreadable photo atlas)
+    warnings: "tuple[str, ...]" = ()
+
+    def to_dict(self) -> dict:
+        return {**super().to_dict(), "warnings": list(self.warnings)}
+
+
 def export_to_gltf_with_report(
     world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
-) -> tuple[dict, ExportReport]:
+) -> tuple[dict, GltfExportReport]:
     """Same as export_to_gltf(), plus a structured ExportReport naming
     exactly which entities were exported/skipped and why, and a
     deterministic content hash of the resulting JSON."""
     unresolved_rows: list = []
-    gltf = export_to_gltf(world, artifact_store, _unresolved=unresolved_rows)
+    warnings: list = []
+    gltf = export_to_gltf(world, artifact_store, _unresolved=unresolved_rows, _warnings=warnings)
     exported, skipped, reasons = _classify_entities(
         world, {r["entity_id"]: f"{r['reason']} ({r['data_uri']})" for r in unresolved_rows})
-    report = ExportReport(
+    report = GltfExportReport(
+        warnings=tuple(warnings),
         format="gltf",
         world_id=world.id,
         world_version=world.version,

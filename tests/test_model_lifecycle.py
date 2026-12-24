@@ -123,4 +123,5 @@ def test_the_other_lists_show_the_same_word():
     assert slot["lifecycle"] == "audited"
     assert get_catalogue().get("seg-10").to_dict()["lifecycle"] == "discovered"  # not in the one list
     assert {t.lifecycle for t in ALL_50_TECHNOLOGIES} <= set(mr.LIFECYCLE)
-    assert {b.lifecycle for b in DEFAULT_REGISTRY} == {"discovered"}
+    # reconstruction may not import perception, so its backends are looked up by name.
+    assert {mr.lifecycle(b.name).state for b in DEFAULT_REGISTRY} == {"discovered"}

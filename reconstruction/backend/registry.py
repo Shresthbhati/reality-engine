@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from typing import Callable, Optional, Sequence, Tuple
 
 from engine.core import tool_locate as locate
-from perception import model_registry
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
 from reconstruction.backend.interface import IReconstructionBackend
 
@@ -39,11 +38,6 @@ class BackendDescriptor:
     binary_names: Tuple[str, ...]
     license: str
     adapter_factory: Optional[Callable[[], IReconstructionBackend]] = None
-
-    @property
-    def lifecycle(self) -> str:
-        """The one lifecycle word, read from perception/model_registry.py."""
-        return model_registry.lifecycle(self.name).state
 
 
 @dataclass(frozen=True)

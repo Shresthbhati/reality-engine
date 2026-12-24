@@ -112,11 +112,11 @@ def test_blue_front_white_sides_and_nothing_on_the_faces_no_camera_saw(up):
         assert _de(faces[side]["color_rgb"], WHITE) < 6, side
     for unseen in ("part0/y1", "part0/z0"):                      # against the wall, and on the floor
         assert faces[unseen]["color_state"] == "not_measured" and faces[unseen]["color_rgb"] is None
-        assert _atlas(store, faces[unseen])[..., 3].max() == 0
+        assert faces[unseen]["texture"] is None                    # no image at all, not a filled one
     assert world.entities["obj"].custom_properties["furniture_appearance"]["shape"] == "estimated"
     for face in faces.values():
         assert any("estimated shape" in n for n in face["notes"])
-        assert face["texture"]["surface"] == "estimated shape"
+        assert face["texture"] is None or face["texture"]["surface"] == "estimated shape"
 
 
 @pytest.mark.parametrize("up", ["y", "z"])

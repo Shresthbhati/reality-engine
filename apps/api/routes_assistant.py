@@ -202,11 +202,12 @@ async def _preview_command(db: AsyncSession, world_id: str, current, op: dict) -
         raise HTTPException(422, "catalogue furniture is sized in metres and this world has no metric scale")
     before = _spot(current, entity_id)
     try:
-        apply_command(current, command, entity_id, op.get("params") or {})
+        done = apply_command(current, command, entity_id, op.get("params") or {})
     except HTTPException as exc:
         raise HTTPException(422, exc.detail) from exc
     warnings = [] if metric else ["this world has no metric scale: lengths are model units, not metres"]
     warnings.append("the result is recorded as generated (an edit), with unknown confidence")
+    warnings += done.get("warnings", [])
     return {"units": "m" if metric else "model_units", "before": before, "after": _spot(current, entity_id),
             "warnings": warnings}
 

@@ -97,14 +97,20 @@ def gltf_centres(world, store):
     size = struct.unpack_from("<I", content, 12)[0]
     doc, blob = json.loads(content[20:20 + size]), content[20 + size + 8:]
     out = {}
-    for node in doc["nodes"]:
+    parent = {child: n for n, node in enumerate(doc["nodes"]) for child in node.get("children", [])}
+    for n, node in enumerate(doc["nodes"]):
         if node["name"] not in ("wall", "door"):
             continue
         accessor = doc["accessors"][doc["meshes"][node["mesh"]]["primitives"][0]["attributes"]["POSITION"]]
         view = doc["bufferViews"][accessor["bufferView"]]
         start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
         points = [struct.unpack_from("<fff", blob, start + 12 * i) for i in range(accessor["count"])]
-        out[node["name"]] = [c + t for c, t in zip(centre(points), node["translation"])]
+        at, up = centre(points), n
+        while up is not None:  # a child node is placed relative to its parent
+            frame = doc["nodes"][up]
+            at = [c * k + t for c, k, t in zip(at, frame.get("scale", (1, 1, 1)), frame.get("translation", (0, 0, 0)))]
+            up = parent.get(up)
+        out[node["name"]] = at
     return out
 
 

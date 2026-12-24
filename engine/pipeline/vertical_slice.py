@@ -66,6 +66,7 @@ from reconstruction.scale import (
 )
 
 if TYPE_CHECKING:
+    import numpy as np
     from reconstruction.backend.interface import ReconstructionResult
     from reconstruction.frame import FrameCanonicalization
     from reconstruction.orchestrator import ReconstructionRun
@@ -331,6 +332,8 @@ class VerticalSliceResult:
     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
     #: Per-stage facts for reports and tests.
     stage_facts: Dict[str, object] = field(default_factory=dict)
+    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+    metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
 
     def summary_text(self) -> str:
         lines = [
@@ -780,6 +783,8 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
     _lap = lap
     stage_timings = clock
     world, diagnostics = dn.world, dn.diagnostics
+    import numpy as np
+
     meters_per_unit, scale_state, scale_error, device_depth_facts = sc.meters_per_unit, sc.scale_state, sc.scale_error, sc.device_depth_facts
     frame_record, unit_k, unit_facts, scale_note = fr.frame_record, fr.unit_k, fr.unit_facts, fr.scale_note
     depth_facts = dp.facts
@@ -908,6 +913,11 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         world=world,
         world_id=world.id,
         compile=diagnostics,
+        metric_depth_by_id={
+            dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
+            else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
+            for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+        },
         cameras_registered=len(result.camera_poses),
         cameras_input=len(evidence_items),
         points_total=len(result.points),

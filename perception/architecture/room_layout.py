@@ -20,11 +20,12 @@ Rules (Decision 023 -- nothing is invented, everything estimated is labelled):
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
 
+from perception.architecture.arc_walls import ArcRun, find_arc_runs
 from perception.architecture.layout_evidence import LAYOUT_BASIS_CONFIDENCE, layout_support
 from perception.architecture.non_rectangular import (
     classify_room_shape,
@@ -74,9 +75,13 @@ class LayoutWall:
     support_basis: str = "none"
     #: Share of the wall covered by projected layout boundaries (None = no layout evidence was supplied).
     layout_support_fraction: float | None = None
+    #: The circle this wall follows (GM02); ``a`` and ``b`` lie on it and lengths/offsets run along it. None = straight.
+    arc: ArcRun | None = None
 
     @property
     def length_m(self) -> float:
+        if self.arc is not None:
+            return self.arc.radius_m * abs(self.arc.sweep_rad)
         return math.hypot(self.b[0] - self.a[0], self.b[1] - self.a[1])
 
 
@@ -99,11 +104,108 @@ class RoomLayout:
         left = (-dy / n, dx / n)
         return (left[0], left[1]) if not self.clockwise else (-left[0], -left[1])
 
+    def radial_sign(self, wall: LayoutWall) -> int:
+        """For a curved wall: +1 when the wall's thickness grows away from the centre, -1 when towards it."""
+        return 1 if (wall.arc.sweep_rad > 0) != self.clockwise else -1
 
-def dominant_angle(poly: Sequence[Sequence[float]]) -> Tuple[float | None, float]:
+
+# ---- circular walls (GM02) -------------------------------------------------------------------------------------
+
+def arc_segments(radius_m: float, sweep_rad: float, chord_error_m: float = 0.005) -> int:
+    """Straight pieces needed so that no piece is further than ``chord_error_m`` from the circle."""
+    if chord_error_m >= radius_m:
+        return 1
+    return max(1, math.ceil(abs(sweep_rad) / (2.0 * math.acos(1.0 - chord_error_m / radius_m))))
+
+
+def arc_points(center_ab, radius: float, start: float, sweep: float, segments: int | None = None) -> np.ndarray:
+    """[n+1, 2] plan points along the arc. The mesh, the outlines and the exporters all use these same points."""
+    t = start + np.linspace(0.0, 1.0, (segments or arc_segments(radius, sweep)) + 1) * sweep
+    return np.stack([center_ab[0] + radius * np.cos(t), center_ab[1] + radius * np.sin(t)], axis=1)
+
+
+def arc_coords(pts_ab, arc: ArcRun) -> Tuple[np.ndarray, np.ndarray]:
+    """(distance along the arc from its start, distance from the circle) for plan points."""
+    rel = np.asarray(pts_ab, float).reshape(-1, 2) - np.asarray(arc.center_ab)
+    mid = arc.start_angle_rad + arc.sweep_rad / 2.0
+    t = (np.arctan2(rel[:, 1], rel[:, 0]) - mid + math.pi) % (2 * math.pi) - math.pi
+    s = (t * math.copysign(1.0, arc.sweep_rad) + abs(arc.sweep_rad) / 2.0) * arc.radius_m
+    return s, np.abs(np.hypot(rel[:, 0], rel[:, 1]) - arc.radius_m)
+
+
+def _along(polyline: np.ndarray, fraction: float) -> np.ndarray:
+    """Point at ``fraction`` (0..1) of an evenly divided polyline, on its chords."""
+    k = min(max(fraction, 0.0), 1.0) * (len(polyline) - 1)
+    i = min(int(k), len(polyline) - 2)
+    return polyline[i] + (polyline[i + 1] - polyline[i]) * (k - i)
+
+
+def curved_wall_mesh(center_xyz, e1_xyz, e2_xyz, up_xyz, radius: float, start: float, sweep: float, height: float,
+                     thickness: float, openings: Sequence[dict]):
+    """(vertices, triangles) of a watertight curved wall. The room face is at ``radius``; a positive ``thickness`` grows
+    away from the centre, a negative one towards it. ``openings`` are as for ``wall_pieces``, with offsets measured in
+    metres along the room face from ``start``. Vertices between two arc points lie on the chord, so the wall base
+    matches an outline drawn through ``arc_points``."""
+    length = radius * abs(sweep)
+    n = arc_segments(radius, sweep)
+    rings = [arc_points((0.0, 0.0), r, start, sweep, n) for r in (radius, radius + thickness)]
+    holes = []
+    for o in openings:
+        s0, s1 = max(0.0, o["offset_m"]), min(length, o["offset_m"] + o["width_m"])
+        v0, v1 = max(0.0, o["sill_m"]), min(height, o["sill_m"] + o["height_m"])
+        if s1 - s0 > 1e-4 and v1 - v0 > 1e-4:
+            holes.append((s0, s1, v0, v1))
+
+    def cuts(base, extra):
+        out = list(base)
+        out += [x for x in extra if min(abs(x - y) for y in out) > 1e-6]
+        return sorted(out)
+
+    ss = cuts([length * k / n for k in range(n + 1)], [x for h in holes for x in h[:2]])
+    vs = cuts([0.0, height], [x for h in holes for x in h[2:]])
+    solid = {(i, j) for i in range(len(ss) - 1) for j in range(len(vs) - 1)
+             if not any(h[0] < (ss[i] + ss[i + 1]) / 2 < h[1] and h[2] < (vs[j] + vs[j + 1]) / 2 < h[3] for h in holes)}
+    c, a, b, u = (np.asarray(x, float) for x in (center_xyz, e1_xyz, e2_xyz, up_xyz))
+    index: Dict[Tuple[int, int, int], int] = {}
+    verts: List[Tuple[float, float, float]] = []
+    faces: List[Tuple[int, int, int]] = []
+
+    def vid(i, t, j):                       # i along the arc, t = 0 room face / 1 far face, j up
+        if (i, t, j) not in index:
+            x, y = _along(rings[t], ss[i] / length)
+            index[(i, t, j)] = len(verts)
+            verts.append(tuple(map(float, c + x * a + y * b + vs[j] * u)))
+        return index[(i, t, j)]
+
+    def quad(*corners):
+        q = [vid(*k) for k in corners]
+        faces.extend([(q[0], q[1], q[2]), (q[0], q[2], q[3])])
+
+    for i, j in sorted(solid):
+        k, m = i + 1, j + 1
+        quad((i, 0, j), (k, 0, j), (k, 0, m), (i, 0, m))
+        quad((i, 1, j), (i, 1, m), (k, 1, m), (k, 1, j))
+        if (i - 1, j) not in solid:
+            quad((i, 0, j), (i, 0, m), (i, 1, m), (i, 1, j))
+        if (k, j) not in solid:
+            quad((k, 0, j), (k, 1, j), (k, 1, m), (k, 0, m))
+        if (i, j - 1) not in solid:
+            quad((i, 0, j), (i, 1, j), (k, 1, j), (k, 0, j))
+        if (i, m) not in solid:
+            quad((i, 0, m), (k, 0, m), (k, 1, m), (i, 1, m))
+    if faces:                               # the winding above is consistent; the arc's direction decides its sign
+        tri = np.asarray(verts, float)[np.asarray(faces)] - c
+        if np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum() < 0:
+            faces = [(f[0], f[2], f[1]) for f in faces]
+    return verts, faces
+
+
+def dominant_angle(poly: Sequence[Sequence[float]], skip: set = frozenset()) -> Tuple[float | None, float]:
     """(angle in radians in [-pi/4, pi/4), strength 0..1) of the length-weighted dominant orthogonal direction."""
     z, tot = 0j, 0.0
     for i in range(len(poly)):
+        if i in skip:                      # edges of a curve say nothing about the room's axes
+            continue
         dx, dy = poly[(i + 1) % len(poly)][0] - poly[i][0], poly[(i + 1) % len(poly)][1] - poly[i][1]
         length = math.hypot(dx, dy)
         z += length * complex(math.cos(4 * math.atan2(dy, dx)), math.sin(4 * math.atan2(dy, dx)))
@@ -124,19 +226,22 @@ def _intersect(p1, d1, p2, d2) -> Tuple[float, float] | None:
     return (p1[0] + t * d1[0], p1[1] + t * d1[1])
 
 
-def _support(a, b, pts_ab: np.ndarray | None):
+def _support(a, b, pts_ab: np.ndarray | None, arc: ArcRun | None = None):
     """(observed_fraction, unobserved spans in metres along a->b) from wall points; (None, ()) when none supplied."""
     if pts_ab is None:
         return None, ()
     a, b = np.asarray(a, float), np.asarray(b, float)
     d = b - a
-    length = float(np.linalg.norm(d))
+    length = float(np.linalg.norm(d)) if arc is None else arc.radius_m * abs(arc.sweep_rad)
     if length < 1e-6:
         return 0.0, ()
-    u = d / length
-    rel = pts_ab - a
-    s = rel @ u
-    off = np.abs(rel[:, 0] * u[1] - rel[:, 1] * u[0])
+    if arc is None:
+        u = d / length
+        rel = pts_ab - a
+        s = rel @ u
+        off = np.abs(rel[:, 0] * u[1] - rel[:, 1] * u[0])
+    else:
+        s, off = arc_coords(pts_ab, arc)
     s = s[(off < SUPPORT_BAND_M) & (s > -0.05) & (s < length + 0.05)]
     nb = max(1, int(math.ceil(length / SUPPORT_BIN_M)))
     cnt = np.bincount(np.clip((s / SUPPORT_BIN_M).astype(int), 0, nb - 1), minlength=nb)
@@ -152,6 +257,32 @@ def _support(a, b, pts_ab: np.ndarray | None):
                 spans.append((round(s0, 3), round(s1, 3)))
             start = None
     return round(float(occ.mean()), 4), tuple(spans)
+
+
+def _join(run: ArcRun, vertex, line=None) -> Tuple[float, float]:
+    """Where a curved wall meets its neighbour: on the circle, and on the neighbour's line when the two cross near the
+    measured vertex; otherwise the point of the circle nearest to that vertex."""
+    c, v = np.asarray(run.center_ab), np.asarray(vertex, float)
+    if line is not None:
+        p, d = np.asarray(line["mid"]), np.asarray(line["dir"])
+        half = float(d @ (p - c))
+        disc = half ** 2 - (float((p - c) @ (p - c)) - run.radius_m ** 2)
+        if disc >= 0:
+            hits = [p + (-half + k * math.sqrt(disc)) * d for k in (-1.0, 1.0)]
+            x = min(hits, key=lambda h: float(np.linalg.norm(h - v)))
+            if float(np.linalg.norm(x - v)) <= SUPPORT_BAND_M:
+                return float(x[0]), float(x[1])
+    x = c + (v - c) / max(float(np.linalg.norm(v - c)), 1e-9) * run.radius_m
+    return float(x[0]), float(x[1])
+
+
+def _refit_ends(run: ArcRun, a, b) -> ArcRun:
+    """``run`` with its start and sweep moved to the joined corners ``a`` and ``b`` (both on the circle)."""
+    def turn(p, angle):
+        return (math.atan2(p[1] - run.center_ab[1], p[0] - run.center_ab[0]) - angle + math.pi) % (2 * math.pi) - math.pi
+
+    d0, d1 = turn(a, run.start_angle_rad), turn(b, run.start_angle_rad + run.sweep_rad)
+    return replace(run, start_angle_rad=run.start_angle_rad + d0, sweep_rad=run.sweep_rad + d1 - d0)
 
 
 def solve_room_layout(
@@ -175,13 +306,36 @@ def solve_room_layout(
         warnings.append(f"edge heights ({len(heights)}) do not match footprint edges ({n}): heights ignored")
         heights = [None] * n
     clockwise = _signed_area(poly) < 0
-    theta, strength = dominant_angle(poly)
+    # ---- curves the wall points justify (GM01); without points there is no evidence for one ----
+    runs: List[ArcRun] = []
+    covered: Dict[int, ArcRun] = {}
+    for run in (find_arc_runs(poly, wall_points_ab) if wall_points_ab is not None else []):
+        edges_of = [(run.first_edge + k) % n for k in range((run.last_edge - run.first_edge) % n + 1)]
+        if any(((k.last_edge + 1) % n == run.first_edge or (run.last_edge + 1) % n == k.first_edge)
+               and (k.center_ab, k.radius_m) != (run.center_ab, run.radius_m) for k in runs):
+            warnings.append(f"edges {run.first_edge}-{run.last_edge}: kept straight (two different circles meet there)")
+            continue
+        runs.append(run)
+        covered.update((e, run) for e in edges_of)
+    theta, strength = dominant_angle(poly, set(covered))
+    # a curve's points must not drag the straight wall next to it off its line
+    line_pts = wall_points_ab
+    for run in runs:
+        s, off = arc_coords(line_pts, run)
+        line_pts = line_pts[~((off < SUPPORT_BAND_M) & (s > 0) & (s < run.radius_m * abs(run.sweep_rad)))]
 
     # ---- one record per measured edge: line (point + unit direction), start vertex, snapped flag ----
     edges: List[Dict[str, Any]] = []
     for i in range(n):
         p, q = poly[i], poly[(i + 1) % n]
         length = math.hypot(q[0] - p[0], q[1] - p[1])
+        run = covered.get(i)
+        if run is not None:
+            if i == run.first_edge:
+                known = sorted(float(heights[e]) for e, r in covered.items() if r is run and heights[e] is not None)
+                edges.append({"arc": run, "start": p, "len": run.radius_m * abs(run.sweep_rad), "snapped": False,
+                              "canted": False, "h": known[(len(known) - 1) // 2] if known else None})
+            continue
         if length < 1e-6:
             continue
         ang = math.atan2(q[1] - p[1], q[0] - p[0])
@@ -196,8 +350,8 @@ def solve_room_layout(
         u_dir = np.array([math.cos(ang), math.sin(ang)], float)
         n_dir = np.array([-u_dir[1], u_dir[0]], float)
         mid_pt = np.array([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], float)
-        if wall_points_ab is not None and len(wall_points_ab) > 0 and (snapped or canted):
-            rel = wall_points_ab - mid_pt
+        if line_pts is not None and len(line_pts) > 0 and (snapped or canted):
+            rel = line_pts - mid_pt
             s = rel @ u_dir
             off = rel @ n_dir
             inliers = (np.abs(off) < SUPPORT_BAND_M) & (s > -0.05) & (s < length + 0.05)
@@ -207,11 +361,13 @@ def solve_room_layout(
                     mid_pt = mid_pt + delta * n_dir
         edges.append({"mid": (float(mid_pt[0]), float(mid_pt[1])), "dir": (float(u_dir[0]), float(u_dir[1])),
                       "len": length, "start": p, "snapped": snapped, "canted": canted, "h": heights[i]})
-    if len(edges) < 3:
+    if len(edges) < (2 if runs else 3):
         return RoomLayout([], poly, False, theta and math.degrees(theta), 0.0, warnings=["fewer than 3 usable edges"])
 
     # ---- merge adjacent collinear edges (same line, compatible heights) ----
     def mergeable(e, f) -> bool:
+        if "arc" in e or "arc" in f:
+            return False
         cross = e["dir"][0] * f["dir"][1] - e["dir"][1] * f["dir"][0]
         if abs(cross) > math.sin(math.radians(2.0)) or e["dir"][0] * f["dir"][0] + e["dir"][1] * f["dir"][1] <= 0:
             return False
@@ -245,6 +401,11 @@ def solve_room_layout(
     verts: List[Tuple[float, float]] = []
     for i in range(m):
         prev, cur = edges[i - 1], edges[i]
+        if "arc" in prev or "arc" in cur:
+            run = prev["arc"] if "arc" in prev else cur["arc"]
+            line = None if "arc" in prev and "arc" in cur else (cur if "arc" in prev else prev)
+            verts.append(_join(run, cur["start"], line))
+            continue
         x = _intersect(prev["mid"], prev["dir"], cur["mid"], cur["dir"])
         v0: Tuple[float, float] = cur["start"]
         if x is None or math.hypot(x[0] - v0[0], x[1] - v0[1]) > MAX_CORNER_SHIFT_M:
@@ -257,13 +418,14 @@ def solve_room_layout(
     for i in range(m):
         a, b = verts[i], verts[(i + 1) % m]
         e = edges[i]
-        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        arc = _refit_ends(e["arc"], a, b) if "arc" in e else None
+        length = math.hypot(b[0] - a[0], b[1] - a[1]) if arc is None else arc.radius_m * abs(arc.sweep_rad)
         if length < 1e-6:
             continue
-        frac, spans = _support(a, b, wall_points_ab)
+        frac, spans = _support(a, b, wall_points_ab, arc)
         # Plan F4: a projected single-image floor boundary is a weaker, independent observation of the same wall.
         # It only ever RAISES an unsupported wall to OBSERVED (with a lower confidence cap); points remain the authority.
-        lfrac = layout_support(a, b, layout_edges_ab) if layout_edges_ab else None
+        lfrac = layout_support(a, b, layout_edges_ab) if layout_edges_ab and arc is None else None   # chords only
         if frac is None:
             if lfrac is not None and lfrac >= OBSERVED_MIN_FRACTION:
                 prov, conf = "OBSERVED", round(LAYOUT_BASIS_CONFIDENCE - 0.1 + 0.1 * lfrac, 3)
@@ -282,14 +444,20 @@ def solve_room_layout(
                                 thickness_m=thickness_m, thickness_basis="default_unmeasured", provenance=prov,
                                 confidence=conf, observed_fraction=frac, unobserved_spans_m=spans, snapped=e["snapped"],
                                 canted=e.get("canted", False),
-                                support_basis=basis, layout_support_fraction=lfrac))
+                                support_basis=basis, layout_support_fraction=lfrac, arc=arc))
         tot_len += length
         snapped_len += length if e["snapped"] else 0.0
-    closed = len(walls) >= 3 and all(
+    closed = len(walls) >= (2 if runs else 3) and all(
         math.hypot(walls[i].b[0] - walls[(i + 1) % len(walls)].a[0], walls[i].b[1] - walls[(i + 1) % len(walls)].a[1]) < 1e-6
         for i in range(len(walls)))
-    shape_meta = classify_room_shape([w.a for w in walls], dominant_angle_deg=None if theta is None else round(math.degrees(theta), 3))
-    return RoomLayout(walls=walls, polygon=[w.a for w in walls], closed=closed,
+    outline: List[Tuple[float, float]] = []
+    for w in walls:
+        outline.append(w.a)
+        if w.arc is not None:
+            inner = arc_points(w.arc.center_ab, w.arc.radius_m, w.arc.start_angle_rad, w.arc.sweep_rad)[1:-1]
+            outline += [(float(x), float(y)) for x, y in inner]
+    shape_meta = classify_room_shape(outline, dominant_angle_deg=None if theta is None else round(math.degrees(theta), 3))
+    return RoomLayout(walls=walls, polygon=outline, closed=closed,
                       dominant_angle_deg=None if theta is None else round(math.degrees(theta), 3),
                       manhattan_fraction=round(snapped_len / tot_len, 4) if tot_len else 0.0, clockwise=clockwise,
                       shape_type=shape_meta.get("shape_type"), shape_details=shape_meta.get("details"),

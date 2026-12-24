@@ -23,6 +23,7 @@ import NoGeometryExplanation from "@/components/reconstruct/NoGeometryExplanatio
 import QueryPanel from "@/components/workspace/QueryPanel";
 import ExportPanel from "@/components/workspace/ExportPanel";
 import EvidenceRunPanel from "@/components/workspace/EvidenceRunPanel";
+import { activeMultiSelection, keepOnSelect } from "@/lib/api/multi-selection-model";
 import ReconstructionQualityModal from "@/components/studio/ReconstructionQualityModal";
 import FloorPlanView from "@/components/viewport/FloorPlanView";
 import type { WorldIR } from "@/types/worldir";
@@ -106,6 +107,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
+  const [multiIds, setMultiIds] = useState<string[]>([]);
+  const selectedEntityIds = activeMultiSelection(multiIds, selectedEntityId);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
@@ -272,7 +275,16 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
 
   const handleSelectEntity = useCallback((id: string | null) => {
     setSelectedEntityId(id);
+    setMultiIds((prev) => keepOnSelect(prev, id));
     if (id !== null) {
+      setInspectorOpen(true);
+    }
+  }, []);
+
+  // Shift+click in 3D (and the inspector's selection list) report the whole set, after the primary.
+  const handleSelectEntities = useCallback((ids: string[]) => {
+    setMultiIds(ids);
+    if (ids.length > 0) {
       setInspectorOpen(true);
     }
   }, []);
@@ -645,7 +657,9 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       activeVersion={(selectedVersionId ?? currentModel?.version_id ?? currentVersionId) ?? undefined}
       isHistoricalVersion={!viewingCurrent}
       selectedEntityId={selectedEntityId}
+      selectedEntityIds={selectedEntityIds}
       onSelectEntity={handleSelectEntity}
+      onSelectEntities={handleSelectEntities}
       onFrameEntity={handleFrameEntity}
       onTraceEvidence={handleTraceEvidence}
       onCommitCorrection={handleCommitCorrection}
@@ -819,6 +833,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               captureQuality={captureQuality}
               selectedEntityId={selectedEntityId}
               onSelectEntity={handleSelectEntity}
+              selectedEntityIds={selectedEntityIds}
+              onSelectEntities={handleSelectEntities}
               highlightedEvidenceId={selectedEvidenceId}
               onSelectEvidence={setSelectedEvidenceId}
               queryMatchingIds={queryMatchingIds}
@@ -854,6 +870,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
                   captureQuality={captureQuality}
                   selectedEntityId={selectedEntityId}
                   onSelectEntity={handleSelectEntity}
+                  selectedEntityIds={selectedEntityIds}
+                  onSelectEntities={handleSelectEntities}
                   highlightedEvidenceId={selectedEvidenceId}
                   onSelectEvidence={setSelectedEvidenceId}
                   queryMatchingIds={queryMatchingIds}

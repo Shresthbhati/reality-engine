@@ -179,7 +179,25 @@ def _get_entity_pos_3d(entity: Entity) -> tuple[float, float, float] | None:
         pos = cp.get(key)
         if isinstance(pos, (list, tuple)) and len(pos) >= 3:
             return (float(pos[0]), float(pos[1]), float(pos[2]))
+    lo, hi = cp.get("bounds_min"), cp.get("bounds_max")  # rooms carry a box, no position
+    if isinstance(lo, (list, tuple)) and isinstance(hi, (list, tuple)) and len(lo) >= 3 and len(hi) >= 3:
+        return tuple((float(a) + float(b)) / 2 for a, b in zip(lo[:3], hi[:3]))
     return None
+
+
+def _remap_ids(world: WorldIR, mapping: dict[str, str]) -> WorldIR:
+    """A copy of ``world`` with every string that IS a mapped id rewritten, as a dict key or a value, at any depth.
+
+    By value, not by a list of reference keys: WorldIR names ids under ``host``, ``wall``, ``room_a`` as well as ``*_id(s)``,
+    so compose's key pattern and ``rekey_entities``' key list would both leave some behind."""
+    def walk(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {mapping.get(k, k): x if k in ("name", "type", "source_entity_id") else walk(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        return mapping.get(v, v) if isinstance(v, str) else v
+
+    return WorldIR.from_dict(walk(world.to_dict()))
 
 
 def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bool:
@@ -203,10 +221,9 @@ def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_
     Every session numbers its entities from the same start, so an equal id across two reconstructions is not identity.
     Repeated id + different type, or > 0.15 apart (the "ambiguous" limit of `_compute_change_set`; WORLD units, which are
     metres only in a metric world) -> a new session-qualified id. A user-edited base entity keeps the id: Rule 18 must see it."""
-    out = WorldIR.from_dict(candidate_world.to_dict())
     prefix = f"s-{session_id[:8]}-"
     renamed: dict[str, str] = {}
-    for eid, cand in out.entities.items():
+    for eid, cand in candidate_world.entities.items():
         base = base_world.entities.get(eid)
         if base is None or _is_user_edit(base, user_edited_ids):
             continue
@@ -214,23 +231,11 @@ def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_
         if base.type != cand.type or (base_pos is not None and cand_pos is not None and math.dist(base_pos, cand_pos) > 0.15):
             renamed[eid] = prefix + eid
 
-    geom_ids = {gid: prefix + gid for eid in renamed for gid in out.entities[eid].geometry_ids if gid in out.geometries}
-    for old, new in geom_ids.items():
-        out.geometries[new] = out.geometries.pop(old)
-        out.geometries[new].id = new
-    for g in out.geometries.values():
-        g.derived_from = geom_ids.get(g.derived_from, g.derived_from)
-    for surface in out.surfaces.values():
-        surface.geometry_id = geom_ids.get(surface.geometry_id, surface.geometry_id)
+    geometries = {gid: prefix + gid for eid in renamed for gid in candidate_world.entities[eid].geometry_ids
+                  if gid in candidate_world.geometries}
+    out = _remap_ids(candidate_world, {**geometries, **renamed})
     for old, new in renamed.items():
-        entity = out.entities.pop(old)
-        entity.id = new
-        entity.custom_properties = {**(entity.custom_properties or {}), "source_entity_id": old}
-        out.entities[new] = entity
-    for entity in out.entities.values():
-        entity.geometry_ids = [geom_ids.get(g, g) for g in entity.geometry_ids]
-        for rel in entity.relationships:
-            rel.target_id = renamed.get(rel.target_id, rel.target_id)
+        out.entities[new].custom_properties["source_entity_id"] = old
     return out
 
 
@@ -245,6 +250,7 @@ def _compute_change_set(
     updated: list[str] = []
     uncertain: list[str] = []
     conflicting: list[str] = []
+    matched_as: dict[str, str] = {}  # candidate id -> the base id it was recognised as by place
 
     # Index base entities by ID and spatial positions
     base_by_id = dict(base_world.entities)
@@ -312,12 +318,14 @@ def _compute_change_set(
                 uncertain.append(c_id)
             else:
                 matched.append(spatial_match_id)
+                matched_as[c_id] = spatial_match_id
         elif spatial_match_id is not None and min_spatial_dist <= 0.05:
             base_ent = base_by_id[spatial_match_id]
             if _is_user_edit(base_ent, user_edited_ids):
                 conflicting.append(c_id)
             else:
                 updated.append(spatial_match_id)
+                matched_as[c_id] = spatial_match_id
         elif spatial_match_id is not None and min_spatial_dist <= 0.15:
             # Ambiguous proximity
             conflicting.append(c_id)
@@ -343,6 +351,7 @@ def _compute_change_set(
         "updated_count": len(cs.updated),
         "uncertain_count": len(cs.uncertain),
         "conflicting_count": len(cs.conflicting),
+        "matched_as": matched_as,
     }
     return cs, summary
 
@@ -441,6 +450,22 @@ async def propose_adoption(
     user_edited_ids = set(res_cmds.scalars().all())
     cand_world = _separate_reused_ids(base_world, cand_world, payload.session_id, user_edited_ids)
     cs, summary = _compute_change_set(base_world, cand_world, user_edited_ids=user_edited_ids)
+
+    # A candidate recognised as a base object under another id takes that id, references and all: commit looks entities up
+    # by the change set's (base) ids. Where the candidate already holds that id, only the references move; nothing is dropped.
+    matched_as = summary.pop("matched_as")
+    if matched_as:
+        taken, kept = set(cand_world.entities), {}
+        for c, b in matched_as.items():
+            if b in taken:  # also a second candidate matching the same object
+                kept[c] = cand_world.entities.pop(c)
+            taken.add(b)
+        cand_world = _remap_ids(cand_world, matched_as)
+        cand_world.entities.update(kept)
+        for c, b in matched_as.items():
+            if c not in kept:
+                props = cand_world.entities[b].custom_properties
+                props.setdefault("source_entity_id", c)
 
     adoption_id = f"adp_{uuid.uuid4().hex[:12]}"
     now = utcnow().isoformat()

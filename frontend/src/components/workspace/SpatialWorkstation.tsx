@@ -54,7 +54,7 @@ import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
 import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
 import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
-import { Loader2, Map as X, AlertTriangle } from "lucide-react";
+import { Loader2, X, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/lib/workspace/studio-store";

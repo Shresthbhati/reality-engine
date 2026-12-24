@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from pathlib import Path
 from typing import Any, Optional, Tuple
 
 from engine.compiler.world_compiler import (

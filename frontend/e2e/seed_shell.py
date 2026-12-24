@@ -26,6 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from provenance import Provenance
 from world_ir import Entity, EntityType, Relationship, RelationshipKind
 from world_ir.schema_v1 import Geometry, GeometryType, Vector3
+from world_ir.artifact_store import FileArtifactStore
+from world_ir.geometry_data import MeshData
 from world_ir.world_v1 import WorldIR
 
 from apps.api import worldstore_service as svc
@@ -65,8 +67,8 @@ def _contains(parent: Entity, child: Entity) -> None:
     parent.relationships.append(Relationship(target_id=child.id, kind=RelationshipKind.CONTAINS))
 
 
-def _photo_texture() -> str:
-    """A small checker picture as a data: URL, so the textured wall needs no artifact and no real photograph."""
+def _checker(hole: bool = False) -> bytes:
+    """A small made-up checker picture (PNG). ``hole`` leaves one quarter unseen (transparent)."""
     from PIL import Image, ImageDraw
 
     img = Image.new("RGB", (256, 128), (205, 170, 125))
@@ -74,9 +76,37 @@ def _photo_texture() -> str:
     for x in range(0, 256, 32):
         for y in range((x // 32) % 2 * 32, 128, 64):
             draw.rectangle([x, y, x + 31, y + 31], fill=(120, 80, 55))
+    img = img.convert("RGBA")
+    if hole:
+        img.paste((0, 0, 0, 0), (128, 0, 256, 64))
     out = io.BytesIO()
     img.save(out, "PNG")
-    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+    return out.getvalue()
+
+
+def _textured_furniture(wir: WorldIR, room: Entity, store) -> None:
+    """A fitted-furniture box with photos on its front and top, in the shape the reconstruct job records (TX06)."""
+    lo, hi = (3.4, 0.0, 0.3), (4.6, 0.8, 0.9)
+    # GM04 order: bit 0 takes the high x, bit 1 the high depth (z here), bit 2 the high height (y)
+    verts = tuple((hi[0] if i & 1 else lo[0], hi[1] if i & 4 else lo[1], hi[2] if i & 2 else lo[2]) for i in range(8))
+    tris = ((0, 2, 3), (0, 3, 1), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4),
+            (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5))
+    eid = "demo-textured-sideboard"
+    ent = _box(wir, eid, EntityType.FURNITURE, lo, hi, name="Sideboard (demo, photo on an estimated shape)",
+               prov=Provenance.ESTIMATED)
+    geom = wir.geometries[f"g-{eid}"]
+    geom.data_uri, geom.data_hash = store.put(MeshData(vertices=verts, faces=tris).to_bytes())
+
+    def face(png: bytes, origin, v_axis, v_len):
+        uri, digest = store.put(png)
+        return {"texture": {"uri": uri, "hash": digest, "surface": "estimated shape", "frame": {
+            "origin": list(origin), "u_axis": [1, 0, 0], "v_axis": list(v_axis),
+            "u_range_m": [0, hi[0] - lo[0]], "v_range_m": [0, v_len]}}}
+
+    ent.custom_properties["furniture_appearance"] = {"shape": "estimated", "geometry_id": geom.id, "parts": ["body"],
+        "faces": {"part0/y0": face(_checker(hole=True), lo, (0, 1, 0), hi[1] - lo[1]),
+                  "part0/z1": face(_checker(), (lo[0], hi[1], lo[2]), (0, 0, 1), hi[2] - lo[2])}}
+    _contains(room, ent)
 
 
 def _wall(wir: WorldIR, room: Entity, eid: str, start, end, outward, color=(214, 208, 196), openings=(), arc=None) -> None:
@@ -125,7 +155,7 @@ def _room(wir: WorldIR, storey: Entity, eid: str, name: str, poly) -> Entity:
     return room
 
 
-def screens_world() -> WorldIR:
+def screens_world(store) -> WorldIR:
     wir = WorldIR(id="x")
     building = _box(wir, "demo-building", EntityType.BUILDING, (-3, 0, -2), (7.5, H, 3), name="Demo building")
     storey = _box(wir, "demo-storey", EntityType.STOREY, (-3, 0, -2), (7.5, H, 3), name="Demo storey")
@@ -139,7 +169,7 @@ def screens_world() -> WorldIR:
     _wall(wir, a, "wall-a-west", (-3, 3), (-3, -2), (-1, 0, 0))
     north = wir.entities["wall-a-north"]
     north.name = "Wall with photo texture (demo picture)"
-    north.custom_properties["appearance"] = {"texture": {"uri": _photo_texture(), "frame": {
+    north.custom_properties["appearance"] = {"texture": {"uri": "data:image/png;base64," + base64.b64encode(_checker()).decode(), "frame": {
         "origin": [-3, 0, -2], "u_axis": [1, 0, 0], "v_axis": [0, 1, 0], "u_range_m": [0, 4], "v_range_m": [0, H]}}}
 
     # Room B on the same storey: its east wall is a half circle holding a door and a window.
@@ -163,6 +193,8 @@ def screens_world() -> WorldIR:
     ):
         _contains(room, _box(wir, eid, EntityType.FURNITURE, lo, hi, name=name, prov=prov, **extra))
 
+    _textured_furniture(wir, b, store)
+
     from apps.api.routes_worlds_commands import apply_command
 
     # at the origin: inside room A, and the one place where a base-centre and a corner-relative catalogue box agree
@@ -184,7 +216,7 @@ async def _commit_screens(world_id: str) -> None:
     from world_ir.places import BoundarySource
 
     async with get_sessionmaker()() as db:
-        wir = screens_world()
+        wir = screens_world(FileArtifactStore(svc.worldstore_root() / "pipeline-artifacts"))
         wir.id = world_id
         await svc.commit_version(db, world_id=world_id, world=wir, parent=None)
         # made-up boundaries around the demo anchor, so the breadcrumb has place rows to show

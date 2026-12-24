@@ -56,6 +56,10 @@ def test_the_screens_world_holds_everything_the_browser_check_looks_at(client):
     assert entities["demo-catalogue-chair"]["geometry_ids"][0].startswith("geom-cat-")
     assert entities["demo-estimated-table"]["provenance"].lower() == "inferred"
     assert "demo-size-only-block" in entities and of("building")
+    fit = cp(entities["demo-textured-sideboard"])["furniture_appearance"]
+    mesh_uri = (ir.get("geometries") or ir["worldir"]["geometries"])[fit["geometry_id"]]["data_uri"]
+    for uri in [mesh_uri, *(f["texture"]["uri"] for f in fit["faces"].values())]:  # what the viewer fetches
+        assert client.get(f"/api/worlds/{wid}/artifacts/{uri.removeprefix('artifact://')}").status_code == 200, uri
 
     site = client.get(f"/api/sites/{made['siteId']}").json()
     assert site["name"] == "Demo site" and site["anchor"]["lat"] == 28.6

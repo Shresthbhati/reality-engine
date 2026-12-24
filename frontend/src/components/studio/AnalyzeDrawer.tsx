@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 
 /** The specialist tools, each loaded the first time it is opened. */
+export const TakeoffScheduleModal = dynamic(() => import("@/components/studio/TakeoffScheduleModal").then((m) => m.TakeoffScheduleModal), { ssr: false });
 export const SectionDrawingModal = dynamic(() => import("@/components/studio/SectionDrawingModal").then((m) => m.SectionDrawingModal), { ssr: false });
 
 /** What had focus when the drawer was opened from outside it. */

@@ -123,9 +123,8 @@ const ClashDetectionPanel = dynamic(() => import("@/components/studio/ClashDetec
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-import AnalyzeDrawer, { SectionDrawingModal } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
-const TakeoffScheduleModal = dynamic(() => import("@/components/studio/TakeoffScheduleModal").then((m) => m.TakeoffScheduleModal), { ssr: false });
 const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
 const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
@@ -534,7 +533,7 @@ export default function World3DViewport({
 
   // Architectural Section & Elevation Drawings state
   const showSectionDrawings = drawer === "drawings";
-  const [showTakeoffModal, setShowTakeoffModal] = useState(false);
+  const showTakeoffModal = drawer === "quantities";
   const [showLifeSafetyModal, setShowLifeSafetyModal] = useState(false);
   const [showThermalModal, setShowThermalModal] = useState(false);
 
@@ -1923,14 +1922,13 @@ export default function World3DViewport({
         )}
 
         {/* Bill of Quantities (BoQ) & Material Takeoff Modal */}
-        {showTakeoffModal && (
+        <AnalyzeDrawer tool="quantities" title="Quantities">
           <TakeoffScheduleModal
             worldId={world?.id ?? ""}
             projectName={world?.name || "Architectural Reality Model"}
             isOpen={showTakeoffModal}
-            onClose={() => setShowTakeoffModal(false)}
           />
-        )}
+        </AnalyzeDrawer>
 
         {/* Architectural Section & Elevation Drawings Modal */}
         <AnalyzeDrawer tool="drawings" title="Drawings">
@@ -2096,7 +2094,7 @@ export default function World3DViewport({
               <IconButton
                 label="Bill of Quantities & Material Takeoff (CSI MasterFormat)"
                 active={showTakeoffModal}
-                onClick={() => setShowTakeoffModal(true)}
+                onClick={() => openDrawer("quantities")}
               >
                 <Calculator className="w-4 h-4 text-accent" />
               </IconButton>

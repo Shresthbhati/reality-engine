@@ -57,6 +57,7 @@ import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
 import { Loader2, Box, Columns2, LayoutGrid, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
+import { useStudioStore } from "@/lib/workspace/studio-store";
 
 /**
  * The viewport agent is adding optional props to World3DViewport. Until they land in its own
@@ -102,7 +103,12 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [browseOpen, setBrowseOpen] = useState(false);
   // null = follow the default (insights strip open only when there is something in it)
   // Timeline / telemetry bar: off by default so the viewport keeps the space.
-  const [bottomOpen, setBottomOpen] = useState(false);
+  // Drawer, export sheet and timeline live in one store. It is module-wide, so reset it on unmount.
+  const tool = useStudioStore((s) => s.drawer);
+  const dispatch = useStudioStore((s) => s.dispatch);
+  const bottomOpen = useStudioStore((s) => s.timelineOpen);
+  const exportPanelOpen = useStudioStore((s) => s.sheet === "export");
+  useEffect(() => () => useStudioStore.setState(useStudioStore.getInitialState()), []);
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
@@ -113,14 +119,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map">("3d");
-  const [diffModalOpen, setDiffModalOpen] = useState(false);
-  const [qualityModalOpen, setQualityModalOpen] = useState(false);
-  const [constructionModalOpen, setConstructionModalOpen] = useState(false);
-  const [constructionProgressModalOpen, setConstructionProgressModalOpen] = useState(false);
-  const [buildModalOpen, setBuildModalOpen] = useState(false);
-  const [queryPanelOpen, setQueryPanelOpen] = useState(false);
-  const [exportPanelOpen, setExportPanelOpen] = useState(false);
-  const [evidencePanelOpen, setEvidencePanelOpen] = useState(false);
+  const diffModalOpen = tool === "version-diff";
+  const qualityModalOpen = tool === "quality";
+  const constructionModalOpen = tool === "construction";
+  const constructionProgressModalOpen = tool === "change";
+  const buildModalOpen = tool === "build";
+  const queryPanelOpen = tool === "query";
+  const evidencePanelOpen = tool === "evidence";
   // a persisted evidence-run WorldIR shown in the viewport; a CANDIDATE, never the committed world (DESIGN_DECISIONS section 7)
   const [evidenceView, setEvidenceView] = useState<{ runId: string; world: WorldIR } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -353,8 +358,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
 
   const handleOpenDiff = useCallback((base?: string, head?: string) => {
     setDiffVersions({ base, head });
-    setDiffModalOpen(true);
-  }, []);
+    dispatch({ type: "openDrawer", tool: "version-diff" });
+  }, [dispatch]);
 
   // Photos were added: same world -> refresh in place; new world -> open it.
   const handlePhotosCreated = useCallback((res: CreateReconstructionResult) => {
@@ -503,7 +508,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       } else if (e.key === "4") {
         setViewMode("map");
       } else if (e.key.toLowerCase() === "q" && !e.ctrlKey && !e.metaKey) {
-        setQualityModalOpen((v) => !v);
+        dispatch(useStudioStore.getState().drawer === "quality" ? { type: "closeDrawer" } : { type: "openDrawer", tool: "quality" });
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) {
@@ -529,19 +534,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     };
 
     const handleOpenDiffEvent = () => {
-      setDiffModalOpen(true);
+      dispatch({ type: "openDrawer", tool: "version-diff" });
     };
 
     const handleOpenConstructionEvent = () => {
-      setConstructionModalOpen(true);
+      dispatch({ type: "openDrawer", tool: "construction" });
     };
 
     const handleOpenQueryEvent = () => {
-      setQueryPanelOpen(true);
+      dispatch({ type: "openDrawer", tool: "query" });
     };
 
     const handleOpenExportPanelEvent = () => {
-      setExportPanelOpen(true);
+      dispatch({ type: "openSheet", sheet: "export" });
     };
 
     const handleTriggerExportEvent = (e: Event) => {
@@ -558,7 +563,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     window.addEventListener("open-room-construction", handleOpenConstructionEvent as EventListener);
     window.addEventListener("open-spatial-query", handleOpenQueryEvent as EventListener);
     window.addEventListener("open-export-panel", handleOpenExportPanelEvent as EventListener);
-    const handleOpenEvidencePanelEvent = () => setEvidencePanelOpen(true);
+    const handleOpenEvidencePanelEvent = () => dispatch({ type: "openDrawer", tool: "evidence" });
     window.addEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
     window.addEventListener("trigger-export", handleTriggerExportEvent as EventListener);
 
@@ -573,7 +578,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       window.removeEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
       window.removeEventListener("trigger-export", handleTriggerExportEvent as EventListener);
     };
-  }, [selectedEntityId, layout, insightsModel.hasInsights, handleClearSelection, handleFrameEntity, handleExport]);
+  }, [selectedEntityId, layout, insightsModel.hasInsights, handleClearSelection, handleFrameEntity, handleExport, dispatch]);
 
   // First-ever world: the only thing to do is to drop photos.
   if (!propWorldId && !worldsLoading && worlds.length === 0) {
@@ -665,7 +670,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       onCommitCorrection={handleCommitCorrection}
       onVersionMutated={() => handleVersionMutated()}
       onOpenDiff={handleOpenDiff}
-      onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+      onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
       onExport={handleExport}
       loadError={!worldIR && irError ? irError.message : null}
       onRetryLoad={refetchIr}
@@ -794,20 +799,20 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           </div>
           <ActionsMenu
             onAddEvidence={() => setAddPhotosOpen(true)}
-            onBuild={() => setBuildModalOpen(true)}
+            onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
             onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
             onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
-            onConstruction={() => setConstructionModalOpen(true)}
-            onConstructionProgress={() => setConstructionProgressModalOpen(true)}
-            onQuality={() => setQualityModalOpen(true)}
-            onQuery={() => setQueryPanelOpen(true)}
-            onExport={() => setExportPanelOpen(true)}
+            onConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+            onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
+            onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
+            onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
+            onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
             onBrowse={() => setBrowseOpen(true)}
             onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
             onToggleScene={toggleScene}
             onToggleInspector={toggleInspector}
             onToggleInsights={() => setInsightsPref(!insightsOpen)}
-            onToggleTimeline={() => setBottomOpen((v) => !v)}
+            onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
           />
           {/* Dialog hosts: opened from the Actions menu */}
           <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
@@ -845,7 +850,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               hasNoWorldData={!has3DContent}
               onMeasurementChange={setMeasurement}
               worldId={worldId || null}
-              onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+              onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
             />
           ) : viewMode === "plan" ? (
             <FloorPlanView
@@ -882,7 +887,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
                   hasNoWorldData={!has3DContent}
                   onMeasurementChange={setMeasurement}
                   worldId={worldId || null}
-                  onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+                  onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
                 />
               </div>
               <div className="relative h-full min-h-0 overflow-hidden">
@@ -938,15 +943,15 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             <QueryPanel
               worldId={worldId}
               selectedEntityId={selectedEntityId}
-              onClose={() => setQueryPanelOpen(false)}
+              onClose={() => dispatch({ type: "closeDrawer" })}
               onSelectEntity={handleSelectEntity}
               onFrameEntity={handleFrameEntity}
             />
           )}
 
-          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => setExportPanelOpen(false)} />}
+          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => dispatch({ type: "closeSheet" })} />}
           {evidencePanelOpen && (
-            <EvidenceRunPanel worldId={worldId} onClose={() => setEvidencePanelOpen(false)} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+            <EvidenceRunPanel worldId={worldId} onClose={() => dispatch({ type: "closeDrawer" })} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
           )}
           {evidenceView && (
             <div role="status" className="absolute top-2 left-1/2 -translate-x-1/2 z-20 text-xs rounded px-3 py-1 flex gap-3 items-center"
@@ -1042,7 +1047,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
                   }}
                   activeQuery={activeQuery}
                   onUpdateQuery={setActiveQuery}
-                  onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+                  onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
                   onExport={handleExport}
                 />
               </div>
@@ -1150,7 +1155,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       <VersionDiffModal
         worldId={worldId}
         isOpen={diffModalOpen}
-        onClose={() => setDiffModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
         headVersion={diffVersions.head || versions[0]?.id || ""}
         versions={versions.map((v) => ({
@@ -1171,7 +1176,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           .filter((e) => e.type === "room")
           .map((e) => ({ id: e.id, name: e.name || e.id }))}
         isOpen={buildModalOpen}
-        onClose={() => setBuildModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         onCreated={() => {
           // Frame only once the new version's WorldIR has actually loaded.
           Promise.all([refetchIr(), refetchVersions()]).then(() =>
@@ -1187,7 +1192,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         sessionId={effectiveConstructionSessionId}
         onSelectSession={setConstructionSessionId}
         isOpen={constructionModalOpen}
-        onClose={() => setConstructionModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         onReconstructionSuccess={() => {
           refetchIr();
           refetchVersions();
@@ -1198,7 +1203,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       {/* Reconstruction Quality & Uncertainty Dashboard */}
       <ReconstructionQualityModal
         isOpen={qualityModalOpen}
-        onClose={() => setQualityModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         status={reconStatus}
         world={activeWorldIR}
         points={activePoints}
@@ -1214,7 +1219,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       <ConstructionProgressModal
         currentWorldId={worldId}
         isOpen={constructionProgressModalOpen}
-        onClose={() => setConstructionProgressModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
       />
     </div>
   );

@@ -121,7 +121,7 @@ import dynamic from "next/dynamic";
 // Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
-import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel, MepTopologyPanel } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
@@ -132,7 +132,6 @@ import {
   createSpatialMarkup,
   deleteSpatialMarkup,
 } from "@/lib/api/collab";
-const MepTopologyPanel = dynamic(() => import("@/components/studio/MepTopologyPanel").then((m) => m.MepTopologyPanel), { ssr: false });
 import type { MepFacilityTopology, MepSegment } from "@/lib/studio/mep-topology-model";
 import {
   fetchMepTopology,
@@ -398,14 +397,13 @@ export default function World3DViewport({
   }, []);
 
   // MEP Facility Topology state and handlers
-  const [showMepTopology, setShowMepTopology] = useState(false);
+  const showMepTopology = drawer === "services";
   const [mepTopology, setMepTopology] = useState<MepFacilityTopology | null>(null);
   const [selectedMepSegment, setSelectedMepSegment] = useState<MepSegment | null>(null);
   const [isMepLoading, setIsMepLoading] = useState(false);
 
   const handleToggleMepTopology = useCallback(async () => {
-    const next = !showMepTopology;
-    setShowMepTopology(next);
+    const next = toggleDrawer("services");
     if (next && !mepTopology && world?.id) {
       setIsMepLoading(true);
       try {
@@ -417,7 +415,7 @@ export default function World3DViewport({
         setIsMepLoading(false);
       }
     }
-  }, [showMepTopology, mepTopology, world]);
+  }, [toggleDrawer, mepTopology, world]);
 
   const handleRefreshMepTopology = useCallback(async () => {
     if (!world?.id) return;
@@ -1889,20 +1887,17 @@ export default function World3DViewport({
         )}
 
         {/* MEP Facility Topology Panel Overlay */}
-        {showMepTopology && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
-            <MepTopologyPanel
-              worldId={world?.id ?? ""}
-              topology={mepTopology}
-              selectedSegmentId={selectedMepSegment?.segment_id ?? null}
-              onSelectSegment={setSelectedMepSegment}
-              onRefresh={handleRefreshMepTopology}
-              onClose={() => setShowMepTopology(false)}
-              isOpen={showMepTopology}
-              isLoading={isMepLoading}
-            />
-          </div>
-        )}
+        <AnalyzeDrawer tool="services" title="Services">
+          <MepTopologyPanel
+            worldId={world?.id ?? ""}
+            topology={mepTopology}
+            selectedSegmentId={selectedMepSegment?.segment_id ?? null}
+            onSelectSegment={setSelectedMepSegment}
+            onRefresh={handleRefreshMepTopology}
+            isOpen={showMepTopology}
+            isLoading={isMepLoading}
+          />
+        </AnalyzeDrawer>
 
         {/* Building Envelope Thermal Performance Modal */}
 

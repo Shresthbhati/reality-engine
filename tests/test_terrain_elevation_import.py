@@ -29,7 +29,7 @@ META = {
 
 
 def _write_geotiff(path, arr=ARR, *, with_geotags=True, with_crs=True, nodata="-9999",
-                   scale=(30.0, 30.0, 0.0), mode="F", raster_type=None):
+                   scale=(30.0, 30.0, 0.0), mode="F", raster_type=None, epsg=32633):
     # Pillow infers an unknown TIFF tag type as UNDEFINED, which cannot carry
     # the DOUBLE pixel-scale / tiepoint values, so set the tag types
     # explicitly (12 = DOUBLE, 3 = SHORT, 2 = ASCII in the TIFF spec).
@@ -41,7 +41,7 @@ def _write_geotiff(path, arr=ARR, *, with_geotags=True, with_crs=True, nodata="-
         ifd.tagtype[33922] = 12
     if with_crs:
         if raster_type is None:
-            ifd[34735] = (1, 1, 0, 1, 3072, 0, 1, 32633)  # GeoKeyDirectory: EPSG:32633
+            ifd[34735] = (1, 1, 0, 1, 3072, 0, 1, epsg)  # GeoKeyDirectory: EPSG:32633
         else:
             # Second key: RasterTypeGeoKey 1025 (1=PixelIsArea, 2=PixelIsPoint).
             ifd[34735] = (1, 1, 0, 2, 3072, 0, 1, 32633, 1025, 0, 1, raster_type)
@@ -185,3 +185,23 @@ def test_pixel_is_point_tile_is_refused(tmp_path):
 
     with pytest.raises(ValueError, match="PixelIsPoint|1025"):
         import_elevation_tile_geotiff(path, **META)
+
+
+@pytest.mark.parametrize("epsg", [4326, 2263, 1])  # degrees; US survey feet; not a CRS
+def test_tile_not_measured_in_metres_is_refused(tmp_path, epsg):
+    """``resolution_m`` feeds slopes: a degree or foot cell size stored there would make them wrong."""
+    path = _write_geotiff(tmp_path / "tile.tif", epsg=epsg)
+
+    with pytest.raises(ValueError, match="metres"):
+        import_elevation_tile_geotiff(path, **META)
+
+
+def test_missing_heights_never_become_slopes_or_spread_through_the_mesh(tmp_path):
+    from geo.terrain import generate_terrain_mesh_from_grid
+    from geo.terrain_analysis import analyze_terrain_hydrology
+
+    grid = import_elevation_tile_geotiff(_write_geotiff(tmp_path / "tile.tif"), **META)
+
+    with pytest.raises(ValueError, match="2 cells have no height"):
+        analyze_terrain_hydrology(grid)
+    assert np.isfinite(generate_terrain_mesh_from_grid(grid).vertices).all()

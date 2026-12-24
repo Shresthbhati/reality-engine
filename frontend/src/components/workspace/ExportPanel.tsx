@@ -172,6 +172,11 @@ export default function ExportPanel({
     <div
       role="dialog"
       aria-labelledby="export-panel-title"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation(); // the Studio's own Escape would also clear the selection
+        onClose();
+      }}
       className="absolute top-4 right-4 z-20 w-96 max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
       style={{
         background: "var(--bg-surface)",
@@ -191,6 +196,7 @@ export default function ExportPanel({
           type="button"
           onClick={onClose}
           aria-label="Close export dialog"
+          autoFocus
           className="p-1 rounded hover:bg-[var(--surface-hover)] transition-colors"
         >
           <X className="w-4 h-4" style={{ color: "var(--text-tertiary)" }} />

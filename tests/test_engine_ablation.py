@@ -65,6 +65,13 @@ def test_unmeasured_is_not_no_change(tmp_path):
     assert verdicts(res) == {"a": "not_measured", "b": "not_measured"}
 
 
+def test_a_world_without_walls_cannot_show_that_an_engine_does_nothing(tmp_path):
+    none = {"wall_count": 0, "openings": 0}
+    res = go(tmp_path, fake({None: none, "a": none, "b": none}), datasets=("c1", "c2", "c3"))
+    assert verdicts(res, "c1") == {"a": "not_measured", "b": "not_measured"}
+    assert res["removal_candidates"] == []
+
+
 def test_baseline_failure_skips_the_engine_runs(tmp_path):
     run = fake({None: {"status": "failed", "error": "boom"}})
     res = go(tmp_path, run)

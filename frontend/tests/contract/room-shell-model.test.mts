@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildRoomShellParts, triangulate2D, type ShellPart } from "../../src/lib/viewport/room-shell-model.ts";
+import { buildRoomShellParts, outlineSegments, triangulate2D, type ShellPart } from "../../src/lib/viewport/room-shell-model.ts";
 
 const area = (p: ShellPart): number => {
   let a = 0;
@@ -249,3 +249,16 @@ for (const withFootprint of [false, true]) {
     assert.equal(new Set(parts.map((p) => p.id)).size, parts.length, "ids unique");
   });
 }
+
+test("outlineSegments: a wall split around a door shows its outline, never the cut lines", () => {
+  const rect = (x0: number, x1: number, y0: number, y1: number) =>
+    [x0, y0, 0, x1, y0, 0, x1, y0, 0, x1, y1, 0, x1, y1, 0, x0, y1, 0, x0, y1, 0, x0, y0, 0];
+  const out = outlineSegments([...rect(0, 1, 0, 3), ...rect(1, 2, 2, 3), ...rect(2, 3, 0, 3)]);
+  let total = 0;
+  for (let i = 0; i < out.length; i += 6) {
+    total += Math.hypot(out[i + 3] - out[i], out[i + 4] - out[i + 1], out[i + 5] - out[i + 2]);
+    const seam = (out[i] === 1 || out[i] === 2) && out[i + 3] === out[i] && Math.max(out[i + 1], out[i + 4]) > 2;
+    assert.ok(!seam, "no line along the cut above the door");
+  }
+  assert.ok(Math.abs(total - 16) < 1e-6, `outline length ${total}`);
+});

@@ -63,7 +63,7 @@ export interface ShellTexture {
 type RawPart = Omit<ShellPart, "confidence" | "provenance" | "confidenceState" | "texture">;
 
 /** The only thing the viewer modes may differ in. Geometry (ids, positions, indices) is identical. */
-export type ShellRenderMode = "solid" | "wireframe" | "both" | "confidence";
+export type ShellRenderMode = "solid" | "clay" | "xray" | "wireframe" | "both" | "confidence";
 
 type V3 = [number, number, number];
 type Props = Record<string, unknown>;
@@ -595,6 +595,9 @@ function buildRawParts(world: WorldIR): RawPart[] {
 
 // ---- Material per render mode (the ONLY thing the modes change) -------------------------------------------------
 
+export const CLAY_COLOR: V3 = [201, 197, 189]; // #c9c5bd
+export const XRAY_OPACITY = 0.18;
+
 export interface PartMaterial {
   color: V3;
   /** diagonal stripe overlay */
@@ -633,10 +636,12 @@ export function isEstimated(part: ShellPart): boolean {
 }
 
 export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: ConfidencePalette = DEFAULT_CONF_PALETTE): PartMaterial {
+  // clay shows shape only: one grey, no texture, and no "not measured" stripes because no colour is claimed
+  if (mode === "clay") return { color: CLAY_COLOR, hatch: false, opacity: part.opacity, textured: false };
   if (mode !== "confidence") {
     const textured = !!part.texture;
     // a textured part is not "colour not measured": the flat colour only shows through where the atlas has no texel
-    return { color: part.color, hatch: !part.colorMeasured && !textured, opacity: part.opacity, textured };
+    return { color: part.color, hatch: !part.colorMeasured && !textured, opacity: mode === "xray" ? Math.min(part.opacity, XRAY_OPACITY) : part.opacity, textured };
   }
   if (part.evidenceState && part.evidenceState in EVIDENCE_PALETTE && part.confidenceState !== "scored") {
     const evColor = EVIDENCE_PALETTE[part.evidenceState];
@@ -663,6 +668,40 @@ export function legendFor(mode: ShellRenderMode): LegendItem[] {
       { label: "Unknown", color: EVIDENCE_PALETTE.UNKNOWN, hatch: false },
     ];
   }
-  if (mode === "wireframe") return [];
+  if (mode === "wireframe" || mode === "clay") return [];
   return [{ label: "Striped = colour not measured (type default)", color: [200, 194, 184], hatch: true }];
+}
+
+// ---- merged wall outline ---------------------------------------------------------------------------------------
+
+/**
+ * Line segments (6 numbers each) of pieces that tile one wall: a stretch drawn by two pieces is a cut between them,
+ * not an edge of the wall, so only stretches covered an odd number of times are kept.
+ * ponytail: lines are bucketed to 1 mm; a line sitting exactly on a bucket boundary would keep its cut line.
+ */
+export function outlineSegments(seg: ArrayLike<number>): number[] {
+  const lines = new Map<string, { o: V3; d: V3; ends: number[] }>();
+  for (let i = 0; i + 5 < seg.length; i += 6) {
+    const a: V3 = [seg[i], seg[i + 1], seg[i + 2]];
+    const ab = sub([seg[i + 3], seg[i + 4], seg[i + 5]], a);
+    const L = len(ab);
+    if (L < 1e-4) continue;
+    let d = mul(ab, 1 / L);
+    if ((d.find((n) => Math.abs(n) > 1e-4) ?? 0) < 0) d = mul(d, -1);
+    const o = sub(a, mul(d, dot(a, d))); // the point of the line nearest the origin
+    const key = [...o, ...d].map((n) => Math.round(n * 1000)).join();
+    const line = lines.get(key) ?? { o, d, ends: [] };
+    const t = dot(a, d);
+    line.ends.push(t, t + dot(ab, d));
+    lines.set(key, line);
+  }
+  const out: number[] = [];
+  for (const { o, d, ends } of lines.values()) {
+    // between consecutive sorted ends, the coverage is odd exactly on every other interval
+    ends.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < ends.length; i += 2) {
+      if (ends[i + 1] - ends[i] > 1e-4) out.push(...add(o, mul(d, ends[i])), ...add(o, mul(d, ends[i + 1])));
+    }
+  }
+  return out;
 }

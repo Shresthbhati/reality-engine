@@ -5,6 +5,12 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { nextTier, type Tier } from "./quality-tier";
 import type {
   CamerasPayload,
   WorldIR,
@@ -20,8 +26,11 @@ import {
   type HybridRenderMode,
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
-import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
-import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
+import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
+import { installLighting, presetFor, shadowFlags } from "./lighting";
+import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
+import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode } from "./view-model";
+import { entityDisplay } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
 import type { MeasureKind, Vec3 } from "./measure-model";
@@ -71,6 +80,20 @@ export interface ViewportLayers {
 }
 
 export type { HybridRenderMode };
+
+/** Diagonal dark stripes in world space (0.25 m period): "not measured" / "inferred" overlay. */
+function addHatch(mat: THREE.Material) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHatchPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+      .replace("#include <dithering_fragment>",
+        "#include <dithering_fragment>\nif (fract((vHatchPos.x + vHatchPos.y + vHatchPos.z) / 0.25) < 0.4) gl_FragColor.rgb *= 0.45;");
+  };
+  mat.customProgramCacheKey = () => "shell-hatch";
+}
 
 export type RenderMode = ShellRenderMode;
 
@@ -197,7 +220,17 @@ export interface CameraInfo {
 export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
+  private lighting: ReturnType<typeof installLighting>;
+  private camera: THREE.PerspectiveCamera; // the rig: controls and movement drive it, in both projections
+  private orthoCamera = new THREE.OrthographicCamera();
+  private orthographic = false;
+  private tier: Tier = 2;
+  private composer: { fx: EffectComposer; camera: THREE.Camera; passes: Array<{ dispose(): void }> } | null = null;
+  // drawn on demand: frames still owed, and the frame times measured once the camera comes to rest
+  private framesLeft = 60;
+  private movedAt = 0;
+  private lastFrameAt = 0;
+  private frameTimes: number[] | null = [];
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private raycaster: THREE.Raycaster;
@@ -354,6 +387,7 @@ export class WorldSceneController {
   private selectedMeasurementId: string | null = null;
 
   constructor(container: HTMLElement) {
+    this.watchForChanges();
     this.container = container;
 
     this.scene = new THREE.Scene();
@@ -379,18 +413,6 @@ export class WorldSceneController {
     this.annotationGroup = new THREE.Group();
     this.root.add(this.annotationGroup);
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    this.scene.add(ambientLight);
-
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight1.position.set(6, 14, 5);
-    this.scene.add(dirLight1);
-
-    const dirLight2 = new THREE.DirectionalLight(hex(this.palette.textSecondary), 0.4);
-    dirLight2.position.set(-6, -8, -5);
-    this.scene.add(dirLight2);
-
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
 
@@ -399,8 +421,13 @@ export class WorldSceneController {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.info.autoReset = false; // contact shading draws in several passes: count them all
     this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
+
+    // Lighting
+    this.lighting = installLighting(this.renderer, this.scene);
+    this.applyLighting(new THREE.Box3());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -437,7 +464,7 @@ export class WorldSceneController {
     try {
       this.transformGizmo = new TransformGizmoController({
         scene: this.scene,
-        camera: this.camera,
+        camera: this.activeCamera,
         domElement: this.renderer.domElement,
         orbitControls: this.controls,
         snapConfig: this.gizmoSnapConfig,
@@ -868,6 +895,11 @@ export class WorldSceneController {
     }
   }
 
+  private disposeAtlases() {
+    for (const tex of this.atlasCache.values()) if (tex instanceof THREE.Texture) tex.dispose();
+    this.atlasCache.clear();
+  }
+
   private clearSceneLayers() {
     this.disposePointLayer();
     this.disposeSplats();
@@ -983,7 +1015,7 @@ export class WorldSceneController {
 
     // 1.5 Real room shell from measured interior semantics (replaces the faint per-entity boxes where it applies).
     // Not drawn when the photos could not be placed in one space: it would present unplaced geometry as a room.
-    this.atlasCache.clear();
+    this.disposeAtlases();
     this.shellParts = this.suppressLegacy ? [] : buildRoomShellParts(this.world);
     this.buildShell();
     this.buildOutdoorLayer();
@@ -1033,8 +1065,10 @@ export class WorldSceneController {
           : Math.max(0.12, (0.15 + 0.35 * renderWeightFor(conf)) * outlierScale);
 
         const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(size[0], size[1], size[2]),
-          new THREE.MeshLambertMaterial({
+          // 1 cm rounded edges; a smaller box cannot take a radius larger than half its thinnest side
+          new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(0.01, Math.min(...size) / 2)),
+          new THREE.MeshStandardMaterial({
+            roughness: 0.9,
             color: renderColor,
             transparent: true,
             opacity: baseOpacity,
@@ -1054,10 +1088,17 @@ export class WorldSceneController {
           confidence: conf,
           isOversized,
           baseColor,
+          typeColor: renderColor,
+          baseOpacity,
         };
 
+        const furniture = e.semantic_labels?.includes("furniture_candidate");
+        Object.assign(mesh, shadowFlags(furniture ? "furniture" : e.type.toLowerCase()));
+
         // Add bounding wireframe for structure clarity (openings have higher accent opacity)
-        const wireGeo = new THREE.EdgesGeometry(mesh.geometry);
+        const box = new THREE.BoxGeometry(size[0], size[1], size[2]); // the outline of the plain box, not of the rounding
+        const wireGeo = new THREE.EdgesGeometry(box);
+        box.dispose();
         const wireMat = new THREE.LineBasicMaterial({
           color: renderColor,
           transparent: true,
@@ -1165,13 +1206,10 @@ export class WorldSceneController {
 
       this.layers.mesh = new THREE.Mesh(
         geo,
-        new THREE.MeshLambertMaterial({
-          color: 0x8fb8d8,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.6,
-        })
+        this.meshMaterial()
       );
+      // one mesh holds walls, floor and ceiling together: it has no single kind
+      Object.assign(this.layers.mesh, shadowFlags("reconstructed_mesh"));
       this.layers.mesh.visible = this.layerVisibility.mesh;
       this.root.add(this.layers.mesh);
     }
@@ -1182,6 +1220,7 @@ export class WorldSceneController {
     } else if (this.layerVisibility.topology) {
       this.renderSpatialTopology(null);
     }
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
   }
 
   private isCoveredByShell(e: { type: string; semantic_labels?: string[] }): boolean {
@@ -1203,6 +1242,21 @@ export class WorldSceneController {
     };
     this.shellMeta = [];
     const floorCenters = this.shellParts.filter((p) => p.kind === "floor").map((p) => this.toScene(centroid(p.positions) as RGB));
+    // a wall split around its openings is several parts: they share one outline, so the cuts draw no line
+    const wallKey = (p: ShellPart) => p.kind === "wall" ? p.id.replace(/:(box)?\d+$/, "") : p.id;
+    const wallEdges = new Map<string, number[]>();
+    for (const part of this.shellParts) {
+      if (part.kind !== "wall") continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(part.positions, 3));
+      g.setIndex(part.indices);
+      const edges = new THREE.EdgesGeometry(g, 25);
+      const seg = wallEdges.get(wallKey(part)) ?? [];
+      for (const v of edges.getAttribute("position").array) seg.push(v);
+      wallEdges.set(wallKey(part), seg);
+      g.dispose(); edges.dispose();
+    }
+    const wallWires = new Map<string, THREE.LineSegments>();
     for (const part of this.shellParts) {
       const center = this.toScene(centroid(part.positions) as RGB);
       this.shellMeta.push({ center, roomCenter: nearestCenter(center, floorCenters) as RGB });
@@ -1212,12 +1266,24 @@ export class WorldSceneController {
       if (part.texture) geo.setAttribute("uv", new THREE.Float32BufferAttribute(part.texture.uvs, 2));
       geo.computeVertexNormals();
       const solid = new THREE.Mesh(geo, this.shellMaterial(part));
+      const receivesOnly = part.kind === "ceiling" || part.kind === "false_ceiling" || part.kind === "ceiling_step" || part.kind === "window_glass";
+      solid.castShadow = !receivesOnly;
+      solid.receiveShadow = true;
       solid.userData = { entityId: part.entityId, shellKind: part.kind };
-      const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({
-        color: WIRE[part.kind], transparent: part.kind === "window_glass", opacity: part.kind === "window_glass" ? 0.8 : 1,
-      }));
-      wire.userData = { entityId: part.entityId, shellKind: part.kind };
-      group.add(solid, wire);
+      let wire = wallWires.get(wallKey(part));
+      if (!wire) {
+        const outline = wallEdges.get(wallKey(part));
+        const edges = outline
+          ? new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(outlineSegments(outline), 3))
+          : new THREE.EdgesGeometry(geo, 25);
+        wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+          color: WIRE[part.kind], transparent: part.kind === "window_glass", opacity: part.kind === "window_glass" ? 0.8 : 1,
+        }));
+        wire.userData = { entityId: part.entityId, shellKind: part.kind };
+        if (outline) wallWires.set(wallKey(part), wire);
+        group.add(wire);
+      }
+      group.add(solid);
       this.shellSolid.push(solid);
       this.shellWire.push(wire);
     }
@@ -1245,9 +1311,12 @@ export class WorldSceneController {
       new THREE.TextureLoader().load(
         url,
         (tex) => {
+          // the cache was cleared while this was loading (or another load of the same atlas already won): drop it
+          if (this.atlasCache.get(uri) !== "loading") { tex.dispose(); return; }
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
           this.atlasCache.set(uri, tex);
+          this.redraw();
           this.applyRenderMode();
         },
         undefined,
@@ -1257,34 +1326,41 @@ export class WorldSceneController {
     return null;
   }
 
-  private shellMaterial(part: ShellPart): THREE.MeshLambertMaterial {
+  /** The reconstructed mesh has no surface kind, so it draws with the wall default. */
+  private meshMaterial(): SurfaceMaterial {
+    const clay = this.renderMode === "clay";
+    return surfaceMaterial("wall", {
+      color: clay ? new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace) : 0x8fb8d8,
+      side: THREE.DoubleSide, transparent: true, opacity: this.renderMode === "xray" ? XRAY_OPACITY : 0.6,
+      depthWrite: this.renderMode !== "xray",
+    }, this.renderMode === "confidence");
+  }
+
+  /** Wireframe solids: written to depth only, so the edges behind them are hidden. */
+  private depthOnlyMaterial(): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  }
+
+  private shellMaterial(part: ShellPart): SurfaceMaterial {
     // Textured only once its atlas is actually loaded; until then / on failure the honest flat (striped) fallback shows.
-    const atlas = part.texture && this.renderMode !== "confidence" ? this.atlasFor(part) : null;
+    if (this.renderMode === "wireframe") return this.depthOnlyMaterial();
+    const atlas = part.texture && this.renderMode !== "confidence" && this.renderMode !== "clay" ? this.atlasFor(part) : null;
     const m = partMaterial(atlas ? part : { ...part, texture: undefined }, this.renderMode, this.palette.conf);
     if (atlas) {
       // alpha=0 atlas texels are unobserved: they stay transparent (alphaTest), never inpainted or tinted
-      return new THREE.MeshLambertMaterial({
+      // a textured part is never confidence mode (no atlas is used there)
+      return surfaceMaterial(part.kind, {
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      });
+        depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
-    const mat = new THREE.MeshLambertMaterial({
+    const mat = surfaceMaterial(part.kind, {
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
       depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-    });
+    }, this.renderMode === "confidence");
     if (m.hatch) {
-      // diagonal dark stripes in world space (0.25 m period): "not measured" / "inferred" overlay
-      mat.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHatchPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
-          .replace("#include <dithering_fragment>",
-            "#include <dithering_fragment>\nif (fract((vHatchPos.x + vHatchPos.y + vHatchPos.z) / 0.25) < 0.4) gl_FragColor.rgb *= 0.45;");
-      };
-      mat.customProgramCacheKey = () => "shell-hatch";
+      addHatch(mat);
     }
     return mat;
   }
@@ -1317,7 +1393,7 @@ export class WorldSceneController {
       this.gridCustom = false;
     }
     this.distanceCap = 200;
-    this.controls.maxDistance = 200 * this.fovScale();
+    this.controls.maxDistance = 200;
   }
 
   private setGridExtent(size: number, divisions: number, cx: number, cz: number) {
@@ -1407,11 +1483,7 @@ export class WorldSceneController {
       geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(col), 3));
       geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
       geo.computeVertexNormals();
-      const opacity = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
-      b.solid = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-        vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated",
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      }));
+      b.solid = new THREE.Mesh(geo, this.outdoorMaterial(tier));
       b.solid.frustumCulled = false;
       const wgeo = new THREE.BufferGeometry();
       wgeo.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(wpos), 3));
@@ -1439,7 +1511,7 @@ export class WorldSceneController {
       this.setGridExtent(size, Math.round(size / step), Math.round(c.x / step) * step, Math.round(c.z / step) * step);
       this.gridCustom = true;
       this.distanceCap = Math.max(200, Math.max(ext, sz.y) * 3);
-      this.controls.maxDistance = this.distanceCap * this.fovScale();
+      this.controls.maxDistance = this.distanceCap;
     }
   }
 
@@ -1463,7 +1535,7 @@ export class WorldSceneController {
   private fitDepthRange() {
     const d = this.camera.position.distanceTo(this.controls.target);
     const near = Math.max(0.05, d * 0.004);
-    const far = Math.max(5000 * this.fovScale(), d * 40);
+    const far = Math.max(5000, d * 40);
     if (Math.abs(near - this.camera.near) > this.camera.near * 0.02 || far !== this.camera.far) {
       this.camera.near = near;
       this.camera.far = far;
@@ -1471,20 +1543,35 @@ export class WorldSceneController {
     }
   }
 
-  /** Mode colours + selection tint + outline. Realistic = kind colours; Confidence = green/red/grey; Wireframe = edges only. */
+  /** One material per outdoor batch; a batch mixes walls, roofs, roads and trees, so it draws with the wall default. */
+  private outdoorMaterial(tier: string): SurfaceMaterial {
+    if (this.renderMode === "wireframe") return this.depthOnlyMaterial();
+    const tiered = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
+    const opacity = this.renderMode === "xray" ? XRAY_OPACITY : tiered;
+    return surfaceMaterial("wall", {
+      vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated" && this.renderMode !== "xray",
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    }, this.renderMode === "confidence");
+  }
+
+  /** Mode colours + selection tint + outline. Realistic = kind colours; Clay = one grey; Confidence = green/red/grey; Wireframe = edges only. */
   private applyOutdoorMode() {
     if (!this.outdoorBatches.length) return;
     const accent = (() => { const k = new THREE.Color(this.palette.accent[0] / 255, this.palette.accent[1] / 255, this.palette.accent[2] / 255).convertSRGBToLinear(); return [k.r, k.g, k.b]; })();
     for (const b of this.outdoorBatches) {
       const attr = b.solid.geometry.getAttribute("color") as THREE.BufferAttribute;
       attr.array.set(this.renderMode === "confidence" ? b.confidence : b.realistic);
+      if (this.renderMode === "clay") {
+        const c = new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace);
+        for (let v = 0; v < attr.array.length; v += 3) { attr.array[v] = c.r; attr.array[v + 1] = c.g; attr.array[v + 2] = c.b; }
+      }
       b.partIdx.forEach((gi, li) => {
         if (this.outdoor.parts[gi].entityId !== this.selectedEntityId) return;
         for (let v = b.vStart[li]; v < b.vStart[li] + b.vCount[li]; v++) { attr.array[3 * v] = accent[0]; attr.array[3 * v + 1] = accent[1]; attr.array[3 * v + 2] = accent[2]; }
       });
       attr.needsUpdate = true;
-      b.solid.visible = this.renderMode !== "wireframe";
-      b.wire.visible = this.renderMode !== "solid";
+      b.solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0; // depth first, then the edges
+      b.wire.visible = this.renderMode !== "solid" && this.renderMode !== "clay";
       (b.wire.material as THREE.Material).opacity = this.renderMode === "confidence" ? 0.4 : 1;
     }
     if (this.outdoorOutline) {
@@ -1550,19 +1637,30 @@ export class WorldSceneController {
 
   private applyRenderMode() {
     // solid = coloured; wireframe = edges only; both = coloured + edges; confidence = confidence-coloured + faint edges
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
     this.shellSolid.forEach((o, i) => {
       const mesh = o as THREE.Mesh;
       (mesh.material as THREE.Material).dispose();
       mesh.material = this.shellMaterial(this.shellParts[i]);
     });
+    for (const b of this.outdoorBatches) {
+      (b.solid.material as THREE.Material).dispose();
+      b.solid.material = this.outdoorMaterial(b.tier);
+    }
+    if (this.layers.mesh) {
+      (this.layers.mesh.material as THREE.Material).dispose();
+      this.layers.mesh.material = this.meshMaterial();
+    }
     this.refreshShellVisibility();
     this.refreshDimensions();
     this.applyOutdoorMode();
+    this.applyEntityDisplay();
   }
 
   /** Mode visibility x explicit hides x cutaway (a selected entity is always revealed, even a cut-away wall). */
   public refreshShellVisibility() {
     const camPos: RGB = [this.camera.position.x, this.camera.position.y, this.camera.position.z];
+    for (const wire of this.shellWire) wire.visible = false; // pieces of one wall share a wire: any shown piece shows it
     const total = new Map<string, number>();
     const hidden = new Map<string, number>();
     this.shellParts.forEach((part, i) => {
@@ -1573,8 +1671,12 @@ export class WorldSceneController {
       const show = !userHidden && !cut;
       // the mesh arrays are rebuilt with the parts; a render-mode change that lands between the two has nothing to toggle yet
       const solid = this.shellSolid[i], wire = this.shellWire[i];
-      if (solid) solid.visible = show && this.renderMode !== "wireframe";
-      if (wire) wire.visible = show && this.renderMode !== "solid";
+      if (solid) {
+        // wireframe: solids only hide lines (drawn first); glass stays see-through there
+        solid.visible = show && !(this.renderMode === "wireframe" && part.kind === "window_glass");
+        solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0;
+      }
+      if (wire) wire.visible ||= show && this.renderMode !== "solid" && this.renderMode !== "clay";
       total.set(part.entityId, (total.get(part.entityId) ?? 0) + 1);
       if (!show) hidden.set(part.entityId, (hidden.get(part.entityId) ?? 0) + 1);
     });
@@ -1820,32 +1922,37 @@ export class WorldSceneController {
 
   // ---- camera: projection, zoom, screenshot ---------------------------------------------------------------------
 
-  /** ponytail: orthographic = narrow-FOV perspective at the same framing (see view-model ORTHO_FOV). */
+  /**
+   * The camera that draws and picks. Orthographic follows the rig: same pose, and a window as tall as what the rig
+   * sees at the look-at point, so switching keeps the look-at point and the visible width there.
+   */
+  private get activeCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    if (!this.orthographic) return this.camera;
+    const rig = this.camera, cam = this.orthoCamera;
+    const h = 2 * rig.position.distanceTo(this.controls.target) * Math.tan((rig.fov * Math.PI) / 360);
+    Object.assign(cam, orthoFrustum({ w: 0, h }, rig.aspect, 1));
+    cam.near = -rig.far; // parallel rays: nothing above the eye may be cut off
+    cam.far = rig.far;
+    cam.position.copy(rig.position);
+    cam.quaternion.copy(rig.quaternion);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    return cam;
+  }
+
   public setOrthographic(on: boolean) {
-    const to = on ? ORTHO_FOV : PERSPECTIVE_FOV;
-    if (this.camera.fov === to) return;
-    const target = this.controls.target;
-    const dir = this.camera.position.clone().sub(target);
-    const d = dir.length() || 5;
-    dir.normalize().multiplyScalar(dollyForFov(d, this.camera.fov, to));
-    this.cameraAnimation = null;
-    const k = dollyForFov(1, PERSPECTIVE_FOV, to);
-    this.camera.fov = to;
-    this.camera.far = 5000 * k;
-    this.controls.minDistance = 0.2 * k;
-    this.controls.maxDistance = this.distanceCap * k;
-    this.camera.position.copy(target).add(dir);
-    this.camera.updateProjectionMatrix();
-    this.controls.update();
+    if (this.orthographic === on) return;
+    this.orthographic = on;
+    // the gizmo holds on to the camera it was built with
+    if (this.transformGizmo) {
+      this.transformGizmo.dispose();
+      this.initTransformGizmo();
+      this.setTransformGizmoEnabled(this.transformGizmoEnabled);
+    }
   }
 
   public isOrthographic(): boolean {
-    return this.camera.fov < PERSPECTIVE_FOV;
-  }
-
-  /** Distance multiplier that keeps perspective-calibrated framing valid at the current FOV. */
-  private fovScale(): number {
-    return dollyForFov(1, PERSPECTIVE_FOV, this.camera.fov);
+    return this.orthographic;
   }
 
   public zoomBy(factor: number) {
@@ -1860,7 +1967,7 @@ export class WorldSceneController {
 
   public captureImage(): string | null {
     if (this.isContextLost) return null;
-    this.renderer.render(this.scene, this.camera);
+    this.draw(false);
     return this.renderer.domElement.toDataURL("image/png");
   }
 
@@ -1941,7 +2048,7 @@ export class WorldSceneController {
     // Update uncertainty shaders if uncertainty toggle changed
     if (layers.uncertainty !== undefined) {
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const conf = mesh.userData.confidence;
         if (this.layerVisibility.uncertainty && typeof conf === "number") {
           const hue = conf * 0.33;
@@ -1962,7 +2069,7 @@ export class WorldSceneController {
   public setBandOverlay(bands: Record<string, string> | null) {
     const BAND_COLORS: Record<string, number> = { good: 0x2ecc71, fair: 0xf5a623, weak: 0xe74c3c, unknown: 0x8a8fa3 };
     for (const [id, mesh] of this.entityMeshes) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const band = bands?.[id];
       const hex = band && band in BAND_COLORS ? BAND_COLORS[band] : mesh.userData.baseColor;
       mat.color.setHex(hex);
@@ -2019,6 +2126,40 @@ export class WorldSceneController {
     this.updateMeshVisibilities();
   }
 
+  /**
+   * Block, outlined box or nothing, per entity. Touches only what the display choice owns, so the level / isolation /
+   * filter opacities set elsewhere survive a re-run (selection and view-style changes call it directly).
+   */
+  private applyEntityDisplay() {
+    const mode = renderToViewMode(this.renderMode);
+    for (const [eid, mesh] of this.entityMeshes) {
+      const u = mesh.userData;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      const show = entityDisplay(
+        // hasMesh: the viewer loads no per-entity mesh yet, so an entity is at most its bounds
+        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell },
+        mode, this.selectedEntityIds.has(eid),
+      );
+      const block = show === "bounds" && (mode === "realistic" || mode === "clay");
+      mat.visible = show !== "hidden"; // the mesh itself stays as an invisible picking proxy
+      mesh.children.forEach((c) => { c.visible = show !== "hidden" && !block; });
+      if (block === !!u.block) continue;
+      u.block = block;
+      // neutral, unless the uncertainty layer is colouring by confidence
+      u.baseColor = block && !(this.layerVisibility.uncertainty && u.confidence !== null)
+        ? new THREE.Color().setRGB(CLAY_COLOR[0] / 255, CLAY_COLOR[1] / 255, CLAY_COLOR[2] / 255, THREE.SRGBColorSpace).getHex()
+        : u.typeColor;
+      mat.color.set(u.baseColor);
+      mat.opacity = block ? 1 : u.baseOpacity;
+      // a dimmed block must not hide what is behind it
+      mesh.onBeforeRender = block ? () => { mat.depthWrite = mat.opacity >= 1; } : () => {};
+      if (!block) mat.depthWrite = false;
+      if (block) addHatch(mat);
+      else { mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => ""; }
+      mat.needsUpdate = true;
+    }
+  }
+
   private updateMeshVisibilities() {
     const matchingIsolatedIds = new Set<string>();
     if (this.isolatedSpaceId && this.world && this.world.entities) {
@@ -2066,7 +2207,7 @@ export class WorldSceneController {
         mesh.userData.entityType === "room" ||
         mesh.userData.entityType === "corridor" ||
         mesh.userData.entityType === "space";
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
 
       const matchesLevel = this.isEntityOnActiveLevel(eid);
 
@@ -2076,10 +2217,8 @@ export class WorldSceneController {
       }
 
       if (mesh.userData.coveredByShell && this.layers.shell) {
-        // the shell draws this entity; keep the box only as an invisible picking proxy
+        // the shell draws this entity; applyEntityDisplay keeps the box only as an invisible picking proxy
         mesh.visible = true;
-        mat.visible = false;
-        mesh.children.forEach((c) => { c.visible = false; });
         continue;
       }
 
@@ -2105,7 +2244,7 @@ export class WorldSceneController {
       if (this.isolatedSpaceId) {
         if (matchingIsolatedIds.has(eid)) {
           mesh.visible = true;
-          mat.opacity = isSpaceVolume
+          mat.opacity = mesh.userData.block ? 1 : isSpaceVolume
             ? 0.08
             : Math.max(0.35, (0.35 + 0.45 * conf) * outlierScale);
         } else {
@@ -2114,11 +2253,12 @@ export class WorldSceneController {
         }
       } else {
         mesh.visible = true;
-        mat.opacity = isSpaceVolume
+        mat.opacity = mesh.userData.block ? 1 : isSpaceVolume
           ? 0.05
           : Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
       }
     }
+    this.applyEntityDisplay();
   }
 
   public renderSpatialTopology(selectedEntityId: string | null) {
@@ -2534,7 +2674,7 @@ export class WorldSceneController {
     }
 
     if (previewType) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const newColor = TYPE_COLORS[previewType.toLowerCase()] || TYPE_COLORS.default;
       mat.color.setHex(newColor);
       mat.emissive.setHex(newColor);
@@ -2553,7 +2693,7 @@ export class WorldSceneController {
     if (this.previewCorrection) {
       const mesh = this.entityMeshes.get(this.previewCorrection.entityId);
       if (mesh) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const isSel = this.previewCorrection.entityId === this.selectedEntityId;
         mat.color.setHex(mesh.userData.baseColor);
         mat.emissive.setHex(isSel ? 0x00e5ff : 0x000000);
@@ -2571,7 +2711,7 @@ export class WorldSceneController {
 
   public applyEntityFilter(matchingIds: Set<string> | null) {
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const conf = renderWeightFor(mesh.userData.confidence);
       const isOversized = mesh.userData.isOversized;
       const outlierScale = isOversized ? 0.25 : 1.0;
@@ -2580,7 +2720,7 @@ export class WorldSceneController {
         mesh.visible =
           this.layerVisibility.entities &&
           (!isOversized || this.layerVisibility.oversized);
-        mat.opacity = Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
+        mat.opacity = mesh.userData.block ? 1 : Math.max(0.12, (0.15 + 0.35 * conf) * outlierScale);
       } else {
         const matches = matchingIds.has(eid);
         if (matches) {
@@ -2602,7 +2742,7 @@ export class WorldSceneController {
     if (!changes || changes.length === 0) {
       this.temporalChanges = null;
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mesh.userData.baseColor) {
           mat.color.set(mesh.userData.baseColor);
         }
@@ -2631,7 +2771,7 @@ export class WorldSceneController {
     if (!this.temporalChanges) return;
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const change = this.temporalChanges.get(eid);
 
       if (!change) {
@@ -2687,7 +2827,8 @@ export class WorldSceneController {
       const isAdded = cl.change_kind === "added";
       const hexCol = isAdded ? 0x10b981 : 0xf43f5e;
 
-      const mat = new THREE.MeshLambertMaterial({
+      const mat = new THREE.MeshStandardMaterial({
+        roughness: 0.9,
         color: hexCol,
         transparent: true,
         opacity: 0.3,
@@ -2751,7 +2892,8 @@ export class WorldSceneController {
       const hexCol = colorToken.hex;
 
       const sphereGeo = new THREE.SphereGeometry(isSel ? 0.22 : 0.15, 16, 16);
-      const sphereMat = new THREE.MeshLambertMaterial({
+      const sphereMat = new THREE.MeshStandardMaterial({
+        roughness: 0.9,
         color: hexCol,
         emissive: new THREE.Color(hexCol),
         emissiveIntensity: isSel ? 0.8 : 0.4,
@@ -2944,7 +3086,7 @@ export class WorldSceneController {
     this.clearSelectionOutlines();
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const isSel = this.selectedEntityIds.has(eid);
       mat.emissive = new THREE.Color(isSel ? hex(this.palette.accent) : 0x000000);
       mat.emissiveIntensity = isSel ? 0.6 : 0;
@@ -2973,6 +3115,7 @@ export class WorldSceneController {
     }
 
     this.applyOutdoorMode(); // recolours the selected outdoor part and redraws its outline
+    this.applyEntityDisplay(); // a selected room shows its block
     if (updateCamera && id && !this.entityMeshes.has(id)) this.flyToEntity(id);
     this.renderSpatialTopology(id);
     if (this.transformGizmo && this.transformGizmoEnabled) {
@@ -2986,7 +3129,7 @@ export class WorldSceneController {
     this.refreshShellVisibility(); // a selected (cut-away) wall is revealed
   }
 
-  private animateCameraTo(endPos: THREE.Vector3, endTarget: THREE.Vector3, duration = 380, scale = true) {
+  private animateCameraTo(endPos: THREE.Vector3, endTarget: THREE.Vector3, duration = 380) {
     if (
       !Number.isFinite(endPos.x) ||
       !Number.isFinite(endPos.y) ||
@@ -2997,8 +3140,6 @@ export class WorldSceneController {
     ) {
       return;
     }
-    const k = scale ? this.fovScale() : 1;
-    if (k !== 1) endPos = endTarget.clone().add(endPos.clone().sub(endTarget).multiplyScalar(k));
     this.cameraAnimation = {
       startPos: this.camera.position.clone(),
       endPos: endPos.clone(),
@@ -3089,7 +3230,7 @@ export class WorldSceneController {
     const endPos = new THREE.Vector3(position[0], position[1], position[2]);
     const endTarget = new THREE.Vector3(target[0], target[1], target[2]);
     if (animate) {
-      this.animateCameraTo(endPos, endTarget, 400, false);
+      this.animateCameraTo(endPos, endTarget, 400);
     } else {
       this.camera.position.copy(endPos);
       this.controls.target.copy(endTarget);
@@ -3139,7 +3280,7 @@ export class WorldSceneController {
   public setViewPreset(preset: ViewPreset, animate = true) {
     if (this.isContextLost) return;
     const target = this.controls.target.clone();
-    const d = (this.camera.position.distanceTo(target) || 5) / this.fovScale();
+    const d = this.camera.position.distanceTo(target) || 5;
     let endPos: THREE.Vector3;
 
     switch (preset) {
@@ -3213,6 +3354,11 @@ export class WorldSceneController {
     }, { signal });
 
     this.controls.addEventListener("end", () => this.refreshShellVisibility());
+    this.controls.addEventListener("change", () => this.cameraMoved());
+    for (const type of ["click", "pointerup", "keydown", "keyup", "input", "change"]) {
+      window.addEventListener(type, () => this.redraw(), { capture: true, passive: true, signal });
+    }
+    for (const type of ["pointermove", "wheel"]) dom.addEventListener(type, () => this.redraw(), { passive: true, signal });
 
     this.controls.addEventListener("start", () => {
       if (this.isContextLost) return;
@@ -3363,7 +3509,7 @@ export class WorldSceneController {
       this.mouse.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
 
-      this.raycaster.setFromCamera(this.mouse, this.camera);
+      this.raycaster.setFromCamera(this.mouse, this.activeCamera);
 
       // Interactive Measurement Mode
       if (this.isMeasurementMode) {
@@ -3447,12 +3593,88 @@ export class WorldSceneController {
     const w = this.container.clientWidth || 800;
     const h = this.container.clientHeight || 600;
     this.renderer.setSize(w, h, false);
+    this.composer?.fx.setSize(w, h);
+    this.redraw();
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
   }
 
+  private redraw() {
+    this.framesLeft = Math.max(this.framesLeft, 1);
+  }
+
+  private cameraMoved() {
+    this.movedAt = performance.now();
+    this.framesLeft = 60;
+    this.frameTimes = [];
+  }
+
+  /**
+   * Nothing is drawn on a still picture, so whatever can change it has to ask: the controller's own changing methods,
+   * and any click or key on the page (the panels and undo act on the scene without going through the canvas).
+   */
+  private watchForChanges() {
+    const changes = /^(set|load|select|apply|clear|rebuild|refresh|finish|undo|focus|zoom|isolate|render|flyTo|frame|initWalk|disposeSplats)/;
+    const self = this as unknown as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(WorldSceneController.prototype)) {
+      const method = Object.getOwnPropertyDescriptor(WorldSceneController.prototype, name)?.value as unknown;
+      if (!changes.test(name) || typeof method !== "function") continue;
+      self[name] = (...args: unknown[]) => {
+        this.redraw();
+        return method.apply(this, args);
+      };
+    }
+  }
+
+  private applyLighting(bounds: THREE.Box3) {
+    this.lighting.apply(presetFor(this.renderMode), bounds);
+    if (this.tier === 0) this.renderer.shadowMap.enabled = false;
+  }
+
+  private setTier(tier: Tier) {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    if (tier < 2) this.disposeComposer();
+    this.applyLighting(new THREE.Box3().setFromObject(this.root));
+    // shadows are compiled into the shaders
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m) for (const one of Array.isArray(m) ? m : [m]) one.needsUpdate = true;
+    });
+    this.redraw();
+  }
+
+  /** One picture. Contact shading only at tier 2, at rest, and where solid surfaces are what is shown. */
+  private draw(moving: boolean) {
+    this.renderer.info.reset();
+    const camera = this.activeCamera;
+    const solid = this.renderMode !== "confidence" && this.renderMode !== "wireframe" && this.renderMode !== "xray";
+    if (this.tier < 2 || moving || !solid) {
+      this.renderer.render(this.scene, camera);
+      return;
+    }
+    if (this.composer?.camera !== camera) {
+      this.disposeComposer(); // the AO shader is compiled for one kind of projection
+      const size = this.renderer.getSize(new THREE.Vector2());
+      const fx = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
+      const passes = [new RenderPass(this.scene, camera), new GTAOPass(this.scene, camera, size.x, size.y), new OutputPass()];
+      for (const pass of passes) fx.addPass(pass);
+      fx.setSize(size.x, size.y);
+      this.composer = { fx, camera, passes };
+    }
+    this.composer.fx.render();
+  }
+
+  private disposeComposer() {
+    if (!this.composer) return;
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.fx.dispose();
+    this.composer = null;
+  }
+
   private startLoop() {
     if (this.isContextLost) return;
+    this.redraw();
     const animate = () => {
       if (this.isContextLost) return;
       if (this.cameraAnimation) {
@@ -3485,6 +3707,7 @@ export class WorldSceneController {
 
         if (Math.hypot(fwd, strafe) > 0.0001) {
           this.applyWalkStep(fwd, strafe, deltaSec);
+          this.cameraMoved();
         }
       } else {
         this.lastWalkFrameTime = 0;
@@ -3506,7 +3729,7 @@ export class WorldSceneController {
           this.lastAzimuthDeg = azimuthDeg;
           this.lastElevationDeg = elevationDeg;
           this.lastMppKey = mppKey;
-          const e = this.camera.matrixWorld.elements;
+          const e = this.activeCamera.matrixWorld.elements;
           this.onCameraChangeCallback({
             azimuthDeg, elevationDeg, metersPerPx: mpp,
             right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]],
@@ -3514,7 +3737,26 @@ export class WorldSceneController {
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      if (this.cameraAnimation) this.cameraMoved();
+      if (this.framesLeft > 0) {
+        const now = performance.now();
+        const moving = now - this.movedAt < 150;
+        this.draw(moving);
+        if (moving) {
+          this.framesLeft = 60;
+        } else {
+          this.framesLeft--;
+          if (this.frameTimes && this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
+          if (this.frameTimes && this.framesLeft === 0 && this.frameTimes.length >= 30) {
+            const median = this.frameTimes.sort((a, b) => a - b)[this.frameTimes.length >> 1];
+            this.frameTimes = null;
+            this.setTier(nextTier(this.tier, median));
+          }
+        }
+        this.lastFrameAt = now;
+      } else {
+        this.lastFrameAt = 0;
+      }
       this.animationFrameId = requestAnimationFrame(animate);
     };
     this.animationFrameId = requestAnimationFrame(animate);
@@ -3563,6 +3805,7 @@ export class WorldSceneController {
       this.resizeObserver = null;
     }
     this.clearSceneLayers();
+    this.disposeAtlases();
     this.disposeDimensions();
     if (this.gridHelper) {
       this.scene.remove(this.gridHelper);
@@ -3593,6 +3836,8 @@ export class WorldSceneController {
       this.transformGizmo = null;
     }
     this.disposeSplats();
+    this.disposeComposer();
+    this.lighting.dispose();
     this.controls.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement) {

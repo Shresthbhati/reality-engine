@@ -1,25 +1,29 @@
 /**
- * Pure viewport logic (no three.js): the three view modes, the dollhouse cutaway facing test, the metric scale bar
+ * Pure viewport logic (no three.js): the five view styles, the dollhouse cutaway facing test, the metric scale bar
  * and the XYZ axis gizmo projection. Unit-tested under Node; three-scene.ts / World3DViewport.tsx only wire them up.
  */
 
 import type { ShellKind, ShellRenderMode } from "./room-shell-model";
 
-export type ViewMode = "realistic" | "wireframe" | "confidence";
+export type ViewMode = "realistic" | "clay" | "xray" | "wireframe" | "confidence";
 export const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: "realistic", label: "Real" },
+  { id: "clay", label: "Clay" },
+  { id: "xray", label: "X-ray" },
   { id: "wireframe", label: "Wireframe" },
   { id: "confidence", label: "Evidence" },
 ];
 
-/** The three modes are materials over ONE canonical shell: realistic = measured colours/atlas, never beautified. */
+/** The view styles are materials over ONE canonical shell: realistic = measured colours/atlas, never beautified. */
 export function viewModeToRender(mode: ViewMode | string): ShellRenderMode {
-  return mode === "wireframe" ? "wireframe" : (mode === "confidence" || mode === "evidence") ? "confidence" : "solid";
+  if (mode === "clay" || mode === "xray" || mode === "wireframe") return mode;
+  return (mode === "confidence" || mode === "evidence") ? "confidence" : "solid";
 }
 
 export function renderToViewMode(mode: ShellRenderMode | string): ViewMode {
   // "both" is folded away: it no longer has its own tab, so it reads as realistic.
-  return mode === "wireframe" ? "wireframe" : (mode === "confidence" || mode === "evidence") ? "confidence" : "realistic";
+  if (mode === "clay" || mode === "xray" || mode === "wireframe") return mode;
+  return (mode === "confidence" || mode === "evidence") ? "confidence" : "realistic";
 }
 
 const MODE_KEY = "re.viewport.mode";
@@ -30,7 +34,7 @@ export function loadStoredMode(storage?: StorageLike | null): ViewMode {
   try {
     const v = (storage ?? (typeof localStorage !== "undefined" ? localStorage : null))?.getItem(MODE_KEY);
     if (v === "evidence") return "confidence";
-    return v === "wireframe" || v === "confidence" || v === "realistic" ? v : "realistic";
+    return VIEW_MODES.find((m) => m.id === v)?.id ?? "realistic";
   } catch {
     return "realistic";
   }
@@ -116,6 +120,12 @@ export const PERSPECTIVE_FOV = 50;
 /** ponytail: "orthographic" is a 3 degree-FOV perspective camera pulled back to the same framing; swap in a real
  *  THREE.OrthographicCamera if parallel lines must be exactly parallel. */
 export const ORTHO_FOV = 3;
+
+/** Orthographic window that shows the whole w x h rectangle, centred, at this aspect (width / height). */
+export function orthoFrustum(bounds: { w: number; h: number }, aspect: number, margin = 1.1) {
+  const top = (Math.max(bounds.h, bounds.w / aspect) / 2) * margin;
+  return { left: -top * aspect, right: top * aspect, top, bottom: -top };
+}
 
 /** Distance that frames the same width after changing FOV. */
 export function dollyForFov(distance: number, fromFov: number, toFov: number): number {

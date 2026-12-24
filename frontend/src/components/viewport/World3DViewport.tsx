@@ -119,11 +119,10 @@ import {
 
 import dynamic from "next/dynamic";
 // Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
-const ClashDetectionPanel = dynamic(() => import("@/components/studio/ClashDetectionPanel").then((m) => m.ClashDetectionPanel), { ssr: false });
 import type { ClashItem, ClashReportSummary } from "@/lib/studio/clash-bcf-model";
 import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 import { SurfaceQualityPanel } from "@/components/studio/SurfaceQualityPanel";
-import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal } from "@/components/studio/AnalyzeDrawer";
+import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
 const LifeSafetyAccessibilityModal = dynamic(() => import("@/components/studio/LifeSafetyAccessibilityModal").then((m) => m.LifeSafetyAccessibilityModal), { ssr: false });
 const ThermalEnvelopeModal = dynamic(() => import("@/components/studio/ThermalEnvelopeModal").then((m) => m.ThermalEnvelopeModal), { ssr: false });
@@ -591,14 +590,13 @@ export default function World3DViewport({
   }, [world]);
 
   // Automated Issue & Clash Detection state and handlers
-  const [showClashes, setShowClashes] = useState(false);
+  const showClashes = drawer === "clash";
   const [clashReport, setClashReport] = useState<ClashReportSummary | null>(null);
   const [selectedClash, setSelectedClash] = useState<ClashItem | null>(null);
   const [isClashLoading, setIsClashLoading] = useState(false);
 
   const handleToggleClashes = useCallback(async () => {
-    const next = !showClashes;
-    setShowClashes(next);
+    const next = toggleDrawer("clash");
     if (next && !clashReport && world?.id) {
       setIsClashLoading(true);
       try {
@@ -610,7 +608,7 @@ export default function World3DViewport({
         setIsClashLoading(false);
       }
     }
-  }, [showClashes, clashReport, world]);
+  }, [toggleDrawer, clashReport, world]);
 
   const handleRefreshClashes = useCallback(async () => {
     if (!world?.id) return;
@@ -1319,6 +1317,12 @@ export default function World3DViewport({
     [worldId, walkPlayerPos, walkPlayerYaw, navData]
   );
 
+  // The four screening tools share one "Checks" drawer.
+  const checks = [
+    ["clash", "Clashes", handleToggleClashes],
+  ] as const;
+  const checkTool = checks.find(([tool]) => tool === drawer)?.[0];
+
   // Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1956,19 +1960,38 @@ export default function World3DViewport({
         )}
 
         {/* Multi-Trade Clash Perception & BCF Export Overlay */}
-        {showClashes && (
-          <div className="absolute top-14 right-3 z-30 pointer-events-auto">
+        <AnalyzeDrawer
+          tool={checkTool ?? "clash"}
+          title="Checks"
+          switcher={
+            <div role="group" aria-label="Checks" className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2">
+              {checks.map(([tool, label, pick]) => (
+                <button
+                  key={tool}
+                  type="button"
+                  aria-pressed={drawer === tool}
+                  onClick={() => {
+                    if (drawer !== tool) pick();
+                  }}
+                  className={`cursor-pointer rounded border px-2 py-1 text-xs ${drawer === tool ? "border-accent text-accent" : "border-border text-fg-muted hover:text-fg"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {showClashes && (
             <ClashDetectionPanel
               report={clashReport}
               selectedClashId={selectedClash?.id ?? null}
               onSelectClash={handleSelectClash}
               onExportBcf={handleExportBcf}
               onRefreshClashes={handleRefreshClashes}
-              onClose={() => setShowClashes(false)}
               isLoading={isClashLoading}
             />
-          </div>
-        )}
+          )}
+        </AnalyzeDrawer>{/* checks */}
 
         {/* Top right: XYZ axis gizmo */}
         {axes && (

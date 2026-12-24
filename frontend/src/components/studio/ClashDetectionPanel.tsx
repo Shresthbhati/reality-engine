@@ -1,14 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import PreliminaryBadge from "@/components/ui/PreliminaryBadge";
 import {
   Download,
   Eye,
   RefreshCw,
   Search,
   ShieldAlert,
-  X,
   ArrowRight,
 } from "lucide-react";
 import {
@@ -28,7 +26,6 @@ export interface ClashDetectionPanelProps {
   onSelectClash: (clash: ClashItem | null) => void;
   onExportBcf: () => void;
   onRefreshClashes?: () => void;
-  onClose: () => void;
   isLoading?: boolean;
   className?: string;
 }
@@ -39,7 +36,6 @@ export function ClashDetectionPanel({
   onSelectClash,
   onExportBcf,
   onRefreshClashes,
-  onClose,
   isLoading = false,
   className = "",
 }: ClashDetectionPanelProps) {
@@ -63,7 +59,7 @@ export function ClashDetectionPanel({
 
   return (
     <div
-      className={`bg-surface/95 backdrop-blur-md border border-line-strong rounded-xl shadow-2xl p-3.5 text-fg text-xs w-[440px] max-w-[calc(100%-2rem)] flex flex-col max-h-[85vh] ${className}`}
+      className={`flex h-full flex-col p-3.5 text-fg text-xs ${className}`}
       data-testid="clash-detection-panel"
     >
       {/* Header */}
@@ -71,7 +67,6 @@ export function ClashDetectionPanel({
         <div className="flex items-center gap-1.5 font-semibold text-fg">
           <ShieldAlert className="w-4 h-4 text-error" />
           <span>Automated Issue & Clash Detection</span>
-          <PreliminaryBadge />
         </div>
         <div className="flex items-center gap-1.5">
           {report && (
@@ -79,14 +74,6 @@ export function ClashDetectionPanel({
               {report.total_clashes} Clashes
             </span>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded text-fg-muted hover:text-fg hover:bg-elevated transition-colors"
-            title="Close panel"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
         </div>
       </div>
 

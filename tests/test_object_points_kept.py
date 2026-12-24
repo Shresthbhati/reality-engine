@@ -111,3 +111,28 @@ def test_adoption_moves_the_points_and_keeps_the_box(promoted, scale):
     assert g.data_hash == store.digest_of(g.data_uri)
     assert np.allclose([g.bounds_min.x, g.bounds_min.y, g.bounds_min.z], corners.min(axis=0))
     assert np.allclose([g.bounds_max.x, g.bounds_max.y, g.bounds_max.z], corners.max(axis=0))
+
+
+def test_calibrating_a_world_moves_the_points_with_their_box():
+    from engine.multiengine.world_scale import CalibrationRefused, apply_calibration
+    from tests.test_world_scale import _cal
+    from world_ir import Geometry, GeometryType, Vector3, WorldIR
+    from world_ir.geometry_data import OBSERVED_POINTS
+
+    store = MemoryArtifactStore()
+    points = [(0.0, 0.0, 0.0), (1.0, 2.0, 3.0)]
+    uri, digest = store.put(PointCloudData(points=tuple(points)).to_bytes())
+    world = WorldIR(id="w", name="w")
+    world.geometries["g"] = Geometry(id="g", type=GeometryType.BOX, bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 2, 3),
+                                     data_uri=uri, data_hash=digest, quality_metrics={"payload_role": OBSERVED_POINTS})
+    calibration = _cal("points")  # scales, turns and shifts
+
+    scaled, _ = apply_calibration(world, calibration, parent_version="v0", artifacts=store)
+    g = scaled.geometries["g"]
+    moved = PointCloudData.from_bytes(store.get(g.data_uri)).points
+    assert np.allclose(moved, calibration.transform.apply(np.array(points)))
+    assert g.data_hash == store.digest_of(g.data_uri)
+    assert g.quality_metrics["pre_calibration"]["data_uri"] == uri
+    assert g.quality_metrics["payload_role"] == OBSERVED_POINTS
+    with pytest.raises(CalibrationRefused):  # no store: refuse rather than leave the points in the old units
+        apply_calibration(world, calibration, parent_version="v0")

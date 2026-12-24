@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 
@@ -217,6 +218,7 @@ async def test_undo_and_redo_bring_the_box_back_and_forth(client, empty_world): 
 
     seen = [run("create", {**TABLE, "position": [2, 0, -1.5]}), run("move", {"position": [1, 0, -1.5]}),
             run("rotate", {"yaw_deg": 90})]
+    assert seen[0] != seen[1] != seen[2]
     for want in (seen[1], seen[0]):
         assert client.post(f"/api/worlds/{empty_world}/undo").status_code == 200
         assert boxes() == want
@@ -235,7 +237,7 @@ async def test_a_preview_says_when_stored_points_will_not_move(client, wall_worl
         world.entities.update(scan.entities)
         world.geometries.update(scan.geometries)
 
-    _commit(wall_world, add)
+    await asyncio.to_thread(_commit, wall_world, add)
     async with _Harness(client) as h:
         plan = await h.call("propose_edit", {"world_id": wall_world, "command_type": "move", "entity_id": "e",
                                              "params": {"position": [2, 0.5, 0.5]}})

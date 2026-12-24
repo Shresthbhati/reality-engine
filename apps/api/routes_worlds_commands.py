@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+from dataclasses import replace
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -24,6 +25,7 @@ from apps.api.auth import AuthContext, enforce_project_isolation, get_auth_conte
 from apps.api.db import get_db
 from apps.api.models import World, WorldEditCommand, WorldVersion, new_id, utcnow
 from world_ir.measure import COORD_LIMIT
+from world_ir.validation import _up_axis
 from world_ir.schema_v1 import (
     ConfidenceVector,
     Entity,
@@ -82,6 +84,107 @@ def _set_yaw(ent: Entity, yaw_rad: float) -> None:
     ent.custom_properties = {**(ent.custom_properties or {}), "yaw_rad": yaw_rad}
 
 
+# Stored boxes are in world coordinates (world_ir/schema_v1.py, Geometry), so an edit has to rewrite them, not only
+# Entity.transform. A geometry with a mesh or point payload (data_uri) is left alone: exporters place the payload where
+# it is stored, so moving only its bounds would make the two disagree.
+def _up(worldir: WorldIR) -> tuple[int, float]:
+    """(axis index, sign) of the world's up; +y when the world records none."""
+    axis = _up_axis(worldir)
+    up = ((worldir.metadata or {}).get("compiled_from") or {}).get("up")
+    return axis, -1.0 if isinstance(up, (list, tuple)) and len(up) == 3 and float(up[axis]) < 0 else 1.0
+
+
+def _boxes(worldir: WorldIR, ent: Entity) -> list[Geometry]:
+    found = (worldir.geometries.get(g) for g in ent.geometry_ids)
+    return [g for g in found if g is not None and g.bounds_min is not None and g.bounds_max is not None]
+
+
+def _corners(g: Geometry) -> list[list[float]]:
+    return [[g.bounds_min.x, g.bounds_min.y, g.bounds_min.z], [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z]]
+
+
+def _union(boxes: list) -> list[list[float]]:
+    return [[min(b[0][a] for b in boxes) for a in range(3)], [max(b[1][a] for b in boxes) for a in range(3)]]
+
+
+def _put(worldir: WorldIR, ent: Entity, old: Geometry, lo: list, hi: list) -> None:
+    """Point `ent` at a new copy of `old` with these bounds. `old` stays as it was, so undo gets its box back."""
+    new = replace(old, id=f"{old.id.split('~')[0]}~{uuid4().hex[:6]}", bounds_min=Vector3(*(_num(v) for v in lo)),
+                  bounds_max=Vector3(*(_num(v) for v in hi)))
+    worldir.geometries[new.id] = new
+    ent.geometry_ids = [new.id if g == old.id else g for g in ent.geometry_ids]
+
+
+def _item_box(worldir: WorldIR, dims: dict, pos: dict, yaw: float) -> tuple[list, list]:
+    """A catalogue item's box: base centre at `pos`, standing along the world's up, turned by `yaw` (axis-aligned hull)."""
+    axis, sign = _up(worldir)
+    u, v = [a for a in range(3) if a != axis]
+    width, depth, height = (float(dims.get(k, 1.0)) for k in ("width", "depth", "height"))
+    c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
+    at = [pos["x"], pos["y"], pos["z"]]
+    half = [0.0, 0.0, 0.0]
+    half[u], half[v] = (width * c + depth * s) / 2, (width * s + depth * c) / 2
+    lo, hi = [p - h for p, h in zip(at, half)], [p + h for p, h in zip(at, half)]
+    lo[axis], hi[axis] = sorted((at[axis], at[axis] + sign * height))
+    return lo, hi
+
+
+def _catalogue_item(ent: Entity):
+    """The catalogue entry whose box this entity is drawn with, or None."""
+    catalog_id = (ent.custom_properties or {}).get("catalog_id")
+    if not catalog_id or not ent.geometry_ids or not all(g.startswith("geom-cat-") for g in ent.geometry_ids):
+        return None
+    from engine.furniture.catalog import get_catalog_item
+
+    return get_catalog_item(str(catalog_id))
+
+
+def _replace_boxes(worldir: WorldIR, ent: Entity, old_position: dict | None, turned: bool) -> None:
+    """Bring the stored boxes to the entity's new position and/or yaw."""
+    item = _catalogue_item(ent)
+    pos = (ent.transform or {}).get("position")
+    boxes = _boxes(worldir, ent)
+    if item is not None and pos:  # rebuilt from its own size, so turning never makes it grow
+        for g in boxes:
+            _put(worldir, ent, g, *_item_box(worldir, item.dimensions, pos,
+                                             float(ent.custom_properties.get("yaw_rad") or 0.0)))
+        return
+    boxes = [g for g in boxes if not g.data_uri]
+    if not boxes:
+        return
+    props = dict(ent.custom_properties or {})
+    kept = props.get("unturned_boxes")
+    now = [_corners(g) for g in boxes]
+    if pos != old_position:
+        # no recorded old position: a scanned or built thing is positioned by its centre
+        was = ([old_position.get(a, 0.0) for a in "xyz"] if old_position
+               else [(lo + hi) / 2 for lo, hi in zip(*_union(now))])
+        delta = [pos[a] - w for a, w in zip("xyz", was)]
+        now = [[[c + d for c, d in zip(corner, delta)] for corner in box] for box in now]
+        if kept:
+            kept = [[[c + d for c, d in zip(corner, delta)] for corner in box] for box in kept]
+    if turned:
+        axis, sign = _up(worldir)
+        a, b = (axis + 1) % 3, (axis + 2) % 3
+        yaw = sign * float(props.get("yaw_rad") or 0.0)
+        kept = kept or now
+        pivot = [(lo + hi) / 2 for lo, hi in zip(*_union(kept))]
+        now = []
+        for lo, hi in kept:
+            centre = [(x + y) / 2 for x, y in zip(lo, hi)]
+            half = [(y - x) / 2 for x, y in zip(lo, hi)]
+            c, s = math.cos(yaw), math.sin(yaw)
+            off_a, off_b = centre[a] - pivot[a], centre[b] - pivot[b]
+            centre[a], centre[b] = pivot[a] + off_a * c - off_b * s, pivot[b] + off_a * s + off_b * c
+            half[a], half[b] = abs(c) * half[a] + abs(s) * half[b], abs(s) * half[a] + abs(c) * half[b]
+            now.append([[x - h for x, h in zip(centre, half)], [x + h for x, h in zip(centre, half)]])
+    if kept:
+        props["unturned_boxes"] = kept
+        ent.custom_properties = props
+    for g, (lo, hi) in zip(boxes, now):
+        _put(worldir, ent, g, lo, hi)
+
+
 def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict) -> dict:
     """Apply one edit to `worldir` in memory and return what undo needs. The only implementation of the edits:
     the command route, redo and the assistant's propose/confirm all call it."""
@@ -98,6 +201,7 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
         raise HTTPException(404, f"Entity '{entity_id}' not found in world")
     else:
         inverse = {"entity": copy.deepcopy(ent.to_dict())}
+    old_position = (ent.transform or {}).get("position") if ent is not None else None
 
     if cmd_type == "move":
         if params.get("position") is not None:
@@ -110,9 +214,11 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
         else:
             raise HTTPException(422, "move requires 'position' or delta 'dx'/'dy'/'dz'")
         ent.transform = {**(ent.transform or {}), "position": new_pos}
+        _replace_boxes(worldir, ent, old_position, turned=False)
 
     elif cmd_type == "rotate":
         _set_yaw(ent, _yaw(params))
+        _replace_boxes(worldir, ent, old_position, turned=True)
 
     elif cmd_type == "transform":
         turns = any(k in params for k in ("rotation", "yaw_rad", "yaw_deg"))
@@ -122,6 +228,7 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
             ent.transform = {**(ent.transform or {}), "position": _position(params["position"])}
         if turns:
             _set_yaw(ent, _yaw(params))
+        _replace_boxes(worldir, ent, old_position, turned=turns)
 
     elif cmd_type == "delete":
         del worldir.entities[entity_id]
@@ -143,20 +250,26 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
             if "yaw_deg" in params or "yaw_rad" in params:
                 _set_yaw(ent, _yaw(params))
             worldir.entities[entity_id] = ent
-
-        w_dims = cat_item.dimensions
-        w_val = float(w_dims.get("width", 1.0))
-        d_val = float(w_dims.get("depth", 1.0))
-        h_val = float(w_dims.get("height", 1.0))
+        elif _catalogue_item(ent) is None and _boxes(worldir, ent):
+            # the old thing's position may be its centre; the new item's is its base centre, on the same spot
+            axis, sign = _up(worldir)
+            lo, hi = _union([_corners(g) for g in _boxes(worldir, ent)])
+            base = [(x + y) / 2 for x, y in zip(lo, hi)]
+            base[axis] = lo[axis] if sign > 0 else hi[axis]
+            ent.transform = {**(ent.transform or {}), "position": _position(base)}
+        pos = (ent.transform or {}).get("position")
+        if not pos:
+            raise HTTPException(422, "this entity has no position or box to put the item on; move it first")
 
         geom_id = f"geom-cat-{cat_item.id}-{uuid4().hex[:6]}"
         mat_id = f"mat-cat-{cat_item.id}-{uuid4().hex[:6]}"
 
+        box = _item_box(worldir, cat_item.dimensions, pos, float((ent.custom_properties or {}).get("yaw_rad") or 0.0))
         worldir.geometries[geom_id] = Geometry(
             id=geom_id,
             type=GeometryType.BOX,
-            bounds_min=Vector3(x=-w_val / 2, y=0.0, z=-d_val / 2),
-            bounds_max=Vector3(x=w_val / 2, y=h_val, z=d_val / 2),
+            bounds_min=Vector3(*(_num(v) for v in box[0])),
+            bounds_max=Vector3(*(_num(v) for v in box[1])),
             provenance=Provenance.GENERATED,
         )
         worldir.materials[mat_id] = Material(
@@ -175,6 +288,7 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
         ent.material_ids = [mat_id]
         ent.semantic_labels = ["furniture", cat_item.category, "cc0_catalog"]
         ent.custom_properties = dict(ent.custom_properties or {})
+        ent.custom_properties.pop("unturned_boxes", None)
         ent.custom_properties.update({
             "catalog_id": cat_item.id,
             "catalog_name": cat_item.name,

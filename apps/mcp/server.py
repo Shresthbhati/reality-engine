@@ -242,17 +242,9 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         unknown: list = []
 
         world = await _api("GET", _world_path(world_id, "/worldir"))
-        # ponytail: catalogue boxes are stored around the origin and the clash engine ignores the item's position,
-        # so its answers about them are withheld. Remove once engine/pipeline/clash_detection.py places them.
-        unplaced = sorted(i for i, e in (world.get("entities") or {}).items()
-                          if any(g.startswith("geom-cat-") for g in e.get("geometry_ids") or []))
-        if unplaced:
-            unknown.append({"source": "clash", "reason": "catalogue furniture cannot be clash-checked yet",
-                            "entity_ids": unplaced[:MAX_ITEMS], "total": len(unplaced)})
-
         clashes = (await _api("GET", _world_path(world_id, "/clashes")))["items"]
         for c in sorted(clashes, key=lambda c: c["clash_type"] == "clearance"):  # overlaps before near misses
-            if {c["entity_a_id"], c["entity_b_id"]} & set(unplaced) or (c["clash_type"] == "clearance" and not metric):
+            if c["clash_type"] == "clearance" and not metric:
                 continue
             keys = ["clash_type", "severity", "entity_a_id", "entity_a_name", "entity_b_id", "entity_b_name", "title"]
             if metric:
@@ -280,8 +272,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
             results += [{"source": "validation", **{k: f.get(k) for k in keys}} for f in recorded["findings"]]
 
         capped = _capped(results)
-        return {"note": "These are automated checks on simplified boxes, not a professional or code-compliance review. "
-                        "Clash checking does not see a move or rotation.",
+        return {"note": "These are automated checks on simplified boxes, not a professional or code-compliance review.",
                 "scale_state": "metric" if metric else "unknown", "results": capped.pop("items"), **capped,
                 "unknown": unknown}
 
@@ -302,7 +293,14 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         op = {"op": "entity_command", "command_type": command_type, "params": params or {}}
         if entity_id is not None:
             op["entity_id"] = entity_id
-        return await _assistant(world_id, "propose_edit", {"operation": op})
+        plan = await _assistant(world_id, "propose_edit", {"operation": op})
+        if command_type in ("move", "rotate", "transform"):
+            world = await _api("GET", _world_path(world_id, "/worldir"))
+            ids = (world["entities"].get(entity_id) or {}).get("geometry_ids") or []
+            if any((world["geometries"].get(g) or {}).get("data_uri") for g in ids):
+                plan["warnings"] = [*plan["warnings"], "its stored mesh/points are not moved: exports and checks "
+                                                       "still show it where it was"]
+        return plan
 
     @mcp.tool()
     async def confirm_edit(world_id: str, plan_id: str) -> dict:

@@ -280,7 +280,7 @@ def test_propose_changes_nothing_and_confirm_makes_one_agent_version(client):
     assert r.status_code == 200, r.text
     assert _head(client, wid) == r.json()["version_id"] != head
     ent = _state(client, wid)["entities"]["wall-n"]
-    assert ent["provenance"] == "generated" and ent.get("confidence") is None
+    assert ent["provenance"] == "GENERATED" and ent.get("confidence") is None
     log = client.get(f"/api/worlds/{wid}/commands").json()
     assert "Agent: " in str(log)
     undo = client.post(f"/api/worlds/{wid}/undo?agent_only=true")
@@ -357,7 +357,7 @@ def test_create_adds_one_generated_entity_and_undo_removes_it(client):
     assert r.status_code == 200, r.text
     added = set(_state(client, wid)["entities"]) - set(before["entities"])
     assert len(added) == 1
-    assert _state(client, wid)["entities"][added.pop()]["provenance"] == "generated"
+    assert _state(client, wid)["entities"][added.pop()]["provenance"] == "GENERATED"
     assert client.post(f"/api/worlds/{wid}/undo").status_code == 200
     assert _state(client, wid) == before
 

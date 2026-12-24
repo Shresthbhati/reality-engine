@@ -110,6 +110,8 @@ def test_blue_front_white_sides_and_nothing_on_the_faces_no_camera_saw(up):
     assert _de(faces["part0/y0"]["color_rgb"], BLUE) < 6
     for side in ("part0/x0", "part0/x1", "part0/z1"):
         assert _de(faces[side]["color_rgb"], WHITE) < 6, side
+    for side in ("part0/x0", "part0/x1", "part0/y0"):             # each side atlas stands upright in either world
+        assert np.allclose(faces[side]["texture"]["frame"]["v_axis"], (0, 1, 0) if up == "y" else (0, 0, 1), atol=1e-5), side
     for unseen in ("part0/y1", "part0/z0"):                      # against the wall, and on the floor
         assert faces[unseen]["color_state"] == "not_measured" and faces[unseen]["color_rgb"] is None
         assert faces[unseen]["texture"] is None                    # no image at all, not a filled one

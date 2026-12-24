@@ -314,7 +314,6 @@ function EntityDetails({
     return () => window.removeEventListener("history-state-changed", handleHistory);
   }, [entity.id]);
   const observations = entity.observations || [];
-  const relationships = entity.relationships || [];
 
   // Multi-mode Correction Form State
   const [editedType, setEditedType] = useState(entity.type);

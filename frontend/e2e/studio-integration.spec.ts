@@ -63,7 +63,7 @@ test("Split and Merge corrections persist via real backend and VersionDiffModal 
   expect(targetId).toBeTruthy();
 
   // Open the world and select the entity via ?entity= deep-link
-  await page.goto(`/worlds/${wid}?entity=${encodeURIComponent(targetId!)}`);
+  await page.goto(`/worlds/${wid}?mode=edit&entity=${encodeURIComponent(targetId!)}`);
   await expect(page.locator("canvas").first()).toBeVisible();
 
   // Open edit form and split along X
@@ -124,7 +124,7 @@ test("Backend failure on split shows error alert and never reports success", asy
     }),
   );
 
-  await page.goto(`/worlds/${wid}?entity=${encodeURIComponent(targetId!)}`);
+  await page.goto(`/worlds/${wid}?mode=edit&entity=${encodeURIComponent(targetId!)}`);
   await expect(page.locator("canvas").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Correct this item" }).click();
@@ -162,4 +162,17 @@ test("top bar: nothing clipped, Review needs a proposal, undo and redo only in E
   await bar.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(bar.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Redo", exact: true })).toBeVisible();
+});
+
+test("edit actions need Edit mode; ?mode and ?panel open the Studio there", async ({ page, request }) => {
+  const wir = (await (await request.get(`${API_URL}/api/worlds/${worldId}/worldir`)).json()) as { entities: Record<string, unknown> };
+  const entity = encodeURIComponent(Object.keys(wir.entities)[0]!);
+  await page.goto(`${WORLD}?entity=${entity}`);
+  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct this item" })).toHaveCount(0);
+
+  await page.goto(`${WORLD}?entity=${entity}&mode=edit&panel=quantities`);
+  await expect(page.getByTestId("analyze-drawer")).toHaveAccessibleName("Quantities");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Correct this item" })).toBeVisible();
 });

@@ -45,7 +45,7 @@ test("worlds rail + Explore tab are active on a world route; a disabled entry ne
   const worlds = RAIL_ITEMS.find((e) => e.id === "worlds")!;
   assert.equal(isEntryActive(worlds, "/worlds/w-1"), true);
   assert.equal(activeModeId("/worlds/w-1"), "explore");
-  assert.equal(activeModeId("/reports/new"), "analyze");
+  assert.equal(activeModeId("/deliveries"), "export");
   assert.equal(activeModeId("/"), null);
   assert.equal(isEntryActive(MODE_TABS.find((t) => t.id === "compare")!, "/anything"), false);
 });
@@ -94,7 +94,10 @@ test("gated routes (404 without NEXT_PUBLIC_SHOW_UNFINISHED) are hidden from nav
   assert.equal(isGatedHref(null), false);
   const hidden = visibleNav([...MODE_TABS, ...RAIL_ITEMS], false);
   assert.ok(hidden.every((e) => !isGatedHref(e.href)), "no visible entry links to a gated route");
-  assert.ok(!hidden.some((e) => ["reports", "analyze", "export"].includes(e.id)));
+  // Deliveries replaced the Reports entries and is always reachable
+  assert.deepEqual(hidden.filter((e) => e.href === "/deliveries").map((e) => e.id), ["export", "reports"]);
+  assert.equal(RAIL_ITEMS.find((e) => e.id === "reports")?.label, "Deliveries");
+  assert.ok(![...MODE_TABS, ...RAIL_ITEMS].some((e) => e.href === "/reports"));
   assert.ok(hidden.some((e) => e.id === "worlds") && hidden.some((e) => e.id === "compare"));
   assert.equal(visibleNav(RAIL_ITEMS, true).length, RAIL_ITEMS.length, "flag set keeps every entry");
 });

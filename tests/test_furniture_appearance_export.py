@@ -50,6 +50,8 @@ def _textured_world(up):
         for s in (0, 1 << axis):
             tris += [(s, s | b, s | b | c), (s, s | b | c, s | c)]
     geom.data_uri, geom.data_hash = store.put(MeshData(vertices=mesh.vertices, faces=tuple(tris)).to_bytes())
+    centre = np.mean(mesh.vertices, axis=0)
+    world.entities["obj"].transform = {"position": dict(zip("xyz", map(float, centre)))}
     attach_mesh_appearance(world, _coded_views(up), artifact_store=store)
     return world, store
 

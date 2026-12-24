@@ -34,6 +34,18 @@ MIN_BEND_FRACTION = 0.03
 #: with metric scale, a vertical cylinder wider than this is a tower, not a column
 MAX_COLUMN_RADIUS_M = 1.0
 
+#: An opening's head is fitted from the unclaimed points over its top edge: layer within this distance of the host
+#: wall's face, no lower than the top edge, and no higher above it than this share of the opening's own width.
+HEAD_MAX_PLANE_M = 0.15
+HEAD_MIN_POINTS = 20
+#: GM01's gain rule: the arc must explain the head points this many times better than a straight line does.
+HEAD_MIN_GAIN = 2.0
+#: ... and the arc must fit: rms at most this share of its radius (the module's own fit gate, above).
+HEAD_MAX_RMS_FRACTION = MAX_RMS_FRACTION
+
+_OPENING_TYPES = (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING)
+
+
 _TYPES = {"column": EntityType.COLUMN, "arch": EntityType.ARCH, "dome": EntityType.DOME,
           "tower": EntityType.STRUCTURE}  # WorldIR has no TOWER type
 _Z = (0.0, 0.0, 1.0)
@@ -132,6 +144,66 @@ def _best_shape(local: np.ndarray, metric: bool):
     return (kind, sizes, centre, rms, confidence), None
 
 
+def _line_rms(xy: np.ndarray) -> float:
+    """RMS distance of 2-D points from their best-fit line (total least squares, singular value decomposition)."""
+    d = xy - xy.mean(axis=0)
+    direction = np.linalg.svd(d, full_matrices=False)[2][0]
+    return float(np.sqrt(np.mean((d @ np.array([-direction[1], direction[0]])) ** 2)))
+
+
+def _opening_heads(world: WorldIR, clusters: Sequence[np.ndarray], unit: str, heads: dict, skipped: Counter) -> None:
+    """Store an arched head on an opening when the unclaimed points over its top edge fit an arc better than a line
+    (GM01's gain rule). Nothing is stored when the points are flat, too few, or a poor fit -- the reason is counted."""
+    from perception.architecture.parametric import fit_circle
+
+    for oid, ent in sorted((e.id, e) for e in world.entities.values() if e.type in _OPENING_TYPES):
+        cp = ent.custom_properties
+        wall = world.entities.get(cp.get("host_wall_id") or "")
+        slab = wall.custom_properties.get("wall_slab") if wall is not None else None
+        if not slab or slab.get("arc"):
+            continue                      # an opening in a curved wall is not decided from clusters about a face
+        u = np.asarray(slab["up"], float)
+        start = np.asarray(slab["start_xyz_m"], float)
+        e1 = np.asarray(slab["end_xyz_m"], float) - start
+        e1 /= max(float(np.linalg.norm(e1)), 1e-12)
+        normal = np.cross(u, e1)
+        corners = [np.asarray(cp.get("bounds_min", cp.get("position")), float),
+                   np.asarray(cp.get("bounds_max", cp.get("position")), float)]
+        spans = [((c - start) @ e1, (c - start) @ u) for c in corners]
+        s_lo, s_hi = min(s for s, _ in spans), max(s for s, _ in spans)
+        top = max(h for _, h in spans)
+        band = max(0.25, s_hi - s_lo)
+        parts = []
+        for cluster in clusters:
+            p = np.asarray(cluster, float).reshape(-1, 3)
+            p = p[np.isfinite(p).all(axis=1)]
+            if not len(p):
+                continue
+            keep = ((np.abs((p - start) @ normal) <= HEAD_MAX_PLANE_M) & ((p - start) @ u >= top - 0.02)
+                    & ((p - start) @ u <= top + band) & ((p - start) @ e1 >= s_lo - 0.05)
+                    & ((p - start) @ e1 <= s_hi + 0.05))
+            parts.append(np.c_[(p - start) @ e1, (p - start) @ u][keep])
+        xy = np.vstack(parts) if parts else np.empty((0, 2))
+        if len(xy) < HEAD_MIN_POINTS:
+            skipped["too_few_points"] += 1
+            continue
+        try:
+            circle = fit_circle([(float(x), float(y), 0.0) for x, y in xy.tolist()], normal=_Z)
+        except FitRefused:
+            skipped["no_curved_shape"] += 1
+            continue
+        if circle.rms_residual_m > HEAD_MAX_RMS_FRACTION * circle.radius_m:
+            skipped["poor_fit"] += 1
+            continue
+        if _line_rms(xy) < HEAD_MIN_GAIN * circle.rms_residual_m:
+            skipped["flat_or_straight"] += 1
+            continue
+        rise = float(circle.center[1] + circle.radius_m - top)
+        head = {"shape": "arc", f"rise{unit}": round(rise, 4)}
+        cp["head"] = head
+        heads[oid] = head
+
+
 def promote_curved_features(world: WorldIR, clusters: Sequence[np.ndarray], up, *, artifact_store) -> dict:
     """Mutates ``world``; returns an accounting dict (also stored at ``world.metadata["curved_features"]``)."""
     u = np.asarray([up.x, up.y, up.z] if isinstance(up, Vector3) else up, float)
@@ -191,6 +263,16 @@ def promote_curved_features(world: WorldIR, clusters: Sequence[np.ndarray], up, 
         world.entities[eid] = entity
         added.append(eid)
 
-    report = {"added": added, "skipped": dict(skipped), "scale_state": scale_state}
+    # an arched head belongs to the opening it sits on, not to a new entity; a recompile removes heads this module
+    # wrote that the new points no longer support
+    heads: dict = {}
+    head_skipped: Counter = Counter()
+    _opening_heads(world, clusters, unit, heads, head_skipped)
+    for oid in (world.metadata.get(CREATED_BY) or {}).get("heads", {}):
+        if oid not in heads and oid in world.entities:
+            world.entities[oid].custom_properties.pop("head", None)
+
+    report = {"added": added, "skipped": dict(skipped), "heads": heads, "head_skipped": dict(head_skipped),
+              "scale_state": scale_state}
     world.metadata[CREATED_BY] = report
     return report

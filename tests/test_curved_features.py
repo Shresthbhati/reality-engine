@@ -129,6 +129,48 @@ def test_rerun_replaces_instead_of_stacking():
     assert len(world.entities) == 1 and len(world.geometries) == 1
 
 
+def _door_world(state="metric"):
+    world = _world(state)
+    world.entities["wall-1"] = Entity(id="wall-1", type=EntityType.WALL, custom_properties={"wall_slab": {
+        "start_xyz_m": [0, 0, 0], "end_xyz_m": [4, 0, 0], "up": [0, 0, 1], "height_m": 3.0}})
+    world.entities["door-1"] = Entity(id="door-1", type=EntityType.DOOR, custom_properties={
+        "kind": "door", "host_wall_id": "wall-1", "position": [2.0, 0.0, 1.05],
+        "bounds_min": [1.55, 0.0, 0.0], "bounds_max": [2.45, 0.0, 2.1],
+        "width_m": 0.9, "height_m": 2.1, "sill_height_m": 0.0})
+    return world
+
+
+def _head(r=0.45, n=600, flat=False):
+    t = np.linspace(0, math.pi, n)
+    z = np.full(n, 2.1) if flat else 2.1 + r * np.sin(t)
+    return _noise(np.c_[2.0 + r * np.cos(t), np.zeros(n), z])
+
+
+def test_arched_door_head_is_stored_on_the_opening():
+    world = _door_world()
+    report = promote_curved_features(world, [_head()], Z, artifact_store=None)
+    head = world.entities["door-1"].custom_properties["head"]
+    assert head["shape"] == "arc"
+    assert head["rise_m"] == pytest.approx(0.45, abs=0.02)
+    assert report["heads"] == {"door-1": head}
+
+
+def test_flat_lintel_is_not_given_an_arched_head():
+    world = _door_world()
+    report = promote_curved_features(world, [_head(flat=True)], Z, artifact_store=None)
+    assert "head" not in world.entities["door-1"].custom_properties
+    # a straight lintel is refused by the arc-fit gate itself, and the reason is counted
+    assert report["heads"] == {} and report["head_skipped"] == {"poor_fit": 1}
+
+
+def test_arched_head_without_metric_scale_stores_no_metres():
+    world = _door_world(state=None)
+    promote_curved_features(world, [_head()], Z, artifact_store=None)
+    head = world.entities["door-1"].custom_properties["head"]
+    assert head["shape"] == "arc" and head["rise"] == pytest.approx(0.45, abs=0.02)
+    assert not [k for k in head if k.endswith("_m")]
+
+
 def test_cluster_unclaimed_drops_small_groups():
     pts = np.vstack([_shaft(0.25, 1.0, n=2000), _shaft(0.25, 1.0, n=2000) + (5, 0, 0), _shaft(0.05, 0.1, n=40) + (10, 0, 0)])
     assert [len(c) for c in cluster_unclaimed(pts)] == [2000, 2000]

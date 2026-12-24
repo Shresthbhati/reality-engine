@@ -15,11 +15,10 @@ python -m uvicorn apps.api.main:app --port 8210
 cd frontend && NEXT_PUBLIC_API_BASE_URL=http://localhost:8210 REALITY_BACKEND_URL=http://localhost:8210 \
 npm run dev -- -p 3210 --webpack
 
-# 3. One world with a room and a small town (third shell); note the id
-ID=$(curl -s -X POST http://localhost:8210/api/worlds -H "Content-Type: application/json" -d '{"name":"Screens"}' | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
-curl -s -X POST http://localhost:8210/api/worlds/$ID/rooms -H "Content-Type: application/json" -d '{"name":"Study","width":4,"depth":5,"height":2.8,"openings":[],"seed":7,"origin":[0,0,0]}' -o /dev/null
-curl -s -X POST http://localhost:8210/api/worlds/$ID/cities -H "Content-Type: application/json" -d '{"name":"Town","blocks_x":2,"blocks_y":2,"origin":[40,0,0]}' -o /dev/null
-echo http://localhost:3210/worlds/$ID
+# 3. Seed one DEMO world (third shell, same three folders as the API; prints the Studio address). Run it once.
+DATABASE_URL="sqlite+aiosqlite:///C:/re_tmp/screens/app.db" STORAGE_ROOT=C:/re_tmp/screens/storage \
+WORLDSTORE_ROOT=C:/re_tmp/screens/worldstore python frontend/e2e/seed_shell.py screens
+ID=<the world id it printed>
 
 # 4. One browser, software rendering
 "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --disable-gpu --use-angle=swiftshader \
@@ -27,6 +26,11 @@ echo http://localhost:3210/worlds/$ID
 ```
 
 Do not run the whole Playwright suite: only `viewer-looks` forces software rendering.
+The world is named "DEMO DATA - browser check (made up, not measured)". It holds two rooms on one storey, a curved wall
+with a door and a window, a textured and plain walls, a cabinet standing for a scan, a catalogue chair, an estimated
+table, a size-only block, a town at x = 40, the "Demo site" (anchor and placement), one glTF export, made-up demo
+boundaries, and `storage/demo-blurred.jpg`. Places read "uncertain" because a world records no position accuracy.
+
 "Studio" below means `http://localhost:3210/worlds/<id>`. Frame times measured in software say nothing about the laptop.
 
 ## Cards
@@ -49,11 +53,11 @@ Do not run the whole Playwright suite: only `viewer-looks` forces software rende
 | UI06 | Studio tree, Inspector header, measurements; dark and light theme | Select observed and generated items | Badge always has a text label and a pattern, readable in both themes. |
 | UI07 | `/`, `/worlds`, `/sessions/<id>` | Stop the API, reload, start it, press Retry | Error block with Retry (never "No worlds yet"); the list returns. |
 | UI08 | `/deliveries`; `/results`, `/reports/x` | Visit; export something in Studio first | Newest first, each row with a version or "Version unknown"; old routes land on `/deliveries` (`?report=x`). |
-| UI09 | `/capture` | Choose world, add a blurred photo, process, leave and come back | Three steps; one problem per photo card (the worst); "What to capture next"; no percentage bar; same job still shown. |
+| UI09 | `/capture` | Choose world, add `demo-blurred.jpg`, process, leave and come back | Three steps; one problem per photo card (the worst); "What to capture next"; no percentage bar; same job still shown. |
 | PL05 | Studio breadcrumb | Look at the place rows; open a level | Room › Storey › Building; missing levels left out; uncertain as "A or B?"; card with source, licence, year; no position shows "Place on map". |
 | PL06 | `/sessions/<id>/map`, or Studio Map layout on a world with a position | Load, then block tiles.openfreemap.org | Real map with attribution and the note that the viewed area goes to the tile provider; no satellite button; with tiles blocked, outline on a plain background and a state block. |
 | PL07 | Studio, layouts (keys 1 to 5) | Pan, zoom, rotate in Plan + 3D and Map + 3D; zoom in from country; select a room; switch layouts 20 times | Panes follow without jitter; plan on the map at true size and rotation; map fades to 3D below 200 m and back; room lit in every pane; no WebGL context warnings; "Place on map" opens the site page. |
 | PL07 (Evidence plot) | Studio, Actions › Evidence plot | Open, pick a photo marker, press "open 3D", close | Map plot fills the drawer below its title; no second drawer; markers only where positions are known. |
-| GM03 | Studio, a world with a curved (arc) wall (not made by the commands above) | Look at the wall, its door, wireframe, floor plan | Smooth along the curve, sharp ends; frame and glass follow it; hole at the door; arc in the plan. |
+| GM03 | Studio, demo room B | Look at the curved wall, its door and window; wireframe; floor plan | Smooth along the curve, sharp ends; frame and glass follow it; hole at the door; arc in the plan. |
 
 Known limits: the map crossfade exists only in the "Map" layout; plan and map assume y-up; on a phone the hidden 3D tab stays mounted.

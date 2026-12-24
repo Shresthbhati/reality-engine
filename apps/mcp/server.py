@@ -293,14 +293,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         op = {"op": "entity_command", "command_type": command_type, "params": params or {}}
         if entity_id is not None:
             op["entity_id"] = entity_id
-        plan = await _assistant(world_id, "propose_edit", {"operation": op})
-        if command_type in ("move", "rotate", "transform"):
-            world = await _api("GET", _world_path(world_id, "/worldir"))
-            ids = (world["entities"].get(entity_id) or {}).get("geometry_ids") or []
-            if any((world["geometries"].get(g) or {}).get("data_uri") for g in ids):
-                plan["warnings"] = [*plan["warnings"], "its stored mesh/points are not moved: exports and checks "
-                                                       "still show it where it was"]
-        return plan
+        return await _assistant(world_id, "propose_edit", {"operation": op})
 
     @mcp.tool()
     async def confirm_edit(world_id: str, plan_id: str) -> dict:

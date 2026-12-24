@@ -369,6 +369,8 @@ async def undo_world_command(
                 worldir.materials.pop(mid, None)
     elif inv.get("entity"):
         ent = worldir.entities.get(cmd.entity_id)
+        if ent is None and cmd_type != "delete":
+            raise HTTPException(409, "that object was removed from the world since the edit; nothing was undone")
         made = wss.load_worldir_from_store(w, cmd.version_id_after)
         new = made.entities.get(cmd.entity_id) if made else None
         old = inv["entity"]

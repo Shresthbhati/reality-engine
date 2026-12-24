@@ -50,3 +50,9 @@ test("inventory: the Evidence plot is a drawer tool, listed in Actions and rende
   assert.match(src("components/workspace/SpatialWorkstation.tsx"), /onEvidencePlot=\{[^\n]*tool: "evidence-plot"/);
   assert.match(src("components/workspace/SpatialWorkstation.tsx"), /<AnalyzeDrawer tool="evidence-plot" title="Evidence plot">\s*<div[^>]*>\s*<MapPlotView/);
 });
+
+test("the export dialog hands focus back to the Export button however it is closed", () => {
+  const panel = readFileSync(new URL("../../src/components/workspace/ExportPanel.tsx", import.meta.url), "utf8");
+  // on unmount, so X, Escape, the store and the command palette all pass through it
+  assert.match(panel, /return \(\) => document\.querySelector<HTMLElement>\('button\[aria-label="Export"\]'\)\?\.focus\(\);/);
+});

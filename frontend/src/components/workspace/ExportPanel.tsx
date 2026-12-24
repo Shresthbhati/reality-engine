@@ -1,7 +1,7 @@
 "use client";
 
 import { evidenceHeadline, orderedElements, stateLabel, type EvidenceSummary, type ExportElement } from "@/lib/export/evidence-model";
-import { useEffect, useState, useMemo, type ComponentType } from "react";
+import { useEffect, useRef, useState, useMemo, type ComponentType } from "react";
 import {
   X,
   Loader2,
@@ -94,6 +94,12 @@ export default function ExportPanel({
     showEvidence: boolean;
     scaleNote: { metric: boolean; text: string } | null;
   } | null>(null);
+
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    return () => document.querySelector<HTMLElement>('button[aria-label="Export"]')?.focus();
+  }, []);
 
   const [formatsTick, setFormatsTick] = useState(0);
   const fetchFormats = () => {
@@ -193,10 +199,10 @@ export default function ExportPanel({
           </h3>
         </div>
         <button
+          ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label="Close export dialog"
-          autoFocus
           className="p-1 rounded hover:bg-[var(--surface-hover)] transition-colors"
         >
           <X className="w-4 h-4" style={{ color: "var(--text-tertiary)" }} />

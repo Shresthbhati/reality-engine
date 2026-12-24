@@ -53,4 +53,8 @@ test("keyboard only: open a world, pick a wall, read its length, export a plan",
   expect((await download).suggestedFilename()).toBe(`${worldId}.svg`);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Close export dialog" }).press("Enter");
+  await expect(open).toBeFocused();
 });

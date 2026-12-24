@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -88,6 +89,8 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
     if cmd_type not in ("move", "rotate", "transform", "delete", "replace", "surface_finish", "create"):
         raise HTTPException(422, f"Unknown command type '{cmd_type}'")
     if cmd_type == "create":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", entity_id):
+            raise HTTPException(422, "a new entity id may only contain letters, digits, '_' and '-' (up to 64)")
         if ent is not None:
             raise HTTPException(409, f"Entity '{entity_id}' already exists")
         inverse: dict = {"created": True}

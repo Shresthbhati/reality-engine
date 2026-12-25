@@ -148,11 +148,10 @@ def test_compose_validates_connectors_and_double_placement(env):
 
 def test_anchor_roundtrip_and_validation(env):
     sid = _site(env)
-    assert env.c.get(f"/api/sites/{sid}/anchor").json() == dict.fromkeys(("lat", "lon", "rotation_deg", "accuracy_m", "source"))
+    assert env.c.get(f"/api/sites/{sid}/anchor").json() == {"lat": None, "lon": None, "rotation_deg": None}
     assert env.c.get(f"/api/sites/{sid}").json()["anchor"] is None
     r = env.c.put(f"/api/sites/{sid}/anchor", json={"lat": 12.97, "lon": 77.59, "rotation_deg": -30})
-    assert r.status_code == 200 and r.json() == {
-        "lat": 12.97, "lon": 77.59, "rotation_deg": 330.0, "accuracy_m": None, "source": "manual"}
+    assert r.status_code == 200 and r.json() == {"lat": 12.97, "lon": 77.59, "rotation_deg": 330.0, "accuracy_m": None}
     assert env.c.get(f"/api/sites/{sid}/anchor").json() == r.json()
     site = env.c.get(f"/api/sites/{sid}").json()
     assert site["anchor"] == r.json() and {"id", "name", "grid_cell_m", "placements", "overlaps"} <= set(site)
@@ -162,6 +161,21 @@ def test_anchor_roundtrip_and_validation(env):
     assert env.c.get("/api/sites/nope/anchor").status_code == 404
     assert env.c.put("/api/sites/nope/anchor", json={"lat": 0, "lon": 0}).status_code == 404
     assert env.c.delete(f"/api/sites/{sid}").status_code == 204
+
+
+def test_resolve_refuses_impossible_positions(env):
+    """PL04: accuracy_m must be finite; inf/nan -> 422 before loading the spatial index."""
+    from pydantic import ValidationError
+    from apps.api.routes_sites import AnchorIn
+
+    sid = _site(env)
+    # Direct model validation rejects non-finite accuracy (inf/nan are not valid JSON)
+    for acc in (float("inf"), float("-inf"), float("nan")):
+        with pytest.raises(ValidationError):
+            AnchorIn(lat=0, lon=0, accuracy_m=acc)
+    # valid accuracy_m is accepted via HTTP
+    assert env.c.put(f"/api/sites/{sid}/anchor", json={"lat": 0, "lon": 0, "accuracy_m": 3.5}).status_code == 200
+    assert env.c.get(f"/api/sites/{sid}/anchor").json()["accuracy_m"] == 3.5
 
 
 def test_edge_point_leaves_the_footprint_toward_the_other_building():

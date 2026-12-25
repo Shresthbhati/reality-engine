@@ -1744,3 +1744,106 @@ Do not push.
 | KiloCode | checks each one as it lands | — |
 
 **Shared branch:** `integration/product` exists locally, made from `origin/main` @ `3f04d9e9` and containing this file. It is checked out in the `re-integration` folder beside the main repo folder. Run the worktree commands in section 9.2 from the main repo folder. Only the merge prompt (19.8) works inside `re-integration`.
+
+## 20. Long-term programme: the universal vision
+
+Added 2026-12-26 from the owner's final-product specification (spatial intelligence, reconstruction, simulation and digital-world platform, from object part to Earth). **It changes nothing in December:** `RELEASE.md` still decides what ships. These are plans, not claims; every card below starts as MISSING or PARTIAL and moves only with evidence (0A.11).
+
+**Governing rule.** Reconstruct reality from evidence; never replace missing evidence with a convincing guess.
+
+### 20.1 How we get there
+
+| Approach | Trade-off | Verdict |
+|---|---|---|
+| Depth first: make one room trustworthy, then building, then city | Slow to look broad; every later level inherits a measured foundation | **Chosen** (the vision's own recommendation) |
+| Breadth first: a thin version of all six products | Impressive demos; accuracy debt in every module | Rejected |
+| Model first: integrate the ~95-entry engine catalogue | Many installs, few working paths | Rejected: an engine enters only when a card needs it |
+
+This is a multi-year programme for more than one person. No dates are given past P1 because nothing measured supports them yet.
+
+### 20.2 Phases
+
+A phase starts when the previous gate has passed. A gate is a recorded run on real input, not a unit test.
+
+| Phase | Outcome | Gate |
+|---|---|---|
+| P0 Truth | Every engine and claim has a known state | Engine registry lists licence, checkpoint and a real inference run for every ACTIVE engine; `main` CI green |
+| P1 Measured room | Photos + one known length give a room with stated error | Six measured rooms scored, two held out; same input gives same counts |
+| P2 Every object, once | Objects, parts, drawers, fans, switches, with persistent identity | Precision/recall per family on reviewed labels |
+| P3 Architecture compiler (ARC) | Curved walls, columns, arches, stairs, roofs, mouldings stay editable curves and solids | Parametric round trip to IFC with deviation from the point cloud reported |
+| P4 Studio | Model, measure, section and correct by hand or by sentence | An outside user corrects and exports a room unaided |
+| P5 Appearance | Measured materials, lighting, saved cameras | Re-rendered source views scored against held-out photos |
+| P6 Whole building and more sensors | Multi-storey, exterior, video, LiDAR, RGB-D, drone | One real building, inside and out, in one world |
+| P7 Place on Earth | Plot → street → city around the building | A room reached by navigating from the globe, coordinates checked against survey points |
+| P8 Time | Repeat scans, change detection, sensor feeds | A known change between two visits found, unchanged items not reported |
+| P9 Simulation | Mechanical first, then daylight/energy, then structural/fluid | Each solver matches a published benchmark case; output labelled SIMULATED |
+| P10 Own models | Fine-tuned models on our reviewed data | Beats the pretrained baseline on the held-out set |
+| P11 Platform scale | Distributed workers, streaming, multi-tenant, APIs | Stated load test on a city-sized tile set |
+
+### 20.3 Cards
+
+| Card | Phase | Work | Build on | Accepted when | Needs beyond code |
+|---|---|---|---|---|---|
+| VS01 | P0 | Engine registry lifecycle DISCOVERED → EVALUATED → APPROVED → INTEGRATING → INTEGRATED → VALIDATING → ACTIVE, plus DEPRECATED, BLOCKED, FAILED, UNAVAILABLE; ACTIVE requires a recorded inference | EN01, `perception/model_registry.py`, `engine/technologies/open_source_registry.py` | A missing checkpoint (e.g. a wrong Depth Anything id) can never show as ACTIVE | — |
+| VS02 | P0 | Weekly check that every registered checkpoint and revision still resolves | `perception/model_acquisition.py` | A renamed repository fails the check with its name | network |
+| VS03 | P1 | Scale from a known length, GPS or depth sensor, with uncertainty carried to every dimension | `reconstruction/scale`, `world_ir/uncertainty_model.py` | No metric number appears without a scale source | — |
+| VS04 | P1 | Capture and score the six measured rooms | `benchmarks/measured_rooms/PROTOCOL.md`, QA02 | Error per dimension published | **owner: photos and laser measurements** |
+| VS05 | P1 | Feed-forward geometry as a second backend for blank walls and few photos | `reconstruction/backend/interface.py` | Compared with COLMAP on VS04 rooms; fits 6 GB | licence-clean checkpoint |
+| VS06 | P2 | Reviewed label store and annotation loop | `perception/datasets`, `benchmarks/annotation_review.py` | Corrections become labels only after review | **human labelling, hundreds per family** |
+| VS07 | P2 | Parts and articulation: drawers, doors, fans, with travel limits | `world_ir/relations.py`, `engine/furniture` | A drawer has body, front, handle, direction, distance | VS06 |
+| VS08 | P2 | Fusion that keeps conflicts instead of averaging | `reconstruction/fusion`, `world_ir/hypotheses.py` | Two disagreeing sources stay visible as conflicting | — |
+| VS09 | P3 | Parametric kernel: Bézier, B-spline, NURBS, sweep, loft, revolve, Boolean | `world_ir/representations.py`, GM01–GM05 | A curved wall keeps its curve through save, edit and IFC export | choose kernel (Open CASCADE licence review) |
+| VS10 | P3 | Openings, stairs, ceilings, roofs, mouldings as typed assemblies | `perception/architecture`, `config/ontology.yaml` | Doors and windows are real openings in IFC | VS06 |
+| VS11 | P4 | Views, sections, snapping, extrude/Boolean editing, saved cameras | UI01–UI10, `engine/commands` | Every edit is undoable and versioned | — |
+| VS12 | P4 | Sentence commands that call validated tools on WorldIR | `apps/mcp/server.py`, MC01–MC04 | "Measure this wall" returns the stored measurement and its class | — |
+| VS13 | P5 | PBR materials estimated from photos; visual vs physical material kept apart | `perception/materials`, TX01–TX06 | Unknown parameters stay unknown | — |
+| VS14 | P5 | Gaussian splats as one more representation of the same world | `engine/pipeline/gaussian_splats.py` | Splat view and measured geometry share one frame | GPU memory budget |
+| VS15 | P6 | Video, LiDAR, RGB-D, IMU, drone ingestion with originals preserved | `evidence/video.py`, `evidence/sensors.py`, `evidence/depth_frames.py` | Each source type passes one real end-to-end run | **hardware and captures** |
+| VS16 | P6 | Room adjacency, storeys, stairs and exterior in one building | `world_ir/room_connectivity.py`, `world_ir/building_stages.py` | Indoor and outdoor scans register with reported residual | VS15 |
+| VS17 | P7 | One transform chain: part → room → building → local ENU → geodetic | `world_ir/frame_graph.py`, `world_ir/coordinates.py`, `world_ir/geo.py` | No mixing of frames without an explicit transform | survey control points |
+| VS18 | P7 | OSM, DEM, land use, networks with per-layer licence and provenance; 3D Tiles streaming | `geo`, PL01–PL08, `exporters/tiles3d` | A neighbourhood loads progressively around a measured building | data licences |
+| VS19 | P8 | Temporal versions, not-observed ≠ removed, change detection | `world_ir/temporal.py`, `perception/change_detection`, W402–W405 in `docs/status.yaml` | P8 gate | repeat captures |
+| VS20 | P9 | Mechanical (hinges, sliders, fans, collision) | VS07 | Motion respects limits | engine choice |
+| VS21 | P9 | Daylight and energy, then structural FEM and CFD through established external solvers, never home-made | `docs/future/physics` | Benchmark case matched; assumptions and boundary conditions printed | **engineering review before any safety claim** |
+| VS22 | P10 | Fine-tune depth, segmentation, part and uncertainty models | VS06 data | P10 gate | labelled data, compute budget |
+| VS23 | P11 | Worker pool, object storage, spatial database, quotas, observability | `apps/api/jobs.py`, `worldstore` | P11 gate | cloud budget, owner decision on hosting |
+| VS24 | all | Each export preserves units, frames, evidence class where the format can, and says what it dropped | `exporters`, CT05 | Round-trip test per format | RVT/DWG need commercial SDKs |
+
+### 20.4 Where each part of the vision lands
+
+| Vision section | Cards |
+|---|---|
+| Six products, one spatial model | 0A.1; VS11, VS12, VS18, VS20, VS23 |
+| World hierarchy Earth → part | VS07, VS16, VS17, VS18 |
+| Acquisition (images, sensors, files, human input) | B17, VS15 |
+| Reconstruction and fusion | VS03, VS05, VS08, VS14 |
+| Architecture compiler | VS09, VS10 |
+| Furniture and objects | VS06, VS07 |
+| Materials, shaders, rendering | VS13 |
+| Physics and environment | VS20, VS21 |
+| GIS and urban | VS17, VS18 |
+| Spatial intelligence model | VS22 (orchestrate pretrained models until then) |
+| WorldIR and evidence classes | `world_ir`, `docs/blueprint/11_WORLDIR_CONTRACT.md`; VS08 |
+| Studio and camera system | VS11, VS12 |
+| Digital twin and time | VS19 |
+| Interoperability | VS24 |
+| Performance and infrastructure | B11, B13, VS23 |
+| Engine registry | VS01, VS02 |
+| Master acceptance criteria | The phase gates in 20.2 |
+
+Industry uses (surveying, insurance, mining and the rest) get no cards: each is a market to test once its phase gate passes, and several need certification.
+
+### 20.5 What to do first
+
+1. VS01, VS02 — stop the catalogue overstating what works.
+2. VS04 — only the owner can do it, and every accuracy claim waits on it.
+3. VS03, then VS05.
+4. VS06 — start labelling early; P2, P3 and P10 all wait on it.
+
+### 20.6 Decisions the owner has to make
+
+| Decision | Options | Recommendation |
+|---|---|---|
+| Geometry kernel (VS09) | Open CASCADE; own curve types only; commercial kernel | Open CASCADE, after licence review |
+| Hosting (VS23) | stay local-first; hosted workers | local-first until P6 |
+| Capture hardware (VS15) | phone only; phone with LiDAR; add drone | phone with LiDAR first |

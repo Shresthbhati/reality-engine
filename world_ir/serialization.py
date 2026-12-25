@@ -27,6 +27,10 @@ MANIFEST_FILENAME = "world.manifest"
 IR_FILENAME = "world.ir"
 # Cap on what an imported package may unpack to, so a small zip cannot fill the memory.
 MAX_PACKAGE_UNPACKED_BYTES = 1024**3
+# The JSON members need several times their size in memory to parse. An entity is a few KB of
+# indented JSON (meshes and textures are separate artifacts), so 64 MiB holds over 10,000 of them.
+MAX_WORLD_IR_BYTES = 64 * 1024**2
+MAX_MANIFEST_BYTES = 1024**2
 
 
 class WorldFormatVersionError(ValueError):
@@ -199,6 +203,11 @@ def import_world_package_zip(
             # A bounded read: an entry that lies about its size is cut there and fails its CRC.
             with zf.open(name) as fh:
                 return fh.read(zf.getinfo(name).file_size)
+
+        for i in infos:
+            cap = {IR_FILENAME: MAX_WORLD_IR_BYTES, MANIFEST_FILENAME: MAX_MANIFEST_BYTES}.get(i.filename)
+            if cap is not None and i.file_size > cap:
+                raise WorldPackageError(f"{i.filename} is larger than {cap} bytes")
 
         names = set(zf.namelist())
         if MANIFEST_FILENAME not in names:

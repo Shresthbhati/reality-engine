@@ -360,3 +360,18 @@ def test_api_refused_package_leaves_world_list_unchanged(client, monkeypatch):
     with pytest.raises(RuntimeError):
         client.post("/api/worlds/import/package", files={"file": ("p.zip", zip_bytes, "application/zip")})
     assert client.get("/api/worlds").json() == before
+
+
+@pytest.mark.parametrize("cap,name", [("MAX_WORLD_IR_BYTES", IR_FILENAME), ("MAX_MANIFEST_BYTES", MANIFEST_FILENAME)])
+def test_oversized_json_member_is_refused_before_unpacking(monkeypatch, cap, name):
+    import world_ir.serialization as ser
+
+    zip_bytes = export_world_package_zip(_create_rich_test_world())
+    monkeypatch.setattr(ser, cap, 10, raising=False)
+
+    def boom(*a, **k):
+        raise AssertionError("an entry was unpacked")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", boom)
+    with pytest.raises(WorldPackageError, match=f"{name} is larger than"):
+        import_world_package_zip(zip_bytes)

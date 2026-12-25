@@ -63,7 +63,7 @@ export interface ShellTexture {
 type RawPart = Omit<ShellPart, "confidence" | "provenance" | "confidenceState" | "texture">;
 
 /** The only thing the viewer modes may differ in. Geometry (ids, positions, indices) is identical. */
-export type ShellRenderMode = "solid" | "wireframe" | "both" | "confidence";
+export type ShellRenderMode = "solid" | "wireframe" | "clay" | "xray" | "confidence";
 
 type V3 = [number, number, number];
 type Props = Record<string, unknown>;

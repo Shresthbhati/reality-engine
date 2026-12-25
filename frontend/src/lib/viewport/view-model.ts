@@ -5,21 +5,30 @@
 
 import type { ShellKind, ShellRenderMode } from "./room-shell-model";
 
-export type ViewMode = "realistic" | "wireframe" | "confidence";
+export type ViewMode = "realistic" | "wireframe" | "clay" | "xray" | "confidence";
 export const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: "realistic", label: "Real" },
   { id: "wireframe", label: "Wireframe" },
+  { id: "clay", label: "Clay" },
+  { id: "xray", label: "X-Ray" },
   { id: "confidence", label: "Evidence" },
 ];
 
-/** The three modes are materials over ONE canonical shell: realistic = measured colours/atlas, never beautified. */
+/** The modes are materials over ONE canonical shell: realistic = measured colours/atlas, never beautified. */
 export function viewModeToRender(mode: ViewMode | string): ShellRenderMode {
-  return mode === "wireframe" ? "wireframe" : (mode === "confidence" || mode === "evidence") ? "confidence" : "solid";
+  if (mode === "wireframe") return "wireframe";
+  if (mode === "clay") return "clay";
+  if (mode === "xray") return "xray";
+  if (mode === "confidence" || mode === "evidence") return "confidence";
+  return "solid";
 }
 
 export function renderToViewMode(mode: ShellRenderMode | string): ViewMode {
-  // "both" is folded away: it no longer has its own tab, so it reads as realistic.
-  return mode === "wireframe" ? "wireframe" : (mode === "confidence" || mode === "evidence") ? "confidence" : "realistic";
+  if (mode === "wireframe") return "wireframe";
+  if (mode === "clay") return "clay";
+  if (mode === "xray") return "xray";
+  if (mode === "confidence" || mode === "evidence") return "confidence";
+  return "realistic";
 }
 
 const MODE_KEY = "re.viewport.mode";

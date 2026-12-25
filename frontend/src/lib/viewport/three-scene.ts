@@ -21,6 +21,8 @@ import {
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
+import { installLighting, presetFor, type LightingPreset } from "./lighting";
+import { surfaceParams } from "./surface-materials";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
@@ -233,6 +235,7 @@ export class WorldSceneController {
   private shellSolid: THREE.Object3D[] = [];
   private shellWire: THREE.Object3D[] = [];
   private renderMode: RenderMode = "solid";
+  private lighting: ReturnType<typeof installLighting> | null = null;
   // Gaussian Splats & Hybrid Viewport
   private splatCloud: ParsedSplatCloud | null = null;
   private splatOpacity = 1.0;
@@ -379,18 +382,6 @@ export class WorldSceneController {
     this.annotationGroup = new THREE.Group();
     this.root.add(this.annotationGroup);
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    this.scene.add(ambientLight);
-
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight1.position.set(6, 14, 5);
-    this.scene.add(dirLight1);
-
-    const dirLight2 = new THREE.DirectionalLight(hex(this.palette.textSecondary), 0.4);
-    dirLight2.position.set(-6, -8, -5);
-    this.scene.add(dirLight2);
-
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
 
@@ -401,6 +392,9 @@ export class WorldSceneController {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
+
+    // Lighting (VW01) — after the renderer exists
+    this.lighting = installLighting(this.renderer, this.scene);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -738,6 +732,14 @@ export class WorldSceneController {
     this.root.updateMatrixWorld(true);
 
     this.rebuildScene();
+
+    // Re-apply lighting for the new world's bounds and current mode (VW01).
+    if (this.lighting && this.world) {
+      const box = new THREE.Box3().setFromObject(this.root);
+      if (!box.isEmpty()) {
+        this.lighting.apply(presetFor(this.renderMode), box);
+      }
+    }
   }
 
   private disposePointLayer() {
@@ -1034,7 +1036,7 @@ export class WorldSceneController {
 
         const mesh = new THREE.Mesh(
           new THREE.BoxGeometry(size[0], size[1], size[2]),
-          new THREE.MeshLambertMaterial({
+          new THREE.MeshStandardMaterial({
             color: renderColor,
             transparent: true,
             opacity: baseOpacity,
@@ -1165,7 +1167,7 @@ export class WorldSceneController {
 
       this.layers.mesh = new THREE.Mesh(
         geo,
-        new THREE.MeshLambertMaterial({
+        new THREE.MeshStandardMaterial({
           color: 0x8fb8d8,
           side: THREE.DoubleSide,
           transparent: true,
@@ -1257,20 +1259,38 @@ export class WorldSceneController {
     return null;
   }
 
-  private shellMaterial(part: ShellPart): THREE.MeshLambertMaterial {
+  private shellMaterial(part: ShellPart): THREE.MeshStandardMaterial {
     // Textured only once its atlas is actually loaded; until then / on failure the honest flat (striped) fallback shows.
     const atlas = part.texture && this.renderMode !== "confidence" ? this.atlasFor(part) : null;
     const m = partMaterial(atlas ? part : { ...part, texture: undefined }, this.renderMode, this.palette.conf);
+    const sp = surfaceParams(part.kind);
+    if (this.renderMode === "clay") {
+      return new THREE.MeshStandardMaterial({
+        color: 0xcccccc, side: THREE.DoubleSide, transparent: false, opacity: 1,
+        roughness: 1, metalness: 0,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      });
+    }
+    if (this.renderMode === "xray") {
+      return new THREE.MeshStandardMaterial({
+        color: new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear(),
+        side: THREE.DoubleSide, transparent: true, opacity: 0.25,
+        roughness: sp.roughness, metalness: sp.metalness,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      });
+    }
     if (atlas) {
       // alpha=0 atlas texels are unobserved: they stay transparent (alphaTest), never inpainted or tinted
-      return new THREE.MeshLambertMaterial({
+      return new THREE.MeshStandardMaterial({
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
+        roughness: sp.roughness, metalness: sp.metalness,
         polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       });
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
-    const mat = new THREE.MeshLambertMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
+      roughness: sp.roughness, metalness: sp.metalness,
       depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
     if (m.hatch) {
@@ -1408,7 +1428,7 @@ export class WorldSceneController {
       geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
       geo.computeVertexNormals();
       const opacity = tier === "normal" ? 1 : tier === "imported" ? 0.85 : 0.5;
-      b.solid = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+      b.solid = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
         vertexColors: true, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: tier !== "generated",
         polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       }));
@@ -1558,6 +1578,14 @@ export class WorldSceneController {
     this.refreshShellVisibility();
     this.refreshDimensions();
     this.applyOutdoorMode();
+
+    // Re-apply lighting for the current mode (VW01).
+    if (this.lighting) {
+      const box = new THREE.Box3().setFromObject(this.root);
+      if (!box.isEmpty()) {
+        this.lighting.apply(presetFor(this.renderMode), box);
+      }
+    }
   }
 
   /** Mode visibility x explicit hides x cutaway (a selected entity is always revealed, even a cut-away wall). */
@@ -1941,7 +1969,7 @@ export class WorldSceneController {
     // Update uncertainty shaders if uncertainty toggle changed
     if (layers.uncertainty !== undefined) {
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const conf = mesh.userData.confidence;
         if (this.layerVisibility.uncertainty && typeof conf === "number") {
           const hue = conf * 0.33;
@@ -1962,7 +1990,7 @@ export class WorldSceneController {
   public setBandOverlay(bands: Record<string, string> | null) {
     const BAND_COLORS: Record<string, number> = { good: 0x2ecc71, fair: 0xf5a623, weak: 0xe74c3c, unknown: 0x8a8fa3 };
     for (const [id, mesh] of this.entityMeshes) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const band = bands?.[id];
       const hex = band && band in BAND_COLORS ? BAND_COLORS[band] : mesh.userData.baseColor;
       mat.color.setHex(hex);
@@ -2066,7 +2094,7 @@ export class WorldSceneController {
         mesh.userData.entityType === "room" ||
         mesh.userData.entityType === "corridor" ||
         mesh.userData.entityType === "space";
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
 
       const matchesLevel = this.isEntityOnActiveLevel(eid);
 
@@ -2534,7 +2562,7 @@ export class WorldSceneController {
     }
 
     if (previewType) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const newColor = TYPE_COLORS[previewType.toLowerCase()] || TYPE_COLORS.default;
       mat.color.setHex(newColor);
       mat.emissive.setHex(newColor);
@@ -2553,7 +2581,7 @@ export class WorldSceneController {
     if (this.previewCorrection) {
       const mesh = this.entityMeshes.get(this.previewCorrection.entityId);
       if (mesh) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         const isSel = this.previewCorrection.entityId === this.selectedEntityId;
         mat.color.setHex(mesh.userData.baseColor);
         mat.emissive.setHex(isSel ? 0x00e5ff : 0x000000);
@@ -2571,7 +2599,7 @@ export class WorldSceneController {
 
   public applyEntityFilter(matchingIds: Set<string> | null) {
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const conf = renderWeightFor(mesh.userData.confidence);
       const isOversized = mesh.userData.isOversized;
       const outlierScale = isOversized ? 0.25 : 1.0;
@@ -2602,7 +2630,7 @@ export class WorldSceneController {
     if (!changes || changes.length === 0) {
       this.temporalChanges = null;
       for (const mesh of this.entityMeshes.values()) {
-        const mat = mesh.material as THREE.MeshLambertMaterial;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mesh.userData.baseColor) {
           mat.color.set(mesh.userData.baseColor);
         }
@@ -2631,7 +2659,7 @@ export class WorldSceneController {
     if (!this.temporalChanges) return;
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const change = this.temporalChanges.get(eid);
 
       if (!change) {
@@ -2687,7 +2715,7 @@ export class WorldSceneController {
       const isAdded = cl.change_kind === "added";
       const hexCol = isAdded ? 0x10b981 : 0xf43f5e;
 
-      const mat = new THREE.MeshLambertMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: hexCol,
         transparent: true,
         opacity: 0.3,
@@ -2751,7 +2779,7 @@ export class WorldSceneController {
       const hexCol = colorToken.hex;
 
       const sphereGeo = new THREE.SphereGeometry(isSel ? 0.22 : 0.15, 16, 16);
-      const sphereMat = new THREE.MeshLambertMaterial({
+      const sphereMat = new THREE.MeshStandardMaterial({
         color: hexCol,
         emissive: new THREE.Color(hexCol),
         emissiveIntensity: isSel ? 0.8 : 0.4,
@@ -2944,7 +2972,7 @@ export class WorldSceneController {
     this.clearSelectionOutlines();
 
     for (const [eid, mesh] of this.entityMeshes.entries()) {
-      const mat = mesh.material as THREE.MeshLambertMaterial;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
       const isSel = this.selectedEntityIds.has(eid);
       mat.emissive = new THREE.Color(isSel ? hex(this.palette.accent) : 0x000000);
       mat.emissiveIntensity = isSel ? 0.6 : 0;
@@ -3595,6 +3623,10 @@ export class WorldSceneController {
     this.disposeSplats();
     this.controls.dispose();
     this.renderer.dispose();
+    if (this.lighting) {
+      this.lighting.dispose();
+      this.lighting = null;
+    }
     if (this.renderer.domElement.parentElement) {
       this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
     }

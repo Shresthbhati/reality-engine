@@ -9,7 +9,14 @@ from __future__ import annotations
 import numpy as np
 
 from perception.materials.surface_appearance import (
-    PlanarSurface, SurfaceView, _finish_surface, _fit_gains, _observe_surface, _plane_frame, _texel_grid, srgb_to_linear,
+    PlanarSurface,
+    SurfaceView,
+    _finish_surface,
+    _fit_gains,
+    _observe_surface,
+    _plane_frame,
+    _texel_grid,
+    srgb_to_linear,
 )
 from world_ir.geometry_data import MeshData
 

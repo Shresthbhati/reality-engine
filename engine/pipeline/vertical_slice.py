@@ -67,6 +67,7 @@ from reconstruction.scale import (
 
 if TYPE_CHECKING:
     import numpy as np
+
     from reconstruction.backend.interface import ReconstructionResult
     from reconstruction.frame import FrameCanonicalization
     from reconstruction.orchestrator import ReconstructionRun

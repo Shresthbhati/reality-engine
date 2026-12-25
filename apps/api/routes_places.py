@@ -24,7 +24,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.auth import AuthContext, get_auth_context
 from apps.api.db import database_url, get_db
-from apps.api.models import BoundarySourceRow, PlaceRelationRow, PlaceRow, Site, SiteAnchor, SitePlacement, World
+from apps.api.models import (
+    BoundarySourceRow,
+    PlaceRelationRow,
+    PlaceRow,
+    Site,
+    SiteAnchor,
+    SitePlacement,
+    World,
+)
 from apps.api.tenancy import assert_visible, visible
 from apps.api.worldstore_service import worldstore_root
 from geo import boundaries

@@ -211,7 +211,7 @@ class WorldIR:
     observations: dict[str, Observation] = field(default_factory=dict)
     global_provenance: Provenance = Provenance.UNKNOWN
     # None = not measured. A world with no measured confidence must not read as 0.5 confident.
-    global_confidence: Optional[float] = None
+    global_confidence: float | None = None
     global_uncertainty: Uncertainty = field(default_factory=Uncertainty)
 
     # Metadata

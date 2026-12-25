@@ -395,9 +395,9 @@ async def render_world_view(
     version: Optional[str] = None,
     width: int = 1280,
     height: int = 720,
-    eye: Optional[str] = None,
-    look_at: Optional[str] = None,
-    fov: Optional[float] = None,
+    eye: str | None = None,
+    look_at: str | None = None,
+    fov: float | None = None,
     db: AsyncSession = Depends(get_db),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Response:

@@ -312,7 +312,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
             r = p["rect"]
             sx0, sx1 = int(r.offset_m / 0.25), max(int(r.offset_m / 0.25) + 1, int(np.ceil((r.offset_m + r.width_m) / 0.25)))
             sy0, sy1 = int(r.sill_m / 0.25), max(int(r.sill_m / 0.25) + 1, int(np.ceil((r.sill_m + r.height_m) / 0.25)))
-            if w.arc is None:
+            if grid is not None:
                 cells = grid[sy0:sy1, sx0:sx1]
             else:       # view the flat piece spanning the opening's two ends
                 p0, p1 = (_along(_outline(w), x / L) for x in (r.offset_m, r.offset_m + r.width_m))

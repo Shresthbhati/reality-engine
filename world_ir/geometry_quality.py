@@ -18,7 +18,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Tuple
 
-from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData, payload_is_observations
+from world_ir.geometry_data import (
+    _MAGIC,
+    _MESH_MAGIC,
+    MeshData,
+    PointCloudData,
+    payload_is_observations,
+)
 from world_ir.schema_v1 import Geometry
 
 Issue = Tuple[str, str, str]  # (severity "error"|"warning", code, message)

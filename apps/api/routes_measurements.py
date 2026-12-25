@@ -39,7 +39,7 @@ class MeasurementIn(BaseModel):
     verified_value: float | None = None
 
 
-def _row(m: WorldMeasurement, scale_dimension_state: str | None = None) -> dict:
+def _row(m: WorldMeasurement, scale_dimension_state: str | None = None, scale_rel: float | None = None) -> dict:
     scale_state = m.scale_state
     verified = m.verified_value is not None
     requested = m.state or ("VERIFIED" if verified else "RECONSTRUCTED" if scale_state == "unknown" else "MEASURED")
@@ -47,7 +47,7 @@ def _row(m: WorldMeasurement, scale_dimension_state: str | None = None) -> dict:
         m.verified_value if verified else m.value,
         state=requested, basis=("tape measurement confirmed by user" if verified else m.method),
         scale_state=scale_state, scale_dimension_state=None if verified else scale_dimension_state,
-        uncertainty_m=None if verified else m.uncertainty, kind=m.kind)
+        uncertainty_m=None if verified else m.uncertainty, kind=m.kind, scale_rel=scale_rel)
     return {
         # D1: the shared dimension shape; the flat keys below stay for existing consumers.
         "dimension": dim,
@@ -68,16 +68,32 @@ def _row(m: WorldMeasurement, scale_dimension_state: str | None = None) -> dict:
     }
 
 
-async def _scale_dimension_state(db: AsyncSession, world_id: str) -> str | None:
-    """metadata.scale.dimension_state of the world's current version (ESTIMATED after an accepted prior); None if
-    the world has no readable version -- then there is no cap to apply."""
+async def _world_head(db: AsyncSession, world_id: str):
+    """The world's current version, or None if it has no readable one (then there is nothing to check or cap)."""
     from apps.api.routes_worlds import _load_world_or_409, _version_row
 
     try:
-        scale = ((_load_world_or_409(await _version_row(db, world_id, None)).metadata or {}).get("scale") or {})
+        return _load_world_or_409(await _version_row(db, world_id, None))
     except HTTPException:
         return None
-    return scale.get("dimension_state")
+
+
+async def _scale_dimension_state(db: AsyncSession, world_id: str) -> str | None:
+    """metadata.scale.dimension_state of the world's current version (ESTIMATED after an accepted prior)."""
+    head = await _world_head(db, world_id)
+    return (((head.metadata or {}) if head else {}).get("scale") or {}).get("dimension_state")
+
+
+def _require_scale_source(head, requested: str) -> None:
+    """A client's "metric" / "authored" claim needs the world itself to back it: a metric scale record, or (authored)
+    geometry that is entirely GENERATED. Otherwise the value would be stored as metres with no scale source."""
+    if head is None or requested == "unknown" or measure.scale_state_of(head.metadata) == "metric":
+        return
+    entities = list(head.entities.values())
+    if requested == "authored" and entities and all(
+            str(getattr(e.provenance, "value", e.provenance)).upper() == "GENERATED" for e in entities):
+        return
+    raise HTTPException(422, f"this world has no metric scale source; scale_state {requested!r} is refused (use 'unknown')")
 
 
 async def _require_world(db: AsyncSession, world_id: str) -> World:
@@ -91,13 +107,15 @@ async def _require_world(db: AsyncSession, world_id: str) -> World:
 async def list_measurements(world_id: str, db: AsyncSession = Depends(get_db)) -> list[dict]:
     await _require_world(db, world_id)
     cap = await _scale_dimension_state(db, world_id)
+    head = await _world_head(db, world_id)
+    rel = measure.scale_sigma_rel(head.metadata if head else None)
     res = await db.execute(
         select(WorldMeasurement)
         .where(WorldMeasurement.world_id == world_id)
         .order_by(WorldMeasurement.created_at, WorldMeasurement.id)
         .limit(MAX_PER_WORLD)
     )
-    return [_row(m, cap) for m in res.scalars()]
+    return [_row(m, cap, rel) for m in res.scalars()]
 
 
 @measurements.post("", status_code=201)
@@ -139,7 +157,10 @@ async def create_measurement(
             raise HTTPException(422, "a tape-verified value needs a length kind in a metric or authored world")
         if not math.isfinite(verified) or (verified <= 0 and body.kind != "elevation_difference"):
             raise HTTPException(422, "verified_value must be a finite positive number")
+    head = await _world_head(db, world_id)
+    _require_scale_source(head, body.scale_state)
     cap = await _scale_dimension_state(db, world_id)
+    rel = measure.scale_sigma_rel(head.metadata if head else None)
     state = "VERIFIED" if verified is not None else measure.effective_state(
         "RECONSTRUCTED" if body.scale_state == "unknown" else "MEASURED", body.scale_state, cap)
 
@@ -167,7 +188,7 @@ async def create_measurement(
     db.add(m)
     await db.commit()
     await db.refresh(m)
-    return _row(m, cap)
+    return _row(m, cap, rel)
 
 
 @measurements.delete("/{measurement_id}")

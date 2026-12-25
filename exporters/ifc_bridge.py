@@ -764,6 +764,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
 
     _sb = scale_block(world)
     project.Description = (f"scale_kind={_sb['scale_kind']}; units={_sb['units']}; physically_measured={_sb['physically_measured']}; "
+                           f"scale_sigma_rel={_sb['scale_sigma_rel']}; "
                            f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else "")) + f"; {_METRE_MARKER}"
     model_ctx = ifc_api.run("context.add_context", model,
                             context_type="Model")

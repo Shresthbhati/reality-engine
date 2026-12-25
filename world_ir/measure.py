@@ -200,6 +200,19 @@ def effective_state(requested: str, scale_state: str, scale_dimension_state: str
     return requested
 
 
+def scale_sigma_rel(world_metadata: Any) -> float | None:
+    """Relative 1-sigma of the world's metric scale from its recorded calibration; None when the scale is not metric or
+    no sigma was estimated (a single known length, a device-depth scale). Never a default."""
+    if scale_state_of(world_metadata) != "metric":
+        return None
+    cal = world_metadata["scale"].get("calibration") or {}
+    sigma, scale = cal.get("scale_sigma"), cal.get("scale_m_per_gauge")
+    if not isinstance(sigma, (int, float)) or not isinstance(scale, (int, float)):
+        return None
+    rel = sigma / scale if scale > 0 else -1.0
+    return float(rel) if math.isfinite(rel) and rel >= 0 else None
+
+
 def make_dimension(
     value: float,
     *,
@@ -209,17 +222,22 @@ def make_dimension(
     scale_dimension_state: str | None = None,
     uncertainty_m: float | None = None,
     kind: str = "distance",
+    scale_rel: float | None = None,
 ) -> dict:
     """The one dimension shape: {value, unit, state, basis, uncertainty_m}.
 
     ``unit`` is "m"/"m2" only for a metric/authored world, else "model_units"/"model_units2" (never metres for a
     RELATIVE world). ``state`` is capped by ``effective_state``. ``uncertainty_m`` stays None unless the data supplied one
-    (it is in the dimension's own unit; the name is the plan's).
+    (it is in the dimension's own unit; the name is the plan's). ``scale_rel`` (``scale_sigma_rel``) adds the scale's own
+    error in quadrature, twice for an area; a tape-VERIFIED value does not depend on the scale and takes none.
     """
     if not math.isfinite(value):
         raise MeasureError("a dimension value must be finite")
     if uncertainty_m is not None and (not math.isfinite(uncertainty_m) or uncertainty_m < 0):
         raise MeasureError("uncertainty must be a finite number >= 0 (or omitted)")
+    if scale_rel is not None and scale_state == "metric" and state != "VERIFIED" and kind != "angle":
+        term = abs(value) * scale_rel * (2 if kind in AREA_KINDS else 1)
+        uncertainty_m = math.hypot(uncertainty_m or 0.0, term)
     return {
         "value": float(value),
         "unit": unit_for(kind, scale_state),
@@ -239,7 +257,7 @@ def dimension_from_metadata(value: float, world_metadata: Any, *, state: str, ba
     scale = (world_metadata or {}).get("scale") if isinstance(world_metadata, dict) else None
     return make_dimension(value, state=state, basis=basis, scale_state=scale_state_of(world_metadata),
                           scale_dimension_state=(scale or {}).get("dimension_state"),
-                          uncertainty_m=uncertainty_m, kind=kind)
+                          uncertainty_m=uncertainty_m, kind=kind, scale_rel=scale_sigma_rel(world_metadata))
 
 
 #: which dimension state a property of an entity with this provenance can honestly claim

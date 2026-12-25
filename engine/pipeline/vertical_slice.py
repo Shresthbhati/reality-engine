@@ -1181,17 +1181,38 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
         fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
     )
 
-    try:
-        model_name = str(options.depth_model or "").lower()
-        if "depth_anything" in model_name:
-            from perception.depth.depth_anything_backend import DepthAnythingV2Backend
-            backend = DepthAnythingV2Backend()
-        else:
-            from perception.depth.midAS_backend import MiDaSDepthBackend
-            backend = MiDaSDepthBackend(model_type=options.depth_model)
-        from engine.core.device import unloading
-        with unloading(backend):
-            depth_maps = backend.estimate_depth(list(evidence_items))
+        try:
+            model_name = str(options.depth_model or "").lower()
+            if "depth_anything" in model_name:
+                from perception.depth.depth_anything_backend import DepthAnythingV2Backend
+                backend = DepthAnythingV2Backend()
+            else:
+                from perception.depth.midAS_backend import MiDaSDepthBackend
+                backend = MiDaSDepthBackend(model_type=options.depth_model)
+            from engine.core.device import (
+                gpu_memory_used_mb,
+                release_vram,
+                select_device,
+                unloading,
+            )
+            # Budget check before the model occupies VRAM: refuse honestly instead of
+            # letting the 6 GB card OOM mid-pipeline.
+            from perception.model_registry import get as _get_model_spec
+            _spec = _get_model_spec("midas_dpt_hybrid")
+            _min_free = int(_spec.measured_vram_mb) if _spec else 1200
+            dev = select_device(min_free_vram_mb=_min_free)
+            if dev.device != "cuda":
+                return {
+                    "status": "skipped",
+                    "note": f"depth skipped: insufficient free VRAM for {options.depth_model} "
+                            f"({dev.reason})",
+                    "model": options.depth_model,
+                }
+            gpu_before = gpu_memory_used_mb()
+            with unloading(backend):
+                depth_maps = backend.estimate_depth(list(evidence_items))
+            gpu_after = gpu_memory_used_mb()
+            release_vram()
     except Exception as exc:  # noqa: BLE001 -- model/dep failures are a skip, not a crash
         return {
             "status": "skipped",
@@ -1230,6 +1251,9 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
         "dense_points_with_colour": sum(1 for p in dense if p.color is not None),
         "stride": options.depth_stride,
         "residual_median_m": median_residual,
+        "peak_gpu_mb": round(max(gpu_before, gpu_after), 1),
+        "gpu_before_mb": round(gpu_before, 1),
+        "gpu_after_mb": round(gpu_after, 1),
         "alignments": [a.to_dict() for a in alignments],
         "note": (
             "relative monocular depth metricized per-view against the SfM "
@@ -1484,7 +1508,19 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
 
     depth_by_id = {dm.evidence_id: dm for dm in metric_depth_maps}
     grounded = options.perception_model == "grounded"
+    _model_name = "grounding_dino_tiny" if grounded else "maskrcnn_resnet50_fpn"
     try:
+        from perception.model_registry import get as _get_model_spec
+        _pspec = _get_model_spec(_model_name)
+        _pmin_free = int(_spec.measured_vram_mb) if _spec and _spec.measured_vram_mb else (2048 if grounded else 900)
+        dev = select_device(min_free_vram_mb=_pmin_free)
+        if dev.device != "cuda":
+            return {
+                **skip,
+                "note": f"perception skipped: insufficient free VRAM for {_model_name} "
+                        f"({dev.reason})",
+                "model": _model_name,
+            }
         if grounded:
             # open-vocabulary scene objects (sofa, coffee table, TV stand, rug, plant ...): COCO has no such classes
             from perception.detection.grounded_scene import GroundedSceneSegmenter
@@ -1492,7 +1528,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         else:
             detector = MaskRCNNDetector(score_threshold=options.detection_score_threshold)
     except Exception as exc:  # noqa: BLE001 -- model unavailability is a skip
-        return {**skip, "note": f"detector unavailable: {exc}", "model": options.perception_model}
+        return {**skip, "note": f"detector unavailable: {exc}", "model": _model_name}
 
     # Registered-camera lookup: only poses COLMAP actually registered can
     # lift anything (unregistered views have no pose -- lifting there would
@@ -1502,9 +1538,17 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     intrinsics = CameraIntrinsics(fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height)
 
     try:
-        from engine.core.device import unloading
+        from engine.core.device import (
+            gpu_memory_used_mb,
+            release_vram,
+            select_device,
+            unloading,
+        )
+        gpu_before = gpu_memory_used_mb()
         with unloading(detector):
             seg_results = detector.segment(list(evidence_items))
+        gpu_after = gpu_memory_used_mb()
+        release_vram()
     except Exception as exc:  # noqa: BLE001
         log.warning("perception segmentation failed (objects skipped)", exc_info=True)   # the note alone hid the cause
         return {**skip, "note": f"segmentation failed: {exc}"}
@@ -1671,7 +1715,9 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     return {
         "status": "ran",
         "model": options.perception_model,
-        **({"small_fittings": small_fittings} if small_fittings is not None else {}),
+        "peak_gpu_mb": round(max(gpu_before, gpu_after), 1),
+        "gpu_before_mb": round(gpu_before, 1),
+        "gpu_after_mb": round(gpu_after, 1),
         # what the detector+SAM 2 found in each photograph, as boxes a reviewer can correct (benchmarks/annotation_review.py)
         "detections_2d": detections_2d,
         **({"second_opinion": second_opinion} if second_opinion is not None else {}),

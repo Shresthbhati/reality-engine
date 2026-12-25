@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
+from engine.core.device import release_vram
 
 
 @dataclass

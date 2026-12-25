@@ -59,7 +59,7 @@ import struct
 from typing import TYPE_CHECKING, Optional
 
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.geometry_data import PointCloudData
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import GeometryType
 
 from exporters.report import ExportReport, content_hash
@@ -113,7 +113,7 @@ def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> O
     resolvable real data (no store, no data_uri, or the store doesn't
     have this artifact) -- never fabricated, the caller falls back to
     the placeholder/AABB cube. Mirrors exporters/gltf/exporter.py."""
-    if artifact_store is None or not geometry.data_uri:
+    if artifact_store is None or not geometry.data_uri or payload_is_observations(geometry):
         return None
     try:
         payload = artifact_store.get(geometry.data_uri)
@@ -213,7 +213,10 @@ def export_to_blender_script(world: "WorldIR", artifact_store: Optional[Artifact
                 lines.append(f"obj.location = ({pos['x']}, {pos['y']}, {pos['z']})")
             else:
                 dims = _dimensions(geom)
-                lines.append(f"bpy.ops.mesh.primitive_cube_add(size=1.0, location=({pos['x']}, {pos['y']}, {pos['z']}))")
+                lo, hi = geom.bounds_min, geom.bounds_max  # world space
+                at = (pos["x"], pos["y"], pos["z"]) if lo is None or hi is None else (
+                    (lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0)
+                lines.append(f"bpy.ops.mesh.primitive_cube_add(size=1.0, location=({at[0]}, {at[1]}, {at[2]}))")
                 lines.append("obj = bpy.context.active_object")
                 lines.append(f"obj.name = {_py_str(obj_name)}")
                 lines.append(f"obj.dimensions = ({dims[0]}, {dims[1]}, {dims[2]})")

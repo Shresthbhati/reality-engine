@@ -171,6 +171,8 @@
   --color-surface: var(--bg-surface);
   --color-elevated: var(--bg-elevated);
   --color-hover: var(--bg-hover);
+  --color-panel: var(--bg-elevated);
+  --color-border: var(--border);
   --color-line: var(--border);
   --color-line-subtle: var(--border-subtle);
   --color-line-strong: var(--border-strong);

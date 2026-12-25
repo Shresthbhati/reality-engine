@@ -2,7 +2,9 @@
 
 The implementation spec for the engine. `RELEASE.md` says *what* ships in December; this file says *how to build it*, precisely enough that an implementer does not choose data structures or algorithms — they are chosen here.
 
-Baseline: `chore/december-release` @ `04362f72` (on top of `main` @ `3ceb60b5`). Every symbol named below was read in the source on 2026-11-15.
+Baselines: sections 0–8 were checked against the source on 2026-11-15, sections 9–19 on 2026-12-23, and sections 0A, 0B, 9.7 and 17c on 2026-12-25 (`integration/product`).
+
+**Where to start.** What the app promises: 0A. What is finished and what is not: 0B and 9.7. A task to do: its card in sections 10–17c. Rules while doing it: 9.2.
 
 ## 0. The goal, and what is honest about it
 
@@ -16,6 +18,201 @@ Baseline: `chore/december-release` @ `04362f72` (on top of `main` @ `3ceb60b5`).
 1. A thing the engine did not see is `UNKNOWN`, never a guess shown as fact. A closed drawer has unknown contents.
 2. One physical object = one entity, however many photos show it. A detection is an *observation*, never an entity.
 3. No model with a non-commercial or undeclared licence in the default path (`perception.model_registry.assert_production_licences`).
+
+## 0A. The application contract
+
+What every part of the app promises, whoever builds it. Read this before any card. It binds to the detailed contracts instead of repeating them: `docs/integration/CONTRACT_REGISTRY.md` (C1–C12), `docs/integration/CANONICAL_EXECUTION_PATH.md` (each stage), `docs/blueprint/11_WORLDIR_CONTRACT.md` and `docs/engineering/DESIGN_DECISIONS.md`. Where a document and the code disagree, the code is what runs: fix the document in the same change. `tests/test_build_spec.py` fails when this section names a file, test or card that does not exist.
+
+### 0A.1 The product and its parts
+
+**User.** A small architecture or interior firm. **Promise.** Photos in; an editable, honest model out; exported to the tools they already use. What ships is decided only in `RELEASE.md`.
+
+| Part | Owns | Code | Must not |
+|---|---|---|---|
+| Studio | What the user sees and does. No facts of its own | `frontend/src` | Compute or invent a value the API did not send |
+| API | Requests, access, jobs, database rows | `apps/api` | Load a model or run reconstruction itself |
+| Worker | Running a job to one honest end state | `apps/api/jobs.py`, `apps/api/worker.py` | Report success without a checked result |
+| Evidence | Reading files and saying what they are | `evidence` | Guess a missing fact (place, time, accuracy) |
+| Reconstruction | Cameras, scale, points, surfaces | `reconstruction` | Write to a world |
+| Perception | What is seen in each photo, with doubt | `perception` | Create a final object from one detection |
+| Pipeline | Order of stages, checkpoints, compiling a world | `engine/pipeline`, `engine/compiler` | Know about HTTP or users |
+| World model | The one description of a place | `world_ir` | Depend on models or on the API |
+| World store | Saved versions, never changed afterwards | `worldstore` | Overwrite or repair a version silently |
+| Places | Borders, terrain, map context | `geo`, `world_ir/places.py` | Mix licensed map data into a user's world |
+| Exporters | Turning one saved version into a file | `exporters` | Add a fact the version does not hold |
+| AI agent access | The same actions as a person, through the API | `apps/mcp` | Skip the API's checks |
+
+Who may import whom is a test, not advice: `tests/test_import_boundaries.py`.
+
+### 0A.2 One home for each fact
+
+| Fact | Its only home | Others hold |
+|---|---|---|
+| Content of a world version | World store | A row that points to it |
+| Which version is current | `worlds.current_version_id` in the database | Nothing. Moved only by `commit_version` and `rollback_head` in `apps/api/worldstore_service.py` |
+| Bytes of a photo, mesh, texture or export | Artifact store, named by sha256 | The `sha256://` address |
+| State of a job | The `jobs` row | The Studio's copy, refreshed from the API |
+| Position on Earth | The world's or site's anchor | A map pin made from it |
+| Which models may run | `perception/model_registry.py` | Views of it (EN01) |
+| What an object class means | `config/ontology.yaml` | Shims that read it |
+
+A second copy that can disagree is a defect, even while both agree.
+
+### 0A.3 What we say about certainty
+
+`Provenance` in `world_ir/schema_v1.py` is the only list: `OBSERVED`, `RECONSTRUCTED`, `ESTIMATED`, `INFERRED`, `GENERATED`, `UNKNOWN`, `CONFLICT`.
+
+1. Every entity, geometry, relation and measurement carries one.
+2. It never improves on its own. `GENERATED` stays generated through edits, versions and exports.
+3. Confidence is a number only when something measured it. Otherwise it is empty, and the screen says "unknown". Never 0.5, never 1.0.
+4. A detector's score is not accuracy. Accuracy needs a tape or laser measurement (QA02).
+5. Two sources disagree → `CONFLICT` with both kept. No averaging to hide it.
+6. "Not seen" and "seen to be gone" are different and are stored differently.
+
+### 0A.4 Coordinates and units
+
+| Rule | Detail |
+|---|---|
+| World frame | Right-handed, +Y up, metres when the scale is known |
+| Stored geometry | Already in world coordinates. No reader or exporter adds the entity's position again |
+| Entity position | Centre of its box. Catalogue items (`geom-cat-…`): centre of the base |
+| Scale | From a measured distance, or one the user confirmed. Without it the world is relative, and no screen, tool or file says metres |
+| Site frame | x east, z south; angles clockwise seen from above |
+| Earth | WGS84 latitude and longitude, with accuracy when known. Distances and areas on Earth are calculated with `pyproj`, never in degrees |
+| Z-up formats (IFC, CAD) | Turned once, at export |
+
+A value that crosses a boundary without a frame and a unit is refused, not assumed. Tests: `tests/test_export_placement.py`, `tests/test_osm_context.py`.
+
+### 0A.5 Evidence in
+
+```
+file → limits and type from its first bytes → sha256 → same bytes seen before? reuse → facts read (EXIF, GPS, size, blur)
+     → stored, never altered → usable, or rejected with a reason the user can act on
+```
+
+| Input | Through the app today | Notes |
+|---|---|---|
+| JPEG, PNG, HEIC photos | Yes | The 1.0 path |
+| Video | Accepted and stored | Not on the 1.0 reconstruction path (`RELEASE.md`) |
+| Point clouds, meshes | Accepted and stored | Read by `evidence/importers.py` |
+| GPX, NMEA tracks | Yes | Suggest a position; the user confirms |
+| Elevation tile, borders | Import scripts | Missing heights stay missing |
+
+A rejected file never fails the others. Folder and sub-folder names never decide what a photo shows.
+
+### 0A.6 Jobs: what the words mean
+
+```
+queued → running → succeeded | partial | failed | cancelled
+            └→ queued again (worker lost or a passing error, up to max_attempts)
+```
+
+| State | True only when |
+|---|---|
+| `succeeded` | A new version exists, the store has re-read and checked it, and nothing required was left out |
+| `partial` | The same, but something optional failed or some photos were not placed. The reasons are listed |
+| `failed` | No version was adopted. The previous version is untouched. The error names the stage |
+| `cancelled` | The user stopped it. A version already adopted stays |
+
+- Only the worker that holds the lease may write the result. A worker that lost it writes nothing.
+- A finished state never changes. Progress comes from finished stages, never from a timer.
+- A retry resumes from checked checkpoints; a damaged checkpoint counts as missing.
+
+Tests: `tests/test_durable_job_queue.py`, `tests/test_stage_resume.py`, `tests/test_cancellation_e2e.py`, `tests/integration/test_reliability_journey.py`.
+
+### 0A.7 Engines
+
+An engine is a replaceable tool behind `engine/multiengine/contract.py`. It says what it can do (`EngineSpec`), whether it can run now and why not (`Availability`), and returns observations with a run record (`EngineRun`: status, device, memory, attempts, rejected predictions).
+
+1. It returns observations. It never writes a world.
+2. Unavailable is an answer with a reason, not a silent skip. A weaker engine never takes over without a record.
+3. It runs by default only if code **and** weights allow commercial use and the weights match a recorded hash.
+4. Its place in the default path is earned on measured rooms, not by reputation (section 18).
+5. One GPU job at a time on the 6 GB card.
+
+### 0A.8 World versions
+
+1. A saved version never changes. An edit, a correction, a second visit or an undo makes a new one with a parent.
+2. Order of a save: note the intent → write the version → read it back and check it → move the pointer and add the row in one database transaction → clear the note. A crash at any step leaves the old version current, and the next start tidies up.
+3. The pointer moves only if it still holds the version the caller started from. Otherwise the caller gets 409 and nothing is lost.
+4. Sending the same content twice makes one version.
+5. `validate_world_ir` runs before saving. Broken references, damaged files and impossible numbers block the save. Gaps in knowledge do not; they are recorded.
+6. A damaged version is set aside and reported, never repaired by guessing.
+
+Tests: `tests/test_concurrent_version.py`, `tests/test_worldstore_concurrency.py`, `tests/test_commit_validation_contract.py`.
+
+### 0A.9 API
+
+| Topic | Rule |
+|---|---|
+| Shape | JSON over `/api`, described by the generated OpenAPI file. Studio, desktop and the AI agent server use the same routes |
+| Wrong input | 400 or 422, naming the field |
+| Not signed in / not allowed | 401 / 403 |
+| Someone else's item | 404, so its existence is not revealed |
+| Someone changed it first | 409, with the current version |
+| Too large / wrong type / file gone | 413 / 415 / 410 |
+| Our fault | 500 with no internals. The `X-Request-ID` header matches the log line |
+| Long work | Returns a job at once. No request waits for reconstruction |
+| Changing the API | Add fields freely. Removing or changing the meaning of one needs all three clients changed together. There is no version number in the path |
+
+Test: `tests/test_frontend_backend_contract.py`. Gap: errors carry text but no fixed code (CT03).
+
+### 0A.10 Safety, speed and seeing what happens
+
+**Safety.** All uploaded data is hostile: type from content, safe names, no paths outside the store, size limits, no XML entities. Tenants never see each other (`tests/test_tenant_adversarial.py`). No secret, token or full path in a reply or a log. Every rule in this paragraph has a test, or a card in section 17c.
+
+**Limits enforced today.** 300 files per request, 200 characters per name, 64 KB per free JSON field, 100 requests a second per client, 10 rounds or 120 seconds of refinement.
+
+**Speed.** The only measured figure is 10 photos through COLMAP in 79.5 s on the RTX 4050 (`RELEASE.md`). QA01 records time and memory per stage. From then on, a run that takes over 1.5 times its recorded time on the same photos is a defect. No other speed is claimed.
+
+**Seeing what happens.** Each job records per stage: state, time, peak memory, warnings, input hash. A user can always answer "what is it doing", "why did it fail" and "what do I do now" without reading a log.
+
+### 0A.11 What "done" means
+
+A card is done when all of these are true:
+
+1. Its named test failed first, then passed, and no test was weakened.
+2. It is reachable from the real app: a route, a screen or a tool, not only a function.
+3. It survives a restart, if it saves anything.
+4. Its failure is shown honestly, and tested.
+5. A screen was looked at in a browser at 1280 and 375 px, with keyboard, in both themes.
+6. Someone other than its author checked it, and it is merged into `integration/product` with the tests green.
+
+"The code exists", "the unit test passes" and "a user can do it" are three different claims. Only the third is done.
+
+## 0B. Requirement map
+
+One row per promise: where it lives, how far it is, what proves it, what is left. States are the ones in `docs/blueprint/README.md`: MISSING, FOUNDATION, PARTIAL, EXPERIMENTAL (works on test data), IMPLEMENTED (works through the real app, evidence incomplete), VERIFIED (repeatable proof through the real app), plus BLOCKED. Checked against `integration/product` on 2026-12-25.
+
+| # | Promise | Code | State | Proof | Left to do |
+|---|---|---|---|---|---|
+| R01 | Photos become a saved world | `engine/pipeline/progressive.py` | VERIFIED | `tests/integration/test_release_gate.py` | — |
+| R02 | A world survives a restart, a correction and an export | `apps/api/worldstore_service.py` | VERIFIED | `tests/test_golden_loop.py` | — |
+| R03 | Failure never looks like success | `apps/api/jobs.py` | VERIFIED | `tests/integration/test_reliability_journey.py` | — |
+| R04 | Two people cannot overwrite each other | `worldstore/store.py` | IMPLEMENTED | `tests/test_concurrent_version.py` | — |
+| R05 | Bad files are refused with a reason | `apps/api/routes_misc.py` | PARTIAL | `tests/test_local_import_security.py` | CT01, CT02 |
+| R06 | Photos of two places are not mixed | `reconstruction/scene_identity.py` | EXPERIMENTAL | `tests/test_scene_identity.py` | QA01 |
+| R07 | A second visit updates the world | `apps/api/routes_adoptions.py` | IMPLEMENTED | `tests/test_world_adoption_api.py` | CT04 |
+| R08 | No invented number anywhere | `world_ir/validation.py` | PARTIAL | `tests/test_no_invented_defaults.py` | CT05 |
+| R09 | Sizes are accurate to a stated error | `benchmarks/measured_rooms` | BLOCKED | `tests/test_measured_room_accuracy_report.py` | QA02 |
+| R10 | Every object in the photos is found once | `perception/entities` | PARTIAL | `tests/test_b03_unified_ontology.py` | QA01, QA02 |
+| R11 | Walls show the real photo, sharp | `perception/materials/surface_appearance.py` | EXPERIMENTAL | `tests/test_furniture_appearance_export.py` | QA01 |
+| R12 | Curves, columns and arches are real shapes | `perception/architecture/wall_slabs.py` | EXPERIMENTAL | `tests/test_curved_features.py` | GM03, QA01 |
+| R13 | The 3D view looks professional | `frontend/src/lib/viewport` | PARTIAL | `frontend/e2e/world.spec.ts` | VW01, VW07 |
+| R14 | The Studio is calm and usable on a phone | `frontend/src/components` | PARTIAL | `frontend/e2e/layout.spec.ts` | UI01, UI10 |
+| R15 | Edit by hand, with undo | `apps/api/routes_worlds_commands.py` | IMPLEMENTED | `tests/test_mcp_design_loop.py` | — |
+| R16 | An AI agent can do the same work | `apps/mcp/server.py` | EXPERIMENTAL | `tests/test_mcp_server.py` | MC05 |
+| R17 | The world sits at its real place | `geo/place_resolver.py` | EXPERIMENTAL | `tests/test_api_places.py` | PL05, PL07 |
+| R18 | Real ground height | `geo/terrain.py` | EXPERIMENTAL | `tests/test_terrain_elevation_import.py` | — |
+| R19 | IFC, DXF, PDF and GLB open elsewhere | `exporters` | IMPLEMENTED | `tests/test_ifc_bridge.py` | CT05 |
+| R20 | Only models we may sell run | `perception/model_registry.py` | IMPLEMENTED | `tests/test_model_licence_gate.py` | EN01 |
+| R21 | One photo to a 3D object, labelled generated | — | MISSING | — | EN02 |
+| R22 | Tenants are kept apart | `apps/api/tenancy.py` | IMPLEMENTED | `tests/test_tenant_adversarial.py` | — |
+| R23 | Backup and restore lose nothing | `apps/backup.py` | IMPLEMENTED | `tests/test_backup_durability.py` | — |
+
+Change a row only together with the test or run that proves it.
+
+**Final acceptance.** One person who has not seen the app takes a phone, photographs a room, and without help gets a model they can walk through, correct, place on the map and open in their own CAD program. Every number they see is measured, or marked as not measured. Until that has happened with a real person and a measured room, the product is not finished, whatever this table says.
 
 ## 1. How data moves (types at every hop)
 
@@ -496,6 +693,8 @@ Wave 3  GM01 > GM02 > GM03;  GM04 > TX06;  GM05           curves and real furnit
 Wave 4  MC01 > MC02 > MC03 > MC04;  MC05 (blocked)        AI agents drive it
 Wave 5  PL01 > PL02 > PL03 > PL04 > PL05;  PL06 > PL07;  PL08   room to country
 Wave 6  QA01  QA02  QA03  QA04                             proof
+Wave 7  EN01 > EN02;  GE01 > GE02;  GE03;  GE04            the wider vision, after Waves 0-5
+Wave 8  CT01  CT02  CT03  CT04  CT05  CT06                 contract gaps; CT01 and CT02 first
 ```
 Waves 1, 2 and 4 can run at the same time. Start Wave 3 when FX03 is settled, because it touches the same geometry code.
 
@@ -510,6 +709,20 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 | World with no metric scale | MCP and Studio say "relative", never metres | MC01 |
 | Room with a real 45° bay | Stays flat facets, not turned into a curve | GM01 |
 | GPS accuracy unknown, or point close to a border | Place is "uncertain" with candidates, not one confident answer | PL03 |
+
+### 9.7 Where the cards stand (2026-12-25)
+
+| State | Cards |
+|---|---|
+| Merged into `integration/product`, tests green | FX01–FX04, TX01–TX06, GM01, GM02, GM04, MC01–MC04, PL01–PL04, PL08, GE01, GE02, GE04 |
+| Written, in the merge queue | FX05, FX06, GM05 |
+| Merged, waiting for the owner's yes to delete old files | EN01 (FX05 step 5 waits for the same answer) |
+| Written on `build/SCREENS`, not yet looked at in a browser | VW01–VW07, UI01–UI10, GM03, PL05–PL07, GE03, and TX06's screen part |
+| Not run yet (needs the GPU or a browser) | QA01, QA03, QA04, EN02 |
+| Only the owner can do it | QA02 (measure six rooms), MC05 (Blender) |
+| New | CT01–CT06 (section 17c) |
+
+"Merged" is not "done" in the sense of section 0A.11: a card with a screen is done only after the browser check.
 
 ---
 
@@ -552,17 +765,20 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 
 **What is known.** `make_pair_verifier(paths, "auto")` picks `lightglue`, which defaults to DISK weights. In CI they fail to load (`UnpicklingError … weights_only`). On the owner's machine they load. Weights load on first use, so the error appears inside the first match, not at construction. `ALIKED` weights are already registered and licensed (`lightglue_aliked` in `perception/model_registry.py`).
 
-- [ ] 1. Failing test: monkeypatch `reconstruction.matching.get_matcher` so `"aliked"` returns a matcher whose `match` raises `RuntimeError("weights")` and `"sift"` returns a working fake.
-  ```python
-  v = make_pair_verifier(paths, "auto")
-  ev = v("a", "b")
-  assert ev.inliers == 40                      # came from the sift fake
-  assert v.matcher_name == "sift"
-  assert "weights" in v.fallback_reason
-  ```
-- [ ] 2. In `make_pair_verifier`, `"auto"` tries `aliked`, then `sift`. Move to the next on `MatcherUnavailableError`, `RuntimeError`, `OSError`, `pickle.UnpicklingError` raised by the **first** match only. An explicitly named matcher never falls back.
-- [ ] 3. Write `matcher_name` and `fallback_reason` into the scene-gate facts the job already records.
-- [ ] 4. `GroupingThresholds` were calibrated on a synthetic room with another matcher. Run `tests/test_scene_identity.py` with ALIKED and with SIFT; report the highest false-pair inlier count for each. If either is above `uncertain_inliers=8`, stop and report the numbers. Do not change the thresholds.
+**Decided 2026-12-23, from measurement.** The scene check always uses SIFT. Two sets of **rendered** images (28 and 8) of one room layout with different surface textures, current thresholds:
+
+| Matcher | Most inliers on a wrong pair | Wrong pairs accepted | Groups found |
+|---|---|---|---|
+| SIFT | 7 | 0 of 75 | the two sets, kept apart (4 photos unlinked) |
+| ALIKED | 41 | 16 of 75 | most of both sets mixed in one group |
+| LightGlue + DISK (today's `auto`) | 108 | 21 of 75 | both sets merged into one |
+
+Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 16. No real photos were used, so this is a reason to choose, not an accuracy figure. The card merges only after a check on real photos shows that SIFT does not split one real place into two groups.
+
+- [ ] 1. Failing test: with the learned matchers available, the scene check still uses SIFT and records that name; missing learned weights never make it "unavailable".
+- [ ] 2. The scene check in `apps/api/jobs.py` asks for SIFT by name. Matching for camera positions does not change.
+- [ ] 3. Write `matcher_name` into the scene-gate facts the job already records.
+- [ ] 4. A photo with too few matches is "unlinked", never "same room" or "different room". Do not change the thresholds.
 
 **Do not:** pass `weights_only=False` to load a downloaded file. It can run code.
 
@@ -580,7 +796,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 
 ### FX04 — Remove invented numbers
 **Agent** OpenCode · **Level** B · **Needs** nothing · one commit per row
-**Files:** as in the table, plus `docs/integrity/INTEGRITY_GAP_REGISTER.md`; test **NEW** `tests/test_no_invented_defaults.py`
+**Files:** as in the table, plus `docs/integrity/INTEGRITY_GAP_REGISTER.md`; test **NEW** `tests/test_no_invented_defaults.py`. Existing tests that assert one of the invented numbers in the table (`test_world_ir_v1.py`, `test_uncertainty_firewall.py`, `test_material_attributes_task10_2.py`) change that assertion to `is None`, and nothing else in them
 
 | Row | Where | Today | Change to | Assertion |
 |---|---|---|---|---|
@@ -1019,11 +1235,12 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 - [ ] 1. Failing tests, with the FastAPI app behind `httpx.ASGITransport`: `list_entities` returns the seeded wall; an unknown world gives a readable error with the API's own message; a world without scale returns `scale_state == "unknown"` and no unit "m".
 - [ ] 2. Settings: `REALITY_API_URL` (default `http://127.0.0.1:8000`), `REALITY_API_TOKEN`. The token never appears in output or errors.
 - [ ] 3. Results over 50 items are cut, with `truncated: true` and the total.
+- [ ] 3b. A caller-supplied id goes into a URL path only after a full match against the id pattern. Failing test: `<id>/archive#` and `<id>/archive?x=` send no request. (Found by the check on 2026-12-23: a "read-only" tool could archive a world.)
 - [ ] 4. `docs/MCP.md`: start command `python -m apps.mcp.server` and a ready-to-paste client config.
 
 ### MC02 — The agent can see
 **Agent** OpenCode · **Level** B · **Needs** MC01
-**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py`
+**Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py` Added 2026-12-23: `apps/api/render_service.py` (it printed metres on worlds without a metric scale) and `docs/MCP.md`.
 
 - [ ] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
 - [ ] 2. MCP tool `snapshot(world_id, view="iso"|"top"|"front"|"side"|"custom", eye?, look_at?, version?)` returns a PNG image. Presets are worked out from the world's bounds.
@@ -1123,7 +1340,7 @@ def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> li
 
 ### PL02 — Import borders
 **Agent** OpenCode · **Level** B · **Needs** PL01
-**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_boundaries.py`
+**Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_places.py`
 
 - [ ] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
 - [ ] 2. `python scripts/import_boundaries.py --country IND --levels 1,2 --yes`. Without `--yes`: print source, licence, year and size, then stop. The API gives the addresses: `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/`.
@@ -1245,6 +1462,123 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] Measure each and report the number, pass or fail. Over the limit → a finding with the slowest function named, not a changed limit.
 
 ---
+
+## 17b. Wave 7 — the wider vision
+
+The owner's consolidated vision (23 December 2026) is summarised in `docs/blueprint/00_VISION.md`. This table says where each part stands. "Exists" means the code is there, not that it was measured.
+
+| Vision | Today | Work |
+|---|---|---|
+| Earth to object, as linked structures | Room to building in WorldIR; administrative areas in section 16 | PL01–PL08 |
+| OSM roads, buildings, land use | Exists: `geo/osm_context.py`, `apps/api/routes_geo.py` | — |
+| Borders, "which place is this" | Section 16 | PL02–PL05 |
+| Real map | Section 16 | PL06, PL07 |
+| Device position during capture | Exists: `CaptureScreen.tsx` | GE02 uses it |
+| GPS tracks | A `.gpx`/`.nmea` upload is stored and labelled `gnss`; nothing reads it | **GE01, GE02** |
+| Address search | None; the UI shows coordinates only | **GE03** |
+| Terrain | `geo/terrain.py` works on a grid it is given; no elevation source | **GE04** |
+| LAS, LAZ, E57, PLY import | Exists: `evidence/importers.py` | — |
+| IFC in and out | Exists: `exporters/ifc_bridge.py` | — |
+| 3D Tiles, CityJSON, CityGML export | Exists: `exporters/` | — |
+| Observed / reconstructed / inferred / generated | Exists: `Provenance` in WorldIR | FX04 removes the leaks |
+| Splats beside meshes | Viewing and storage exist; for looking only | — |
+| Engine registry with a lifecycle | Four separate lists with different status words | **EN01** |
+| One photo → 3D object | None | **EN02** |
+| Street-level pictures (Mapillary, KartaView) | None | Later: needs an account key and a licence check |
+| Whole-scene generation, rigging, motion | None | Later: no current user needs it, and it is not evidence |
+| Routing between places | None | Later: no current user needs it |
+
+These cards are outlines. Before one starts, whoever takes it reads the named code and writes its exact failing test into the card.
+
+### EN01 — One engine list, one lifecycle
+**Level** B · **Needs** QA01
+**Files:** `perception/model_registry.py`, `engine/multiengine/catalogue.py`, `engine/technologies/catalog.py`, `reconstruction/backend/registry.py`
+
+- [ ] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`.
+- [ ] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
+- [ ] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`.
+- [ ] Extend the list the production path reads (`perception/model_registry.py`). The others become views of it or are proposed for deletion to the owner.
+
+### EN02 — One photo to a 3D object, labelled as generated
+**Level** B · **Needs** EN01, GM04 · GPU, one job at a time
+- [ ] 1. Compare at most three candidates on the same ten object photos: shape against a measured object, time, peak GPU memory, licence of the code **and** the weights. Start with TripoSR and Stable Fast 3D (smaller), then TRELLIS.2, Hunyuan3D 2.1, SAM 3D Objects, PartPacker if they fit 6 GB. Pixel3D: confirm which project is meant.
+- [ ] 2. A licence that forbids commercial use, or is undeclared, ends that candidate.
+- [ ] 3. The winner sits behind one adapter, off by default. Its mesh is always `GENERATED`, never replaces measured geometry, and never feeds a measurement. Size comes only from the scene.
+- [ ] 4. No candidate passes → report the numbers and add nothing.
+
+### GE01 — Read a GPS track
+**Level** B · **Needs** nothing
+**Files:** `evidence/importers.py`; test **NEW** `tests/test_gps_track_import.py`
+- [ ] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
+- [ ] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
+
+### GE02 — Photos and tracks suggest where the building is
+**Level** B · **Needs** GE01, PL08
+- [ ] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
+- [ ] Failing test: photos far apart give "these photos are not in one place", not an average.
+
+### GE03 — Find an address
+**Level** C · **Needs** PL06
+- [ ] A search box on the map. The address service is a setting with no built-in provider; without it the box is hidden. The typed address is sent only when the user presses search, and the page says to whom.
+- [ ] Several results → the user picks. A result is a suggestion for `Place on map`, with source `geocoder` and accuracy empty.
+
+### GE04 — Real ground height
+**Level** B · **Needs** PL08
+- [ ] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
+- [ ] Missing heights stay missing. They are never filled with 0.
+
+---
+
+## 17c. Wave 8 — close the contract gaps
+
+Found on 2026-12-25 by checking section 0A against the code. CT01 and CT02 are safety work: do them before anyone outside the owner's machine uses the app.
+
+### CT01 — Chunked uploads have a size limit
+**Level** B · **Needs** nothing
+**Files:** `apps/api/routes_misc.py`; test `tests/test_resumable_upload.py`
+
+**What is known.** The normal upload counts bytes while reading. The chunked one does not: `resumable_start` accepts any `total_size`, and `resumable_chunk` reads a whole chunk into memory and compares it with a `total_size` the client sends again each time, not with the one stored at the start.
+
+- [ ] 1. Failing tests: a start above the normal upload limit is 413; a chunk that goes past the size **stored at the start** is refused even when the client sends a larger `total_size`; nothing is written in either case.
+- [ ] 2. Reuse the normal upload's limit. Compare with the stored `up.size`. Read a chunk with the same counted reader.
+
+### CT02 — A project package cannot harm the app
+**Level** B · **Needs** nothing
+**Files:** `world_ir/serialization.py`, `apps/api/routes_worlds.py`; test `tests/test_world_package_export_import_task11_2.py`
+
+**What is known.** `import_world_package_zip` unpacks entries without looking at their unpacked size, so a small file can fill the memory. An enclosed file whose hash is wrong is left out silently, and the world then points at something that is not there. The route adds the world row before the version is saved, so a bad package leaves an empty world.
+
+- [ ] 1. Failing tests: a package whose entries unpack to more than the limit is refused before unpacking; one damaged enclosed file refuses the whole package and names it; after any refusal the world list is unchanged.
+- [ ] 2. Add up `ZipInfo.file_size` first and refuse above the limit. Raise `WorldPackageError` on a wrong hash. If saving the version fails, remove the new world row.
+
+### CT03 — Errors have a fixed code
+**Level** B · **Needs** nothing
+**Files:** `apps/api/main.py`; test **NEW** `tests/test_error_codes.py`
+
+- [ ] 1. Failing test: 404, 409, 413, 422 and 500 replies carry `code` and `request_id` beside today's `detail`, and `detail` is unchanged.
+- [ ] 2. One handler in `main.py` adds both. The code comes from the status (`not_found`, `conflict`, `too_large`, `invalid_input`, `internal`). Do not edit the routes. A finer code is added only when a screen needs to tell two cases apart.
+
+### CT04 — Adopting a visit brings everything with it
+**Level** A · **Needs** FX01
+**Files:** `apps/api/routes_adoptions.py`; test `tests/test_world_adoption_api.py`
+
+**What is known.** The commit step carries entities and geometry, but not the materials, surfaces and observations they point to.
+
+- [ ] 1. Failing test: a new wall with a photo texture, adopted in a second visit, still has its material, surface and observations in the new version, and exports with its texture.
+- [ ] 2. Copy what the adopted entities refer to, and only that. An id that already exists with other content gets the FX01 treatment, never an overwrite.
+
+### CT05 — Exports and corrections say only what is known
+**Level** B · **Needs** FX04
+**Files:** `exporters/ifc_bridge.py`, `world_ir/corrections.py`; tests `tests/test_ifc_bridge.py`, `tests/test_no_invented_defaults.py`
+
+- [ ] 1. IFC: a property nobody measured or entered (load-bearing, external, ratings, voltage) is left out. Failing test first.
+- [ ] 2. A correction sent without a note is saved. Today `/corrections/reclassify` answers 500.
+
+### CT06 — Fix contract C11
+**Level** C · **Needs** nothing
+**Files:** `docs/integration/CONTRACT_REGISTRY.md`
+
+- [ ] C11 says a version id is the hash of its content. The code makes a random `v-…` id (`apps/api/worldstore_service.py`), stores the content hash beside it, and recognises repeats by comparing content. Correct the text; do not change the code.
 
 ## 18. Engines: use, optional, or no
 

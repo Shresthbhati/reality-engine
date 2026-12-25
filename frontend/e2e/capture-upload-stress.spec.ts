@@ -142,7 +142,7 @@ test.describe("opt-in real-backend upload stress", () => {
 
       const summary = page.getByTestId("upload-queue-summary");
       await expect(summary).toContainText(`${filePaths.length} file`, { timeout: 60_000 });
-      await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100", {
+      await expect(page.getByTestId("upload-queue-panel")).toContainText(`${filePaths.length} of ${filePaths.length} files uploaded`, {
         timeout: 8 * 60_000,
       });
       const elapsedMs = Date.now() - t0;

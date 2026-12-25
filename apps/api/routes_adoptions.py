@@ -37,6 +37,7 @@ from apps.api.models import Session as CaptureSession
 from apps.api.models import World, WorldEditCommand, WorldVersion, utcnow
 from apps.api.tenancy import assert_visible, world_scope
 from provenance import Provenance
+from world_ir.artifact_store import FileArtifactStore
 from world_ir.incremental import apply_incremental_update
 from world_ir.schema_v1 import Entity
 from world_ir.world_v1 import WorldIR
@@ -179,7 +180,72 @@ def _get_entity_pos_3d(entity: Entity) -> tuple[float, float, float] | None:
         pos = cp.get(key)
         if isinstance(pos, (list, tuple)) and len(pos) >= 3:
             return (float(pos[0]), float(pos[1]), float(pos[2]))
+    lo, hi = cp.get("bounds_min"), cp.get("bounds_max")  # rooms carry a box, no position
+    if isinstance(lo, (list, tuple)) and isinstance(hi, (list, tuple)) and len(lo) >= 3 and len(hi) >= 3:
+        return tuple((float(a) + float(b)) / 2 for a, b in zip(lo[:3], hi[:3]))
     return None
+
+
+def _remap_ids(world: WorldIR, mapping: dict[str, str]) -> WorldIR:
+    """A copy of ``world`` with every string that IS a mapped id rewritten, as a dict key or a value, at any depth.
+
+    By value, not by a list of reference keys: WorldIR names ids under ``host``, ``wall``, ``room_a`` as well as ``*_id(s)``,
+    so compose's key pattern and ``rekey_entities``' key list would both leave some behind."""
+    def walk(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {mapping.get(k, k): x if k in ("name", "type", "source_entity_id") else walk(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        return mapping.get(v, v) if isinstance(v, str) else v
+
+    return WorldIR.from_dict(walk(world.to_dict()))
+
+
+#: The world sections an entity points into by id; adoption carries what the adopted entities refer to (CT04).
+_CARRIED = ("materials", "surfaces", "components", "observations")
+
+
+def _strings(v: Any):
+    """Every string in ``v``, dict keys included, at any depth."""
+    if isinstance(v, dict):
+        for k, x in v.items():
+            yield from _strings(k)
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
+    elif isinstance(v, str):
+        yield v
+
+
+def _referenced(world: WorldIR, roots: list[Any]) -> tuple[dict[str, dict[str, Any]], set[str]]:
+    """Every item of the ``_CARRIED`` sections that names one of ``roots`` (a surface names its wall, not the reverse)
+    or is named by them, directly or through another such item, and every ``artifact://`` payload any of them names.
+    By value, for the reason given in ``_remap_ids``."""
+    ids = {r.id for r in roots}
+    found = {section: {k: v for k, v in getattr(world, section).items() if not ids.isdisjoint(_strings(v.to_dict()))}
+             for section in _CARRIED}
+    uris: set[str] = set()
+    todo = [item.to_dict() for item in (*roots, *(v for items in found.values() for v in items.values()))]
+    while todo:
+        for s in _strings(todo.pop()):
+            if s.startswith("artifact://"):
+                uris.add(s)
+            for section in _CARRIED:
+                item = getattr(world, section).get(s)
+                if item is not None and s not in found[section]:
+                    found[section][s] = item
+                    todo.append(item.to_dict())
+    return found, uris
+
+
+def _separate_clashing_items(base_world: WorldIR, world: WorldIR, prefix: str) -> WorldIR:
+    """A material, surface, ... under a base id but with other content is another one: it gets a new id. Repeats until
+    nothing clashes: renaming a material changes the surface that names it."""
+    while clash := {k: prefix + k for section in _CARRIED for k, v in getattr(world, section).items()
+                    if (b := getattr(base_world, section).get(k)) is not None and b.to_dict() != v.to_dict()}:
+        world = _remap_ids(world, clash)
+    return world
 
 
 def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bool:
@@ -197,6 +263,31 @@ def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bo
     return False
 
 
+def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_id: str, user_edited_ids: set[str] | None) -> WorldIR:
+    """A copy of the candidate in which an id that only REPEATS a base id no longer claims to be that object.
+
+    Every session numbers its entities from the same start, so an equal id across two reconstructions is not identity.
+    Repeated id + different type, or > 0.15 apart (the "ambiguous" limit of `_compute_change_set`; WORLD units, which are
+    metres only in a metric world) -> a new session-qualified id. A user-edited base entity keeps the id: Rule 18 must see it."""
+    prefix = f"s-{session_id[:8]}-"
+    renamed: dict[str, str] = {}
+    for eid, cand in candidate_world.entities.items():
+        base = base_world.entities.get(eid)
+        if base is None or _is_user_edit(base, user_edited_ids):
+            continue
+        base_pos, cand_pos = _get_entity_pos_3d(base), _get_entity_pos_3d(cand)
+        if base.type != cand.type or (base_pos is not None and cand_pos is not None and math.dist(base_pos, cand_pos) > 0.15):
+            renamed[eid] = prefix + eid
+
+    geometries = {gid: prefix + gid for eid in renamed for gid in candidate_world.entities[eid].geometry_ids
+                  if gid in candidate_world.geometries}
+    out = _remap_ids(candidate_world, {**geometries, **renamed})
+    out = _separate_clashing_items(base_world, out, prefix)
+    for old, new in renamed.items():
+        out.entities[new].custom_properties["source_entity_id"] = old
+    return out
+
+
 def _compute_change_set(
     base_world: WorldIR,
     candidate_world: WorldIR,
@@ -208,6 +299,7 @@ def _compute_change_set(
     updated: list[str] = []
     uncertain: list[str] = []
     conflicting: list[str] = []
+    matched_as: dict[str, str] = {}  # candidate id -> the base id it was recognised as by place
 
     # Index base entities by ID and spatial positions
     base_by_id = dict(base_world.entities)
@@ -275,12 +367,14 @@ def _compute_change_set(
                 uncertain.append(c_id)
             else:
                 matched.append(spatial_match_id)
+                matched_as[c_id] = spatial_match_id
         elif spatial_match_id is not None and min_spatial_dist <= 0.05:
             base_ent = base_by_id[spatial_match_id]
             if _is_user_edit(base_ent, user_edited_ids):
                 conflicting.append(c_id)
             else:
                 updated.append(spatial_match_id)
+                matched_as[c_id] = spatial_match_id
         elif spatial_match_id is not None and min_spatial_dist <= 0.15:
             # Ambiguous proximity
             conflicting.append(c_id)
@@ -306,6 +400,7 @@ def _compute_change_set(
         "updated_count": len(cs.updated),
         "uncertain_count": len(cs.uncertain),
         "conflicting_count": len(cs.conflicting),
+        "matched_as": matched_as,
     }
     return cs, summary
 
@@ -401,7 +496,27 @@ async def propose_adoption(
 
     res_cmds = await db.execute(
         select(WorldEditCommand.entity_id).where(WorldEditCommand.world_id == world_id, WorldEditCommand.undone.is_(False)))
-    cs, summary = _compute_change_set(base_world, cand_world, user_edited_ids=set(res_cmds.scalars().all()))
+    user_edited_ids = set(res_cmds.scalars().all())
+    cand_world = _separate_reused_ids(base_world, cand_world, payload.session_id, user_edited_ids)
+    cs, summary = _compute_change_set(base_world, cand_world, user_edited_ids=user_edited_ids)
+
+    # A candidate recognised as a base object under another id takes that id, references and all: commit looks entities up
+    # by the change set's (base) ids. Where the candidate already holds that id, only the references move; nothing is dropped.
+    matched_as = summary.pop("matched_as")
+    if matched_as:
+        taken, kept = set(cand_world.entities), {}
+        for c, b in matched_as.items():
+            if b in taken:  # also a second candidate matching the same object
+                kept[c] = cand_world.entities.pop(c)
+            taken.add(b)
+        cand_world = _remap_ids(cand_world, matched_as)
+        cand_world.entities.update(kept)
+        for c, b in matched_as.items():
+            if c not in kept:
+                props = cand_world.entities[b].custom_properties
+                props.setdefault("source_entity_id", c)
+        # The remap rewrote references inside materials, surfaces, ...: one that equalled a HEAD item may not any more.
+        cand_world = _separate_clashing_items(base_world, cand_world, f"s-{payload.session_id[:8]}-")
 
     adoption_id = f"adp_{uuid.uuid4().hex[:12]}"
     now = utcnow().isoformat()
@@ -559,6 +674,18 @@ async def commit_adoption(
     inc_res = apply_incremental_update(base_world, updated_entities, updated_geometries=list(geometries.values()))
     synthesized_world = inc_res.new_world
     synthesized_world.name = base_world.name
+    # New dicts: apply_incremental_update shares these containers with base_world.
+    carried, uris = _referenced(cand_world, [*updated_entities, *geometries.values()])
+    for section, items in carried.items():
+        setattr(synthesized_world, section, {**getattr(synthesized_world, section), **items})
+    # Exports read pipeline-artifacts only, while re-framed meshes (and a run's textures) live in other stores.
+    payloads = areg.source_artifact_store(recon, store)
+    pipeline = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
+    for uri in sorted(uris):
+        try:
+            pipeline.put(payloads.get(uri))
+        except (KeyError, ValueError):  # ValueError: not a well-formed artifact URI
+            log.warning("adoption %s: payload %s is in no source store", adoption_id, uri)
 
     # expect_parent makes the HEAD move one conditional UPDATE: a correction that lands between the check above and
     # here wins, and this commit fails with 409 instead of chaining onto (and overwriting) it.

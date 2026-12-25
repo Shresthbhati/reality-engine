@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import struct
+from datetime import timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -146,7 +147,14 @@ async def import_world_package(
     await db.commit()
     await db.refresh(w)
 
-    version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    try:
+        version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    except Exception:
+        # No version, no world: a failed import must not leave an empty row behind.
+        await db.rollback()
+        await db.execute(delete(World).where(World.id == target_id))
+        await db.commit()
+        raise
 
     db.add(
         ActivityEvent(
@@ -1411,6 +1419,11 @@ async def list_derived_artifacts(
             "artifact_id": record.id,
             "kind": f"export:{record.format}",
             "built_from_version_id": record.version_id,
+            "created_at": record.created_at.replace(tzinfo=timezone.utc).isoformat(),  # SQLite drops the zone; stored as UTC
+            "download_url": (
+                f"/api/worlds/{world_id}/export/{record.artifact_uri[9:]}/download?format={record.format}"
+                if (record.artifact_uri or "").startswith("sha256://") else None
+            ),
         }
         for record in records
     ]

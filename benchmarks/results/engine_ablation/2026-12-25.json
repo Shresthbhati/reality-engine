@@ -1,0 +1,232 @@
+{
+  "captures": {
+    "C:\\Users\\shres\\OneDrive\\Desktop\\codes\\re-qa\\datasets\\south_building": {
+      "runs": {
+        "baseline": {
+          "engines": {
+            "depth_anything": "ran",
+            "grounding_dino": "ran",
+            "lightglue_aliked": "ran",
+            "maskrcnn": "ran",
+            "midas": "ran",
+            "sam2": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 1756,
+          "openings": 6,
+          "peak_gpu_mb": 2274.638671875,
+          "registered_cameras": 27,
+          "reprojection_error_px": 0.0927,
+          "status": "ok",
+          "time_s": 968.1,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:depth_anything": {
+          "engines": {
+            "grounding_dino": "ran",
+            "lightglue_aliked": "ran",
+            "maskrcnn": "ran",
+            "midas": "ran",
+            "sam2": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 1724,
+          "openings": 6,
+          "peak_gpu_mb": 2274.638671875,
+          "registered_cameras": 17,
+          "reprojection_error_px": 0.0985,
+          "status": "ok",
+          "time_s": 2669.9,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:grounding_dino": {
+          "engines": {
+            "depth_anything": "ran",
+            "lightglue_aliked": "ran",
+            "maskrcnn": "ran",
+            "midas": "ran",
+            "sam2": "unavailable",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 190,
+          "openings": 0,
+          "peak_gpu_mb": 1601.3515625,
+          "registered_cameras": null,
+          "reprojection_error_px": null,
+          "status": "ok",
+          "time_s": 947.0,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:lightglue_aliked": {
+          "engines": {
+            "depth_anything": "ran",
+            "grounding_dino": "ran",
+            "maskrcnn": "ran",
+            "midas": "ran",
+            "sam2": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 1725,
+          "openings": 6,
+          "peak_gpu_mb": 2270.826171875,
+          "registered_cameras": 5,
+          "reprojection_error_px": 0.0795,
+          "status": "ok",
+          "time_s": 262.5,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:maskrcnn": {
+          "engines": {
+            "depth_anything": "ran",
+            "grounding_dino": "ran",
+            "lightglue_aliked": "ran",
+            "midas": "ran",
+            "sam2": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 1692,
+          "openings": 6,
+          "peak_gpu_mb": 2274.638671875,
+          "registered_cameras": 27,
+          "reprojection_error_px": 0.0931,
+          "status": "ok",
+          "time_s": null,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:midas": {
+          "engines": {
+            "depth_anything": "ran",
+            "grounding_dino": "ran",
+            "lightglue_aliked": "ran",
+            "maskrcnn": "ran",
+            "sam2": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 1724,
+          "openings": 6,
+          "peak_gpu_mb": 2274.638671875,
+          "registered_cameras": 17,
+          "reprojection_error_px": 0.0986,
+          "status": "ok",
+          "time_s": 834.2,
+          "wall_count": 0,
+          "world_status": "persisted"
+        },
+        "off:sam2": {
+          "engines": {
+            "depth_anything": "ran",
+            "grounding_dino": "ran",
+            "lightglue_aliked": "ran",
+            "maskrcnn": "ran",
+            "midas": "ran",
+            "sift": "ran"
+          },
+          "error": null,
+          "n_observations": 973,
+          "openings": 6,
+          "peak_gpu_mb": 1847.673828125,
+          "registered_cameras": 17,
+          "reprojection_error_px": 0.098,
+          "status": "ok",
+          "time_s": 1549.2,
+          "wall_count": 0,
+          "world_status": "persisted"
+        }
+      },
+      "table": {
+        "depth_anything": {
+          "baseline_status": "ran",
+          "differences": {
+            "registered_cameras": [
+              27,
+              17
+            ],
+            "reprojection_error_px": [
+              0.093,
+              0.099
+            ]
+          },
+          "verdict": "changed_unrepeated"
+        },
+        "grounding_dino": {
+          "baseline_status": "ran",
+          "differences": {
+            "openings": [
+              6,
+              0
+            ],
+            "registered_cameras": [
+              27,
+              null
+            ],
+            "reprojection_error_px": [
+              0.093,
+              null
+            ]
+          },
+          "verdict": "changed_unrepeated"
+        },
+        "lightglue_aliked": {
+          "baseline_status": "ran",
+          "differences": {
+            "registered_cameras": [
+              27,
+              5
+            ],
+            "reprojection_error_px": [
+              0.093,
+              0.08
+            ]
+          },
+          "verdict": "changed_unrepeated"
+        },
+        "maskrcnn": {
+          "baseline_status": "ran",
+          "differences": {},
+          "verdict": "not_measured"
+        },
+        "midas": {
+          "baseline_status": "ran",
+          "differences": {
+            "registered_cameras": [
+              27,
+              17
+            ],
+            "reprojection_error_px": [
+              0.093,
+              0.099
+            ]
+          },
+          "verdict": "changed_unrepeated"
+        },
+        "sam2": {
+          "baseline_status": "ran",
+          "differences": {
+            "registered_cameras": [
+              27,
+              17
+            ],
+            "reprojection_error_px": [
+              0.093,
+              0.098
+            ]
+          },
+          "verdict": "changed_unrepeated"
+        }
+      }
+    }
+  },
+  "notice": "Without measured rooms this shows difference, not accuracy: a changed number is not a better or worse one. Limits: the run script builds the world from the legacy detection flow with no camera poses, so engines of the multi-engine pass only add evidence; peak GPU memory is that pass only. The baseline was not repeated (GPU handed to another job), so no difference here can be told apart from run-to-run noise.",
+  "removal_candidates": []
+}

@@ -156,7 +156,7 @@
 
 **Consumer:** inspection routes (`/api/worlds/{id}/versions/{vid}`), correction (expected_version_id fencing), exporters (named version), `world_delta` (diff between HEAD and candidate), `evidence_world_stage` (head_version / committed_version).
 
-**Rule:** Versions immutable; version id = content hash (sha256 of world dict) -> idempotent re-persist. Adoption order: intent file -> WorldStore version -> read-back verify (BEFORE pointer moves) -> DB HEAD + mirror row in ONE transaction -> intent cleared. Failed adoption undoes its own pending HEAD move. Rollback moves only the HEAD pointer; versions stay immutable; COLMAP base set aside (renamed), next version chains onto rolled-back HEAD.
+**Rule:** Versions immutable; version id is random (`v-` + 12 hex chars, `uuid4`, minted in `begin_adoption`), not a content hash. The content hash is stored beside it as `artifact_hash` (sha256 of the payload bytes) and checked on load and verify. Idempotent re-persist: a commit whose canonical bytes equal the parent (HEAD) version's returns that parent instead of minting a new version. Adoption order: intent file -> WorldStore version -> read-back verify (BEFORE pointer moves) -> DB HEAD + mirror row in ONE transaction -> intent cleared. Failed adoption undoes its own pending HEAD move. Rollback moves only the HEAD pointer; versions stay immutable; COLMAP base set aside (renamed), next version chains onto rolled-back HEAD.
 
 **Conflicts:** `WorldIR.main_branch_id` defaults to `branch-main-<id>`; `branches`/`scenarios` additive. `world_metadata["scale"]` carries scale state per version; `world.metadata["progressive"]` carries level/level_name/model_state/attempts.
 

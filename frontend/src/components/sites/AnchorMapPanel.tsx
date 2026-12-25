@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { isApiError, loadGeoContext, saveAnchor, type Site } from "@/lib/api";
+import AddressSearch from "@/components/map/AddressSearch";
 import {
   MAP_COVERAGE_NOTE,
   MAP_CONTEXT_LABEL,
@@ -40,6 +41,8 @@ export default function AnchorMapPanel({ site, onAddMapWorld }: Props) {
   const [loading, setLoading] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [mapResult, setMapResult] = useState<MapContextResult | null>(null);
+  // the position an address search suggested; it stays "geocoder" only while the numbers are still its own
+  const [suggested, setSuggested] = useState<{ lat: string; lon: string } | null>(null);
 
   const check = validateAnchor(draft);
   const hasMapPlacement = site.placements.some((p) => p.label === MAP_CONTEXT_LABEL);
@@ -60,7 +63,8 @@ export default function AnchorMapPanel({ site, onAddMapWorld }: Props) {
     setSaved(null);
     if (!check.anchor) return;
     try {
-      const a = await saveAnchor(site.id, check.anchor);
+      const fromSearch = suggested?.lat === draft.lat && suggested.lon === draft.lon;
+      const a = await saveAnchor(site.id, fromSearch ? { ...check.anchor, source: "geocoder" } : check.anchor);
       setSaveError(null);
       setSaved(`Saved ${a.lat}, ${a.lon} · ${a.rotation_deg}°`);
     } catch (e) {
@@ -87,6 +91,15 @@ export default function AnchorMapPanel({ site, onAddMapWorld }: Props) {
   return (
     <section aria-label="Anchor and map context" className="flex flex-col gap-3">
       <h2 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-secondary)" }}>Anchor and map context</h2>
+
+      <AddressSearch
+        onPick={(p) => {
+          const at = { lat: String(p.lat), lon: String(p.lon) };
+          setSuggested(at);
+          setSaved(null);
+          setDraft((d) => ({ ...d, ...at }));
+        }}
+      />
 
       <div>
         <label htmlFor="anchor-paste" className="block text-xs mb-1" style={{ color: "var(--text-secondary)" }}>Paste “lat, lon” from a map</label>

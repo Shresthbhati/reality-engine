@@ -16,16 +16,16 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 | ID | Gap | Location | Impact | Priority | Status |
 |---|---|---|---|---|---|
 | IG-A1 | `Observation.confidence` defaulted to `0.5` (fabricated "half-confident") | `world_ir/observations.py:75`, `:115` | Observations with no measurement read as 0.5 confident | P0 | FIXED (→ `Optional[float] = None`; `association._fuse`/`_new_entity` guard None) |
-| IG-A2 | `WorldIR.global_confidence` defaulted to `0.5` | `world_ir/world_v1.py:212`, `:301`, `:364` | World with no measured confidence reads as 0.5 confident | P0 | OPEN (legacy contract — preserve 0.5 on load; new worlds use None) |
-| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:198` | Manufactured precision where none measured | P1 | OPEN |
-| IG-A4 | `make_rigid_transform` default uncertainty `confidence=1.0` | `world_ir/coordinates.py:218` | Transform with no stated confidence reads as certain | P1 | OPEN |
+| IG-A2 | `WorldIR.global_confidence` defaulted to `0.5` | `world_ir/world_v1.py:214`, `:299`, `:364` | World with no measured confidence reads as 0.5 confident | P0 | FIXED (new worlds default None; `from_dict` keeps 0.5 only for files written without the key — legacy contract; `tests/test_no_invented_defaults.py`) |
+| IG-A3 | `Measurement.precision` defaulted to `0.01` | `world_ir/schema_v1.py:201` | Manufactured precision where none measured | P1 | FIXED (default `float \| None = None`; `from_dict` keeps absent/null unknown; `tests/test_world_ir_v1.py:63` now asserts None; `tests/test_no_invented_defaults.py`) |
+| IG-A4 | `make_rigid_transform` default uncertainty `confidence=1.0` | `world_ir/coordinates.py:224` (default at `:244`) | Transform with no stated confidence reads as certain | P1 | OPEN (re-scoped: `Uncertainty` has defaulted to 0.0 = unknown since the initial commit; e2f5e0a6 removed `make_rigid_transform`'s `Uncertainty(confidence=1.0)` override. The card's exact `None` needs `provenance/provenance.py`, outside card FX04) |
 | IG-A5 | `EntityTrack.confidence` default `0.0` | `perception/instances/association.py:84` | Track with no measurements reads as 0.0 (acceptable as "no confidence" initializer, but not a measurement) | P2 | OPEN (kept as initializer) |
-| IG-A6 | `compose.py` `confidence=0.5` on inferred entities/relationships | `world_ir/compose.py:262,267,269` | Manufactured confidence on INFERRED provenance | P1 | OPEN |
+| IG-A6 | `compose.py` `confidence=0.5` on inferred entities/relationships | `world_ir/compose.py:262,267,269` | Manufactured confidence on INFERRED provenance | P1 | FIXED (already None at base since e2f5e0a6; verified by `tests/test_no_invented_defaults.py`) |
 | IG-A7 | `metric_depth_backend` `confidence=0.50` | `perception/depth/metric_depth_backend.py:178` | Scene-statistics prior presented as 0.5 confidence | P1 | OPEN |
-| IG-A8 | `room_semantics.py` `confidence=0.5` | `perception/architecture/room_semantics.py:267,427` | Room semantics with manufactured confidence | P1 | OPEN |
+| IG-A8 | `room_semantics.py` `confidence=0.5` | `perception/architecture/room_semantics.py:267,434` | Room semantics with manufactured confidence | P1 | FIXED (already None at base since e2f5e0a6; verified by `tests/test_no_invented_defaults.py`) |
 | IG-A9 | `trajectories/worldir.py` `confidence=0.5` | `trajectories/worldir.py:72` | Trajectory with "no calibrated confidence" reads as 0.5 | P2 | OPEN |
-| IG-A10 | `attributes.py` `material_confidence = 0.50` | `perception/entities/attributes.py:394` | Material confidence manufactured | P1 | OPEN |
-| IG-A11 | `compose.py:430` `min(s[2].global_confidence ...)` | `world_ir/compose.py:430` | Propagates manufactured 0.5 global confidence | P1 | OPEN |
+| IG-A10 | `attributes.py` `material_confidence = 0.50` | `perception/entities/attributes.py:395` | Material confidence manufactured | P1 | FIXED (None when the material came only from optical colour; no material classifier exists; `tests/test_no_invented_defaults.py`) |
+| IG-A11 | `compose.py:430` `min(s[2].global_confidence ...)` | `world_ir/compose.py:430` | Propagates manufactured 0.5 global confidence | P1 | FIXED (minimum over known values, None if none known; `tests/test_no_invented_defaults.py`) |
 
 **Cross-cutting rule:** `None` = not measured, never `0.5`. `confidence_basis` required whenever `confidence` is not None.
 
@@ -59,7 +59,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 
 | ID | Gap | Location | Impact | Priority | Status |
 |---|---|---|---|---|---|
-| IG-D1 | Cache keys hash all accumulated `ctx.artifacts` instead of declared `spec.inputs` | `engine/pipeline/stages/runner.py:76` | Unrelated artifact change invalidates all downstream cache entries | P0 | FIXED (hashes declared `spec.inputs` only) |
+| IG-D1 | Cache keys hash all accumulated `ctx.artifacts` instead of declared `spec.inputs` | `engine/pipeline/stages/runner.py:181-184` | Unrelated artifact change invalidates all downstream cache entries | P0 | FIXED (hashes declared `spec.inputs` only) |
 | IG-D2 | Timed-out stage threads abandoned; may mutate shared state | `engine/pipeline/stages/runner.py:_run_with_deadline` | Straggler thread mutates `ctx.state`/after timeout | P1 | OPEN (documented abandon contract) |
 | IG-D3 | `StageSpec.inputs=None` means "assume all earlier ones (lineage)" — ambiguous | `world_ir/stages/base.py:23` | Ambiguous cache inputs | P2 | OPEN |
 
@@ -71,7 +71,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 |---|---|---|---|---|---|
 | IG-E1 | Evidence-world integration opt-in (`RE_EVIDENCE_WORLD=1`) | `apps/api/evidence_world_stage.py:enabled()` | Gemini's detection/segmentation/spatial lift/association bridge not on canonical path | P0 | OPEN |
 | IG-E2 | Spatial intelligence (`s14_spatial_global`) not in default profile | `engine/pipeline/stages/registry.py` | Only in non-default profile; selected only when `RE_SPATIAL_GLOBAL` | P1 | OPEN |
-| IG-E3 | `REALITY_DENSE_AUTO` on but `dense_mvs_enabled=False` | `engine/pipeline/dense_gate.py` | Level 3 dense off default product path | P2 | OPEN |
+| IG-E3 | Dense (Level 3) was off the default product path | `engine/pipeline/dense_gate.py:44`, `apps/api/jobs.py:1104` | None on the job path: escalates on measured evidence; `dense_mvs_enabled` (forced dense) stays off | P2 | FIXED (`apps/api/jobs.py:1104` passes `dense_auto`) |
 | IG-E4 | `REALITY_OPEN_VOCAB` off by default | — | Open-vocab furniture not on live API path | P2 | OPEN |
 
 ---
@@ -108,7 +108,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 |---|---|---|---|---|---|
 | IG-I1 | `RE_EVIDENCE_WORLD` | OFF | evidence_world_stage disabled | P0 | OPEN (IG-E1) |
 | IG-I2 | `RE_SPATIAL_GLOBAL` | OFF | s14_spatial_global omitted from default profile | P1 | OPEN (IG-E2) |
-| IG-I3 | `REALITY_DENSE_AUTO` | ON | but `dense_mvs_enabled=False`; dense off default path | P2 | OPEN (IG-E3) |
+| IG-I3 | `REALITY_DENSE_AUTO` | ON | job runner attempts dense when the evidence gate passes (`apps/api/jobs.py:1104`) | P2 | FIXED (IG-E3) |
 | IG-I4 | `REALITY_TEST_BACKEND` | unset | refused unless `REALITY_ENV=test` (jobs.py:789) — enforced | — | OK (test seam) |
 
 ---

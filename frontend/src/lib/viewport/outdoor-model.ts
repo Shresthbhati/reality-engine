@@ -192,7 +192,9 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 export function isOutdoorEntity(e: Entity): boolean {
   const p = cp(e);
   if (p.organizational === true) return false; // compose containers (plot / building shells) own no geometry
-  return p.imported === true || p.source === "OpenStreetMap" || !!p.generated_by;
+  if (p.imported === true || p.source === "OpenStreetMap") return true;
+  // procedural rooms are stamped generated_by too: their shell and openings are indoor, not map features
+  return !!p.generated_by && !["room", "wall", "floor", "ceiling", "door", "window"].includes(lower(e.type));
 }
 
 function kindOf(e: Entity): string {

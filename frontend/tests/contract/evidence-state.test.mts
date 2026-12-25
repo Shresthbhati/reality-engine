@@ -115,3 +115,9 @@ test("hasConflict=true overrides any provenance value to CONFLICT", () => {
     assert.equal(result.hint, "Sources disagree — needs review");
   }
 });
+
+test("generated-family values the backend records are Generated, not Unknown", () => {
+  for (const input of ["PROCEDURAL", "synthesized", "PRIOR_GENERATED"]) {
+    assert.equal(evidenceState(input).id, "GENERATED", input);
+  }
+});

@@ -210,7 +210,8 @@ class WorldIR:
     # Observations and Provenance
     observations: dict[str, Observation] = field(default_factory=dict)
     global_provenance: Provenance = Provenance.UNKNOWN
-    global_confidence: float = 0.5
+    # None = not measured. A world with no measured confidence must not read as 0.5 confident.
+    global_confidence: Optional[float] = None
     global_uncertainty: Uncertainty = field(default_factory=Uncertainty)
 
     # Metadata
@@ -358,6 +359,8 @@ class WorldIR:
                 k: Observation.from_dict(v) for k, v in data.get("observations", {}).items()
             },
             global_provenance=Provenance(data.get("global_provenance", Provenance.UNKNOWN.value)),
+            # Legacy contract: files written before the field was optional carry no key and
+            # keep loading as 0.5. An explicit null (a new world, nothing measured) stays None.
             global_confidence=data.get("global_confidence", 0.5),
             global_uncertainty=Uncertainty.from_dict(data.get("global_uncertainty", {})),
             metadata=data.get("metadata", {}),

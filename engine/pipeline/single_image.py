@@ -419,12 +419,22 @@ def bootstrap_single_image(
                 dets = None
                 furniture_facts = {"attempted": False, "reason": f"furniture detector unavailable: {exc}"}
         if dets is not None:
+            from engine.pipeline.single_image_fixtures import place_ceiling_fans
+            from engine.pipeline.single_image_furniture import MIN_DETECTION_SCORE
+
+            fans = [d for d in dets if d.label == "ceiling fan"]
+            dets = [d for d in dets if d.label != "ceiling fan"]
             floor_ops = [o for o in oriented if o.role == "floor"]
             floor_op = max(floor_ops, key=lambda o: o.plane.inlier_count) if floor_ops else None
             furniture_facts = place_furniture(
                 world, obs, item, dets, floor_op=floor_op, pts=pts, f=f, cx=cx, cy=cy, w=w, h=h, pre=pre,
                 confidence_ceiling=CONFIDENCE_CEILING,
             )
+            ceil_ops = [o for o in oriented if o.role == "ceiling"]
+            ceil_op = max(ceil_ops, key=lambda o: o.plane.inlier_count) if ceil_ops else None
+            furniture_facts["ceiling_fans"] = place_ceiling_fans(
+                world, item, fans, ceiling_op=ceil_op, f=f, cx=cx, cy=cy, min_score=MIN_DETECTION_SCORE,
+                ceiling_eid=eid_of_plane.get(ceil_op.plane.plane_id) if ceil_op else None)
 
     # ---- wall fixtures: fine-detail sockets and switches placed on host walls (Task 8.8) ----
     fixtures_facts: Dict[str, object] = {"attempted": False, "reason": "no fixture crop pass was supplied"}

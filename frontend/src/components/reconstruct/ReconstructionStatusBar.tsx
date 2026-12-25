@@ -611,7 +611,7 @@ export default function ReconstructionStatusBar({
               <Plus className="h-3 w-3" aria-hidden /> Add evidence
             </button>
             {world?.id && (
-              <Link href={`/reconstruct?world=${encodeURIComponent(world.id)}`} className="text-[11px] text-[var(--accent)] underline">
+              <Link href={`/capture?world=${encodeURIComponent(world.id)}`} className="text-[11px] text-[var(--accent)] underline">
                 Capture tips
               </Link>
             )}

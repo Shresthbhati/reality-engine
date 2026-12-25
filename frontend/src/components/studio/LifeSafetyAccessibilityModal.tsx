@@ -7,7 +7,6 @@ import {
   Footprints,
   RotateCw,
   Sliders,
-  X,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -20,13 +19,11 @@ import {
   runCustomLifeSafetyAudit,
   downloadLifeSafetyCertificate,
 } from "@/lib/api/life-safety";
-import PreliminaryBadge from "@/components/ui/PreliminaryBadge";
 
 export interface LifeSafetyAccessibilityModalProps {
   worldId: string;
   projectName?: string;
   isOpen: boolean;
-  onClose: () => void;
   className?: string;
 }
 
@@ -36,7 +33,6 @@ export function LifeSafetyAccessibilityModal({
   worldId,
   projectName = "Architectural Reality Model",
   isOpen,
-  onClose,
   className = "",
 }: LifeSafetyAccessibilityModalProps) {
   const [report, setReport] = useState<LifeSafetyReport | null>(null);
@@ -121,8 +117,7 @@ export function LifeSafetyAccessibilityModal({
   });
 
   return (
-    <div className={`fixed inset-0 z-50 bg-base/80 backdrop-blur-sm flex items-center justify-center p-4 ${className}`}>
-      <div className="bg-panel border border-border rounded-xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className={`flex h-full flex-col overflow-hidden ${className}`}>
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-surface/50">
           <div className="flex items-center gap-3">
@@ -132,7 +127,6 @@ export function LifeSafetyAccessibilityModal({
             <div>
               <h2 className="text-base font-bold text-fg tracking-tight">
                 Life Safety & ADA Accessibility Compliance
-                <PreliminaryBadge />
               </h2>
               <p className="text-xs text-muted-fg">
                 ADA 2010 Standards (§404, §403, §304) & IBC Chapter 10 Means of Egress
@@ -155,14 +149,6 @@ export function LifeSafetyAccessibilityModal({
             >
               <Download className="w-3.5 h-3.5" />
               Download Certificate
-            </button>
-
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-surface text-muted-fg hover:text-fg transition-colors ml-2"
-              title="Close Compliance Audit"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -510,6 +496,5 @@ export function LifeSafetyAccessibilityModal({
           )}
         </div>
       </div>
-    </div>
   );
 }

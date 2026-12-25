@@ -119,7 +119,8 @@ test("110-image upload queue enforces bounded concurrency, partial failure/retry
   await retryBtn.click();
 
   await expect(summary).toContainText("110 accepted", { timeout: 30_000 });
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await expect(page.getByTestId("upload-queue-panel")).toContainText("110 of 110 files uploaded");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
   expect(uploadedCounts["frame_000.png"]).toBe(1);
   expect(uploadedCounts["frame_005.png"]).toBe(2);
   expect(uploadedCounts["frame_042.png"]).toBe(2);
@@ -358,4 +359,30 @@ test("genuine 500 and network failures remain visibly failed and retry only fail
   expect(uploadedCounts["err_003.png"]).toBe(1);
   expect(uploadedCounts["err_001.png"]).toBe(2);
   expect(uploadedCounts["err_002.png"]).toBe(2);
+});
+
+test("leaving Capture while a job runs and coming back shows the same job", async ({ page }) => {
+  // the server is the only memory: the page must find the job again without anything it kept itself
+  await page.route(/\/api\/sessions(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: { items: [{ id: "ses_e2e", name: "Kitchen capture", status: "processing", world_id: null, coordinate_reference_system: "local", created_at: null, captured_at: null, uploaded_at: null, processing_started_at: null, processing_completed_at: null, location: null, evidence_count: 3 }] },
+    }),
+  );
+  await page.route(/\/api\/jobs(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: { items: [{ id: "job_e2e", type: "reconstruct", entity_type: "session", entity_id: "ses_e2e", status: "running", stage: "registration", attempts: 1, error: null, worker_id: null }] },
+    }),
+  );
+
+  await page.goto("/capture");
+  const job = page.getByTestId("running-job");
+  await expect(job).toContainText("job_e2e");
+  await expect(job).toContainText("Kitchen capture");
+
+  await page.goto("/worlds");
+  await page.goBack();
+  await expect(job).toContainText("job_e2e");
+
+  await page.reload();
+  await expect(job).toContainText("job_e2e");
 });

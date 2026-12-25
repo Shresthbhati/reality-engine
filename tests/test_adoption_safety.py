@@ -484,7 +484,7 @@ def test_a_commit_that_adopts_nothing_is_refused_not_reported_adopted(client, tm
     version identical to HEAD and report ADOPTED with all-zero stats. It must refuse instead: HEAD unchanged,
     proposal still PROPOSED (so the user can resolve the conflicts and retry)."""
     wid = _target(client, tmp_path, monkeypatch, entities=[_wall("w_same", (0.0, 0.0, 1.3))])
-    sid, *_ = second_session(client, entities=[_wall("w_same", _s((5.0, 5.0, 1.3)))])
+    sid, *_ = second_session(client, entities=[_wall("w_same", _s((0.10, 0.0, 1.3)))])  # ambiguous band: same id, 10 cm off
     prop = _propose(client, wid, sid).json()
     assert prop["change_set"]["conflicting"] == ["w_same"], prop["change_set"]
     head = _head(client, wid)

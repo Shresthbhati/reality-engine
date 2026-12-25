@@ -15,8 +15,11 @@ import re
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api import jobs as jobrunner
 from apps.api.auth import auth_middleware
@@ -37,6 +40,7 @@ from apps.api.routes_intent import intent_router
 from apps.api.routes_jobs import activity, jobs, notifications
 from apps.api.routes_measurements import measurements
 from apps.api.routes_navigation import navigation
+from apps.api.routes_places import places
 from apps.api.routes_misc import evidence, uploads
 from apps.api.routes_procedural import procedural, templates_router
 from apps.api.routes_proposals import pipeline_router, proposals
@@ -79,7 +83,32 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     log.exception("Unhandled server exception request_id=%s on %s %s: %s", rid, request.method, request.url.path, exc)
     return JSONResponse(
         status_code=500,
-        content={"detail": "An internal server error occurred. Request ID logged."},
+        content={"detail": "An internal server error occurred. Request ID logged.", "code": "internal", "request_id": rid},
+        headers={"X-Request-ID": rid},
+    )
+
+
+# CT03: every error reply carries a fixed `code` (from its status) and the request ID,
+# beside the unchanged `detail`. Headers the raiser set (e.g. Retry-After) are kept.
+_ERROR_CODES = {404: "not_found", 409: "conflict", 413: "too_large", 422: "invalid_input", 500: "internal"}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    rid = getattr(request.state, "request_id", "-")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": _ERROR_CODES.get(exc.status_code, "error"), "request_id": rid},
+        headers={**(exc.headers or {}), "X-Request-ID": rid},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    rid = getattr(request.state, "request_id", "-")
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors()), "code": _ERROR_CODES[422], "request_id": rid},
         headers={"X-Request-ID": rid},
     )
 
@@ -118,7 +147,7 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
-for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):
+for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):
     app.include_router(router)
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])

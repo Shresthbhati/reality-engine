@@ -239,6 +239,19 @@ def test_assistant_unknown_tool_and_bad_args_are_422(client):
 # ---------------------------------------------------------------- MC03: entity edits, create, undo
 
 def _metric(client, wid) -> None:
+    """Give the world a real scale record (a metric claim alone is refused), then measure in metres."""
+    from apps.api import worldstore_service as svc
+    from apps.api.routes_worlds import _load_world_or_409, _version_row
+    import apps.api.db as db_mod
+
+    async def go():
+        async with db_mod.get_sessionmaker()() as db:
+            row = await _version_row(db, wid, None)
+            world = _load_world_or_409(row)
+            world.metadata["scale"] = {"state": "metric"}
+            await svc.commit_version(db, world_id=wid, world=world, parent=row.id)
+
+    asyncio.run(go())
     r = client.post(f"/api/worlds/{wid}/measurements", json={
         "kind": "distance", "points": [[0, 0, 0], [1, 0, 0]], "scale_state": "metric", "method": "tape"})
     assert r.status_code in (200, 201), r.text

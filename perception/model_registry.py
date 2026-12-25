@@ -577,7 +577,7 @@ def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
         return _record(base / f"{kind}.json", spec.name, identity)
 
     present = _weights_present(spec)
-    if present and spec.sha256 and not _hash_matches(spec.checkpoint, spec.sha256):
+    if present and spec.checkpoint and spec.sha256 and not _hash_matches(spec.checkpoint, spec.sha256):
         return Lifecycle("FAILED", "weights file does not match its sha256")
     for kind in ("test_run", "integration", "inference"):
         if rec(kind).get("passed") is False:

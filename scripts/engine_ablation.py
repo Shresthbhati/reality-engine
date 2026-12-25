@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """QA01: which engine changes the result? Run one real capture normally, then once with each optional engine off.
 
+The baseline is run a second time (``repeat``): a metric that differs between the two cannot be blamed on an engine.
 Each run is ``run_multi_engine_real_capture.py`` in its own process, one at a time. The JSON is rewritten after every
 run; running the same command again only does the runs that are not yet ``ok``. Captures accumulate in one file.
 
@@ -125,7 +126,8 @@ def run_child(dataset: Path, off: str | None, run_dir: Path, extra: tuple[str, .
     return {**record_from_report(report, types), "time_s": seconds}
 
 
-def _verdict(engine: str, base: dict[str, Any], off: dict[str, Any] | None) -> tuple[str, dict[str, list[Any]]]:
+def _verdict(engine: str, base: dict[str, Any], off: dict[str, Any] | None,
+             repeat: dict[str, Any] | None) -> tuple[str, dict[str, list[Any]]]:
     if base["status"] != "ok":
         return "baseline_failed", {}
     status = base["engines"].get(engine, "not_reported")
@@ -141,10 +143,14 @@ def _verdict(engine: str, base: dict[str, Any], off: dict[str, Any] | None) -> t
         return round(v, 3) if isinstance(v, float) else v
 
     diff = {k: [value(base, k), value(off, k)] for k in METRICS if value(base, k) != value(off, k)}
+    repeated = repeat is not None and repeat["status"] == "ok"
+    noisy = {k for k in METRICS if repeated and value(base, k) != value(repeat, k)}
     if diff:
-        return "changed", diff
+        if not repeated:
+            return "changed_unrepeated", diff
+        return ("changed" if set(diff) - noisy else "within_noise"), diff
     # no walls in the baseline: the world build had nothing to change, so equal zeros prove nothing
-    unmeasured = not base.get("wall_count") or any(base.get(k) is None for k in METRICS)
+    unmeasured = not repeated or noisy or not base.get("wall_count") or any(base.get(k) is None for k in METRICS)
     return ("not_measured" if unmeasured else "no_change"), {}
 
 
@@ -161,8 +167,8 @@ def ablate(datasets: list[str], out: Path, *, run=run_child, gpu_used=gpu_used_m
     for dataset in datasets:
         capture = result["captures"].setdefault(str(dataset), {"runs": {}, "table": {}})
         runs = capture["runs"]
-        for off in (None, *engines):
-            name = f"off:{off}" if off else "baseline"
+        for off in (None, *engines, "repeat"):
+            name = "repeat" if off == "repeat" else f"off:{off}" if off else "baseline"
             if runs.get("baseline", {}).get("status") == "failed" and off:
                 break
             if runs.get(name, {}).get("status") != "ok":
@@ -173,12 +179,12 @@ def ablate(datasets: list[str], out: Path, *, run=run_child, gpu_used=gpu_used_m
                 run_dir = out.parent / "runs" / out.stem / Path(dataset).name / (off or "baseline")
                 print(f"[ablation] {dataset}: {name}", flush=True)
                 try:
-                    runs[name] = run(Path(dataset), off, run_dir)
+                    runs[name] = run(Path(dataset), None if off == "repeat" else off, run_dir)
                 except Exception as exc:  # noqa: BLE001 -- recorded; the other runs still happen
                     runs[name] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "engines": {}}
             for engine in engines:
                 if f"off:{engine}" in runs or runs["baseline"]["status"] != "ok":
-                    verdict, diff = _verdict(engine, runs["baseline"], runs.get(f"off:{engine}"))
+                    verdict, diff = _verdict(engine, runs["baseline"], runs.get(f"off:{engine}"), runs.get("repeat"))
                     capture["table"][engine] = {"baseline_status": runs["baseline"].get("engines", {}).get(engine),
                                                 "verdict": verdict, "differences": diff}
             result["removal_candidates"] = [

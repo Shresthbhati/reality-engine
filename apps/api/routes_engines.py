@@ -29,6 +29,7 @@ from engine.multiengine.evidence_matrix import (
 from engine.multiengine.evidence_store import EvidenceStore
 from engine.multiengine.executor import Policy
 from engine.multiengine.quality_gates import STANDARD_GATES, default_gate_specs
+from engine.multiengine.recommend import recommend
 from engine.multiengine.registry import RegistryError, default_registry
 from engine.multiengine.sequential_pipeline import SequentialMaximumFidelityPipeline
 from engine.multiengine.stages import STAGE_DEFINITIONS
@@ -176,6 +177,12 @@ def get_target_model_catalogue(
         "catalogue_summary": summary,
         "entries": [e.to_dict() for e in entries],
     }
+
+
+@engines_router.get("/recommendations")
+def get_engine_recommendations(vram_mb: int | None = None, commercial_only: bool = False) -> dict[str, Any]:
+    """What this server's GPU (or a stated ``vram_mb``) can run. Downloading is a CLI action: see engine.multiengine.recommend."""
+    return recommend(vram_mb, commercial_only)
 
 
 @engines_router.get("/catalogue/{slot_id}")

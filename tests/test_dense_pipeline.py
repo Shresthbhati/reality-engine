@@ -183,6 +183,18 @@ class TestContract:
                           workspace=ws, timeout_s=1.0)
 
 
+def _no_colmap_anywhere(monkeypatch):
+    """COLMAP is looked up on PATH *and* in common install dirs / env / saved settings (engine.core.tool_locate):
+    a test that means "no COLMAP" must hide all of them, or it fails on a machine that has one installed."""
+    from engine.core import tool_locate as locate
+
+    monkeypatch.setattr(dp.shutil, "which", lambda n: None)
+    monkeypatch.setattr(locate, "_common_dirs", lambda: [])
+    for name in locate.ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(locate, "read_settings", lambda: {})
+
+
 class TestProbe:
     def test_probe_true_requires_patch_match_stereo_in_help(self, monkeypatch):
         monkeypatch.setattr(dp.shutil, "which", lambda n: "C:/fake/colmap.exe")
@@ -201,11 +213,11 @@ class TestProbe:
         assert dense_mvs_available("colmap") is False
 
     def test_probe_false_when_binary_absent(self, monkeypatch):
-        monkeypatch.setattr(dp.shutil, "which", lambda n: None)
+        _no_colmap_anywhere(monkeypatch)
         assert dense_mvs_available("colmap") is False
 
     def test_missing_binary_raises_named_error(self, monkeypatch):
-        monkeypatch.setattr(dp.shutil, "which", lambda n: None)
+        _no_colmap_anywhere(monkeypatch)
         with pytest.raises(DenseMVSUnavailableError):
             run_dense_mvs(
                 image_dir=Path("x"), sparse_model_dir=Path("y"),

@@ -10,17 +10,27 @@ from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
+from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
 class Detail:
     spec = StageSpec(name="detail", version="1", resource_class="cpu", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the finalize stage reads."""
+        from engine.pipeline.vertical_slice import DetailOutcome
+
+        ctx.state["detail"] = DetailOutcome(facts={"status": "skipped", "note": reason})
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_detail
 
+        ctx.check_cancel()  # before the heavy call
         started = datetime.now(timezone.utc)
-        outcome = run_detail(ctx.state["pose"].result, ctx.state["layout"].world, ctx.state["vertical_slice_options"],
-                             ctx.state["scale"].scale_state)
+        with rollback_on_abandon(result=ctx.state["pose"].result, world=ctx.state["layout"].world):
+            outcome = run_detail(ctx.state["pose"].result, ctx.state["layout"].world, ctx.state["vertical_slice_options"],
+                                 ctx.state["scale"].scale_state)
+            ctx.check_cancel()
         ctx.state["detail"] = outcome
         status, warnings = facts_status(outcome.facts, "detail")
         n = (outcome.facts or {}).get("n_candidates")

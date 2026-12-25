@@ -12,22 +12,19 @@ Worlds/Sessions/Jobs remain available as advanced routes.
 from __future__ import annotations
 
 import asyncio
-import io
-import mimetypes
 import os
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api import jobs as jobrunner
 from apps.api import worldstore_service
-from apps.api.db import get_db
 from apps.api.auth import AuthContext, get_auth_context
-from apps.api.tenancy import assert_visible, team_stamp, world_scope
+from apps.api.db import get_db
 from apps.api.models import (
     ActivityEvent,
     Evidence,
@@ -48,12 +45,16 @@ from apps.api.reconstruction_state import (
     failure_message,
 )
 from apps.api.routes_misc import (
-    _max_upload_bytes, _read_bounded_upload, _safe_filename, _VIDEO_EXT, vet_upload,
+    _max_files_per_session,
+    _max_upload_bytes,
+    _read_bounded_upload,
+    _safe_filename,
+    vet_upload,
 )
-from evidence.importers import _PHOTO_EXTS, _VIDEO_EXTS
 from apps.api.storage import store_bytes
-from evidence.image_check import DECLARABLE_CLASSES, inspect_image
+from apps.api.tenancy import assert_visible, team_stamp, world_scope
 from engine.pipeline.facade import summarize_capture_quality
+from evidence.image_check import DECLARABLE_CLASSES, inspect_image
 
 reconstructions = APIRouter(prefix="/api/reconstructions", tags=["reconstructions"])
 world_status = APIRouter(prefix="/api/worlds", tags=["reconstructions"], dependencies=[Depends(world_scope)])
@@ -64,11 +65,32 @@ MAX_FILES_PER_REQUEST = 300
 VIDEO_FRAME_BUDGET = 24
 
 
+class ImportFromPathIn(BaseModel):
+    """Request body for POST /api/reconstructions/from-path.
+
+    ``path`` is a local directory or media file on this machine. The API reads
+    the disk itself -- remote callers are refused (403) before any path is
+    touched.
+    """
+    path: str
+    name: str | None = None
+    world_id: str | None = None
+    session_id: str | None = None
+    evidence_class: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    altitude: float | None = None
+    accuracy: float | None = None
+    heading: float | None = None
+    speed: float | None = None
+    dense_cpu: bool = False
+
+
 def _pick_video_frames(path: str, candidates):
     """(selected_candidates, selection_label): sharp, well-spaced keyframes (capture_quality.pick_keyframes); falls
     back to the repo's uniform-time policy if scoring fails or leaves fewer than 2 frames."""
-    from evidence.frames import UniformTimeSamplingStrategy
     from engine.pipeline.facade import score_and_pick_video_frames
+    from evidence.frames import UniformTimeSamplingStrategy
 
     try:
         scores, idx = score_and_pick_video_frames(path, len(candidates), VIDEO_FRAME_BUDGET)
@@ -135,7 +157,12 @@ async def create_reconstruction(
 
     No world_id -> a new World is created. With world_id -> the photos join
     that World and its model is rebuilt from ALL of its evidence."""
-    from apps.api.validation import require_finite, require_latitude, require_longitude, require_name
+    from apps.api.validation import (
+        require_finite,
+        require_latitude,
+        require_longitude,
+        require_name,
+    )
 
     await assert_visible(db, World, world_id, auth)  # a foreign world is a 404 before any file is read
     if world_id is None and auth.tenant_id != "default":
@@ -405,6 +432,411 @@ async def create_reconstruction(
     return res
 
 
+def _resolve_local_import_path(raw: str) -> Path:
+    """Resolve a local import path and reject traversal or escaping file symlinks."""
+    raw = (raw or "").strip()
+    if not raw:
+        raise HTTPException(422, "path is required")
+    src = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if ".." in src.parts:
+        raise HTTPException(422, "path traversal is not allowed")
+    try:
+        resolved = src.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, f"path does not exist on this machine: {raw}") from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(422, f"invalid local path: {exc}") from exc
+    if not resolved.is_dir() and not resolved.is_file():
+        raise HTTPException(422, "path is not a file or directory")
+    if src.is_symlink() and resolved.is_file():
+        try:
+            resolved.relative_to(src.parent.resolve(strict=True))
+        except (OSError, ValueError):
+            raise HTTPException(422, "symlink escape is not allowed") from None
+    return resolved
+
+
+@reconstructions.post("/from-path", status_code=202)
+async def import_from_path(
+    body: ImportFromPathIn,
+    db: AsyncSession = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+) -> dict:
+    """Import photos/video from a local directory or file into a reconstruction.
+
+    The API reads the disk itself. Remote callers are refused (403) before any
+    path is touched. Returns the world/session/job identifiers plus the
+    imported evidence details.
+    """
+    # Local-only enforcement: prove remote callers cannot probe local paths.
+    if not auth.is_loopback:
+        raise HTTPException(403, "local-path import is only available from this machine")
+
+    from apps.api.validation import (
+        require_latitude,
+        require_longitude,
+        require_name,
+    )
+
+    if body.evidence_class is not None and body.evidence_class not in DECLARABLE_CLASSES:
+        raise HTTPException(422, f"evidence_class must be one of {sorted(DECLARABLE_CLASSES)}")
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(422, "latitude and longitude must be given together")
+
+    # Resolve before any file is read; reject traversal and symlink escapes.
+    p = _resolve_local_import_path(body.path)
+
+    # Visibility check: a foreign world is a 404 before any file is read.
+    await assert_visible(db, World, body.world_id, auth)
+    if body.world_id is None and auth.tenant_id != "default":
+        from apps.api.billing_service import check_scan_quota
+
+        has_quota, quota_reason = await check_scan_quota(db, auth.tenant_id)
+        if not has_quota:
+            raise HTTPException(status_code=402, detail=quota_reason)
+
+    # Collect media files from the path. Non-media files are rejected
+    # individually; an empty result (no media at all) is a 422.
+    size_limit = _max_upload_bytes()
+    max_files = _max_files_per_session()
+    source_files: list[Path] = []
+    if p.is_dir():
+        # the folder and every folder below it (a room is often shot as one subfolder per wall); symlinked folders are not followed
+        def _walk_sorted(top: Path):
+            for root, dirs, files in os.walk(top, followlinks=False):
+                dirs.sort()
+                for name in sorted(files):
+                    yield Path(root) / name
+
+        for candidate in _walk_sorted(p):
+            if candidate.is_symlink():
+                try:
+                    resolved = candidate.resolve(strict=True)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                try:
+                    resolved.relative_to(p)
+                except ValueError:
+                    raise HTTPException(422, f"symlink escape is not allowed: {candidate.name}") from None
+                if not resolved.is_file():
+                    continue
+                candidate = resolved
+            elif not candidate.is_file():
+                continue
+            if len(source_files) >= max_files:
+                raise HTTPException(413, f"at most {max_files} files may be imported from one path")
+            source_files.append(candidate)
+    else:
+        source_files = [p]
+    if not source_files:
+        raise HTTPException(
+            422, {"message": "no photos or videos in path", "path": str(p)}
+        )
+
+    # Read, validate, and store each source file.
+    accepted: list[tuple] = []
+    rejected: list[dict] = []
+    oversized: list[str] = []  # names refused for size alone: if that is ALL that went wrong, the answer is 413, not "no media"
+    for fpath in source_files:
+        try:
+            if fpath.stat().st_size > size_limit:
+                rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+                oversized.append(fpath.name)
+                continue
+            data = fpath.read_bytes()
+        except OSError as exc:
+            rejected.append({"name": fpath.name, "reason": f"cannot read file ({exc})"})
+            continue
+        if not data:
+            rejected.append({"name": fpath.name, "reason": "empty file"})
+            continue
+        if len(data) > size_limit:
+            rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+            oversized.append(fpath.name)
+            continue
+        try:
+            kind = vet_upload(fpath.name, None, data)
+        except ValueError as exc:
+            rejected.append({"name": fpath.name, "reason": str(exc)})
+            continue
+        digest, stored_path = store_bytes(data)
+        if kind == "photo":
+            from evidence.image_check import inspect_image as _inspect_image
+
+            facts = _inspect_image(str(stored_path), body.evidence_class)
+            if not facts.ok:
+                rejected.append({"name": fpath.name, "reason": facts.reason})
+                continue
+            facts_dict = facts.to_dict()
+            ph_int = None
+            try:
+                from evidence.dedup import compute_phash, hash_to_hex
+
+                ph_int = compute_phash(str(stored_path))
+                facts_dict["phash"] = hash_to_hex(ph_int)
+            except Exception:
+                pass
+            accepted.append(
+                (
+                    fpath.name,
+                    None,
+                    data,
+                    kind,
+                    digest,
+                    facts_dict,
+                    {
+                        "_path": str(stored_path),
+                        "_phash": ph_int,
+                        "_sharpness": facts.sharpness or 0.0,
+                    },
+                )
+            )
+        elif kind == "video":
+            frames, problem = await _video_frames(str(stored_path), fpath.name, body.evidence_class)
+            if problem:
+                rejected.append({"name": fpath.name, "reason": problem})
+                continue
+            seen = int(frames[0][4].get("frames_seen", len(frames))) if frames else 0
+            accepted.append(
+                (
+                    fpath.name,
+                    None,
+                    data,
+                    kind,
+                    digest,
+                    {},
+                    {
+                        "frames_extracted": len(frames),
+                        "frames_seen": seen,
+                        "frames_kept": len(frames),
+                        "duplicates_dropped": max(seen - len(frames), 0),
+                    },
+                )
+            )
+            for fr_name, jpeg, fr_digest, fr_facts, fr_meta in frames:
+                accepted.append((fr_name, "image/jpeg", jpeg, "photo", fr_digest, fr_facts, fr_meta))
+        else:
+            accepted.append((fpath.name, None, data, kind, digest, {}, {}))
+
+    # Byte-identical files (same sha256) are one piece of evidence: a second row would violate the per-session
+    # UNIQUE(team_id, session_id, checksum) and turn the whole import into a 500. Keep the first, report the rest.
+    seen_digest: dict[str, str] = {}
+    unique: list[tuple] = []
+    for a in accepted:
+        first = seen_digest.setdefault(a[4], a[0])
+        if first != a[0]:
+            rejected.append({"name": a[0], "reason": f"identical to {first} (same file content)"})
+        else:
+            unique.append(a)
+    accepted = unique
+
+    if not accepted and oversized and len(oversized) == len(rejected):
+        raise HTTPException(
+            413, f"{', '.join(oversized[:5])} exceeds the {size_limit}-byte upload limit; split the capture or raise UPLOAD_MAX_BYTES"
+        )
+
+    # Deduplicate photos by perceptual hash (same as POST /api/reconstructions).
+    photos = [a for a in accepted if a[3] == "photo"]
+    if photos and len(photos) > 1:
+        try:
+            from evidence.dedup import deduplicate_images
+
+            photo_items = [(a[0], a[6]["_path"]) for a in photos if a[6].get("_path")]
+            quality_map = {a[0]: a[6].get("_sharpness", 0.0) for a in photos}
+            dedup_res = deduplicate_images(photo_items, hash_type="phash", quality_scores=quality_map)
+            dup_records = {d.duplicate_id: d for d in dedup_res.duplicates}
+            if dup_records:
+                for a in photos:
+                    if a[0] in dup_records:
+                        d = dup_records[a[0]]
+                        a[6]["near_duplicate_of"] = d.canonical_id
+                        a[6]["phash_distance"] = d.distance
+        except Exception:
+            pass
+
+    # Strip internal metadata before storing.
+    for a in accepted:
+        if isinstance(a[6], dict):
+            a[6].pop("_path", None)
+            a[6].pop("_phash", None)
+            a[6].pop("_sharpness", None)
+
+    point_clouds_or_meshes = [a for a in accepted if a[3] in ("point_cloud", "mesh")]
+    if not photos and not point_clouds_or_meshes:
+        raise HTTPException(
+            422,
+            f"no photos or videos in path {p}",
+        )
+
+    # Capture quality assessment (warns, never blocks).
+    capture_quality = None
+    try:
+        from engine.pipeline.facade import assess_capture_quality
+
+        qa = await asyncio.to_thread(assess_capture_quality, [(a[0], a[2]) for a in photos])
+        if qa.get("available"):
+            for a in photos:
+                a[6]["capture_quality"] = qa["photos"].get(a[0])
+            capture_quality = {
+                "summary": qa["summary"],
+                "provisional_note": qa["provisional_note"],
+                "photos": {
+                    k: {"verdict": v["verdict"], "reasons": v["reasons"]}
+                    for k, v in qa["photos"].items()
+                },
+            }
+    except Exception:
+        capture_quality = None
+
+    # Create or join the world.
+    now = datetime.now(timezone.utc)
+    if body.world_id:
+        world = await db.get(World, body.world_id)
+        if world is None:
+            raise HTTPException(404, "World not found")
+    else:
+        world = World(
+            id=new_id("wld"),
+            owner_id=auth.user_id,
+            team_id=team_stamp(auth),
+            name=require_name(body.name or f"Reconstruction {now:%Y-%m-%d %H:%M}", "world name"),
+            latitude=require_latitude(body.latitude) if body.latitude is not None else None,
+            longitude=require_longitude(body.longitude) if body.longitude is not None else None,
+        )
+        db.add(world)
+        db.add(
+            ActivityEvent(
+                id=new_id("act"),
+                type="world.created",
+                entity_type="world",
+                entity_id=world.id,
+                summary=f"World '{world.name}' created from local path",
+            )
+        )
+        await db.flush()
+
+    # Create or join the session.
+    if body.session_id:
+        session = await db.get(Session, body.session_id)
+        if session is None:
+            raise HTTPException(404, "Session not found")
+        if session.world_id != world.id:
+            raise HTTPException(400, "Session does not belong to this world")
+    else:
+        session = Session(
+            id=new_id("ses"),
+            name=f"Capture {now:%Y-%m-%d %H:%M:%S}",
+            status="uploaded",
+            owner_id=auth.user_id,
+            team_id=world.team_id or team_stamp(auth),
+            world_id=world.id,
+            uploaded_at=utcnow(),
+            captured_at=now,
+        )
+        db.add(session)
+        await db.flush()
+
+    # Register evidence.
+    gps = None
+    ev_out = []
+    for fname, mime, data, kind, digest, facts, extra_meta in accepted:
+        up = Upload(
+            id=new_id("upl"),
+            team_id=session.team_id,
+            session_id=session.id,
+            status="completed",
+            filename=fname,
+            mime_type=mime,
+            size=len(data),
+            checksum=digest,
+            artifact_uri=f"sha256://{digest}",
+            completed_at=utcnow(),
+        )
+        db.add(up)
+        await db.flush()
+        meta = {"verified": True, "verified_at": now.isoformat(), "verified_by": "ingest sha256"}
+        if facts:
+            meta["image_facts"] = facts
+            if facts.get("gps") and gps is None:
+                gps = tuple(facts["gps"])
+        meta.update(extra_meta)
+        ev = Evidence(
+            id=new_id("ev"),
+            team_id=session.team_id,
+            name=fname,
+            type=kind,
+            session_id=session.id,
+            upload_id=up.id,
+            processing_state="processed",
+            mime_type=mime,
+            size=len(data),
+            checksum=digest,
+            artifact_uri=up.artifact_uri,
+            metadata_json=meta,
+            processed_at=utcnow(),
+        )
+        db.add(ev)
+        ev_out.append({"id": ev.id, "name": fname, "type": kind, "evidence_class": facts.get("evidence_class") if facts else None})
+    db.add(
+        ActivityEvent(
+            id=new_id("act"),
+            type="evidence.created",
+            entity_type="session",
+            entity_id=session.id,
+            summary=f"{len(accepted)} file(s) added from local path",
+        )
+    )
+    await db.flush()
+
+    # Enqueue the reconstruction job.
+    job_id = None
+    coalesced = False
+    if photos:
+        queued = (
+            await db.execute(
+                select(Job).where(
+                    Job.type == jobrunner.RECONSTRUCT_SESSION,
+                    Job.status == "queued",
+                    Job.entity_id.in_(select(Session.id).where(Session.world_id == world.id)),
+                )
+            )
+        ).scalars().first()
+        if queued is not None:
+            job, coalesced = queued, True
+        else:
+            dense_cfg = {"enabled": True} if body.dense_cpu else None
+            job = jobrunner.enqueue_job(
+                db, jobrunner.RECONSTRUCT_SESSION, "session", session.id,
+                payload=dense_cfg, team_id=session.team_id,
+            )
+            coalesced = False
+        job_id = job.id
+        session.status = "processing"
+        session.processing_started_at = utcnow()
+    else:
+        session.status = "completed"
+        session.processing_finished_at = utcnow()
+    await db.commit()
+
+    res = {
+        "world_id": world.id,
+        "session_id": session.id,
+        "job_id": job_id,
+        "evidence": ev_out,
+        "rejected": rejected,
+        "coalesced": coalesced,
+        "created_world": body.world_id is None,
+        "imported_from": {"path": str(p), "files": len(source_files)},
+        "capture_quality": capture_quality,
+    }
+    video_metas = [a[6] for a in accepted if a[3] == "video"]
+    if video_metas:
+        res["frames_seen"] = sum(int(m.get("frames_seen", 0)) for m in video_metas)
+        res["frames_kept"] = sum(int(m.get("frames_kept", 0)) for m in video_metas)
+        res["duplicates_dropped"] = sum(int(m.get("duplicates_dropped", 0)) for m in video_metas)
+    return res
+
+
 def _dense_state(attempts: list) -> dict:
     d = next((a for a in attempts if a.get("level") == 3), None)
     if d is not None and d.get("outcome") == "succeeded":
@@ -510,6 +942,7 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
         "job": None if job is None else {
             "id": job.id, "status": job.status, "stage": job.stage,
             "session_id": job.entity_id,
+            "admission": (job.payload or {}).get("admission"),
             "created_at": job.created_at.isoformat() if job.created_at else None,
         },
         "has_model": head is not None,
@@ -574,7 +1007,9 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
 
 
 @world_status.get("/{world_id}/capture-coverage")
-async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+async def get_capture_coverage(
+    world_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+) -> dict:
     """Which walls of the reconstructed room were seen / seen weakly / not seen, with "take N more photos" hints.
 
     Read-only: consumes the current WorldIR room footprint (``footprint_polygon_xyz_m``) and the registered camera
@@ -597,151 +1032,8 @@ async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)
     if best is None:
         return {"available": False, "reason": "no measured room footprint in the current model", "walls": [],
                 "hints": []}
-    cams = (await world_cameras(world_id, None, db))["cameras"]
+    cams = (await world_cameras(world_id, None, db, auth))["cameras"]
     if not cams:
         return {"available": False, "reason": "no registered camera poses for the current model", "walls": [],
                 "hints": []}
     return wall_coverage_for_world(best[2], cams, best[0].get("footprint_basis"))
-
-from pydantic import BaseModel as _BaseModel
-
-
-class FromPathIn(_BaseModel):
-    path: str
-    name: str | None = None
-    world_id: str | None = None
-    max_frames: int | None = None
-
-
-_LOCAL_ONLY_MESSAGE = "This endpoint reads local paths on this machine and is only available on this machine."
-
-_PHOTO_OR_VIDEO_EXTS = {e.lower() for e in (set(_PHOTO_EXTS) | set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
-_VIDEO_PATH_EXTS = {e.lower() for e in (set(_VIDEO_EXTS) | set(_VIDEO_EXT))}
-
-
-def _require_local_machine(request: Request) -> None:
-    """Only this machine may read local paths. Fail closed."""
-    from apps.api.auth import _LOOPBACK  # shared loopback vocabulary, not a new list
-
-    host = request.client.host if request.client else "127.0.0.1"
-    if host not in _LOOPBACK:
-        raise HTTPException(403, _LOCAL_ONLY_MESSAGE)
-
-
-def _scan_folder_for_media(root: Path) -> list[Path]:
-    return [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix.lower() in _PHOTO_OR_VIDEO_EXTS]
-
-
-def _extract_video_frames(video_path: Path, out_dir: Path, max_frames: int = 8) -> list[Path]:
-    """Best-effort honest sampling: up to ``max_frames`` DISTINCT real frames.
-
-    Only actually-decoded frames are written; nothing is fabricated.
-    Byte-identical repeated frames are deduplicated (Evidence enforces
-    UNIQUE (team_id, session_id, checksum); a repeated frame would also
-    teach the reconstructor nothing new)."""
-    try:
-        import cv2
-    except ImportError:
-        return []
-    import hashlib
-
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        return []
-    try:
-        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        target = max(1, min(max_frames, total)) if total > 0 else max_frames
-        out_dir.mkdir(parents=True, exist_ok=True)
-        written: list[Path] = []
-        seen_hashes: set[str] = set()
-        i = 0
-        while len(written) < target:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            candidate = out_dir / f"frame_{i:05d}.jpg"
-            if cv2.imwrite(str(candidate), frame):
-                digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
-                if digest in seen_hashes:
-                    candidate.unlink(missing_ok=True)
-                else:
-                    seen_hashes.add(digest)
-                    written.append(candidate)
-            i += 1
-            if i > 10000:
-                break
-        return written
-    finally:
-        cap.release()
-
-
-def _to_upload(p: Path) -> UploadFile:
-    data = p.read_bytes()
-    limit = _max_upload_bytes()
-    if len(data) > limit:
-        raise HTTPException(413, f"file {p.name!r} exceeds {limit} bytes; raise UPLOAD_MAX_BYTES")
-    mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
-    from starlette.datastructures import Headers
-    return UploadFile(io.BytesIO(data), size=len(data), filename=_safe_filename(p.name),
-                      headers=Headers({"content-type": mime}))
-
-
-@reconstructions.post("/from-path", status_code=202)
-async def create_reconstruction_from_path(
-    body: FromPathIn,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
-) -> dict:
-    """Import photographs/videos already on THIS machine into a world.
-
-    Folder or single file. Local machine only. Video is kept as evidence and
-    sampled into photo frames for reconstruction. Honest refusals: 404 missing,
-    422 no photos or videos, 403 remote.
-    """
-    _require_local_machine(request)
-    raw = str(body.path or "").strip()
-    if not raw:
-        raise HTTPException(422, "path is required")
-    src = Path(os.path.expandvars(os.path.expanduser(raw)))
-    if not src.exists():
-        raise HTTPException(404, f"path not found: {src}")
-
-    uploads: list[UploadFile] = []
-    tmp_dirs: list[str] = []
-    if src.is_dir():
-        source_media = _scan_folder_for_media(src)
-        if not source_media:
-            raise HTTPException(422, f"no photos or videos under {src}")
-        for p in source_media:
-            uploads.append(_to_upload(p))
-        files_imported = len(source_media)
-    elif src.is_file():
-        ext = src.suffix.lower()
-        if ext not in _PHOTO_OR_VIDEO_EXTS:
-            raise HTTPException(422, f"no photos or videos: {src.name} is not a photo or video")
-        uploads.append(_to_upload(src))
-        files_imported = 1
-    else:
-        raise HTTPException(422, f"no photos or videos: {src}")
-
-    try:
-        result = await create_reconstruction(
-            files=uploads,
-            world_id=body.world_id,
-            session_id=None,
-            name=body.name,
-            evidence_class=None,
-            latitude=None, longitude=None, altitude=None, accuracy=None, heading=None, speed=None,
-            dense_cpu=False,
-            filter_duplicates=False,
-            plane_sweep_max_views=None, plane_sweep_stride=None, plane_sweep_planes=None,
-            db=db, auth=auth,
-        )
-    except HTTPException as exc:
-        if exc.status_code == 422:
-            raise HTTPException(422, f"no photos or videos usable from {src}") from exc
-        raise
-
-    return {**result, "imported_from": {"path": str(src), "files": files_imported}}
-

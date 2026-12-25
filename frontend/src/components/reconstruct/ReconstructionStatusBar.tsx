@@ -33,6 +33,7 @@ import {
 import type { WorldIR } from "@/types/worldir";
 import ScaleCard from "@/components/reconstruct/ScaleCard";
 import JobStages from "@/components/reconstruct/JobStages";
+import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
 import CameraCard from "@/components/reconstruct/CameraCard";
 import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
 import RoomSummaryCard from "@/components/reconstruct/RoomSummaryCard";
@@ -407,6 +408,9 @@ export default function ReconstructionStatusBar({
             topGuidance ?? (status.in_progress ? "Working…" : "")
           )}
         </span>
+        {status.in_progress && (
+          <ResourcePressurePanel active={status.in_progress} compact className="hidden sm:inline-flex shrink-0" />
+        )}
         {!status.in_progress && status.job && (status.state === "FAILED" || status.state === "CANCELLED") && (
           classification.category === "resource_refused" ? (
             <button
@@ -484,8 +488,11 @@ export default function ReconstructionStatusBar({
             )}
           </div>
           {status.job && (
-            <div className="mt-1.5">
+            <div className="mt-1.5 space-y-2">
               <JobStages jobId={status.job.id} active={status.in_progress} />
+              {(status.in_progress || status.state === "FAILED") && (
+                <ResourcePressurePanel active={status.in_progress} admission={status.job.admission ?? null} />
+              )}
             </div>
           )}
           {model ? (
@@ -738,7 +745,7 @@ export default function ReconstructionStatusBar({
               <Plus className="h-3 w-3" aria-hidden /> Add evidence
             </button>
             {world?.id && (
-              <Link href={`/reconstruct?world=${encodeURIComponent(world.id)}`} className="text-[11px] text-[var(--accent)] underline">
+              <Link href={`/capture?world=${encodeURIComponent(world.id)}`} className="text-[11px] text-[var(--accent)] underline">
                 Capture tips
               </Link>
             )}

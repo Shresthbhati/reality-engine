@@ -322,7 +322,7 @@ def run_for_job(
 
         pairs = [(real[i], real[i + 1]) for i in range(len(real) - 1)] if len(real) >= 2 else None
         me_facts = run_multi_engine_for_job(sources=real, run_id=job_id, cameras=cameras, pairs=pairs,
-                                            matrix_root=root)
+                                            matrix_root=root, should_cancel=should_cancel)
         facts["multi_engine"] = me_facts
         matrix_import = me_facts.get("matrix_import") if isinstance(me_facts, dict) else None
         if isinstance(matrix_import, dict) and matrix_import.get("status") == "imported":

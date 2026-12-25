@@ -30,7 +30,7 @@ class Edge:
     source_id: str
     kind: RelationshipKind
     target_id: str
-    confidence: float
+    confidence: float | None
     provenance: str
 
 

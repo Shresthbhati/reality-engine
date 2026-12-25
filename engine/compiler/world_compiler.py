@@ -79,6 +79,7 @@ from provenance import Provenance
 from world_ir import WorldIR
 
 from world_ir.validation import ValidationSeverity, validate_world_ir
+from world_ir.validation_policy import blocking_issues
 
 __all__ = [
     "CompileDiagnostics",
@@ -1120,7 +1121,7 @@ def compile_reconstruction_to_world(
 
     # ---- validation gate ----
     report = validate_world_ir(world)
-    validation_issues = [i.message for i in report.issues if i.severity is ValidationSeverity.ERROR]
+    validation_issues = [i.message for i in blocking_issues(report, "compile")]
     if options.require_validation and validation_issues:
         raise WorldValidationGateError(validation_issues)
 

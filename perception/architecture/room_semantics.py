@@ -18,7 +18,7 @@ the already-promoted world, adds what the boxes cannot say -- every number is me
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -317,10 +317,17 @@ def refine_interior_semantics(world, result, oriented, positions: Dict[str, list
     inside = dist_in >= FURNITURE_WALL_CLEARANCE_M
 
     cp = anchor.custom_properties
-    cp["bbox_floor_area_m2"] = cp.get("floor_area_m2")
-    cp["floor_area_m2"] = round(area, 4)
-    cp["footprint_polygon_m"] = [[round(float(a), 4), round(float(b), 4)] for a, b in poly]
-    cp["footprint_polygon_xyz_m"] = to_world(poly, floor_h)
+    # The plan-view occupancy raster is only a single room's own footprint when the scene
+    # has one room. With multiple rooms the floor is continuous through shared passages, so
+    # the raster is their union: ascribing it to the anchor would credit one room with the
+    # whole apartment's area and footprint. Leave per-room footprints to each room's own
+    # geometry (footprint_of falls back to each room's AABB) rather than fabricating a
+    # merged footprint for one room.
+    if len(rooms) == 1:
+        cp["bbox_floor_area_m2"] = cp.get("floor_area_m2")
+        cp["floor_area_m2"] = round(area, 4)
+        cp["footprint_polygon_m"] = [[round(float(a), 4), round(float(b), 4)] for a, b in poly]
+        cp["footprint_polygon_xyz_m"] = to_world(poly, floor_h)
     cp["footprint_basis"] = {"e1": e1.tolist(), "e2": e2.tolist(), "up": u.tolist()}
     cp["floor_height_m"] = round(floor_h, 4)
     cp["footprint_method"] = (f"plan-view occupancy of {int(band.sum())} floor-band points "
@@ -392,7 +399,7 @@ def refine_interior_semantics(world, result, oriented, positions: Dict[str, list
         L = float(np.linalg.norm(b - a))
         on = (dseg < 0.12) & (s > -0.05) & (s < L + 0.05) & (HH > 0.02)
         edge_info.append((a, b, L, on))
-        h = None
+        edge_h: float | None = None
         mid = (a + b) / 2.0
         nrm = np.array([-(b - a)[1], (b - a)[0]])
         nrm = nrm / (np.linalg.norm(nrm) or 1.0)
@@ -402,13 +409,13 @@ def refine_interior_semantics(world, result, oriented, positions: Dict[str, list
         ia, ib = int((probe[0] - raster.amin) / cell), int((probe[1] - raster.bmin) / cell)
         for l in layers:
             if 0 <= ib < raster.h and 0 <= ia < raster.w and l["cov"][ib, ia]:
-                h = round(l["height"], 4)
+                edge_h = round(l["height"], 4)
                 break
-        if h is None and on.sum() >= 50:
-            h = round(float(np.percentile(HH[on], 98)), 4)
-        if h is None and layers:
-            h = round(layers[0]["height"], 4)
-        edge_heights.append(h)
+        if edge_h is None and on.sum() >= 50:
+            edge_h = round(float(np.percentile(HH[on], 98)), 4)
+        if edge_h is None and layers:
+            edge_h = round(layers[0]["height"], 4)
+        edge_heights.append(edge_h)
     cp["footprint_edge_heights_m"] = edge_heights
     if anchor_created:
         n_walls = sum(1 for e in world.entities.values() if e.type == EntityType.WALL)
@@ -440,13 +447,14 @@ def refine_interior_semantics(world, result, oriented, positions: Dict[str, list
         nrm2 = np.array([-(b - a)[1], (b - a)[0]])
         nrm2 /= np.linalg.norm(nrm2) or 1.0
         nrm3 = nrm2[0] * e1 + nrm2[1] * e2
-        plane = PlaneInput(plane_id=f"edge-{anchor.id}-{i}", normal=tuple(float(v) for v in nrm3),
-                           centroid=tuple(float(v) for v in pts3.mean(axis=0)),
-                           bounds_min=tuple(float(v) for v in pts3.min(axis=0)),
-                           bounds_max=tuple(float(v) for v in pts3.max(axis=0)),
-                           inlier_positions=tuple(tuple(float(v) for v in p) for p in pts3))
+        plane = PlaneInput(plane_id=f"edge-{anchor.id}-{i}",
+                           normal=cast(Tuple[float, float, float], tuple(float(v) for v in nrm3)),
+                           centroid=cast(Tuple[float, float, float], tuple(float(v) for v in pts3.mean(axis=0))),
+                           bounds_min=cast(Tuple[float, float, float], tuple(float(v) for v in pts3.min(axis=0))),
+                           bounds_max=cast(Tuple[float, float, float], tuple(float(v) for v in pts3.max(axis=0))),
+                           inlier_positions=tuple(cast(Tuple[float, float, float], tuple(float(v) for v in p)) for p in pts3))
         try:
-            fits = detect_openings(plane, up=tuple(float(v) for v in u), floor_height=floor_h)
+            fits = detect_openings(plane, up=cast(Tuple[float, float, float], tuple(float(v) for v in u)), floor_height=floor_h)
         except Exception as exc:  # noqa: BLE001
             report["warnings"].append(f"opening scan edge {i}: {exc}")
             continue

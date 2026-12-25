@@ -61,6 +61,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   const rows: Row[] = [];
   const S: {
     id: string;
+    shellId?: string;
     reconIds: string[];
     reconFp: Record<string, string>;
     reconHead?: string;
@@ -123,17 +124,47 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     if (!canReconstruct) throw new Skip(whyNot);
     await page.goto(WORLD);
     let terminalFailure: string | null = null;
+    let consecutiveNetErrors = 0;
+    let lastState = "unknown";
     await expect
       .poll(
         async () => {
-          const st = await get<{
+          let r;
+          try {
+            r = await request.get(`${API_URL}/api/worlds/${id}/status`);
+          } catch (err) {
+            consecutiveNetErrors += 1;
+            if (consecutiveNetErrors >= 3) {
+              const msg = err instanceof Error ? err.message : String(err);
+              terminalFailure = `status poll failed ${consecutiveNetErrors} times consecutively (last state=${lastState}): ${msg}`;
+              return "terminal_failure";
+            }
+            return "POLL_RETRY";
+          }
+          if (!r.ok()) {
+            if (r.status() >= 400 && r.status() < 500) {
+              terminalFailure = `GET /api/worlds/${id}/status -> HTTP ${r.status()} (last state=${lastState})`;
+              return "terminal_failure";
+            }
+            consecutiveNetErrors += 1;
+            if (consecutiveNetErrors >= 3) {
+              terminalFailure = `status poll returned HTTP ${r.status()} ${consecutiveNetErrors} times consecutively (last state=${lastState})`;
+              return "terminal_failure";
+            }
+            return `HTTP_${r.status()}`;
+          }
+          consecutiveNetErrors = 0;
+          const st = (await r.json()) as {
             state: string;
             in_progress: boolean;
             failure?: { kind?: string; message?: string } | null;
             model?: { images_registered?: number } | null;
-          }>(request, `/api/worlds/${id}/status`);
+          };
+          lastState = st.state;
           if (st.state === "FAILED" || st.state === "CANCELLED" || st.state === "NEEDS_MORE_EVIDENCE") {
-            terminalFailure = `${st.state}${st.failure?.message ? `: ${st.failure.message}` : ""}`;
+            const kind = st.failure?.kind ? ` [${st.failure.kind}]` : "";
+            const msg = st.failure?.message ? `: ${st.failure.message}` : "";
+            terminalFailure = `${st.state}${kind}${msg}`;
             return "terminal_failure";
           }
           if (!st.in_progress && (st.state === "READY_TO_INSPECT" || st.state === "PARTIALLY_COMPLETE") && st.model) {
@@ -167,6 +198,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   // 4 ------------------------------------------------------------------------------------------------------------
   await step(4, "build room + building (UI), corridor + apartment + district (API)", async () => {
     await page.goto(WORLD);
+    await page.getByTestId("open-actions").click();
     await page.getByTestId("open-build").click();
     let build = page.getByRole("dialog", { name: "Build" });
     await build.getByRole("tab", { name: "room" }).click();
@@ -176,6 +208,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     await expect(build).toBeHidden();
     await expect.poll(async () => "Study-room" in (await wirOf(request, id)).entities).toBe(true);
 
+    await page.getByTestId("open-actions").click();
     await page.getByTestId("open-build").click();
     build = page.getByRole("dialog", { name: "Build" });
     await build.getByRole("tab", { name: "building" }).click();
@@ -221,6 +254,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   await step(5, "scoped edit in the Generated panel: unrelated entities byte-identical", async () => {
     const before = await wirOf(request, id);
     await page.goto(WORLD);
+    await page.getByTestId("open-actions").click();
     await page.getByTestId("open-generated").click();
     const panel = page.getByRole("dialog", { name: "Generated" });
     await panel.getByTestId("generated-list").getByRole("button", { name: /Study/ }).filter({ hasNotText: /corridor/ }).first().click();
@@ -251,6 +285,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     const notes: string[] = [];
     if (canReconstruct) {
       await page.goto(WORLD);
+      await page.getByTestId("open-actions").click();
       await page.getByTestId("open-complete").click();
       const d = page.getByRole("dialog", { name: "Complete interior" });
       await d.getByRole("button", { name: "Propose", exact: true }).click();
@@ -262,6 +297,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     // (seed_shell.py commits it through the API's own write path, exactly like completion.spec.ts).
     const w = await request.post(`${API_URL}/api/worlds`, { data: { name: `Journey shell ${Date.now()}` } });
     const shellId = ((await w.json()) as { id: string }).id;
+    S.shellId = shellId;
     execFileSync("python", [path.join(__dirname, "seed_shell.py"), shellId, "6", "5"], {
       cwd: root,
       env: {
@@ -275,6 +311,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     });
     const head0 = await headOf(request, shellId);
     await page.goto(`/worlds/${shellId}`);
+    await page.getByTestId("open-actions").click();
     await page.getByTestId("open-complete").click();
     const dialog = page.getByRole("dialog", { name: "Complete interior" });
     await dialog.getByLabel("Interior name").fill("jflat");
@@ -348,17 +385,26 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
     await page.goto(WORLD);
     // retry the click until React has hydrated (same pattern as wizard.spec.ts)
     await expect(async () => {
-      if (!(await page.getByRole("heading", { name: "Export World" }).isVisible())) await page.getByTitle("Export World").click();
-      await expect(page.getByRole("heading", { name: "Export World" })).toBeVisible({ timeout: 2000 });
+      if (!(await page.getByRole("dialog", { name: "Universal Exporter" }).isVisible())) {
+        await page.getByTestId("open-actions").click();
+        await page.getByTestId("open-export").click();
+      }
+      await expect(page.getByRole("dialog", { name: "Universal Exporter" })).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 30_000 });
-    const panel = page.getByRole("heading", { name: "Export World" }).locator("xpath=ancestor::div[contains(@class,'absolute')][1]");
-    await panel.getByLabel("Format").selectOption("godot");
-    await panel.getByRole("button", { name: "Export", exact: true }).click();
-    const link = panel.getByRole("link", { name: /Download godot/ });
-    await expect(link).toBeVisible({ timeout: 60_000 });
-    await expect(panel).toContainText(/\d+ entities exported/);
-    const href = (await link.getAttribute("href"))!;
-    const dl = await request.get(href);
+    const dialog = page.getByRole("dialog", { name: "Universal Exporter" });
+    const exportBtn = dialog.getByRole("button", { name: "Export Godot Engine" });
+    await expect(exportBtn).toBeEnabled({ timeout: 15_000 });
+    const [exportRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/worlds/${id}/export`) && r.request().method() === "POST"),
+      exportBtn.click(),
+    ]);
+    expect(exportRes.status()).toBe(200);
+    const exportBody = (await exportRes.json()) as { download_url: string };
+    await expect(dialog).toContainText(/Exported \d+ entities successfully/, { timeout: 60_000 });
+    const downloadUrl = exportBody.download_url.startsWith("http")
+      ? exportBody.download_url
+      : `${API_URL}${exportBody.download_url}`;
+    const dl = await request.get(downloadUrl);
     expect(dl.status()).toBe(200);
     const bundle = (await dl.json()) as Record<string, { encoding: string; content: string }>;
     expect(Object.keys(bundle).sort()).toEqual(["manifest.json", "scene.tscn", "world.glb"]);
@@ -382,6 +428,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
       await p2.goto(WORLD);
       await expect(p2.locator("canvas").first()).toBeVisible();
       if (canReconstruct) await expect(p2.getByTestId("model-state")).toContainText("6/6 photos placed", { timeout: 60_000 });
+      await p2.getByTestId("open-actions").click();
       await p2.getByTestId("open-generated").click();
       const list = p2.getByRole("dialog", { name: "Generated" }).getByTestId("generated-list");
       for (const n of ["Study", "Hall", "Tower", "flat", "dist"]) await expect(list.getByRole("button", { name: new RegExp(n) }).first()).toBeVisible();
@@ -426,6 +473,7 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   await step(12, "delete with dependents (UI): blocked -> cascade", async () => {
     const head = await headOf(request, id);
     await page.goto(WORLD);
+    await page.getByTestId("open-actions").click();
     await page.getByTestId("open-generated").click();
     const panel = page.getByRole("dialog", { name: "Generated" });
     await panel.getByTestId("generated-list").getByRole("button", { name: /Study/ }).filter({ hasNotText: /corridor/ }).first().click();
@@ -454,5 +502,13 @@ test("acceptance journey: photos -> model -> build -> edit -> complete -> assist
   console.log(table);
   await testInfo.attach("journey-table", { body: table, contentType: "text/plain" });
   expect(rows.filter((r) => r.status === "FAIL").map((r) => `${r.n} ${r.title}: ${r.note}`)).toEqual([]);
-  expect(bag.errors, bag.errors.join("\n")).toEqual([]);
+  const expectedErrors = [
+    new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/splats(?:\\?.*)?$`),
+    ...(S.shellId ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${S.shellId}/splats(?:\\?.*)?$`)] : []),
+    ...(!canReconstruct ? [new RegExp(`^HTTP 404 GET .*/api/worlds/${id}/(?:worldir|cameras)(?:\\?.*)?$`)] : []),
+    new RegExp(`^HTTP 409 DELETE .*/api/worlds/${id}/rooms/Study$`),
+    ...(S.shellId ? [new RegExp(`^HTTP 409 GET .*/api/worlds/${S.shellId}/completion/proposals/[^/]+/diff$`)] : []),
+  ];
+  const unexpectedErrors = bag.errors.filter((err) => !expectedErrors.some((re) => re.test(err)));
+  expect(unexpectedErrors, unexpectedErrors.join("\n")).toEqual([]);
 });

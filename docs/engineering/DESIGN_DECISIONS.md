@@ -643,3 +643,24 @@ Source contract: `docs/engineering/PERCEPTION_OBSERVATION_CONTRACT.md` (Gemini, 
 **Host-wall relations.** `relate_objects_to_surfaces` relates doors/windows (`embedded_in`) and wall fixtures (`mounted_on`) to a wall only when the object's measured box reaches the wall's fitted plane (within half its extent along the normal plus 3x plane RMS) and its centre lies over the wall's observed hull. Otherwise no relation is created. Confidence is recorded as not measured.
 
 **Known limits.** No closed-room multi-view capture exists locally, so rooms/doors/windows/stairs from real evidence are unverified; physical accuracy remains NOT_MEASURED until an independent survey is supplied.
+
+
+## Decision - Process-wide atomic memory reservations for stage admission (2026-12-18)
+
+**Status: ACCEPTED**
+
+Admission alone can overcommit: two stages read the same free memory, both fit, and both start. Every admission now takes an atomic claim from one process-wide ``ReservationBook`` (``engine/hardware/reservations.py``) before a stage runs, and releases it when the stage ends. The book compares a live snapshot MINUS outstanding claims under one lock, so concurrent jobs cannot spend the same bytes; the claim is re-checked against a fresh reading before it is kept, and a shrunken reading releases it again instead of admitting on a stale number.
+
+**Scope.** The book is per process (threads share it); it does not arbitrate between separate worker processes. It accounts only memory this process intends to use and never inspects, throttles or kills other processes -- foreign usage enters through the live readings (system-wide available RAM; whole-device free VRAM via ``nvidia-smi``, preferred on Windows WDDM because torch's ``mem_get_info`` was measured blind to other processes there: ``docs/audits/RTX4050_APPLICATION_COMPATIBILITY.md``).
+
+**Where needs are modelled.** Coarse stages in ``STAGE_NEEDS``; the fine stages that run inside the ``reconstruct`` rung in ``fine_stage_needs()``: depth 680 MB (the larger measured depth backend), perception 3370 MB (Grounding DINO tiny 1700 + SAM 2 hiera small 1670, both resident in one pass), dense 391 MB (measured COLMAP patch-match). Sources are the measured footprints in ``engine/hardware/model_pool.py::MEASURED_VRAM_MB`` and the RTX 4050 application audit; the values are read from those measurements at call time, never retyped. They are measured FLOORS (weights / dense MVS), not full peaks: activations and unmeasured models (e.g. the opt-in attribute pass) are not counted.
+
+**Release.** The claim is given back in a ``finally`` on every path: success, refusal, exception, timeout, cancellation. ``release_owner(job prefix)`` on worker recovery drops the claims of a dead worker's job; ``reset()`` covers a restarted worker.
+
+**Waiting.** Bounded by ``max_wait_s``, cancellation-aware (``should_cancel`` is polled between checks), and re-reads live availability every poll -- never unbounded, never based on one stale reading.
+
+**Measured benchmark** (``benchmarks/hardware/concurrent_admission_benchmark.py``, RTX 4050 Laptop GPU, 2026-12-18, 6 workers x 5 rounds, perception workload, recorded in ``benchmarks/hardware/concurrent_admission_rtx4050.json``): governed admission granted 1 of 6 workers (range 1-1), naive admission granted 6 of 6 -- 5 overcommitted starts prevented per round. Reading scope recorded with the result: system-wide available RAM and whole-device free VRAM (nvidia-smi). Decision-latency standard deviation stayed under 5 ms in every round.
+
+**Quality profiles.** Admission never changes the requested profile: the dense display tier stays the product default (fast) with ``REALITY_DENSE_QUALITY=full`` as the explicit opt-in, and a weaker path is used only when a stage DECLARES a fallback (recorded with its quality effect and graded partial).
+
+**Limitations.** Per-process only; floors not peaks; the WDDM ``mem_get_info`` caveat; a machine with no VRAM reading refuses a declared VRAM need (existing rule); ``RE_MEMORY_ADMISSION=record`` measures without refusing by design.

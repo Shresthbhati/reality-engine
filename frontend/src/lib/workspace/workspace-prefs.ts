@@ -4,7 +4,7 @@
  * Safely stores and restores viewMode, storey filter, panel states, and
  * selectedEntityId (only if the entity still exists in the active WorldIR).
  */
-export type WorkspaceViewMode = "3d" | "plan" | "split" | "map";
+export type WorkspaceViewMode = "3d" | "plan" | "split" | "map" | "map3d";
 
 export interface WorkspacePrefs {
   viewMode: WorkspaceViewMode;
@@ -14,7 +14,7 @@ export interface WorkspacePrefs {
   inspectorOpen: boolean;
 }
 
-const VALID_MODES = new Set<WorkspaceViewMode>(["3d", "plan", "split", "map"]);
+const VALID_MODES = new Set<WorkspaceViewMode>(["3d", "plan", "split", "map", "map3d"]);
 
 function storageKey(worldId: string): string {
   return `reality-studio:workspace:${worldId}`;

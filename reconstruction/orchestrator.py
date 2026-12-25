@@ -465,4 +465,5 @@ class ReconstructionOrchestrator:
             merge_report=result.merge_report,
             dense_points=result.dense_points,
             dense_report=result.dense_report,
+            registration_stats=result.registration_stats,
         )

@@ -320,6 +320,7 @@ def anchor_metric_scale(
         points=scaled_points,
         camera_poses=scaled_poses,
         registration_status=result.registration_status,
+        registration_stats=result.registration_stats,
     )
     diagnostics = ScaleDiagnostics(
         state=ScaleState.METRIC,

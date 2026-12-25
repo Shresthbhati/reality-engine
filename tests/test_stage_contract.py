@@ -99,3 +99,126 @@ def test_retries_exhausted_is_failed(tmp_path):
     st = Fn(StageSpec("a", "1", "cpu", True, idempotent=True, retries=1), boom)
     m = run_stages([st], _ctx(tmp_path))
     assert st.calls == 2 and m.stages[0].status == "failed"
+
+
+# ---- cooperative cancellation: an abandoned stage is told to stop and its late result is never accepted -----------------------
+
+class _MemStore:
+    def __init__(self):
+        self.rows = {}
+
+    def lookup(self, job_id, name, inputs_hash):
+        return self.rows.get((job_id, name, inputs_hash))
+
+    def record(self, job_id, result):
+        self.rows[(job_id, result.name, result.inputs_hash)] = result
+
+
+def test_deadline_sets_the_stage_cancel_event_and_a_late_result_is_discarded(tmp_path):
+    import threading
+
+    saw_cancel, finished = threading.Event(), threading.Event()
+
+    class Straggler:
+        spec = StageSpec("slow", "1", "cpu", False)
+
+        def run(self, ctx):
+            ctx.cancel.wait(5)  # a cooperative stage notices the runner's stop request ...
+            if ctx.cancelled:
+                saw_cancel.set()
+            finished.set()
+            return _result("slow", "succeeded", {"late": "x" * 64})  # ... but may still return a "successful" result
+
+    nxt = Fn(StageSpec("next", "1", "cpu", False), lambda n: _result("next"))
+    store, ctx = _MemStore(), _ctx(tmp_path)
+    m = run_stages([Straggler(), nxt], ctx, checkpoints=store, stage_timeouts={"slow": 0.1})
+    assert saw_cancel.wait(5) and finished.wait(5)  # the straggler observed cancellation and then returned
+    slow = m.stages[0]
+    assert slow.status == "failed" and slow.metrics["timed_out"] == 1.0 and slow.outputs == {}
+    assert "late" not in ctx.artifacts and "late" not in {k for r in m.stages for k in r.outputs}
+    assert all(r.status != "succeeded" for k, r in store.rows.items() if k[1] == "slow")  # nothing reusable was checkpointed
+    assert m.stages[1].status == "succeeded"  # the next stage is not born cancelled
+    assert m.grade([Straggler.spec, nxt.spec]) == "partial"
+
+
+def test_check_cancel_raises_only_for_the_abandoned_attempt(tmp_path):
+    import pytest
+
+    from engine.pipeline.stages.base import StageAbandoned
+
+    ctx = _ctx(tmp_path)
+    ctx.check_cancel()  # not cancelled: no-op
+    ctx.cancel.set()
+    with pytest.raises(StageAbandoned):
+        ctx.check_cancel()
+
+    seen = []
+    st = Fn(StageSpec("a", "1", "cpu", True), lambda n: seen.append(1) or _result("a"))
+    parent = _ctx(tmp_path)
+    parent.cancel.set()  # the runner hands every attempt a fresh event, never the parent's
+    assert run_stages([st], parent).stages[0].status == "succeeded"
+
+
+# ---- checkpoint resumption is keyed to inputs, params and stage version ---------------------------------------------------------
+
+def _chain(version_down="1"):
+    up = Fn(StageSpec("up", "1", "cpu", True, requires_outputs=("x",)),
+            lambda n: _result("up", "succeeded", {"x": "h" * 64}))
+    down = Fn(StageSpec("down", version_down, "cpu", True, inputs=("x",)), lambda n: _result("down", "succeeded", {"y": "y" * 64}))
+    return up, down
+
+
+def _go(tmp_path, stages, store, params=None):
+    ctx = StageContext(job_id="j", workdir=tmp_path, artifacts={}, params=dict(params or {}))
+    return run_stages(stages, ctx, checkpoints=store)
+
+
+def test_resume_reuses_only_when_declared_inputs_params_and_version_are_unchanged(tmp_path):
+    store = _MemStore()
+    up, down = _chain()
+    _go(tmp_path, [up, down], store, {"seed": "A"})
+    _go(tmp_path, [up, down], store, {"seed": "A"})
+    assert (up.calls, down.calls) == (1, 1)  # identical run: both resumed
+
+    _go(tmp_path, [up, down], store, {"seed": "B"})
+    assert (up.calls, down.calls) == (2, 2)  # a param change invalidates
+
+    up2, down2 = _chain(version_down="2")
+    _go(tmp_path, [up2, down2], store, {"seed": "A"})
+    assert (up2.calls, down2.calls) == (0, 1)  # a version bump re-runs only that stage; upstream stays resumed
+
+
+def test_changed_declared_input_artifact_invalidates_the_downstream_checkpoint(tmp_path):
+    store = _MemStore()
+    out = {"v": "a" * 64}
+    up = Fn(StageSpec("up", "1", "cpu", True), lambda n: _result("up", "succeeded", {"x": out["v"]}))
+    down = Fn(StageSpec("down", "1", "cpu", True, inputs=("x",)), lambda n: _result("down", "succeeded", {"y": "y" * 64}))
+    store_up = store
+
+    class NoUpCache(_MemStore):  # force `up` to re-run so only its OUTPUT changes, isolating the downstream key
+        def lookup(self, job_id, name, inputs_hash):
+            return None if name == "up" else store_up.lookup(job_id, name, inputs_hash)
+
+        def record(self, job_id, result):
+            store_up.record(job_id, result)
+
+    _go(tmp_path, [up, down], NoUpCache())
+    out["v"] = "b" * 64
+    _go(tmp_path, [up, down], NoUpCache())
+    assert down.calls == 2  # same params/version, different input artifact hash -> miss
+    out["v"] = "b" * 64
+    _go(tmp_path, [up, down], NoUpCache())
+    assert down.calls == 2  # same input artifact again -> hit
+
+
+def test_a_failed_checkpoint_is_never_resumed(tmp_path):
+    store = _MemStore()
+
+    def flaky(n):
+        if n == 1:
+            raise RuntimeError("boom")
+        return _result("a")
+
+    st = Fn(StageSpec("a", "1", "cpu", True), flaky)
+    assert _go(tmp_path, [st], store).stages[0].status == "failed"
+    assert _go(tmp_path, [st], store).stages[0].status == "succeeded" and st.calls == 2

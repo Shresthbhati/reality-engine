@@ -12,8 +12,8 @@ __all__ = ["colmap_snapshot", "video_snapshot", "set_colmap_path"]
 
 
 def colmap_snapshot() -> dict:
-    """COLMAP discovery + message for this machine (see reconstruction.backend.locate)."""
-    from reconstruction.backend.locate import locate_colmap, not_found_message
+    """COLMAP discovery + message for this machine (see engine.core.tool_locate)."""
+    from engine.core.tool_locate import locate_colmap, not_found_message
 
     loc = locate_colmap()
     out = loc.to_dict()
@@ -37,7 +37,7 @@ def video_snapshot() -> dict:
 def set_colmap_path(value: str) -> dict:
     """Persist (``value`` non-empty) or clear (``value`` empty) the local COLMAP
     setting, after validating a real executable. Raises ValueError if invalid."""
-    from reconstruction.backend.locate import as_binary, write_settings
+    from engine.core.tool_locate import as_binary, write_settings
 
     if not value.strip():
         write_settings({"colmap_path": None})

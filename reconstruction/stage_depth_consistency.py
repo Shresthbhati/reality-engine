@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from perception.depth.interface import DepthMap
+from world_ir.depth import DepthMap
 from reconstruction.calibration.camera import PinholeCamera
 from reconstruction.consistency import (
     DEFAULT_CONTRADICTION_THRESHOLD,

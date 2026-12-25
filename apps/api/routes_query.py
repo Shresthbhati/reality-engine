@@ -17,6 +17,7 @@ from apps.api.db import get_db
 from apps.api.tenancy import world_scope
 from apps.api.routes_worlds import _load_world_or_409, _version_row
 from sdk import reality
+from world_ir.clearance import MAX_ROWS, clearance_table
 from world_ir.schema_v1 import EntityType
 
 query = APIRouter(prefix="/api/worlds/{world_id}/query", tags=["query"], dependencies=[Depends(world_scope)])
@@ -152,6 +153,17 @@ async def query_find(
     row = await _version_row(db, world_id, version)
     world = _load_world_or_409(row)
     return {"version_id": row.id, "q": q, "results": find_entities(world, q)}
+
+
+@query.get("/clearance")
+async def query_clearance(
+    world_id: str, a: str | None = None, b: str | None = None, limit: int = Query(MAX_ROWS, ge=1, le=500),
+    version: str | None = None, db: AsyncSession = Depends(get_db),
+) -> dict:
+    """"How far is A from B": surface gap and centre distance per object pair; unit "relative" without a metric scale."""
+    row = await _version_row(db, world_id, version)
+    world = _load_world_or_409(row)
+    return {"version_id": row.id, **clearance_table(world, a, b, limit)}
 
 
 @query.get("/container/{entity_id}")

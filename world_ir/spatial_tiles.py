@@ -192,11 +192,12 @@ def _entity_payload(world: WorldIR, entity_id: str) -> bytes:
     import json
 
     entity = world.entities[entity_id]
-    payload = {"entity": entity.to_dict(), "geometries": []}
+    geometries: list[dict] = []
+    payload = {"entity": entity.to_dict(), "geometries": geometries}
     for gid in entity.geometry_ids:
         geometry = world.geometries.get(gid)
         if geometry is not None:
-            payload["geometries"].append(geometry.to_dict())
+            geometries.append(geometry.to_dict())
     return json.dumps(payload, sort_keys=True).encode("utf-8")
 
 

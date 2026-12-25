@@ -24,7 +24,6 @@ verbatim (e.g. "SYNTHETIC RGB-D VERIFIED -- PHYSICAL DEVICE VERIFICATION PENDING
 from __future__ import annotations
 
 import importlib.util
-import shutil
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
@@ -184,9 +183,11 @@ def runtime_availability() -> List[Availability]:
     """Probe-only: what this machine can run now. 3DCityDB reports AVAILABLE only when the ``citydb`` CLI starts; the
     database behind it is not contacted (it is known only at export time)."""
     out: List[Availability] = []
-    colmap = shutil.which("colmap")
+    from engine.core import tool_locate as locate
+
+    colmap = locate.which("colmap")
     out.append(Availability("colmap", "AVAILABLE" if colmap else "UNAVAILABLE",
-                            colmap or "`colmap` is not on PATH"))
+                            colmap or locate.not_found_message("colmap")))
     out.append(_module("ifcopenshell", "ifcopenshell (IFC export)"))
     out.append(_module("torch", "torch (MiDaS / Mask R-CNN)"))
     try:

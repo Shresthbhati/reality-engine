@@ -583,6 +583,30 @@ classes:
     - 2.4
   attach:
   - rests_on: architecture/floor
+- path: furniture/storage/pc_cabinet
+  label: PC cabinet
+  parent: null
+  prompts:
+  - pc cabinet
+  - computer tower
+  - cpu cabinet
+  geometry: parametric:cabinet
+  mobility: movable
+  min_pixels: 600
+  attach:
+  - rests_on: architecture/floor
+- path: furniture/storage/drawer_unit
+  label: Drawer unit
+  parent: null
+  prompts:
+  - drawer unit
+  - chest of drawers
+  - drawer cabinet
+  geometry: parametric:cabinet
+  mobility: movable
+  min_pixels: 800
+  attach:
+  - rests_on: architecture/floor
 - path: decor/floor/rug
   label: Rug
   parent: null

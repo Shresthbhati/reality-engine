@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import List, Mapping, Optional, Sequence, Tuple
+from typing import Any, List, Mapping, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -98,7 +98,7 @@ class SurfaceLayout:
 
 def backproject(depth: np.ndarray, hfov_deg: float) -> np.ndarray:
     """(H, W) z-depth in metres -> (H, W, 3) camera-frame points. Principal point at the image centre."""
-    return _rays(*depth.shape, hfov_deg) * depth[..., None]
+    return _rays(depth.shape[0], depth.shape[1], hfov_deg) * depth[..., None]
 
 
 def _rays(h: int, w: int, hfov_deg: float) -> np.ndarray:
@@ -198,7 +198,7 @@ def _finalise_wall(wall_pts: np.ndarray, members: np.ndarray, e1: np.ndarray, e2
     tangent = _unit(np.cross(up, normal3))
     s = pm @ tangent
     rms = float(np.sqrt(np.mean((pm @ normal3 + dist) ** 2)))
-    return Wall(Plane(tuple(map(float, normal3)), float(dist)), tuple(map(float, tangent)),
+    return Wall(Plane(cast("tuple[float, float, float]", tuple(map(float, normal3))), float(dist)), cast("tuple[float, float, float]", tuple(map(float, tangent))),
                 float(np.percentile(s, 1)), float(np.percentile(s, 99)), int(len(members)), rms)
 
 
@@ -324,7 +324,7 @@ def solve_layout_views(views: Sequence[ViewInput], seed: int = 0) -> SurfaceLayo
                     continue
         cam_pts = backproject(v.depth, v.hfov_deg)
         valid = np.isfinite(v.depth) & (v.depth > 0.05)
-        kept.append((v, cam_pts @ R.T + t, valid, _rays(*v.depth.shape, v.hfov_deg)))
+        kept.append((v, cam_pts @ R.T + t, valid, _rays(v.depth.shape[0], v.depth.shape[1], v.hfov_deg)))
 
     def pooled(key: str) -> Tuple[np.ndarray, np.ndarray]:
         pts, zs = [], []
@@ -481,7 +481,7 @@ def solve_layout_views(views: Sequence[ViewInput], seed: int = 0) -> SurfaceLayo
                     found.append(Opening(kind, wi, float(np.percentile(sv, 3)), float(np.percentile(sv, 97)),
                                          max(0.0, float(np.percentile(hv, 3))), float(np.percentile(hv, 97)), int(comp.sum())))
         for op in _merge_openings(found):
-            lim = WINDOW_LIMITS if op.kind == "window" else DOOR_LIMITS
+            lim: Any = WINDOW_LIMITS if op.kind == "window" else DOOR_LIMITS
             wd, ht = op.s_max - op.s_min, op.h_max - op.h_min
             why = (f"width {wd:.2f} m" if not lim["width"][0] <= wd <= lim["width"][1] else
                    f"height {ht:.2f} m" if not lim["height"][0] <= ht <= lim["height"][1] else
@@ -494,6 +494,6 @@ def solve_layout_views(views: Sequence[ViewInput], seed: int = 0) -> SurfaceLayo
     if len(kept) > 1:
         notes.append(f"solved from {len(kept)} registered photographs")
     return SurfaceLayout(
-        up=tuple(map(float, up)), camera_height_m=float(d), room_height_m=room_height, floor_rms_m=floor_rms,
+        up=cast("tuple[float, float, float]", tuple(map(float, up))), camera_height_m=float(d), room_height_m=room_height, floor_rms_m=floor_rms,
         walls=tuple(walls), openings=tuple(openings), refused=tuple(refused), notes=tuple(notes),
     )

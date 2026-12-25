@@ -245,3 +245,10 @@ test("outdoorGroupOf is null for captured entities", () => {
   assert.equal(outdoorGroupOf({ id: "w1", type: "wall", custom_properties: {} } as never), null);
   assert.equal(outdoorGroupOf(byId("osm-way-8006") as never), "buildings");
 });
+
+test("a procedural room's walls belong to the room, not to the map features", () => {
+  const made = (id: string, type: string): E => ({ id, type, custom_properties: { generated_by: "Study-room" } });
+  for (const type of ["room", "wall", "floor", "ceiling", "door", "window"]) {
+    assert.equal(outdoorGroupOf(made(`Study-${type}`, type) as never), null, type);
+  }
+});

@@ -11,6 +11,9 @@ its measured bounds_min/bounds_max (the same AABB every other exporter
 consumes) and a Name carrying "<worldir_id> <name>" so the reverse path
 (IFC -> WorldIR, later) can trace elements back to their evidence.
 
+Units: the file declares metres, square metres and cubic metres, and every number is written in them.
+Import converts from whatever length unit a file declares.
+
 Openings and Voiding (Epic E04-2):
   - Doors, windows, and opening elements hosted by an IfcWall are carved
     using negative boolean voids via IfcOpeningElement + IfcRelVoidsElement.
@@ -41,9 +44,11 @@ LICENSES.yaml convention (see the ledger sync in this change).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Tuple, cast
 
+from exporters.floorplan import _arc_pieces
 from provenance import Provenance
 from world_ir.schema_v1 import (
     Entity,
@@ -78,6 +83,16 @@ _ENTITY_IFC_CLASS = {
     EntityType.CORRIDOR.value: "IfcSpace",
 }
 
+#: Where IFC2X3 names an occurrence differently (or only generically) than IFC4.
+_IFC2X3_CLASS = {
+    "IfcOutlet": "IfcFlowTerminal",
+    "IfcLightFixture": "IfcFlowTerminal",
+    "IfcSanitaryTerminal": "IfcFlowTerminal",
+    "IfcSwitchingDevice": "IfcFlowController",
+    "IfcElectricDistributionBoard": "IfcElectricDistributionPoint",
+    "IfcFan": "IfcFlowMovingDevice",
+}
+
 _IMPORT_ERROR_MESSAGE = (
     "ifcopenshell is required for the IFC bridge "
     "(pip install ifcopenshell, LGPL-3.0); refusing to fake BIM output"
@@ -89,6 +104,9 @@ _IMPORT_ERROR_MESSAGE = (
 #: contract (same world -> byte-identical export); the epoch is a
 #: fixed, honest "no authoring-time information" value.
 _FIXED_HEADER_TIMESTAMP = "1970-01-01T00:00:00"
+
+#: Written into IfcProject.Description. Earlier exports lack it: they declared millimetres but held metre numbers.
+_METRE_MARKER = "ifc_length_unit=metre"
 
 
 class IFCBridgeError(ValueError):
@@ -185,7 +203,7 @@ def _reassign_relationship_guids(model, world_id: str) -> None:
                 rel.RelatedElements, key=lambda o: o.GlobalId)
 
 
-def _bounds_extent(geom) -> Optional[Tuple[float, float, float]]:
+def _bounds_extent(geom) -> Tuple[float, float, float] | None:
     """Real AABB extent (dx, dy, dz) from measured bounds, or None."""
     if geom.bounds_min is None or geom.bounds_max is None:
         return None
@@ -199,7 +217,7 @@ def _bounds_extent(geom) -> Optional[Tuple[float, float, float]]:
     return (dx, dy, dz)
 
 
-def _get_primary_geom(world, entity: Entity) -> Optional[Geometry]:
+def _get_primary_geom(world, entity: Entity) -> Geometry | None:
     """Return the first geometry with valid bounds attached to the entity."""
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
@@ -208,7 +226,7 @@ def _get_primary_geom(world, entity: Entity) -> Optional[Geometry]:
     return None
 
 
-def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> Optional[str]:
+def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> str | None:
     """Find the host wall entity ID for a door, window, or opening."""
     # 1. in_wall custom property
     in_wall = entity.custom_properties.get("in_wall")
@@ -261,10 +279,10 @@ def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> Option
     return None
 
 
-def _get_storey_elevation(world: WorldIR, entity: Entity) -> float:
+def _get_storey_elevation(world: WorldIR, entity: Entity, up: tuple) -> float:
     """Extract measured elevation for a storey entity."""
     cp = getattr(entity, "custom_properties", None) or {}
-    for key in ("elevation_m", "floor_height_m", "elevation", "height_m"):
+    for key in ("floor_elevation_m", "elevation_m", "floor_height_m", "elevation", "height_m"):
         val = cp.get(key)
         if val is not None:
             try:
@@ -273,7 +291,7 @@ def _get_storey_elevation(world: WorldIR, entity: Entity) -> float:
                 pass
     geom = _get_primary_geom(world, entity)
     if geom and geom.bounds_min is not None:
-        return float(geom.bounds_min.z)
+        return _heights(geom, up)[0]
     return 0.0
 
 
@@ -323,7 +341,7 @@ def _resolve_target_storey(
     if len(real_storeys) > 1:
         geom = _get_primary_geom(world, entity)
         if geom and geom.bounds_min is not None:
-            z = geom.bounds_min.z
+            z = _heights(geom, _declared_up(world))[0]
             candidate = None
             cand_elev = -float("inf")
             for _sid, (s_elem, elev) in real_storeys.items():
@@ -336,101 +354,147 @@ def _resolve_target_storey(
     return default_storey
 
 
-def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry):
+def _declared_up(world: WorldIR) -> tuple[float, ...]:
+    """The world's up as a unit vector, tilted or not; z (the IFC axis) when the world does not say."""
+    cf = world.metadata.get("compiled_from") if isinstance(world.metadata, dict) else None
+    up = cf.get("up") if isinstance(cf, dict) else None
+    norm = math.hypot(*up) if isinstance(up, (list, tuple)) and len(up) == 3 else 0.0
+    return tuple(float(v) / norm for v in cast("list", up)) if norm else (0.0, 0.0, 1.0)
+
+
+def _heights(geom: Geometry, up: tuple) -> tuple[float, float]:
+    """Lowest and highest point of the bounds, measured along up."""
+    ends = [(u * getattr(geom.bounds_min, a), u * getattr(geom.bounds_max, a)) for u, a in zip(up, "xyz")]
+    return sum(map(min, ends)), sum(map(max, ends))
+
+
+def _level_axis(up) -> tuple[float, ...]:
+    """A unit vector across up: world x, or y when up runs along x."""
+    seed = (0.0, 1.0, 0.0) if abs(up[0]) > 0.9 else (1.0, 0.0, 0.0)
+    dot = sum(a * b for a, b in zip(seed, up))
+    v = [a - dot * b for a, b in zip(seed, up)]
+    norm = math.hypot(*v)
+    return tuple(a / norm for a in v)
+
+
+def _cross(a, b) -> tuple[float, ...]:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _make_vertical(builder, points: list, up: tuple, base: float, height: float):
+    """Extrude the outline of ``points`` (any height) along up, from ``base`` to ``base + height`` measured on up."""
+    ex = _level_axis(up)
+    ey = _cross(up, ex)
+    pts = [(float(sum(c * e for c, e in zip(p, ex))), float(sum(c * e for c, e in zip(p, ey)))) for p in points]
+    return builder.extrude(builder.profile(builder.polyline(pts, closed=True)), magnitude=float(height),
+                           position=tuple(float(base * u) for u in up), position_z_axis=tuple(float(u) for u in up),
+                           position_x_axis=ex, extrusion_vector=(0.0, 0.0, 1.0))
+
+
+def _straight_slab(slab: Any, up: tuple) -> tuple | None:
+    """(start, direction, outward, up, length, height, thickness) of a straight wall_slab that states them all."""
+    if not isinstance(slab, dict) or slab.get("arc"):
+        return None
+    start, end, out = slab.get("start_xyz_m"), slab.get("end_xyz_m"), slab.get("outward")
+    thickness, height = slab.get("thickness_m"), slab.get("height_m")
+    if not (start and out and thickness and height and (end or (slab.get("direction") and slab.get("length_m")))):
+        return None
+    d = slab.get("direction") or [e - s for s, e in zip(cast("list", start), cast("list", end))]
+    norm = math.hypot(*d)
+    if not norm:
+        return None
+    length = float(slab.get("length_m") or math.dist(cast("list", start), cast("list", end)))
+    return (start, [v / norm for v in d], out, slab.get("up") or up, length, float(height), float(thickness))
+
+
+def _make_prism(builder, line: tuple, s0: float, s1: float, t0: float, t1: float, z0: float, z1: float):
+    """Box standing on a wall line: s along it, t from it towards outward, z along up. Any up axis, any turn."""
+    start, d, out, up = line[:4]
+    normal = _cross(up, d)
+    side = 1.0 if sum(a * b for a, b in zip(normal, out)) >= 0 else -1.0
+    corners = [[p + s * a + side * t * n for p, a, n in zip(start, d, normal)]
+               for s, t in ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
+    return _make_vertical(builder, corners, up, sum(p * u for p, u in zip(start, up)) + z0, z1 - z0)
+
+
+def _make_box_cut(builder, wall_geom: Geometry, lo: tuple, hi: tuple, up: tuple):
+    """Cut the opening box ``lo``..``hi`` clean through the thickness of a wall known only by its bounds."""
+    w_lo, w_hi = ([getattr(v, a) for a in "xyz"] for v in (wall_geom.bounds_min, wall_geom.bounds_max))
+    size = [max(h - l, 0.05) for l, h in zip(lo, hi)]
+    up_i = max(range(3), key=lambda i: abs(up[i]))
+    a, b = (i for i in range(3) if i != up_i)
+    along, thin = (a, b) if w_hi[a] - w_lo[a] >= w_hi[b] - w_lo[b] else (b, a)
+    pos, dims = [0.0] * 3, [0.0] * 3
+    pos[along], dims[along] = lo[along], min(size[along], w_hi[along] - w_lo[along])
+    pos[thin], dims[thin] = w_lo[thin] - 0.02, max(w_hi[thin] - w_lo[thin] + 0.04, size[thin])
+    pos[up_i] = max(w_lo[up_i], lo[up_i])
+    dims[up_i] = min(size[up_i], w_hi[up_i] - w_lo[up_i])
+    profile = builder.rectangle(size=(dims[0], dims[1]), position=(pos[0], pos[1]))
+    return builder.extrude(profile, magnitude=dims[2], position=(0.0, 0.0, pos[2]))
+
+
+def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
     """Construct an extruded solid for an opening cutting completely through wall thickness."""
-    wbmin, wbmax = wall_geom.bounds_min, wall_geom.bounds_max
-    obmin, obmax = opening_geom.bounds_min, opening_geom.bounds_max
-    assert wbmin is not None and wbmax is not None and obmin is not None and obmax is not None
-    wdx = wbmax.x - wbmin.x
-    wdy = wbmax.y - wbmin.y
-    wdz = wbmax.z - wbmin.z
-    odx = max(obmax.x - obmin.x, 0.05)
-    ody = max(obmax.y - obmin.y, 0.05)
-    odz = max(obmax.z - obmin.z, 0.05)
-
-    if wdx >= wdy:
-        # Wall lies mostly along X; thickness is along Y
-        y_min = wbmin.y - 0.02
-        y_max = wbmax.y + 0.02
-        cut_dy = max(y_max - y_min, ody + 0.04)
-        cut_pos_y = y_min
-        cut_dx = min(odx, wdx)
-        cut_pos_x = obmin.x
-        cut_dz = min(odz, wdz)
-        cut_pos_z = max(wbmin.z, obmin.z)
-    else:
-        # Wall lies mostly along Y; thickness is along X
-        x_min = wbmin.x - 0.02
-        x_max = wbmax.x + 0.02
-        cut_dx = max(x_max - x_min, odx + 0.04)
-        cut_pos_x = x_min
-        cut_dy = min(ody, wdy)
-        cut_pos_y = obmin.y
-        cut_dz = min(odz, wdz)
-        cut_pos_z = max(wbmin.z, obmin.z)
-
-    profile = builder.rectangle(
-        size=(cut_dx, cut_dy),
-        position=(cut_pos_x, cut_pos_y),
-    )
-    return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
+    lo, hi = ([getattr(v, a) for a in "xyz"] for v in (opening_geom.bounds_min, opening_geom.bounds_max))
+    return _make_box_cut(builder, wall_geom, tuple(lo), tuple(hi), up)
 
 
-def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry):
+def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
     """Construct an opening cutout solid from wall_slab parameters and in-wall opening rect."""
     offset = float(op.get("offset_m", 0.0))
     sill = float(op.get("sill_m", 0.0))
     width = float(op.get("width_m", 0.9))
     height = float(op.get("height_m", 2.1))
 
-    start = ws.get("start_xyz_m")
-    d = ws.get("direction")
-    u = ws.get("up")
+    if ws.get("arc"):
+        return _make_arc_solid(builder, ws, offset, offset + width, sill, sill + height, pad=0.02)
 
+    line = _straight_slab(ws, up)
+    if line:
+        return _make_prism(builder, line, offset, offset + width, -0.02, line[6] + 0.02, sill, sill + height)
+
+    start, d, u = ws.get("start_xyz_m"), ws.get("direction"), ws.get("up")
     if start and d and u:
-        import numpy as np
+        p0 = [s + offset * a + sill * b for s, a, b in zip(start, d, u)]
+        p1 = [p + width * a + height * b for p, a, b in zip(p0, d, u)]
+        return _make_box_cut(builder, wall_geom, tuple(map(min, p0, p1)), tuple(map(max, p0, p1)), u)
+    return _make_opening_solid(builder, wall_geom, wall_geom, up)
 
-        p0 = np.array(start, float) + offset * np.array(d, float) + sill * np.array(u, float)
-        p1 = p0 + width * np.array(d, float) + height * np.array(u, float)
-        obmin = (min(p0[0], p1[0]), min(p0[1], p1[1]), min(p0[2], p1[2]))
-        obmax = (max(p0[0], p1[0]), max(p0[1], p1[1]), max(p0[2], p1[2]))
 
-        wbmin, wbmax = wall_geom.bounds_min, wall_geom.bounds_max
-        assert wbmin is not None and wbmax is not None
-        wdx = wbmax.x - wbmin.x
-        wdy = wbmax.y - wbmin.y
-        wdz = wbmax.z - wbmin.z
-
-        odx = max(obmax[0] - obmin[0], 0.05)
-        ody = max(obmax[1] - obmin[1], 0.05)
-        odz = max(obmax[2] - obmin[2], 0.05)
-
-        if wdx >= wdy:
-            cut_dy = wdy + 0.04
-            cut_pos_y = (wbmin.y + wbmax.y) / 2.0
-            cut_dx = min(odx, wdx)
-            cut_pos_x = (obmin[0] + obmax[0]) / 2.0
-            cut_dz = min(odz, wdz)
-            cut_pos_z = max(wbmin.z, obmin[2])
-        else:
-            cut_dx = wdx + 0.04
-            cut_pos_x = (wbmin.x + wbmax.x) / 2.0
-            cut_dy = min(ody, wdy)
-            cut_pos_y = (obmin[1] + obmax[1]) / 2.0
-            cut_dz = min(odz, wdz)
-            cut_pos_z = max(wbmin.z, obmin[2])
-
-        profile = builder.rectangle(size=(cut_dx, cut_dy), position=(cut_pos_x, cut_pos_y))
-        return builder.extrude(profile, magnitude=cut_dz, position=(0.0, 0.0, cut_pos_z))
-    else:
-        return _make_opening_solid(builder, wall_geom, wall_geom)
-
+def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: float, pad: float = 0.0):
+    """Extrusion of the plan ring of a curved wall between arc offsets ``s0``..``s1`` and heights ``z0``..``z1``, as
+    short straight pieces; ``pad`` widens it radially so a cut goes clean through."""
+    arc = ws["arc"]
+    r, start, sweep = float(arc["radius_m"]), float(arc["start_angle_rad"]), float(arc["sweep_rad"])
+    centre, e1, up = arc["center_xyz_m"], arc["e1"], ws["up"]
+    length = r * abs(sweep)
+    mid = start + sweep / 2.0
+    radial = [math.cos(mid) * a + math.sin(mid) * b for a, b in zip(e1, arc["e2"])]
+    side = 1.0 if sum(a * b for a, b in zip(ws["outward"], radial)) > 0 else -1.0    # thickness away from the centre?
+    pts = _arc_pieces({**arc, "start_angle_rad": start + math.copysign(s0 / r, sweep),
+                       "sweep_rad": math.copysign((min(s1, length) - s0) / r, sweep)})
+    u = [sum((p - c) * e for p, c, e in zip(point, centre, e1)) for point in pts]
+    v = [sum((p - c) * e for p, c, e in zip(point, centre, arc["e2"])) for point in pts]
+    inner = [((r - side * pad) / r * x, (r - side * pad) / r * y) for x, y in zip(u, v)]
+    far = r + side * (float(ws["thickness_m"]) + pad)
+    outer = [(far / r * x, far / r * y) for x, y in zip(u, v)]
+    profile = builder.profile(builder.polyline(inner + outer[::-1], closed=True))
+    # local frame (e1, up x e1 = e2, up), so any up axis works
+    return builder.extrude(profile, magnitude=float(z1 - z0),
+                           position=tuple(float(c + z0 * n) for c, n in zip(centre, up)),
+                           position_z_axis=tuple(float(x) for x in up), position_x_axis=tuple(float(x) for x in e1),
+                           extrusion_vector=(0.0, 0.0, 1.0))
 
 
 def _resolve_ifc_class(entity: Entity) -> str:
     entity_class = entity.custom_properties.get("entity_class", "")
     if isinstance(entity_class, str) and entity_class:
         ec = entity_class.lower()
+        if ec == "electrical.switchboard":
+            return "IfcElectricDistributionBoard"
+        if ec == "electrical.fan":
+            return "IfcFan"
+        ec = ec.replace("electrical.switchboard.module.", "electrical.")
         if ec.startswith("electrical.socket") or ec.startswith("electrical.plug"):
             return "IfcOutlet"
         if ec.startswith("electrical.switch"):
@@ -466,7 +530,7 @@ def _resolve_ifc_class(entity: Entity) -> str:
     if "socket" in path or "plug" in path:
         return "IfcOutlet"
     if "switchboard" in path or "distribution_board" in path:
-        return "IfcDistributionBoard"
+        return "IfcElectricDistributionBoard"
     if "switch" in path:
         return "IfcSwitchingDevice"
     if "light" in path:
@@ -477,117 +541,145 @@ def _resolve_ifc_class(entity: Entity) -> str:
     return "IfcBuildingElementProxy"
 
 
-def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, extent: Tuple[float, float, float]) -> None:
-    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1)."""
-    ifc_class = element.is_a()
+def _plain_box(geometry, up: tuple) -> tuple | None:
+    """(long side, short side, height) of an authored box or plane, the only bounds that ARE the element's size. The bounds of a
+    mesh or of points are a hull (a turned wall's gives neither area nor thickness), and so is anything under a tilted up."""
+    if geometry.type not in (GeometryType.BOX, GeometryType.PLANE) or geometry.data_uri or max(map(abs, up)) < 1.0 - 1e-6:
+        return None
+    ext = [getattr(geometry.bounds_max, a) - getattr(geometry.bounds_min, a) for a in "xyz"]
+    if min(ext) <= 0:
+        return None
+    height = ext.pop(max(range(3), key=lambda i: abs(up[i])))
+    return max(ext), min(ext), height
+
+
+def _area_3d(points) -> float:
+    """Area of a planar polygon at any tilt (Newell)."""
+    n = [0.0, 0.0, 0.0]
+    for p, q in zip(points, list(points[1:]) + [points[0]]):
+        for i, c in enumerate(_cross(p, q)):
+            n[i] += c
+    return math.hypot(*n) / 2.0
+
+
+def _wall_sizes(entity: Entity, box: tuple | None) -> tuple:
+    """(side area, thickness); None where the world does not say."""
+    props = entity.custom_properties
+    slab = props.get("wall_slab") or {}
+    if slab:
+        length, height = slab.get("length_m"), slab.get("height_m")
+        if not length and slab.get("start_xyz_m") and slab.get("end_xyz_m") and not slab.get("arc"):
+            length = math.dist(slab["start_xyz_m"], slab["end_xyz_m"])
+        area = length * height if length and height else None
+        assumed = props.get("thickness_basis") == "default_unmeasured"
+        return area, None if assumed else slab.get("thickness_m")
+    thickness = None if props.get("thickness_basis") == "default_unmeasured" else props.get("thickness_m")
+    if box and box[0] >= 4 * box[1]:  # ponytail: a squat bounds-only box may be a turned wall, so it states nothing
+        return box[0] * box[2], thickness or box[1]
+    return None, thickness
+
+
+def _enrich_element_property_sets(ifc_api, model, element, world, entity: Entity, geometry: Geometry, up: tuple,
+                                  ifc_class: str) -> None:
+    """Enrich IFC element with buildingSMART standard property sets (Epic E10-1). `ifc_class` is the IFC4 meaning,
+    which IFC2X3 may write under a more general class.
+
+    An architect may rely on these: a property is written only when the world holds a value for it (or it follows from
+    real geometry). The held-only ones it lacks are named in Pset_RealityEngine.UnknownProperties."""
     name = entity.name or entity.id
     props = entity.custom_properties
+    box = _plain_box(geometry, up)
+    unknown: list = []
 
-    # 1. Pset_WallCommon
+    def held(prop: str, key: str, cast) -> dict:
+        if props.get(key) is None:
+            unknown.append(prop)
+            return {}
+        return {prop: cast(props[key])}
+
+    def sized(**values) -> dict:
+        return {k: float(round(v, 3)) for k, v in values.items() if v}
+
+    def write(pset_name: str, values: dict) -> None:
+        pset = ifc_api.run("pset.add_pset", model, product=element, name=pset_name)
+        ifc_api.run("pset.edit_pset", model, pset=pset, properties={"Reference": name, **values})
+
+    # vertical extent is right however the element is turned about up
+    rise = None
+    if max(map(abs, up)) > 1.0 - 1e-6:
+        low, high = _heights(geometry, up)
+        rise = high - low if high - low > 0.02 else None
+
     if ifc_class == "IfcWall":
-        p_wall = ifc_api.run("pset.add_pset", model, product=element, name="Pset_WallCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_wall, properties={
-            "Reference": name,
-            "LoadBearing": bool(props.get("load_bearing", True)),
-            "IsExternal": bool(props.get("is_external", False)),
-            "ExtendToStructure": True,
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "GrossSideArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
-            "NominalThickness": float(round(min(extent[0], extent[1]), 3)),
-        })
+        area, thickness = _wall_sizes(entity, box)
+        write("Pset_WallCommon", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool),
+            **held("ExtendToStructure", "extend_to_structure", bool), **held("FireRating", "fire_rating", str),
+            **sized(GrossSideArea=area, NominalThickness=thickness)})
 
-    # 2. Pset_SpaceCommon (Rooms)
     elif ifc_class == "IfcSpace":
-        p_space = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SpaceCommon")
-        area = float(round(extent[0] * extent[1], 3))
-        volume = float(round(extent[0] * extent[1] * extent[2], 3))
-        ifc_api.run("pset.edit_pset", model, pset=p_space, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", False)),
-            "GrossFloorArea": area,
-            "NetFloorArea": area,
-            "GrossVolume": volume,
-            "Height": float(round(extent[2], 3)),
-        })
+        polygon = props.get("footprint_polygon_m")
+        area = props.get("floor_area_m2")
+        if not area and polygon:
+            area = _area_3d([(p[0], p[1], 0.0) for p in polygon])
+        if not area and box:
+            area = box[0] * box[1]
+        height = props.get("height_m") or rise
+        write("Pset_SpaceCommon", {
+            **held("IsExternal", "is_external", bool),
+            # net_* come from room_solids; once it has run, an absent net value is unknown, not the gross one
+            **sized(GrossFloorArea=area, Height=height,
+                    NetFloorArea=props.get("net_floor_area_m2") if "deducted_element_ids" in props else area,
+                    NetVolume=props.get("net_volume_m3"),
+                    GrossVolume=props.get("gross_volume_m3") or (area * height if area and height else None))})
 
-    # 3. Pset_DoorCommon
     elif ifc_class == "IfcDoor":
-        p_door = ifc_api.run("pset.add_pset", model, product=element, name="Pset_DoorCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_door, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", False)),
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "AcousticRating": str(props.get("acoustic_rating", "Unrated")),
-            "SecurityRating": str(props.get("security_rating", "Unrated")),
-        })
+        write("Pset_DoorCommon", {
+            **held("IsExternal", "is_external", bool), **held("FireRating", "fire_rating", str),
+            **held("AcousticRating", "acoustic_rating", str), **held("SecurityRating", "security_rating", str)})
 
-    # 4. Pset_WindowCommon
     elif ifc_class == "IfcWindow":
-        p_win = ifc_api.run("pset.add_pset", model, product=element, name="Pset_WindowCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_win, properties={
-            "Reference": name,
-            "IsExternal": bool(props.get("is_external", True)),
-            "FireRating": str(props.get("fire_rating", "Unrated")),
-            "AcousticRating": str(props.get("acoustic_rating", "Unrated")),
-            "GlazingArea": float(round(max(extent[0], extent[1]) * extent[2], 3)),
-        })
+        opening = next((o for w in world.entities.values()
+                        for o in (w.custom_properties.get("wall_slab") or {}).get("openings") or []
+                        if o.get("entity_id") == entity.id), props)
+        width, height = opening.get("width_m"), opening.get("height_m")
+        area = width * height if width and height else box[0] * box[2] if box else None
+        write("Pset_WindowCommon", {
+            **held("IsExternal", "is_external", bool), **held("FireRating", "fire_rating", str),
+            **held("AcousticRating", "acoustic_rating", str), **sized(GlazingArea=area)})
 
-    # 5. Pset_SlabCommon
     elif ifc_class == "IfcSlab":
-        p_slab = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SlabCommon")
-        is_floor = (getattr(entity.type, "value", entity.type) == EntityType.FLOOR.value)
-        ifc_api.run("pset.edit_pset", model, pset=p_slab, properties={
-            "Reference": name,
-            "LoadBearing": bool(props.get("load_bearing", is_floor)),
-            "IsExternal": bool(props.get("is_external", False)),
-            "GrossArea": float(round(extent[0] * extent[1], 3)),
-            "Thickness": float(round(extent[2], 3)),
-        })
+        slab = props.get("slab") or {}
+        polygon = slab.get("polygon_xyz_m")
+        area = props.get("floor_area_m2") or (_area_3d(polygon) if polygon and len(polygon) >= 3 else None)
+        if not area and box:
+            area = box[0] * box[1]
+        thickness = None
+        if props.get("thickness_basis") != "default_unmeasured":
+            thickness = slab.get("thickness_m") or props.get("thickness_m") or (box[2] if box else None)
+        write("Pset_SlabCommon", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool),
+            **sized(GrossArea=area, Thickness=thickness)})
 
-    # 6. Pset_ColumnCommon
-    elif ifc_class == "IfcColumn":
-        p_col = ifc_api.run("pset.add_pset", model, product=element, name="Pset_ColumnCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_col, properties={
-            "Reference": name,
-            "LoadBearing": True,
-            "IsExternal": bool(props.get("is_external", False)),
-        })
+    elif ifc_class in ("IfcColumn", "IfcBeam"):
+        write(f"Pset_{ifc_class[3:]}Common", {
+            **held("LoadBearing", "load_bearing", bool), **held("IsExternal", "is_external", bool)})
 
-    # 7. Pset_BeamCommon
-    elif ifc_class == "IfcBeam":
-        p_beam = ifc_api.run("pset.add_pset", model, product=element, name="Pset_BeamCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_beam, properties={
-            "Reference": name,
-            "LoadBearing": True,
-            "IsExternal": bool(props.get("is_external", False)),
-        })
-
-    # 8. Pset_OutletCommon
     elif ifc_class == "IfcOutlet":
-        p_out = ifc_api.run("pset.add_pset", model, product=element, name="Pset_OutletCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_out, properties={
-            "Reference": name,
-            "NominalVoltage": float(props.get("voltage", 230.0)),
-            "NumberOfGangs": int(props.get("gangs", 1)),
-        })
+        write("Pset_OutletCommon", {
+            **held("NominalVoltage", "voltage", float), **held("NumberOfGangs", "gangs", int)})
 
-    # 9. Pset_SwitchCommon
     elif ifc_class == "IfcSwitchingDevice":
-        p_sw = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SwitchCommon")
-        ifc_api.run("pset.edit_pset", model, pset=p_sw, properties={
-            "Reference": name,
-            "SwitchFunction": str(props.get("function", "LIGHTING")),
-            "NumberOfGangs": int(props.get("gangs", 1)),
-        })
+        write("Pset_SwitchCommon", {
+            **held("SwitchFunction", "function", str), **held("NumberOfGangs", "gangs", int)})
 
-    # 10. Pset_SanitaryTerminalTypeCommon
     elif ifc_class == "IfcSanitaryTerminal":
-        p_san = ifc_api.run("pset.add_pset", model, product=element, name="Pset_SanitaryTerminalTypeCommon")
-        term_type = "SINK" if "sink" in (entity.name or entity.id).lower() else "TOILET"
-        ifc_api.run("pset.edit_pset", model, pset=p_san, properties={
-            "Reference": name,
-            "SanitaryTerminalType": str(props.get("terminal_type", term_type)),
-        })
+        words = f"{entity.name or entity.id} {props.get('entity_class', '')}".lower().replace(".", " ").split()
+        kind = props.get("terminal_type") or ("SINK" if any("sink" in w for w in words) else
+                                              "TOILET" if {"toilet", "wc"} & set(words) else None)
+        if not kind:
+            unknown.append("SanitaryTerminalType")
+        write("Pset_SanitaryTerminalTypeCommon", {"SanitaryTerminalType": str(kind)} if kind else {})
 
     # 11. RealityEngine_Metadata
     meta = ifc_api.run("pset.add_pset", model, product=element, name="RealityEngine_Metadata")
@@ -618,19 +710,20 @@ def _enrich_element_property_sets(ifc_api, model, element, entity: Entity, exten
             if isinstance(attr_data, dict):
                 val = attr_data.get("value")
                 basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
-                conf = float(attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0))
+                conf = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence")
                 if val is not None and basis != "unknown":
                     props_re[safe_name] = str(val)
                 props_re[f"{safe_name}_Basis"] = basis
-                props_re[f"{safe_name}_Confidence"] = float(round(conf, 3))
+                if conf is not None:
+                    props_re[f"{safe_name}_Confidence"] = float(round(float(conf), 3))
             elif attr_data is not None:
                 props_re[safe_name] = str(attr_data)
                 props_re[f"{safe_name}_Basis"] = "user_stated"
-                props_re[f"{safe_name}_Confidence"] = 1.0
             else:
                 props_re[f"{safe_name}_Basis"] = "unknown"
-                props_re[f"{safe_name}_Confidence"] = 0.0
 
+    if unknown:
+        props_re["UnknownProperties"] = ", ".join(unknown)
     ifc_api.run("pset.edit_pset", model, pset=pset_re, properties=props_re)
 
 
@@ -662,14 +755,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
 
     project = ifc_api.run("root.create_entity", model, ifc_class="IfcProject",
                           name=f"Reality Engine {world.id}")
-    ifc_api.run("unit.assign_unit", model)
+    # Not unit.assign_unit's default: that declares millimetres, and every number below is WorldIR metres.
+    ifc_api.run("unit.assign_unit", model, units=[ifc_api.run("unit.add_si_unit", model, unit_type=t)
+                                                   for t in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT")])
     # IFC declares SI metres unconditionally; say in the file when the lengths are NOT physically measured metres (model units, an estimated
     # typical-size prior, or a calibration no independent held-out anchor has checked).
     from engine.multiengine.world_scale import scale_block
 
     _sb = scale_block(world)
     project.Description = (f"scale_kind={_sb['scale_kind']}; units={_sb['units']}; physically_measured={_sb['physically_measured']}; "
-                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else ""))
+                           f"calibration_status={_sb['calibration_status']}" + (f"; {_sb['warnings'][0]}" if _sb["warnings"] else "")) + f"; {_METRE_MARKER}"
     model_ctx = ifc_api.run("context.add_context", model,
                             context_type="Model")
     body_ctx = ifc_api.run(
@@ -686,6 +781,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     site.GlobalId = _deterministic_guid(f"{world.id}/site")
     building.GlobalId = _deterministic_guid(f"{world.id}/building")
 
+    up = _declared_up(world)
     # Discover storey entities (EntityType.STOREY, EntityType.LEVEL, or is_storey)
     storey_entities = [
         e for e in world.entities.values()
@@ -694,12 +790,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     ]
     created_storeys: Dict[str, Tuple[Any, float]] = {}
     if storey_entities:
-        for idx, s_ent in enumerate(sorted(storey_entities, key=lambda s: (_get_storey_elevation(world, s), s.id))):
+        for idx, s_ent in enumerate(sorted(storey_entities, key=lambda s: (_get_storey_elevation(world, s, up), s.id))):
             s_name = s_ent.name or f"Storey {idx}"
             s_elem = ifc_api.run("root.create_entity", model,
                                  ifc_class="IfcBuildingStorey", name=s_name)
             s_elem.GlobalId = _deterministic_guid(f"{world.id}/storey/{s_ent.id}")
-            elev = _get_storey_elevation(world, s_ent)
+            elev = _get_storey_elevation(world, s_ent, up)
             s_elem.Elevation = float(elev)
             created_storeys[s_ent.id] = (s_elem, elev)
         default_storey = list(created_storeys.values())[0][0]
@@ -710,6 +806,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         default_storey = storey
         created_storeys["_default"] = (storey, 0.0)
 
+    # Spatial tree: project > site > building > storeys. IFC is invalid without it and tools may list nothing.
+    ifc_api.run("aggregate.assign_object", model, products=[site], relating_object=project)
+    ifc_api.run("aggregate.assign_object", model, products=[building], relating_object=site)
+    ifc_api.run("aggregate.assign_object", model, products=[s for s, _ in created_storeys.values()],
+                relating_object=building)
+
     builder = shape_builder.ShapeBuilder(model)
     written: list = []
     skipped: Dict[str, str] = {}
@@ -717,6 +819,13 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     created_products: Dict[str, Any] = {}
     wall_entities: Dict[str, Entity] = {}
     entity_geoms: Dict[str, Geometry] = {}
+
+    in_turned_wall: Dict[str, tuple] = {}     # their bounds are only a hull, so the wall says how they stand
+    for wall in world.entities.values():
+        ws = wall.custom_properties.get("wall_slab") if wall.type == EntityType.WALL else None
+        line = _straight_slab(ws, up)
+        if line and any(max(map(abs, v)) < 1.0 - 1e-6 for v in (line[1], line[3])):
+            in_turned_wall.update({o["entity_id"]: (line, o) for o in cast("dict", ws).get("openings", []) if o.get("entity_id")})
 
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
@@ -740,9 +849,17 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             continue
 
         name = f"{entity.id} {entity.name}".strip()
+        written_class = _IFC2X3_CLASS.get(ifc_class, ifc_class) if schema_ver == "IFC2X3" else ifc_class
         element = ifc_api.run("root.create_entity", model,
-                              ifc_class=ifc_class, name=name)
+                              ifc_class=written_class, name=name)
         element.GlobalId = _deterministic_guid(f"{world.id}/entity/{entity.id}")
+        if schema_ver == "IFC2X3":    # attributes IFC2X3 requires and IFC4 does not
+            if written_class == "IfcSpace":
+                element.InteriorOrExteriorSpace = "NOTDEFINED"
+            elif written_class == "IfcStair":
+                element.ShapeType = "NOTDEFINED"
+            elif written_class == "IfcElectricDistributionPoint":
+                element.DistributionPointFunction = "DISTRIBUTIONBOARD"
 
         target_storey = _resolve_target_storey(world, entity, created_storeys, default_storey)
 
@@ -789,7 +906,25 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 or geom_props.get("footprint")
             )
 
-        if polygon_2d and len(polygon_2d) >= 3:
+        slab = entity.custom_properties.get("wall_slab") if ifc_class == "IfcWall" else None
+        line = _straight_slab(slab, up)
+        floor = entity.custom_properties.get("slab") if ifc_class == "IfcSlab" else None
+        if isinstance(slab, dict) and slab.get("arc"):
+            solid = _make_arc_solid(builder, slab, 0.0, float(slab["length_m"]), 0.0, float(slab["height_m"]))
+        elif line:      # the wall's real turned slab: its bounds are only the hull of it
+            solid = _make_prism(builder, line, 0.0, line[4], 0.0, line[6], 0.0, line[5])
+        elif entity_id in in_turned_wall and entity.type in (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING):
+            wall_line, op = in_turned_wall[entity_id]
+            at, sill = float(op.get("offset_m", 0.0)), float(op.get("sill_m", 0.0))
+            pad = 0.02 if entity.type == EntityType.OPENING else 0.0     # a bare opening is the cut itself
+            solid = _make_prism(builder, wall_line, at, at + float(op.get("width_m", 0.9)), -pad, wall_line[6] + pad,
+                                sill, sill + float(op.get("height_m", 2.1)))
+        elif isinstance(floor, dict) and len(floor.get("polygon_xyz_m") or ()) >= 3 and floor.get("thickness_m"):
+            points, own_up = floor["polygon_xyz_m"], floor.get("up") or up
+            thick = float(floor["thickness_m"])
+            top = sum(c * u for c, u in zip(points[0], own_up))
+            solid = _make_vertical(builder, points, own_up, top - thick if floor.get("direction", -1) < 0 else top, thick)
+        elif polygon_2d and len(polygon_2d) >= 3:
             pts_2d = [(float(p[0]), float(p[1])) for p in polygon_2d]
             if (
                 len(pts_2d) > 2
@@ -797,10 +932,16 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 and math.isclose(pts_2d[0][1], pts_2d[-1][1], abs_tol=1e-5)
             ):
                 pts_2d = pts_2d[:-1]
-            curve = builder.polyline(pts_2d, closed=True)
-            profile = builder.profile(curve)
-            solid = builder.extrude(profile, magnitude=dz,
-                                    position=(0.0, 0.0, bmin.z))
+            basis = entity.custom_properties.get("footprint_basis") or {}    # plan coordinates are read in it
+            e1 = basis.get("e1") or _level_axis(up)
+            e2 = basis.get("e2") or _cross(up, e1)
+            points = [[a * x + b * y for x, y in zip(e1, e2)] for a, b in pts_2d]
+            # the outline is known, so the bounds give its two levels exactly, tilted or not (a hull would add the lean)
+            i = max(range(3), key=lambda k: abs(up[k]))
+            flat = [p[i] for p in points]
+            low, high = sorted(((getattr(geometry.bounds_min, "xyz"[i]) - min(flat)) / up[i],
+                                (getattr(geometry.bounds_max, "xyz"[i]) - max(flat)) / up[i]))
+            solid = _make_vertical(builder, points, up, low, max(high - low, 0.01))
         else:
             profile = builder.rectangle(
                 size=(dx, dy),
@@ -812,7 +953,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                                     items=solid)
         ifc_api.run("geometry.assign_representation", model,
                     product=element, representation=representation)
-        _enrich_element_property_sets(ifc_api, model, element, entity, extent)
+        _enrich_element_property_sets(ifc_api, model, element, world, entity, geometry, up, ifc_class)
         written.append(entity_id)
         created_products[entity_id] = element
         entity_geoms[entity_id] = geometry
@@ -850,7 +991,12 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                 opening_elem.GlobalId = _deterministic_guid(f"{world.id}/opening/{entity.id}")
 
                 e_geom = entity_geoms[entity_id]
-                cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom)
+                slab = world.entities[host_wall_id].custom_properties.get("wall_slab") or {}
+                op = next((o for o in slab.get("openings", []) if o.get("entity_id") == entity_id), None)
+                if op and (slab.get("arc") or _straight_slab(slab, up)):  # a box cut would slice a curve or turned wall
+                    cut_solid = _make_slab_opening_solid(builder, slab, op, host_wall_geom, up)
+                else:
+                    cut_solid = _make_opening_solid(builder, host_wall_geom, e_geom, up)
                 rep = builder.get_representation(context=body_ctx, items=cut_solid)
                 ifc_api.run("geometry.assign_representation", model,
                             product=opening_elem, representation=rep)
@@ -889,7 +1035,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
                                        name=f"opening-{wall_id}-{idx + 1:02d}")
             opening_elem.GlobalId = _deterministic_guid(f"{world.id}/opening/{wall_id}/{idx}")
 
-            cut_solid = _make_slab_opening_solid(builder, ws, op, slab_host_geom)
+            cut_solid = _make_slab_opening_solid(builder, ws, op, slab_host_geom, up)
             rep = builder.get_representation(context=body_ctx, items=cut_solid)
             ifc_api.run("geometry.assign_representation", model,
                         product=opening_elem, representation=rep)
@@ -898,12 +1044,30 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             voided_openings.add(op_key)
             written.append(f"opening-{wall_id}-{idx + 1:02d}")
 
-    # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19)
+    # IFC allows an opening only as a hole in an element: one with no host wall is reported, not written.
+    for entity_id, elem in list(created_products.items()):
+        if elem.is_a("IfcOpeningElement") and not elem.VoidsElements:
+            ifc_api.run("root.remove_product", model, product=elem)
+            del created_products[entity_id]
+            written.remove(entity_id)
+            skipped[entity_id] = "opening has no host wall to cut"
+
+    # Aggregate parts into whole entities via IfcRelAggregates (BUILD_SPEC B19). A door, window or opening is not a
+    # part of its wall: aggregated, the wall's own void would cut it away. It fills the hole and stands in its storey.
     for entity_id in written:
         entity = world.entities.get(entity_id)
         if not entity:
             continue
         parent_id = getattr(entity, "parent_id", None)
+        if entity.type in (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING) and entity_id in created_products:
+            elem = created_products[entity_id]
+            if elem.is_a() != "IfcOpeningElement" and elem.FillsVoids:
+                if not elem.ContainedInStructure:
+                    ifc_api.run("spatial.assign_container", model, products=[elem], relating_structure=
+                                _resolve_target_storey(world, entity, created_storeys, default_storey))
+                continue
+            if elem.is_a("IfcOpeningElement"):
+                continue
         if not parent_id:
             for rel in getattr(entity, "relationships", ()):
                 kind = getattr(rel, "kind", None)
@@ -926,6 +1090,29 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
             "BOX/PLANE geometry with real bounds; refusing to write an "
             "empty BIM file")
 
+    # IFC requires a placement on anything with a shape. Solids carry world coordinates, so each is the origin.
+    # IFC is z-up: a world that declares another up is turned by every product's placement, so it opens standing while
+    # the solids keep world coordinates (which is what import_ifc_to_world reads back).
+    uz = up[2]
+    turn = None
+    if uz < 1.0 - 1e-12:
+        import numpy as np
+
+        axis = np.cross(up, (0.0, 0.0, 1.0))
+        k = np.array(((0.0, -axis[2], axis[1]), (axis[2], 0.0, -axis[0]), (-axis[1], axis[0], 0.0)))
+        turn = np.eye(4)
+        turn[:3, :3] = (np.eye(3) + k + k @ k * (1.0 - uz) / float(axis @ axis) if axis.any()
+                        else np.diag((1.0, -1.0, -1.0)))      # exactly upside down: half a turn about x
+    for product in model.by_type("IfcProduct"):
+        if product.Representation and (turn is not None or product.ObjectPlacement is None):
+            ifc_api.run("geometry.edit_object_placement", model, product=product,
+                        **({} if turn is None else {"matrix": turn.copy()}))
+    if schema_ver == "IFC2X3":    # some API calls leave OwnerHistory empty, which IFC2X3 forbids
+        history = ifc_api.run("owner.create_owner_history", model)
+        for root in model.by_type("IfcRoot"):
+            if root.OwnerHistory is None:
+                root.OwnerHistory = history
+
     _reassign_relationship_guids(model, world.id)
     _normalize_unit_order(model)
     model.header.file_name.time_stamp = _FIXED_HEADER_TIMESTAMP
@@ -935,7 +1122,21 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
     return {"skipped": skipped, "written": written}
 
 
-def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[str, Any]]:
+def _metres_per_length_unit(f) -> float:
+    """Factor from a file's lengths to metres: its declared unit, except for this exporter's earlier files."""
+    import ifcopenshell.util.unit
+
+    scale = ifcopenshell.util.unit.calculate_unit_scale(f)
+    # An untouched earlier export: declares mm, holds metres. A current export converted to mm keeps the marker.
+    for project in f.by_type("IfcProject"):
+        if (math.isclose(scale, 0.001) and str(project.Name).startswith("Reality Engine ")
+                and _METRE_MARKER not in (project.Description or "")
+                and f.header.file_name.time_stamp == _FIXED_HEADER_TIMESTAMP):
+            return 1.0
+    return scale
+
+
+def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Geometry | None, dict[str, Any]]:
     rep = getattr(elem, "Representation", None)
     if not rep:
         return None, {}
@@ -943,10 +1144,10 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
     for r in getattr(rep, "Representations", ()):
         for item in getattr(r, "Items", ()):
             if item.is_a("IfcExtrudedAreaSolid"):
-                depth = float(item.Depth)
+                depth = float(item.Depth) * scale
                 pos = getattr(item, "Position", None)
                 pos_coord = pos.Location.Coordinates if pos and hasattr(pos, "Location") else (0.0, 0.0, 0.0)
-                z_min = float(pos_coord[2])
+                z_min = float(pos_coord[2]) * scale
                 z_max = z_min + depth
 
                 swept = getattr(item, "SweptArea", None)
@@ -972,7 +1173,22 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                         (cx - dx / 2.0, cy + dy / 2.0),
                     ]
 
+                axes = getattr(pos, "Axis", None) is not None or getattr(pos, "RefDirection", None) is not None
+                if pts_2d and axes:    # an arc, or a wall standing on another up: read it through its own axes
+                    import ifcopenshell.util.placement
+
+                    m = ifcopenshell.util.placement.get_axis2placement(pos)
+                    corners = [(m @ (x, y, z, 1.0))[:3] * scale
+                               for x, y in pts_2d for z in (0.0, float(item.Depth))]
+                    lo, hi = ([float(f(c[i] for c in corners)) for i in range(3)] for f in (min, max))
+                    geom = Geometry(id=geom_id, type=GeometryType.BOX if len(pts_2d) == 4 else GeometryType.PLANE,
+                                    bounds_min=Vector3(*lo), bounds_max=Vector3(*hi))
+                    # a plan outline only means something when the solid stands on z
+                    flat = [(float(c[0]), float(c[1])) for c in corners[::2]]
+                    return geom, ({"boundary_polygon_2d": flat} if abs(m[2][2]) > 0.999 else {})
+
                 if pts_2d:
+                    pts_2d = [(x * scale, y * scale) for x, y in pts_2d]
                     xs = [p[0] for p in pts_2d]
                     ys = [p[1] for p in pts_2d]
                     geom = Geometry(
@@ -984,7 +1200,7 @@ def _extract_ifc_geometry(elem, geom_id: str) -> tuple[Optional[Geometry], dict[
                     return geom, {"boundary_polygon_2d": pts_2d}
 
             elif item.is_a("IfcTriangulatedFaceSet"):
-                coords = [tuple(float(c) for c in pt) for pt in item.Coordinates.CoordList]
+                coords = [tuple(float(c) * scale for c in pt) for pt in item.Coordinates.CoordList]
                 faces = [tuple(int(idx) - 1 for idx in face) for face in item.CoordIndex]
                 xs = [c[0] for c in coords]
                 ys = [c[1] for c in coords]
@@ -1021,6 +1237,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         raise ImportError(_IMPORT_ERROR_MESSAGE) from exc
 
     f = ifcopenshell.open(str(path))
+    scale = _metres_per_length_unit(f)
     projects = f.by_type("IfcProject")
     world_id = "imported-ifc"
     if projects:
@@ -1043,7 +1260,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
                 s_id = parts[0]
                 s_name = parts[1]
 
-        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0)
+        elev = float(getattr(s_elem, "Elevation", 0.0) or 0.0) * scale
         s_ent = Entity(
             id=s_id,
             name=s_name,
@@ -1139,7 +1356,7 @@ def import_ifc_to_world(path: str | Path) -> WorldIR:
         else:
             ent_type = EntityType.STRUCTURE
 
-        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}")
+        geom, extra_props = _extract_ifc_geometry(elem, f"geom-{ent_id}", scale)
         geometry_ids = []
         if geom is not None:
             world.geometries[geom.id] = geom

@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, cast
 
 from engine.pipeline.openings import detect_opening_candidates
 from evidence.image_check import ImageFacts
@@ -234,7 +234,7 @@ def bootstrap_single_image(
         hfov_ref = math.degrees(2.0 * math.atan(w / (2.0 * f)))
         for ev in (extra_views or ()):
             ep, el, ec = extra_view_points(ev, hfov_ref, target_points)
-            pts.extend(tuple(float(c) for c in row) for row in ep)
+            pts.extend(cast("tuple[float, float, float]", tuple(float(c) for c in row)) for row in ep)
             for k in SURFACE_KEYS:
                 point_labels[k].extend(bool(b) for b in el[k])
             extra_cols.extend(ec)
@@ -247,7 +247,7 @@ def bootstrap_single_image(
     colors = ([tuple(int(c) for c in rgb[v, u]) for u, v in pix] if rgb is not None else [None] * len(pix)) + extra_cols
     rec_points = [
         ReconstructedPoint(position=p, track_id=f"bs:{i:05d}", source_evidence_ids=[item.id],
-                           uncertainty=point_unc, color=c)
+                           uncertainty=point_unc, color=cast("tuple", c))
         for i, (p, c) in enumerate(zip(pts, colors))
     ]
     pose = ReconstructedCameraPose(
@@ -311,9 +311,9 @@ def bootstrap_single_image(
             continue
         n += 1
         ent, geom = prom.entity, prom.geometry
-        cap = min(CONFIDENCE_CEILING, ent.confidence)
+        cap = min(CONFIDENCE_CEILING, ent.confidence or 0.0)
         geom.provenance = Provenance.ESTIMATED
-        geom.confidence = min(CONFIDENCE_CEILING, geom.confidence)
+        geom.confidence = min(CONFIDENCE_CEILING, geom.confidence or 0.0)
         ent.provenance = Provenance.INFERRED
         ent.confidence = cap
         ent.uncertainty = Uncertainty(
@@ -353,24 +353,24 @@ def bootstrap_single_image(
         from engine.pipeline.single_image_layout import add_layout_room
 
         layout_facts["room"] = add_layout_room(world, layout, eid_of_plane, pre=pre, confidence_ceiling=CONFIDENCE_CEILING,
-                                                 opening_ids=openings_facts.get("by_opening"))
+                                                 opening_ids=cast("dict[int, str] | None", openings_facts.get("by_opening")))
     elif wall_pixels and gray is None:
         openings_facts["reason"] = "photograph not readable from its source_uri"
     elif not wall_pixels:
         openings_facts["reason"] = "no wall plane was found to search for openings on"
     else:
         openings_facts["attempted"] = True
-        k = 0
+        n_open = 0
         for host_eid, wpix in wall_pixels.items():
             for cand in detect_opening_candidates(gray, wpix, step):
-                k += 1
+                n_open += 1
                 corners = []
                 for cu, cv_ in cand.quad_px:
                     iu, iv = min(w - 1, max(0, int(round(cu)))), min(h - 1, max(0, int(round(cv_))))
                     z = float(depth[iv, iu]) if metric else 1.0 / (INVERSE_DEPTH_OFFSET + float(depth[iv, iu]))
                     corners.append(((iu - cx) / f * z, -(iv - cy) / f * z, z))
                 cxs, cys, czs = zip(*corners)
-                oid = f"{pre}-opening-{k:02d}"
+                oid = f"{pre}-opening-{n_open:02d}"
                 og = Geometry(
                     id=f"geom-{oid}", type=GeometryType.BOX, vertex_count=4,
                     bounds_min=Vector3(min(cxs), min(cys), min(czs)),
@@ -404,7 +404,7 @@ def bootstrap_single_image(
                         "extent": "axis-aligned box around 4 depth-estimated corners; relative units",
                     }},
                 )
-        openings_facts["candidates"] = k
+        openings_facts["candidates"] = n_open
 
     # ---- furniture: COCO detections placed on the solved floor (opt-in: detector or detections supplied) ----
     furniture_facts: Dict[str, object] = {"attempted": False, "reason": "no furniture detector was supplied"}
@@ -419,12 +419,22 @@ def bootstrap_single_image(
                 dets = None
                 furniture_facts = {"attempted": False, "reason": f"furniture detector unavailable: {exc}"}
         if dets is not None:
+            from engine.pipeline.single_image_fixtures import place_ceiling_fans
+            from engine.pipeline.single_image_furniture import MIN_DETECTION_SCORE
+
+            fans = [d for d in dets if d.label == "ceiling fan"]
+            dets = [d for d in dets if d.label != "ceiling fan"]
             floor_ops = [o for o in oriented if o.role == "floor"]
             floor_op = max(floor_ops, key=lambda o: o.plane.inlier_count) if floor_ops else None
             furniture_facts = place_furniture(
                 world, obs, item, dets, floor_op=floor_op, pts=pts, f=f, cx=cx, cy=cy, w=w, h=h, pre=pre,
                 confidence_ceiling=CONFIDENCE_CEILING,
             )
+            ceil_ops = [o for o in oriented if o.role == "ceiling"]
+            ceil_op = max(ceil_ops, key=lambda o: o.plane.inlier_count) if ceil_ops else None
+            furniture_facts["ceiling_fans"] = place_ceiling_fans(
+                world, item, fans, ceiling_op=ceil_op, f=f, cx=cx, cy=cy, min_score=MIN_DETECTION_SCORE,
+                ceiling_eid=eid_of_plane.get(ceil_op.plane.plane_id) if ceil_op else None)
 
     # ---- wall fixtures: fine-detail sockets and switches placed on host walls (Task 8.8) ----
     fixtures_facts: Dict[str, object] = {"attempted": False, "reason": "no fixture crop pass was supplied"}
@@ -435,7 +445,7 @@ def bootstrap_single_image(
         fixtures_facts = place_wall_fixtures(
             world,
             item,
-            wall_pixels,
+            cast("dict", wall_pixels),
             oriented_walls,
             f=f,
             cx=cx,

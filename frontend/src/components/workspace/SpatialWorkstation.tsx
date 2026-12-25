@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
+import React, { useLayoutEffect, useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import WorldNavPanel, { type SpatialQueryFilter } from "@/components/navigation/WorldNavPanel";
 import World3DViewportBase from "@/components/viewport/World3DViewport";
@@ -8,13 +8,13 @@ import AdaptiveInspector from "@/components/inspector/AdaptiveInspector";
 import BottomContextBar from "@/components/context/BottomContextBar";
 import VersionDiffModal from "@/components/versions/VersionDiffModal";
 import RoomConstructionModal from "@/components/workspace/RoomConstructionModal";
-import dynamic from "next/dynamic";
-// Loads when first opened, not with the workstation (RE-PERF-000016).
-const ConstructionProgressModal = dynamic(() => import("@/components/workspace/ConstructionProgressModal"), { ssr: false });
+import AnalyzeDrawer, { ConstructionProgressModal, MapPlotView } from "@/components/studio/AnalyzeDrawer";
 import BuildModal from "@/components/workspace/BuildModal";
 import GeneratedPanel from "@/components/workspace/GeneratedPanel";
 import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
 import SceneTree from "@/components/workspace/SceneTree";
+import StudioLayout from "@/components/studio/StudioLayout";
+import StudioTopBar from "@/components/studio/StudioTopBar";
 import InsightsPanel from "@/components/workspace/InsightsPanel";
 import ActionsMenu from "@/components/workspace/ActionsMenu";
 import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
@@ -23,10 +23,12 @@ import NoGeometryExplanation from "@/components/reconstruct/NoGeometryExplanatio
 import QueryPanel from "@/components/workspace/QueryPanel";
 import ExportPanel from "@/components/workspace/ExportPanel";
 import EvidenceRunPanel from "@/components/workspace/EvidenceRunPanel";
+import { activeMultiSelection, keepOnSelect } from "@/lib/api/multi-selection-model";
 import ReconstructionQualityModal from "@/components/studio/ReconstructionQualityModal";
 import FloorPlanView from "@/components/viewport/FloorPlanView";
 import type { WorldIR } from "@/types/worldir";
-import MapPlotView from "@/components/map/MapPlotView";
+import SplitView from "@/components/studio/SplitView";
+import { createFocusLink } from "@/lib/viewport/linked-camera";
 import {
   useWorlds,
   useSessions,
@@ -41,6 +43,7 @@ import {
   type CreateReconstructionResult,
 } from "@/lib/api";
 import { commitWorldCorrection } from "@/lib/api/worlds";
+import { refineWorld } from "@/lib/api/refine";
 import { downloadArtifact } from "@/lib/api/download";
 import { isApiError } from "@/lib/api/client";
 import { parsePly, parseMeshPly } from "@/lib/viewport/loaders";
@@ -52,9 +55,10 @@ import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
 import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
 import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
-import { Loader2, Box, Columns2, LayoutGrid, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2, AlertTriangle } from "lucide-react";
+import { Loader2, X, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
+import { studioStateFromQuery, useStudioStore } from "@/lib/workspace/studio-store";
 
 /**
  * The viewport agent is adding optional props to World3DViewport. Until they land in its own
@@ -65,28 +69,31 @@ const World3DViewport = World3DViewportBase as React.ComponentType<
   React.ComponentProps<typeof World3DViewportBase> & { hiddenEntityIds?: Set<string> }
 >;
 
-type Layout = "mobile" | "tablet" | "desktop";
+/** compact: a desktop under 1100 px, where the tree is an overlay. */
+type Layout = "mobile" | "tablet" | "compact" | "desktop";
 type MobilePane = "scene" | "view" | "details";
 
 function subscribeLayout(cb: () => void) {
-  const qs = [window.matchMedia("(min-width: 768px)"), window.matchMedia("(min-width: 1024px)")];
+  const qs = [window.matchMedia("(min-width: 768px)"), window.matchMedia("(min-width: 1024px)"), window.matchMedia("(min-width: 1100px)")];
   qs.forEach((q) => q.addEventListener("change", cb));
   return () => qs.forEach((q) => q.removeEventListener("change", cb));
 }
 function layoutSnapshot(): Layout {
-  if (window.matchMedia("(min-width: 1024px)").matches) return "desktop";
+  if (window.matchMedia("(min-width: 1100px)").matches) return "desktop";
+  if (window.matchMedia("(min-width: 1024px)").matches) return "compact";
   return window.matchMedia("(min-width: 768px)").matches ? "tablet" : "mobile";
 }
-/** <768 mobile (segmented switcher), 768-1023 tablet (slide-over drawers), >=1024 desktop (3 columns). */
+/** <768 mobile (segmented switcher), 768-1023 tablet (slide-over drawers), 1024-1099 compact, >=1100 desktop (3 columns). */
 function useLayout(): Layout {
   return useSyncExternalStore(subscribeLayout, layoutSnapshot, () => "desktop");
 }
 
 interface SpatialWorkstationProps {
   worldId?: string;
+  initialEntityId?: string | null;
 }
 
-export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWorkstationProps) {
+export default function SpatialWorkstation({ worldId: propWorldId, initialEntityId = null }: SpatialWorkstationProps) {
   const router = useRouter();
   
   // Workspace UI State
@@ -99,23 +106,39 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const [browseOpen, setBrowseOpen] = useState(false);
   // null = follow the default (insights strip open only when there is something in it)
   // Timeline / telemetry bar: off by default so the viewport keeps the space.
-  const [bottomOpen, setBottomOpen] = useState(false);
+  // Drawer, export sheet and timeline live in one store. It is module-wide, so reset it on unmount.
+  const tool = useStudioStore((s) => s.drawer);
+  const dispatch = useStudioStore((s) => s.dispatch);
+  const bottomOpen = useStudioStore((s) => s.timelineOpen);
+  // ?mode= and ?panel= deep links. A layout effect, so the viewport's own effects already see the drawer.
+  useLayoutEffect(() => {
+    const fromQuery = studioStateFromQuery(new URLSearchParams(window.location.search));
+    useStudioStore.setState(fromQuery.mode === "review" ? { ...fromQuery, timelineOpen: true } : fromQuery);
+  }, []);
+  const exportPanelOpen = useStudioStore((s) => s.sheet === "export");
+  useEffect(() => () => useStudioStore.setState(useStudioStore.getInitialState()), []);
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
+  const [multiIds, setMultiIds] = useState<string[]>([]);
+  const selectedEntityIds = activeMultiSelection(multiIds, selectedEntityId);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map">("3d");
-  const [diffModalOpen, setDiffModalOpen] = useState(false);
-  const [qualityModalOpen, setQualityModalOpen] = useState(false);
-  const [constructionModalOpen, setConstructionModalOpen] = useState(false);
-  const [constructionProgressModalOpen, setConstructionProgressModalOpen] = useState(false);
-  const [buildModalOpen, setBuildModalOpen] = useState(false);
-  const [queryPanelOpen, setQueryPanelOpen] = useState(false);
-  const [exportPanelOpen, setExportPanelOpen] = useState(false);
-  const [evidencePanelOpen, setEvidencePanelOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map" | "map3d">("3d");
+  const diffModalOpen = tool === "version-diff";
+  const qualityModalOpen = tool === "quality";
+  const constructionModalOpen = tool === "construction";
+  const constructionProgressModalOpen = tool === "change";
+  const buildModalOpen = tool === "build";
+  const queryPanelOpen = tool === "query";
+  const evidencePanelOpen = tool === "evidence";
+  // Once opened, these two stay mounted (hidden) so typed text survives switching tools.
+  const [queryOpened, setQueryOpened] = useState(false);
+  const [evidenceOpened, setEvidenceOpened] = useState(false);
+  if (queryPanelOpen && !queryOpened) setQueryOpened(true);
+  if (evidencePanelOpen && !evidenceOpened) setEvidenceOpened(true);
   // a persisted evidence-run WorldIR shown in the viewport; a CANDIDATE, never the committed world (DESIGN_DECISIONS section 7)
   const [evidenceView, setEvidenceView] = useState<{ runId: string; world: WorldIR } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -140,10 +163,12 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   // Version being inspected (null = the world's current version).
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  // Tracks a newly committed version until listWorldVersions/useWorldStatus catches up.
-  const [pendingVersionHead, setPendingVersionHead] = useState<{ id: string; parentId: string } | null>(null);
   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
   const [savedVersionBadge, setSavedVersionBadge] = useState<string | null>(null);
+
+  // one shared view per world: another world's focus would point at the wrong place
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const focusLink = useMemo(() => createFocusLink(), [worldId]);
 
   // Live reconstruction status: polls while the engine works. Geometry is
   // refetched whenever a NEW current version lands (modelVersionKey below).
@@ -230,11 +255,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     [worlds, worldId]
   );
 
-  const currentVersion = useMemo(
-    () => versions.find((v) => v.isCurrent) ?? versions[0] ?? null,
-    [versions],
-  );
-  const currentVersionId = currentVersion?.id ?? null;
+  const currentVersionId = versions[0]?.id ?? null;
 
   const selectedEntity = useMemo(() => {
     if (!worldIR || !selectedEntityId) return null;
@@ -276,7 +297,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
 
   const handleSelectEntity = useCallback((id: string | null) => {
     setSelectedEntityId(id);
+    setMultiIds((prev) => keepOnSelect(prev, id));
     if (id !== null) {
+      setInspectorOpen(true);
+    }
+  }, []);
+
+  // Shift+click in 3D (and the inspector's selection list) report the whole set, after the primary.
+  const handleSelectEntities = useCallback((ids: string[]) => {
+    setMultiIds(ids);
+    if (ids.length > 0) {
       setInspectorOpen(true);
     }
   }, []);
@@ -307,16 +337,13 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     window.dispatchEvent(new CustomEvent('frame-camera', { detail: { id: evidenceId } }));
   }, []);
 
-  const handleVersionMutated = useCallback((newVersionId?: string, parentVersionId?: string) => {
-    if (newVersionId) {
-      if (parentVersionId) {
-        setPendingVersionHead({ id: newVersionId, parentId: parentVersionId });
-      }
-      setSavedVersionBadge(newVersionId.slice(0, 8));
-    }
+  const handleVersionMutated = useCallback((newVersionId?: string) => {
     refetchVersions();
     refetchIr();
     refreshStatus();
+    if (newVersionId) {
+      setSavedVersionBadge(newVersionId.slice(0, 8));
+    }
   }, [refetchVersions, refetchIr, refreshStatus]);
 
   useEffect(() => {
@@ -334,11 +361,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     if (!viewingCurrent) {
       throw new Error("Viewing a historical version (read-only). Return to the current version to save corrections.");
     }
-    const serverHead = currentVersionId || currentModel?.version_id || "";
-    const parentVersionId =
-      pendingVersionHead && serverHead === pendingVersionHead.parentId
-        ? pendingVersionHead.id
-        : serverHead;
+    const parentVersionId = currentModel?.version_id || versions[0]?.id || "";
     if (!parentVersionId) throw new Error("This world has no committed version yet, so there is nothing to correct."); // the server requires the base version
     const res = await commitWorldCorrection(worldId, {
       entity_id: entityId,
@@ -346,14 +369,14 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       parent_version_id: parentVersionId,
       commit_message: commitMessage,
     });
-    handleVersionMutated(res.duplicate ? undefined : res.version_id, parentVersionId);
+    handleVersionMutated(res.duplicate ? undefined : res.version_id);
     return { ...res, parent_version_id: parentVersionId };
-  }, [worldId, viewingCurrent, currentVersionId, currentModel?.version_id, pendingVersionHead, handleVersionMutated]);
+  }, [worldId, viewingCurrent, currentModel?.version_id, versions, handleVersionMutated]);
 
   const handleOpenDiff = useCallback((base?: string, head?: string) => {
     setDiffVersions({ base, head });
-    setDiffModalOpen(true);
-  }, []);
+    dispatch({ type: "openDrawer", tool: "version-diff" });
+  }, [dispatch]);
 
   // Photos were added: same world -> refresh in place; new world -> open it.
   const handlePhotosCreated = useCallback((res: CreateReconstructionResult) => {
@@ -370,18 +393,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const handleExport = useCallback(async (format: "worldir" | "ply" | "cameras" | "report") => {
     let url = "";
     let filename = "";
-    const versionQuery = selectedVersionId ? `?version=${encodeURIComponent(selectedVersionId)}` : "";
-    const versionSuffix = selectedVersionId ? `-${selectedVersionId.slice(0, 8)}` : "";
 
     if (format === "worldir") {
-      url = `/api/worlds/${worldId}/worldir${versionQuery}`;
-      filename = `worldir-${worldId}${versionSuffix}.json`;
+      url = `/api/worlds/${worldId}/worldir`;
+      filename = `worldir-${worldId}.json`;
     } else if (format === "ply") {
-      url = `/api/worlds/${worldId}/points${versionQuery}`;
-      filename = `points-${worldId}${versionSuffix}.ply`;
+      url = `/api/worlds/${worldId}/points`;
+      filename = `points-${worldId}.ply`;
     } else if (format === "cameras") {
-      url = `/api/worlds/${worldId}/cameras${versionQuery}`;
-      filename = `cameras-${worldId}${versionSuffix}.json`;
+      url = `/api/worlds/${worldId}/cameras`;
+      filename = `cameras-${worldId}.json`;
     } else if (format === "report") {
       url = `/api/worlds/${worldId}/report`;
       filename = `report-${worldId}.json`;
@@ -394,7 +415,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     } catch (e) {
       setExportError(isApiError(e) ? e.describe() : `Export of ${format} failed.`);
     }
-  }, [worldId, selectedVersionId]);
+  }, [worldId]);
 
   // Restore & persist per-world workspace state (Phase 13)
   const [restoredForWorldId, setRestoredForWorldId] = useState<string | null>(null);
@@ -406,9 +427,13 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       setRestoredForWorldId(worldId);
       setViewMode(prefs.viewMode);
       setSelectedStoreyId(prefs.selectedStoreyId);
-      setSelectedEntityId(prefs.selectedEntityId);
+      setSelectedEntityId((prev) =>
+        initialEntityId && existingIds.has(initialEntityId)
+          ? initialEntityId
+          : (prev ?? prefs.selectedEntityId)
+      );
       setNavOpen(prefs.navOpen);
-      setInspectorOpen(prefs.inspectorOpen);
+      setInspectorOpen(initialEntityId ? true : prefs.inspectorOpen);
     }, 0);
     return () => clearTimeout(t);
   }, [worldId, worldIR, restoredForWorldId]);
@@ -432,10 +457,11 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     setSelectedEvidenceId(null);
     setActiveQuery(null);
     setSelectedVersionId(null);
-    setPendingVersionHead(null);
     setAddPhotosOpen(false);
     setHiddenIds(new Set());
     setBrowseOpen(false);
+    setQueryOpened(false);
+    setEvidenceOpened(false);
   }
 
   // Undo/Redo studio history state
@@ -480,18 +506,16 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       
       if (e.key === "[") {
         if (layout === "desktop") setNavOpen(prev => !prev);
-        else if (layout === "tablet") setDrawer(d => (d === "scene" ? null : "scene"));
+        else if (layout === "tablet" || layout === "compact") setDrawer(d => (d === "scene" ? null : "scene"));
         else setMobilePane(p => (p === "scene" ? "view" : "scene"));
       } else if (e.key === "]") {
-        if (layout === "desktop") setInspectorOpen(prev => !prev);
+        if (layout === "desktop" || layout === "compact") setInspectorOpen(prev => !prev);
         else if (layout === "tablet") setDrawer(d => (d === "inspector" ? null : "inspector"));
         else setMobilePane(p => (p === "details" ? "view" : "details"));
       } else if (e.key === "\\") {
         setInsightsPref(prev => !(prev ?? insightsModel.hasInsights));
       } else if (e.key === "Escape") {
         handleClearSelection();
-      } else if (e.key.toLowerCase() === "f" && selectedEntityId) {
-        handleFrameEntity(selectedEntityId);
       } else if (e.key === "1") {
         setViewMode("3d");
       } else if (e.key === "2") {
@@ -500,8 +524,10 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
         setViewMode("split");
       } else if (e.key === "4") {
         setViewMode("map");
+      } else if (e.key === "5") {
+        setViewMode("map3d");
       } else if (e.key.toLowerCase() === "q" && !e.ctrlKey && !e.metaKey) {
-        setQualityModalOpen((v) => !v);
+        dispatch(useStudioStore.getState().drawer === "quality" ? { type: "closeDrawer" } : { type: "openDrawer", tool: "quality" });
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) {
@@ -527,20 +553,19 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     };
 
     const handleOpenDiffEvent = () => {
-      setDiffVersions({});
-      setDiffModalOpen(true);
+      dispatch({ type: "openDrawer", tool: "version-diff" });
     };
 
     const handleOpenConstructionEvent = () => {
-      setConstructionModalOpen(true);
+      dispatch({ type: "openDrawer", tool: "construction" });
     };
 
     const handleOpenQueryEvent = () => {
-      setQueryPanelOpen(true);
+      dispatch({ type: "openDrawer", tool: "query" });
     };
 
     const handleOpenExportPanelEvent = () => {
-      setExportPanelOpen(true);
+      dispatch({ type: "openSheet", sheet: "export" });
     };
 
     const handleTriggerExportEvent = (e: Event) => {
@@ -557,7 +582,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     window.addEventListener("open-room-construction", handleOpenConstructionEvent as EventListener);
     window.addEventListener("open-spatial-query", handleOpenQueryEvent as EventListener);
     window.addEventListener("open-export-panel", handleOpenExportPanelEvent as EventListener);
-    const handleOpenEvidencePanelEvent = () => setEvidencePanelOpen(true);
+    const handleOpenEvidencePanelEvent = () => dispatch({ type: "openDrawer", tool: "evidence" });
     window.addEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
     window.addEventListener("trigger-export", handleTriggerExportEvent as EventListener);
 
@@ -572,7 +597,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       window.removeEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
       window.removeEventListener("trigger-export", handleTriggerExportEvent as EventListener);
     };
-  }, [selectedEntityId, layout, insightsModel.hasInsights, handleClearSelection, handleFrameEntity, handleExport]);
+  }, [layout, insightsModel.hasInsights, handleClearSelection, handleExport, dispatch]);
 
   // First-ever world: the only thing to do is to drop photos.
   if (!propWorldId && !worldsLoading && worlds.length === 0) {
@@ -623,13 +648,11 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
     else setDrawer((d) => (d === "scene" ? null : "scene"));
   };
   const toggleInspector = () => {
-    if (layout === "desktop") setInspectorOpen((v) => !v);
+    if (layout === "desktop" || layout === "compact") setInspectorOpen((v) => !v);
     else setDrawer((d) => (d === "inspector" ? null : "inspector"));
   };
   // phones: collapsed unless asked for, so the viewport keeps the screen
   const insightsOpen = insightsPref ?? (layout !== "mobile" && insightsModel.hasInsights);
-  const sceneOn = layout === "desktop" ? navOpen : drawer === "scene";
-  const inspectorOn = layout === "desktop" ? inspectorOpen : drawer === "inspector";
 
   const sceneEl = (
     <SceneTree
@@ -638,12 +661,12 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       hiddenIds={hiddenIds}
       onSelect={(id) => {
         handleSelectEntity(id);
-        if (layout === "tablet") setDrawer(null);
+        if (layout === "tablet" || layout === "compact") setDrawer(null);
         if (layout === "mobile") setMobilePane("view");
       }}
       onToggleVisibility={handleToggleHidden}
       onBrowse={() => setBrowseOpen(true)}
-      onClose={layout === "tablet" ? () => setDrawer(null) : undefined}
+      onClose={layout === "tablet" || layout === "compact" ? () => setDrawer(null) : undefined}
       loading={isIrLoading}
     />
   );
@@ -656,13 +679,15 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       activeVersion={(selectedVersionId ?? currentModel?.version_id ?? currentVersionId) ?? undefined}
       isHistoricalVersion={!viewingCurrent}
       selectedEntityId={selectedEntityId}
+      selectedEntityIds={selectedEntityIds}
       onSelectEntity={handleSelectEntity}
+      onSelectEntities={handleSelectEntities}
       onFrameEntity={handleFrameEntity}
       onTraceEvidence={handleTraceEvidence}
       onCommitCorrection={handleCommitCorrection}
       onVersionMutated={() => handleVersionMutated()}
       onOpenDiff={handleOpenDiff}
-      onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+      onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
       onExport={handleExport}
       loadError={!worldIR && irError ? irError.message : null}
       onRetryLoad={refetchIr}
@@ -672,156 +697,65 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
   const showCentre = layout !== "mobile" || mobilePane === "view";
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)] select-none">
-      <header className="z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3">
-        {/* Left: studio identity, world, version */}
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-[var(--text-primary)] sm:inline">Reality Studio</span>
-          <span className="hidden text-[var(--text-tertiary)] sm:inline">/</span>
-          <span className="max-w-[160px] truncate text-xs font-medium text-[var(--text-primary)] sm:max-w-[260px]">
-            {currentWorldRow?.name ?? "No World Selected"}
-          </span>
-          <span className="hidden shrink-0 rounded border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-1.5 font-mono text-[10px] text-[var(--accent)] md:inline">
-            {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
-              ?? currentVersionId ?? "no version"}
-          </span>
-          {!viewingCurrent && (
-            <button
-              type="button"
-              onClick={() => setSelectedVersionId(null)}
-              data-testid="return-current-version"
-              title="Viewing a historical version (read-only). Click to return to current."
-              className="hidden shrink-0 rounded border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)] hover:opacity-90 md:inline cursor-pointer"
-            >
-              Historical · Return to current
-            </button>
-          )}
-          {savedVersionBadge && (
-            <span
-              role="status"
-              data-testid="save-status-badge"
-              className="hidden shrink-0 rounded border border-[var(--success)]/40 bg-[var(--success-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--success)] md:inline"
-            >
-              Saved {savedVersionBadge}
-            </span>
-          )}
-        </div>
-
-        {/* Centre: 3D / 2D Plan / Split / Map */}
-        <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-          {([
-            ["3d", "3D Studio", Box],
-            ["plan", "2D Plan", LayoutGrid],
-            ["split", "3D + 2D", Columns2],
-            ["map", "Map", MapIcon],
-          ] as const).map(([mode, label, Icon]) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setViewMode(mode)}
-              aria-pressed={viewMode === mode}
-              className={cn(
-                "flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium cursor-pointer",
-                viewMode === mode ? "bg-[var(--accent-subtle)] text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Right: panel toggles, the one primary action, the one Actions menu */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          {layout !== "mobile" && (
-            <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-base)] p-0.5">
-              <button
-                type="button"
-                onClick={toggleScene}
-                aria-label="Toggle scene panel"
-                aria-pressed={sceneOn}
-                title="Scene panel [ [ ]"
-                className={cn("rounded p-1 cursor-pointer", sceneOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
-              >
-                <PanelLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleInspector}
-                aria-label="Toggle inspector"
-                aria-pressed={inspectorOn}
-                title="Inspector [ ] ]"
-                className={cn("rounded p-1 cursor-pointer", inspectorOn ? "text-[var(--accent)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}
-              >
-                <PanelRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={primary.run}
-            data-testid="add-photos"
-            title={primary.label === "Add evidence" ? "Add photographs to improve this model" : primary.label}
-            className="flex h-7 items-center gap-1 rounded bg-[var(--primary)] px-2.5 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] cursor-pointer"
-          >
-            <ImagePlus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{primary.label}</span>
-          </button>
-          <div className="flex items-center gap-0.5 border-r border-[var(--border)] pr-1.5 mr-1">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={!canUndo}
-              title={canUndo && undoDesc ? `Undo: ${undoDesc} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
-              aria-label="Undo"
-              className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={!canRedo}
-              title={canRedo && redoDesc ? `Redo: ${redoDesc} (Ctrl+Y)` : "Redo (Ctrl+Y)"}
-              aria-label="Redo"
-              className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <ActionsMenu
-            onAddEvidence={() => setAddPhotosOpen(true)}
-            onBuild={() => setBuildModalOpen(true)}
-            onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
-            onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
-            onConstruction={() => setConstructionModalOpen(true)}
-            onConstructionProgress={() => setConstructionProgressModalOpen(true)}
-            onQuality={() => setQualityModalOpen(true)}
-            onQuery={() => setQueryPanelOpen(true)}
-            onExport={() => setExportPanelOpen(true)}
-            onBrowse={() => setBrowseOpen(true)}
-            onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
-            onToggleScene={toggleScene}
-            onToggleInspector={toggleInspector}
-            onToggleInsights={() => setInsightsPref(!insightsOpen)}
-            onToggleTimeline={() => setBottomOpen((v) => !v)}
-          />
-          {/* Dialog hosts: opened from the Actions menu */}
-          <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
-          <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
-        </div>
-      </header>
-
-      {/* Studio: Scene tree | viewport | inspector */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {layout === "desktop" && navOpen && (
-          <aside aria-label="Scene" className="z-20 h-full w-[248px] shrink-0 border-r border-[var(--border)]">{sceneEl}</aside>
-        )}
-        {layout === "mobile" && mobilePane === "scene" && <div className="h-full w-full">{sceneEl}</div>}
-
-        <main className={cn("relative h-full min-w-0 flex-1 overflow-hidden bg-[var(--bg-base)]", !showCentre && "hidden")}>
-          {viewMode === "3d" ? (
-            <World3DViewport
+    <StudioLayout
+      top={
+        <StudioTopBar
+          worldId={worldId}
+          worldName={currentWorldRow?.name ?? null}
+          world={worldIR}
+          selectedEntityId={selectedEntityId}
+          status={reconStatus}
+          versionText={currentVersionId ?? "no version"}
+          selectedVersionId={selectedVersionId}
+          viewingCurrent={viewingCurrent}
+          onSelectVersion={setSelectedVersionId}
+          savedBadge={savedVersionBadge}
+          view={viewMode}
+          onView={setViewMode}
+          primary={primary}
+          history={{ canUndo, canRedo, undoDesc, redoDesc, undo: handleUndo, redo: handleRedo }}
+          onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
+        >
+            <ActionsMenu
+              onAddEvidence={() => setAddPhotosOpen(true)}
+              onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
+              onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
+              onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
+              onConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+              onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
+              onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
+              onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
+              onEvidencePlot={() => dispatch({ type: "openDrawer", tool: "evidence-plot" })}
+              onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
+              onBrowse={() => setBrowseOpen(true)}
+              onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
+              onToggleScene={toggleScene}
+              onToggleInspector={toggleInspector}
+              onToggleInsights={() => setInsightsPref(!insightsOpen)}
+              onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
+            />
+            {/* Dialog hosts: opened from the Actions menu */}
+            <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
+            <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
+        </StudioTopBar>
+      }
+      left={layout === "desktop" && navOpen ? sceneEl : null}
+      pane={layout === "mobile" && mobilePane !== "view" ? (mobilePane === "scene" ? sceneEl : inspectorEl) : null}
+      mainHidden={!showCentre}
+      main={
+        <>
+          <SplitView
+            key={worldId}
+            layout={viewMode}
+            link={focusLink}
+            worldId={worldId}
+            world={evidenceView?.world ?? activeWorldIR}
+            ownPosition={currentWorldRow ?? null}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={handleSelectEntity}
+            three={
+                <World3DViewport
+                  focusLink={focusLink}
               world={evidenceView?.world ?? activeWorldIR}
               points={evidenceView ? null : activePoints}
               cameras={evidenceView ? null : activeCameras}
@@ -830,6 +764,8 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
               captureQuality={captureQuality}
               selectedEntityId={selectedEntityId}
               onSelectEntity={handleSelectEntity}
+              selectedEntityIds={selectedEntityIds}
+              onSelectEntities={handleSelectEntities}
               highlightedEvidenceId={selectedEvidenceId}
               onSelectEvidence={setSelectedEvidenceId}
               queryMatchingIds={queryMatchingIds}
@@ -840,77 +776,26 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
               hasNoWorldData={!has3DContent}
               onMeasurementChange={setMeasurement}
               worldId={worldId || null}
-              onOpenRoomConstruction={() => setConstructionModalOpen(true)}
+              onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
             />
-          ) : viewMode === "plan" ? (
-            <FloorPlanView
-              world={evidenceView?.world ?? activeWorldIR}
-              selectedEntityId={selectedEntityId}
-              onSelectEntity={handleSelectEntity}
-              hoveredEntityId={hoveredEntityId}
-              onHoverEntity={setHoveredEntityId}
-              storeyId={selectedStoreyId}
-              onStoreyChange={setSelectedStoreyId}
-              hiddenEntityIds={hiddenIds}
-            />
-          ) : viewMode === "split" ? (
-            <div className="grid h-full w-full grid-cols-1 divide-y divide-[var(--border)] lg:grid-cols-2 lg:divide-x lg:divide-y-0" data-testid="split-3d-2d-view">
-              <div className="relative h-full min-h-0 overflow-hidden">
-                <World3DViewport
-                  world={evidenceView?.world ?? activeWorldIR}
-                  points={evidenceView ? null : activePoints}
-                  cameras={evidenceView ? null : activeCameras}
-                  mesh={evidenceView ? null : activeMesh}
-                  structurePoints={structurePoints}
-                  captureQuality={captureQuality}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={handleSelectEntity}
-                  highlightedEvidenceId={selectedEvidenceId}
-                  onSelectEvidence={setSelectedEvidenceId}
-                  queryMatchingIds={queryMatchingIds}
-                  hiddenEntityIds={hiddenIds}
-                  activeStoreyId={selectedStoreyId ?? undefined}
-                  onSelectStorey={setSelectedStoreyId}
-                  isLoading={isIrLoading}
-                  hasNoWorldData={!has3DContent}
-                  onMeasurementChange={setMeasurement}
-                  worldId={worldId || null}
-                  onOpenRoomConstruction={() => setConstructionModalOpen(true)}
-                />
-              </div>
-              <div className="relative h-full min-h-0 overflow-hidden">
-                <FloorPlanView
-                  world={evidenceView?.world ?? activeWorldIR}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={(id) => {
-                    handleSelectEntity(id);
-                    handleFrameEntity(id);
-                  }}
-                  hoveredEntityId={hoveredEntityId}
-                  onHoverEntity={setHoveredEntityId}
-                  storeyId={selectedStoreyId}
-                  onStoreyChange={setSelectedStoreyId}
-                  hiddenEntityIds={hiddenIds}
-                />
-              </div>
-            </div>
-          ) : (
-            <MapPlotView
-              worldId={worldId}
-              worldName={currentWorldRow?.name}
-              world={activeWorldIR}
-              cameras={activeCameras}
-              worldLat={currentWorldRow?.lat ?? null}
-              worldLng={currentWorldRow?.lng ?? null}
-              sessions={sessions}
-              evidence={evidence}
-              selectedEntityId={selectedEntityId}
-              onSelectEntity={handleSelectEntity}
-              selectedEvidenceId={selectedEvidenceId}
-              onSelectEvidence={setSelectedEvidenceId}
-              onOpen3D={() => setViewMode("3d")}
-            />
-          )}
+            }
+            plan={
+              <FloorPlanView
+                link={focusLink}
+                world={evidenceView?.world ?? activeWorldIR}
+                selectedEntityId={selectedEntityId}
+                onSelectEntity={(id) => {
+                  handleSelectEntity(id);
+                  handleFrameEntity(id);
+                }}
+                hoveredEntityId={hoveredEntityId}
+                onHoverEntity={setHoveredEntityId}
+                storeyId={selectedStoreyId}
+                onStoreyChange={setSelectedStoreyId}
+                hiddenEntityIds={hiddenIds}
+              />
+            }
+          />
 
           {!has3DContent && viewMode === "3d" && (
             <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />
@@ -927,26 +812,23 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
             </div>
           )}
 
-          {queryPanelOpen && (
-            <QueryPanel
-              worldId={worldId}
-              selectedEntityId={selectedEntityId}
-              onClose={() => setQueryPanelOpen(false)}
-              onSelectEntity={handleSelectEntity}
-              onFrameEntity={handleFrameEntity}
-            />
+          {queryOpened && (
+            <div hidden={!queryPanelOpen}>
+              <QueryPanel
+                worldId={worldId}
+                selectedEntityId={selectedEntityId}
+                onClose={() => dispatch({ type: "closeDrawer" })}
+                onSelectEntity={handleSelectEntity}
+                onFrameEntity={handleFrameEntity}
+              />
+            </div>
           )}
 
-          {exportPanelOpen && (
-            <ExportPanel
-              worldId={worldId}
-              versionId={selectedVersionId ?? currentVersionId ?? currentModel?.version_id ?? null}
-              isHistoricalVersion={!viewingCurrent}
-              onClose={() => setExportPanelOpen(false)}
-            />
-          )}
-          {evidencePanelOpen && (
-            <EvidenceRunPanel worldId={worldId} onClose={() => setEvidencePanelOpen(false)} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => dispatch({ type: "closeSheet" })} />}
+          {evidenceOpened && (
+            <div hidden={!evidencePanelOpen}>
+              <EvidenceRunPanel worldId={worldId} onClose={() => dispatch({ type: "closeDrawer" })} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+            </div>
           )}
           {evidenceView && (
             <div role="status" className="absolute top-2 left-1/2 -translate-x-1/2 z-20 text-xs rounded px-3 py-1 flex gap-3 items-center"
@@ -968,78 +850,95 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
               </button>
             </div>
           )}
-        </main>
-
-        {layout === "desktop" && inspectorOpen && (
-          <aside aria-label="Inspector" className="z-20 h-full w-[320px] shrink-0 border-l border-[var(--border)]">{inspectorEl}</aside>
-        )}
-        {layout === "mobile" && mobilePane === "details" && <div className="h-full w-full">{inspectorEl}</div>}
-
-        {/* Tablet: slide-over drawers */}
-        {layout === "tablet" && drawer && (
-          <>
-            <button type="button" aria-label="Close panel" onClick={() => setDrawer(null)} className="absolute inset-0 z-30 cursor-default bg-[var(--bg-base)]/70" />
-            <aside
-              aria-label={drawer === "scene" ? "Scene" : "Inspector"}
-              className={cn(
-                "absolute inset-y-0 z-40 w-[320px] max-w-[85%] border-[var(--border)] bg-[var(--bg-base)]",
-                drawer === "scene" ? "left-0 border-r" : "right-0 border-l",
-              )}
-            >
-              {drawer === "scene" ? sceneEl : inspectorEl}
-            </aside>
-          </>
-        )}
-
-        {/* Worlds, sessions, evidence, versions, places, queries (the previous navigation panel) */}
-        {browseOpen && (
-          <>
-            <button type="button" aria-label="Close browser" onClick={() => setBrowseOpen(false)} className="absolute inset-0 z-40 cursor-default bg-[var(--bg-base)]/70" />
-            <aside aria-label="Worlds and data" className="absolute inset-y-0 left-0 z-50 flex w-[340px] max-w-full flex-col border-r border-[var(--border)] bg-[var(--bg-base)]">
-              <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3">
-                <h2 className="text-xs font-semibold text-[var(--text-primary)]">Worlds, sessions, evidence</h2>
-                <button type="button" onClick={() => setBrowseOpen(false)} aria-label="Close" className="rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="min-h-0 flex-1">
-                <WorldNavPanel
-                  worlds={worlds || []}
-                  activeWorldId={worldId}
-                  onSelectWorld={(id) => {
-                    setBrowseOpen(false);
-                    handleSelectWorld(id);
-                  }}
-                  worldIR={worldIR}
-                  sessions={sessions}
-                  evidence={evidence || []}
-                  places={places}
-                  versions={versions}
-                  selectedEntityId={selectedEntityId}
-                  onSelectEntity={handleSelectEntity}
-                  onFrameEntity={handleFrameEntity}
-                  selectedEvidenceId={selectedEvidenceId}
-                  onSelectEvidence={handleSelectEvidence}
-                  onCompareVersions={handleOpenDiff}
-                  onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
-                  onSelectPlace={(place) => {
-                    window.dispatchEvent(
-                      new CustomEvent("frame-position", {
-                        detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
-                      })
-                    );
-                  }}
-                  activeQuery={activeQuery}
-                  onUpdateQuery={setActiveQuery}
-                  onOpenRoomConstruction={() => setConstructionModalOpen(true)}
-                  onExport={handleExport}
-                />
-              </div>
-            </aside>
-          </>
-        )}
-      </div>
-
+        </>
+      }
+      right={(layout === "desktop" || layout === "compact") && inspectorOpen ? inspectorEl : null}
+      overlay={
+        (layout === "tablet" || layout === "compact") && drawer
+          ? {
+              side: drawer === "scene" ? "left" : "right",
+              label: drawer === "scene" ? "Scene" : "Inspector",
+              node: drawer === "scene" ? sceneEl : inspectorEl,
+              onClose: () => setDrawer(null),
+            }
+          : null
+      }
+      over={
+        <>
+          {/* Worlds, sessions, evidence, versions, places, queries (the previous navigation panel) */}
+          {browseOpen && (
+            <>
+              <button type="button" aria-label="Close browser" onClick={() => setBrowseOpen(false)} className="absolute inset-0 z-40 cursor-default bg-[var(--bg-base)]/70" />
+              <aside aria-label="Worlds and data" className="absolute inset-y-0 left-0 z-50 flex w-[340px] max-w-full flex-col border-r border-[var(--border)] bg-[var(--bg-base)]">
+                <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3">
+                  <h2 className="text-xs font-semibold text-[var(--text-primary)]">Worlds, sessions, evidence</h2>
+                  <button type="button" onClick={() => setBrowseOpen(false)} aria-label="Close" className="rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1">
+                  <WorldNavPanel
+                    worlds={worlds || []}
+                    activeWorldId={worldId}
+                    onSelectWorld={(id) => {
+                      setBrowseOpen(false);
+                      handleSelectWorld(id);
+                    }}
+                    worldIR={worldIR}
+                    sessions={sessions}
+                    evidence={evidence || []}
+                    places={places}
+                    versions={versions}
+                    selectedEntityId={selectedEntityId}
+                    onSelectEntity={handleSelectEntity}
+                    onFrameEntity={handleFrameEntity}
+                    selectedEvidenceId={selectedEvidenceId}
+                    onSelectEvidence={handleSelectEvidence}
+                    onCompareVersions={handleOpenDiff}
+                    onRefineWorld={
+                      worldId
+                        ? async () => {
+                            const res = await refineWorld(worldId);
+                            if (res.committed) {
+                              handleVersionMutated(res.version_id ?? undefined);
+                            }
+                            return res;
+                          }
+                        : undefined
+                    }
+                    onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
+                    onSelectPlace={(place) => {
+                      window.dispatchEvent(
+                        new CustomEvent("frame-position", {
+                          detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
+                        })
+                      );
+                    }}
+                    activeQuery={activeQuery}
+                    onUpdateQuery={setActiveQuery}
+                    onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+                    onExport={handleExport}
+                  />
+                </div>
+              </aside>
+            </>
+          )}
+        </>
+      }
+    >
+      {/* The timeline zone: a 40px strip, 220px when open (36_UI_SPEC section 3). Phones keep their own heights. */}
+      <div className={cn("relative z-30 shrink-0 overflow-y-auto border-t border-[var(--border)]", layout === "mobile" ? "max-h-[30vh]" : bottomOpen ? "h-[220px]" : "h-10")}>
+      {layout !== "mobile" && (
+        <button
+          type="button"
+          onClick={() => dispatch({ type: "toggleTimeline" })}
+          aria-expanded={bottomOpen}
+          aria-label={bottomOpen ? "Collapse timeline" : "Expand timeline"}
+          className="sticky top-0 z-10 float-right flex h-10 w-10 cursor-pointer items-center justify-center bg-[var(--bg-base)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          {bottomOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        </button>
+      )}
       {/* Reconstruction insights: real findings + supporting photographs */}
       {showCentre && (
         <InsightsPanel
@@ -1049,12 +948,12 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
           onOpenChange={setInsightsPref}
           onSelectEntity={handleSelectEntity}
           onSelectEvidence={handleSelectEvidence}
-          onOpenEvidence={() => router.push("/evidence")}
+          onOpenEvidence={() => setBrowseOpen(true)}
         />
       )}
 
       {/* Reconstruction state, versions, scale */}
-      <div className="z-30 max-h-[14vh] shrink-0 overflow-y-auto md:max-h-[24vh] border-t border-[var(--border)]">
+      <div className="border-t border-[var(--border)]">
         <ReconstructionStatusBar
           status={reconStatus}
           error={statusError}
@@ -1071,6 +970,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
           }}
           onScaleChanged={refreshStatus}
         />
+      </div>
       </div>
 
       {/* Mobile: Scene | View | Details */}
@@ -1139,9 +1039,9 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       <VersionDiffModal
         worldId={worldId}
         isOpen={diffModalOpen}
-        onClose={() => setDiffModalOpen(false)}
-        baseVersion={diffVersions.base || currentVersion?.parentVersionId || ""}
-        headVersion={diffVersions.head || currentVersion?.id || ""}
+        onClose={() => dispatch({ type: "closeDrawer" })}
+        baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
+        headVersion={diffVersions.head || versions[0]?.id || ""}
         versions={versions.map((v) => ({
           id: v.id,
           label: v.label,
@@ -1160,7 +1060,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
           .filter((e) => e.type === "room")
           .map((e) => ({ id: e.id, name: e.name || e.id }))}
         isOpen={buildModalOpen}
-        onClose={() => setBuildModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         onCreated={() => {
           // Frame only once the new version's WorldIR has actually loaded.
           Promise.all([refetchIr(), refetchVersions()]).then(() =>
@@ -1176,7 +1076,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
         sessionId={effectiveConstructionSessionId}
         onSelectSession={setConstructionSessionId}
         isOpen={constructionModalOpen}
-        onClose={() => setConstructionModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         onReconstructionSuccess={() => {
           refetchIr();
           refetchVersions();
@@ -1187,7 +1087,7 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       {/* Reconstruction Quality & Uncertainty Dashboard */}
       <ReconstructionQualityModal
         isOpen={qualityModalOpen}
-        onClose={() => setQualityModalOpen(false)}
+        onClose={() => dispatch({ type: "closeDrawer" })}
         status={reconStatus}
         world={activeWorldIR}
         points={activePoints}
@@ -1200,11 +1100,33 @@ export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWork
       />
 
       {/* Construction Site Progress & As-Built vs. Plan Verification Modal (Track A) */}
-      <ConstructionProgressModal
-        currentWorldId={worldId}
-        isOpen={constructionProgressModalOpen}
-        onClose={() => setConstructionProgressModalOpen(false)}
-      />
-    </div>
+      <AnalyzeDrawer tool="change" title="Change" keepMounted>
+        <ConstructionProgressModal
+          currentWorldId={worldId}
+          isOpen={constructionProgressModalOpen}
+          onClose={() => dispatch({ type: "closeDrawer" })}
+        />
+      </AnalyzeDrawer>
+
+      <AnalyzeDrawer tool="evidence-plot" title="Evidence plot">
+        <div className="relative h-full">
+          <MapPlotView
+            worldId={worldId}
+            worldName={currentWorldRow?.name}
+            world={activeWorldIR}
+            cameras={activeCameras}
+            worldLat={currentWorldRow?.lat ?? null}
+            worldLng={currentWorldRow?.lng ?? null}
+            sessions={sessions}
+            evidence={evidence}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={handleSelectEntity}
+            selectedEvidenceId={selectedEvidenceId}
+            onSelectEvidence={setSelectedEvidenceId}
+            onOpen3D={() => { dispatch({ type: "closeDrawer" }); setViewMode("3d"); }}
+          />
+        </div>
+      </AnalyzeDrawer>
+    </StudioLayout>
   );
 }

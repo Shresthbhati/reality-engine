@@ -296,7 +296,14 @@ class TimeAlignment:
         return tuple(s for s in self.samples if s.sync_state is SyncState.UNSYNCHRONIZED)
 
     def global_times(self) -> Tuple[float, ...]:
-        return tuple(s.global_t for s in self.synchronized)
+        times: List[float] = []
+        for sample in self.synchronized:
+            if sample.global_t is None:
+                raise SynchronizationError(
+                    "SYNCHRONIZED sample is missing global_t"
+                )
+            times.append(sample.global_t)
+        return tuple(times)
 
     def to_dict(self) -> dict:
         return {
@@ -394,7 +401,9 @@ class MetadataAlignmentBackend(ISynchronizationBackend):
         unc_offset = meta.get("clock_offset_uncertainty_s")
         if unc_offset is not None:
             uncertainty = SyncUncertainty(
-                offset_s=float(unc_offset),
+                offset_s=_require_number(
+                    "clock_offset_uncertainty_s", unc_offset, context.clock_id
+                ),
                 drift=None,
                 basis="declared in capture metadata",
             )
@@ -1000,7 +1009,7 @@ def synchronize_stream(
             "no backend could synchronize this stream -- samples are "
             "UNSYNCHRONIZED (originals retained, nothing re-stamped)"
         )
-        samples = tuple(
+        unsynchronized_samples = tuple(
             SynchronizedSample(
                 index=i,
                 original_t=sample.t,
@@ -1016,9 +1025,9 @@ def synchronize_stream(
         )
         diagnostics = SynchronizationDiagnostics(
             method="none",
-            n_samples=len(samples),
+            n_samples=len(unsynchronized_samples),
             n_synchronized=0,
-            n_rejected=len(samples),
+            n_rejected=len(unsynchronized_samples),
             backend_attempts=tuple(attempts),
             notes=tuple(notes),
         )
@@ -1037,7 +1046,7 @@ def synchronize_stream(
         return TimeAlignment(
             clock_id=clock_id,
             model=container_model,
-            samples=samples,
+            samples=unsynchronized_samples,
             diagnostics=diagnostics,
         )
 
@@ -1084,7 +1093,21 @@ def synchronize_stream(
     # that measured value belongs in the diagnostics. Metadata methods
     # leave it absent (None): they have no fit residual, and fabricating
     # one is forbidden.
-    residual_max = context.metadata.get("_residual_max")
+    residual_raw = context.metadata.get("_residual_max")
+    residual_max: float | None
+    if residual_raw is None:
+        residual_max = None
+    elif isinstance(residual_raw, bool) or not isinstance(residual_raw, (int, float)):
+        raise SynchronizationError(
+            "internal metadata '_residual_max' must be a number, "
+            f"got {type(residual_raw).__name__}"
+        )
+    elif not math.isfinite(float(residual_raw)):
+        raise SynchronizationError(
+            f"internal metadata '_residual_max' must be finite, got {residual_raw!r}"
+        )
+    else:
+        residual_max = float(residual_raw)
     diagnostics = SynchronizationDiagnostics(
         method=model.method.value,
         n_samples=len(samples),

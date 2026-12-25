@@ -51,6 +51,7 @@ class SegmentStage:
 
     def run(self, ctx: StageContext) -> StageResult:
         started = datetime.now(timezone.utc)
+        ctx.check_cancel()  # an abandoned attempt must not start the (expensive) host segment
         try:
             report: SegmentReport = ctx.state["segments"][self.spec.name](ctx)
         except Exception as exc:
@@ -58,6 +59,7 @@ class SegmentStage:
             # (type, message, failure_kind, retryable) so job error text stays byte-identical.
             ctx.state["stage_exc"] = exc
             raise
+        ctx.check_cancel()  # abandoned while the segment ran: its report is never published as a result
         return StageResult(
             name=self.spec.name, status="degraded" if report.warnings else "succeeded", inputs_hash="",
             outputs=dict(report.outputs), metrics=dict(report.metrics), warnings=list(report.warnings), error=None,

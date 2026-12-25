@@ -12,7 +12,13 @@ SRC = Path(__file__).resolve().parents[1] / "reconstruction" / "backend" / "colm
 
 
 def test_backend_emits_no_sift_matching_flags():
-    assert "--SiftMatching." not in SRC.read_text(encoding="utf-8")
+    """No call site may hard-code the old SiftMatching.* names. The ONLY place they may appear is the legacy translation table,
+    which rewrites the current names for an older COLMAP binary (3.12.x) and is applied only when the binary's own -h output
+    documents the old spelling (see tests/test_colmap_option_names.py)."""
+    src = SRC.read_text(encoding="utf-8")
+    start = src.index("_LEGACY_OPTION_NAMES")
+    table = src[start:src.index("\n}\n", start) + 3]
+    assert "--SiftMatching." not in src.replace(table, "")
 
 
 @pytest.mark.skipif(shutil.which("colmap") is None, reason="colmap binary not installed")

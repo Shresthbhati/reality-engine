@@ -15,9 +15,17 @@ FACE_NAMES = ("floor", "ceiling", "wall_y0", "wall_yD", "wall_x0", "wall_xW")
 
 
 def umeyama(src: np.ndarray, dst: np.ndarray) -> Tuple[float, np.ndarray, np.ndarray]:
-    """Least-squares similarity (s, R, t) with dst ~= s * R @ src + t."""
+    """Least-squares similarity (s, R, t) with dst ~= s * R @ src + t.
+
+    Raises ValueError when the alignment is not determined (fewer than 3 points, or points on a line / all
+    coincident): such input used to return NaN or a spuriously perfect 0 error."""
+    if len(src) != len(dst):
+        raise ValueError(f"src and dst need the same number of points ({len(src)} vs {len(dst)})")
     mu_s, mu_d = src.mean(0), dst.mean(0)
     xs, xd = src - mu_s, dst - mu_d
+    if len(src) < 3 or np.linalg.matrix_rank(xs, tol=1e-9 * max(1.0, float(np.abs(xs).max()))) < 2 \
+            or np.linalg.matrix_rank(xd, tol=1e-9 * max(1.0, float(np.abs(xd).max()))) < 2:
+        raise ValueError("similarity alignment is undetermined: need >= 3 non-collinear points")
     cov = xd.T @ xs / len(src)
     U, D, Vt = np.linalg.svd(cov)
     S = np.eye(3)
@@ -37,8 +45,16 @@ def gt_faces(room: dict) -> List[Tuple[np.ndarray, float]]:
 
 
 def _geodesic_deg(Ra: np.ndarray, Rb: np.ndarray) -> float:
-    c = (np.trace(Ra.T @ Rb) - 1) / 2
-    return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
+    """Angle between two rotations, stable near 0 and 180 degrees.
+
+    ``arccos((trace - 1) / 2)`` loses half its significant digits at identity: a perfect
+    reconstruction scored ~1.7e-6 deg on Linux instead of ~0. ``atan2`` of the skew part uses
+    the well-conditioned sine near 0 and stays exact at 180 degrees.
+    """
+    rel = Ra.T @ Rb
+    c = (np.trace(rel) - 1) / 2
+    v = 0.5 * np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]])
+    return float(np.degrees(np.arctan2(np.linalg.norm(v), c)))
 
 
 def quat_wxyz_to_R(q: Sequence[float]) -> np.ndarray:
@@ -79,8 +95,12 @@ def score_cameras(est_centers: np.ndarray, est_R_c2w: Optional[np.ndarray], gt_c
 
 def score_points(pts_est: np.ndarray, sim: Tuple[float, np.ndarray, np.ndarray], room: dict) -> Dict:
     s, R, t = sim
-    p = s * (pts_est @ R.T) + t
     W, D, H = room["width"], room["depth"], room["height"]
+    if len(pts_est) == 0:  # nothing reconstructed: zeros/None, not NaN (NaN is invalid JSON and reads as a score)
+        return {"n_points": 0, "frac_inside_room_bbox_(+-2%)": 0.0, "median_dist_to_nearest_face_frac_diag": None,
+                "p90_dist_to_nearest_face_frac_diag": None, "frac_within_1pct_diag": 0.0, "frac_within_3pct_diag": 0.0,
+                "gt_ratio_W_over_D": W / D, "gt_ratio_H_over_D": H / D}
+    p = s * (pts_est @ R.T) + t
     diag = float(np.sqrt(W * W + D * D + H * H))
     # distance to the nearest face PLANE of the box (faces extend only over the box, so also report outside-ness)
     d = np.stack([np.abs(p[:, 2]), np.abs(p[:, 2] - H), np.abs(p[:, 1]), np.abs(p[:, 1] - D),

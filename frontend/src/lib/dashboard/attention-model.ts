@@ -91,6 +91,19 @@ function detailFor(j: JobDto, kind: AttentionKind): string | null {
     }
     return null;
   }
+  const adm = j.admission ?? (j.payload?.admission as JobDto["admission"] | undefined);
+  if (adm?.state === "deferred") {
+    return adm.reason
+      ? `Deferred (waiting for memory): ${adm.reason}`
+      : `Deferred (waiting for memory at stage ${adm.stage})`;
+  }
+  if (j.stage?.startsWith("deferred_memory:")) {
+    return `Deferred (waiting for memory at stage ${j.stage.slice("deferred_memory:".length)})`;
+  }
+  const recoveredFrom = typeof j.payload?.recovered_from === "string" ? j.payload.recovered_from : null;
+  if (recoveredFrom && toJobStatus(j.status) === "queued") {
+    return `Recovered from ${recoveredFrom}; queued for retry`;
+  }
   return j.stage ? `Stage: ${j.stage}` : null;
 }
 

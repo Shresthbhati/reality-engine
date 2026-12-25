@@ -90,6 +90,20 @@ export interface WorldVersionDto {
   is_current: boolean;
 }
 
+export interface JobAdmissionDto {
+  state: "deferred" | "admitted" | "refused" | string;
+  stage: string;
+  reason?: string | null;
+  waited_s?: number | null;
+  need_ram_mb?: number | null;
+  need_vram_mb?: number | null;
+  avail_ram_mb?: number | null;
+  free_vram_mb?: number | null;
+  vram_source?: string | null;
+  vram_scope?: "whole_device" | "unavailable" | string | null;
+  basis?: string | null;
+}
+
 export interface JobDto {
   id: string;
   type: string;
@@ -104,6 +118,7 @@ export interface JobDto {
   started_at?: string | null;
   completed_at?: string | null;
   cancel_requested?: boolean;
+  admission?: JobAdmissionDto | null;
   /** Real stage outputs (apps/api/routes_jobs.py). A finished reconstruction
    * carries `{world_id, version_id, registration_status, outcome, degraded,
    * points, cameras_registered, skipped_evidence}` -- the evidence that a
@@ -139,6 +154,25 @@ export interface StorageStatusDto {
   total_bytes: number;
 }
 
+export interface ResourceRamDto {
+  available_mb: number | null;
+  total_mb: number | null;
+  process_rss_mb: number | null;
+}
+
+export interface ResourceVramDto {
+  free_mb: number | null;
+  total_mb: number | null;
+  source: string;
+  scope: "whole_device" | "unavailable" | string;
+}
+
+export interface ResourceSnapshotDto {
+  measured_at?: string | null;
+  ram?: ResourceRamDto | null;
+  vram?: ResourceVramDto | null;
+}
+
 export interface StatusDto {
   database: string;
   worker: string;
@@ -152,6 +186,7 @@ export interface StatusDto {
   };
   backends: { reconstruction: boolean };
   storage?: StorageStatusDto;
+  resources?: ResourceSnapshotDto | null;
 }
 
 export interface SessionTrajectoryDto {
@@ -197,6 +232,7 @@ export interface UploadResult {
   evidence_id: string;
   job_id: string;
   checksum: string;
+  deduplicated?: boolean;
 }
 
 /** WorldIR DTO for /api/worlds/{id}/worldir */
@@ -222,7 +258,7 @@ export interface WorldIRDto {
   transforms: Record<string, WorldIRTransformDto>;
   observations: Record<string, unknown>;
   global_provenance: string;
-  global_confidence: number;
+  global_confidence: number | null;
   global_uncertainty: unknown;
   metadata: Record<string, unknown>;
 }

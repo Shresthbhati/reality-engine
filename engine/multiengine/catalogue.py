@@ -33,6 +33,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from perception import model_registry
+
 
 class ModelDomain(str, Enum):
     GEOMETRY_3D = "geometry_3d_reconstruction"
@@ -94,6 +96,7 @@ class CatalogueEntry:
         d["code_license"] = self.code_licence
         d["weights_license"] = self.weight_licence
         d["is_commercial_viable"] = self.commercial_use_ok
+        d["lifecycle"] = model_registry.lifecycle(self.checkpoint_revision).state
         return d
 
 

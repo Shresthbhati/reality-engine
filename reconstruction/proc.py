@@ -194,11 +194,49 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             if result.returncode not in (0, 128, 255):  # 128/255 can mean "not found"
                 log.warning("taskkill returned %d for pid %s: %s", result.returncode, proc.pid, result.stderr)
         else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            pgid = os.getpgid(proc.pid)
+            if pgid == os.getpgid(0):
+                # Defence in depth: never SIGKILL our own group (that kills the
+                # caller -- pytest, a worker, a CLI). Fall back to the child.
+                log.warning("refusing to kill our own process group %s; killing pid %s only", pgid, proc.pid)
+                proc.kill()
+            else:
+                os.killpg(pgid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError) as exc:
         log.debug("tree-kill for pid %s already gone: %s", proc.pid, exc)
     except Exception:
         log.exception("tree-kill for pid %s failed", proc.pid)
+
+
+def _grace_s() -> float:
+    try:
+        return max(0.0, float(os.environ.get("RE_PROC_GRACE_S", "5")))
+    except ValueError:
+        return 5.0
+
+
+def _terminate_gracefully(proc: subprocess.Popen, grace_s: float) -> str:
+    """Ask THIS process (tree) to stop, wait ``grace_s``, then force-stop it. Targets the exact handle only: POSIX signals the
+    process group we created for it (``start_new_session``), Windows sends CTRL_BREAK to its own new process group and falls back
+    to ``taskkill /PID <pid> /T /F``. Never matches by name. Returns "graceful", "forced" or "gone"."""
+    if proc.poll() is not None:
+        return "gone"
+    try:
+        if os.name == "nt":
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError, ValueError) as exc:
+        log.debug("graceful stop of pid %s not delivered: %s", proc.pid, exc)
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            return "graceful"
+        time.sleep(0.02)
+    if proc.poll() is not None:
+        return "graceful"
+    _kill_tree(proc)
+    return "forced"
 
 
 def terminate_job_procs(job_id: str) -> int:
@@ -240,6 +278,17 @@ def run_owned(
     :exc:`ProcessKilledError` if the job was cancelled before/during
     the spawn."""
     owner = job_id if job_id is not None else _current_job.get()
+    # Stage-attempt cancellation (engine.core.cancel): the runner's event for the attempt running on this thread. Distinct from the
+    # job-level kill order above: it fires on a stage deadline / abort, when the JOB may well continue (an optional stage).
+    cancel = kwargs.pop("cancel", None)
+    if cancel is None:
+        from engine.core.cancel import current_cancel
+
+        cancel = current_cancel()
+    if cancel is not None and cancel.is_set():
+        from engine.core.cancel import StageAbandoned
+
+        raise StageAbandoned(f"stage abandoned; refusing to spawn {cmd[0] if cmd else '?'}")
     if owner is not None:
         with _lock:
             if owner in _kill_orders:
@@ -253,11 +302,14 @@ def run_owned(
     if popen_kwargs.pop("capture_output", False):
         popen_kwargs.setdefault("stdout", subprocess.PIPE)
         popen_kwargs.setdefault("stderr", subprocess.PIPE)
-    if owner is not None:
-        if os.name == "nt":
-            popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
-        else:
-            popen_kwargs.setdefault("start_new_session", True)
+    # ALWAYS isolate the child in its own session/process group, whether or not a
+    # job owns it. Without this, a timeout on the no-job path (tests, CLI) made
+    # _kill_tree's killpg() signal the CALLER's group: a 1 s timeout in a test
+    # killed pytest itself (seen as a SIGKILL/lost runner on shard 8).
+    if os.name == "nt":
+        popen_kwargs.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
+    else:
+        popen_kwargs.setdefault("start_new_session", True)
     proc = subprocess.Popen(cmd, **popen_kwargs)
     if owner is not None:
         # (Job-level crash-detection registration is done once by
@@ -277,9 +329,24 @@ def run_owned(
         last_heartbeat = started
         while True:
             try:
-                stdout, stderr = proc.communicate(timeout=0.5)
+                stdout, stderr = proc.communicate(timeout=0.1 if cancel is not None else 0.5)
+                if cancel is not None and cancel.is_set():
+                    # cancellation raced the child's own completion: cancellation wins, so its output is never taken as a result
+                    from engine.core.cancel import StageAbandoned
+
+                    raise StageAbandoned(f"stage abandoned as {cmd[0] if cmd else '?'} finished")
                 break
             except subprocess.TimeoutExpired:
+                if cancel is not None and cancel.is_set():
+                    from engine.core.cancel import StageAbandoned
+
+                    how = _terminate_gracefully(proc, _grace_s())
+                    try:
+                        proc.communicate(timeout=10)  # drain the pipes and reap
+                    except Exception:  # noqa: BLE001
+                        pass
+                    log.info("stage abandoned: stopped owned pid %s (%s)", proc.pid, how)
+                    raise StageAbandoned(f"stage abandoned; {cmd[0] if cmd else '?'} stopped ({how})") from None
                 now = time.time()
                 if timeout is not None and now - started > timeout:
                     raise subprocess.TimeoutExpired(cmd, timeout) from None

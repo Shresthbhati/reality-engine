@@ -6,7 +6,7 @@
  * enqueues PROCESS_EVIDENCE. The returned ids are the only source of truth
  * about what happened.
  */
-import { apiBaseUrl, apiDelete, apiGet, apiPostForm, withQuery } from "./client";
+import { apiBaseUrl, apiDelete, apiGet, apiPostForm, withQuery, type RequestOptions } from "./client";
 import { toEvidenceRow } from "./adapters";
 import type { ApiList, EvidenceDto, LocationDto, UploadResult } from "./types";
 import type { EvidenceRow } from "@/lib/types";
@@ -36,8 +36,12 @@ export function evidenceArtifactUrl(id: string): string {
   return `${base}/api/evidence/${encodeURIComponent(id)}/artifact`;
 }
 
-export function uploadEvidence(file: File | Blob, sessionId: string | null): Promise<UploadResult> {
-  return apiPostForm<UploadResult>(withQuery("/api/uploads", { session_id: sessionId }), { file });
+export function uploadEvidence(
+  file: File | Blob,
+  sessionId: string | null,
+  options: RequestOptions = {},
+): Promise<UploadResult> {
+  return apiPostForm<UploadResult>(withQuery("/api/uploads", { session_id: sessionId }), { file }, options);
 }
 
 export function deleteEvidence(id: string): Promise<void> {

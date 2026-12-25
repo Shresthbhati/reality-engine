@@ -154,8 +154,8 @@ test("ReadinessPanel and ReconstructionStatusBar follow semantic token & refusal
     new URL("../../src/app/(desktop)/settings/page.tsx", import.meta.url),
     "utf8",
   );
-  const reconstructSrc = readFileSync(
-    new URL("../../src/app/(desktop)/reconstruct/page.tsx", import.meta.url),
+  const captureSrc = readFileSync(
+    new URL("../../src/app/(desktop)/capture/page.tsx", import.meta.url), // /reconstruct redirects here
     "utf8",
   );
   const pipelineSrc = readFileSync(
@@ -163,6 +163,6 @@ test("ReadinessPanel and ReconstructionStatusBar follow semantic token & refusal
     "utf8",
   );
   assert.match(settingsSrc, /ReadinessPanel/);
-  assert.match(reconstructSrc, /reconstruct-readiness-toggle/);
+  assert.match(captureSrc, /reconstruct-readiness-toggle/);
   assert.match(pipelineSrc, /pipeline-admission-alert/);
 });

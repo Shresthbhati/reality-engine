@@ -598,6 +598,10 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 "shape": "estimated", "textured_faces": [t[0] for t in textured],
                 "note": "the photo texture lies on an estimated shape (a furniture template, not a scan)"}
 
+        # assembly parts (ceiling fan, switchboard) carry what a viewer needs to tell them apart and spin them
+        for key in ("part", "assembly_id", "rotation_axis", "source"):
+            if key in cp and (key != "source" or cp[key] == "user-specified"):
+                node_entry.setdefault("extras", {})[key] = cp[key]
         # Export attributes to glTF extras (BUILD_SPEC B19)
         attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")
         if not attrs and isinstance(getattr(entity, "custom_properties", None), dict):

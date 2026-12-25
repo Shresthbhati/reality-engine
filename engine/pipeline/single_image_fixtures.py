@@ -7,22 +7,18 @@ and creates traceable `MOUNTED_ON` relationships in the World IR.
 
 from __future__ import annotations
 
-import math
+import re
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from perception.detail.crop_pass import HighResCropPass
+from perception.entities.switchboard import ModuleObservation, PlateObservation, build_module, build_switchboard
 from provenance import Provenance, Uncertainty
-from world_ir import (
-    Entity,
-    EntityType,
-    Geometry,
-    GeometryType,
-    Relationship,
-    RelationshipKind,
-    Vector3,
-)
+from world_ir import EntityType, Relationship, RelationshipKind
+
+_MODULE = "electrical.switchboard.module."
 
 
 def unproject_ray_to_plane(
@@ -74,7 +70,7 @@ def place_wall_fixtures(
     pre: str = "",
     crop_pass: Optional[HighResCropPass] = None,
     image_array: Optional[np.ndarray] = None,
-    target_classes: Sequence[str] = ("fixtures/electrical/socket", "fixtures/electrical/switch"),
+    target_classes: Sequence[str] = HighResCropPass.DEFAULT_TARGET_CLASSES,
 ) -> Dict[str, Any]:
     """Detect and place wall-mounted fixtures on fitted wall planes in the World.
 
@@ -169,88 +165,90 @@ def place_wall_fixtures(
         plane_normal = op.normal
         plane_d = op.d
 
+        # Camera is at the origin: the outward wall normal is the one pointing back to it.
+        normal = np.asarray(plane_normal, dtype=float) * (1.0 if plane_d > 0 else -1.0)
+        up = np.array([0.0, 1.0, 0.0]) - normal * normal[1]
+        up /= np.linalg.norm(up)
+        right = np.cross(up, normal)
+
+        def on_wall(u_px, v_px):
+            pt = unproject_ray_to_plane(u_px * (w / float(img_w)), v_px * (h / float(img_h)), f, cx, cy,
+                                        plane_normal, plane_d)
+            return None if pt is None else np.asarray(pt)
+
+        plates, modules = [], []
         for obs in crop_res.accepted_observations:
             if obs.bbox_px is None:
                 continue
-
-            bx0, by0, bx1, by1 = obs.bbox_px
-            u_center = (bx0 + bx1) / 2.0
-            v_center = (by0 + by1) / 2.0
-
-            # Scale to intrinsic pixel grid if needed
-            u_scaled = u_center * (w / float(img_w))
-            v_scaled = v_center * (h / float(img_h))
-
-            # Unproject ray to host wall plane
-            pt_3d = unproject_ray_to_plane(u_scaled, v_scaled, f, cx, cy, plane_normal, plane_d)
-            if pt_3d is None:
+            x0, y0, x1, y1 = obs.bbox_px
+            um, vm = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            pts = [on_wall(*p) for p in ((um, vm), (x0, vm), (x1, vm), (um, y0), (um, y1))]
+            if any(p is None for p in pts):
                 facts["rejected"].append({
                     "class_path": obs.label,
                     "reason": "ray does not intersect host wall plane in front of camera",
                     "host_wall": host_eid,
                 })
                 continue
+            size = (abs(float((pts[2] - pts[1]) @ right)), abs(float((pts[4] - pts[3]) @ up)))
+            leaf = re.split(r"[/.]", obs.label)[-1]
+            (plates if leaf == "switchboard" else modules).append((obs, leaf, tuple(map(float, pts[0])), size))
 
-            label_leaf = obs.label.split("/")[-1]
-            ent_id = f"{pre}fixture_{label_leaf}_{fixture_count:03d}"
-            geom_id = f"geom_{ent_id}"
+        def add(build, observations):
+            for ent, obs in zip(build.entities, observations):
+                ent.type = EntityType.INFRASTRUCTURE
+                rel = Relationship(
+                    kind=RelationshipKind.MOUNTED_ON, target_id=host_eid, confidence=float(obs.confidence),
+                    provenance=Provenance.INFERRED,
+                    metadata={"basis": "optical ray unprojection onto fitted wall plane",
+                              "pixel_box": [float(c) for c in obs.bbox_px]})
+                ent.relationships.append(rel)
+                ent.name = f"{ent.name} on {host_eid}"
+                ent.uncertainty = Uncertainty(confidence=float(obs.confidence),
+                                              note="optical ray unprojection onto fitted wall plane")
+                ent.custom_properties.update(subclass=obs.label, host_wall=host_eid,
+                                             pixel_box=[float(c) for c in obs.bbox_px])
+                if hasattr(world, "relationships"):
+                    world.relationships.append(rel)
+                facts["fixtures_placed"] += 1
+                facts["placed_ids"].append(ent.id)
+            build.add_to(world)
+
+        def module_obs(obs, leaf, center, size):
+            return ModuleObservation(_MODULE + leaf, center, size, float(obs.confidence), (obs.image_id,))
+
+        def new_id(leaf):
+            nonlocal fixture_count
             fixture_count += 1
+            return f"{pre}fixture_{leaf}_{fixture_count - 1:03d}"
 
-            # Standard standard electrical/mechanical fixture dimensions (plate size: ~8.6cm x 8.6cm x 2cm)
-            half_w = 0.086 / 2.0
-            half_h = 0.086 / 2.0
-            half_d = 0.02 / 2.0
+        used = set()
+        for p_obs, _, p_center, p_size in plates:
+            x0, y0, x1, y1 = p_obs.bbox_px
+            inside = [i for i, (o, leaf, _, _) in enumerate(modules)
+                      if i not in used and leaf in ("socket", "switch")
+                      and x0 <= (o.bbox_px[0] + o.bbox_px[2]) / 2 <= x1 and y0 <= (o.bbox_px[1] + o.bbox_px[3]) / 2 <= y1]
+            used.update(inside)
+            build = build_switchboard(
+                PlateObservation(p_center, tuple(map(float, normal)), tuple(map(float, up)), size_m=p_size,
+                                 confidence=float(p_obs.confidence), evidence_ids=(p_obs.image_id,),
+                                 host_wall_id=host_eid),
+                [replace(module_obs(*modules[i]), attributes={"obs_index": i}) for i in inside], entity_id=new_id("switchboard"),
+                tolerance_m=0.05 * min(p_size))
+            plate = build.entities[0]
+            plate.relationships.clear()                      # MOUNTED_ON below replaces the builder's ATTACHED_TO
+            # the builder orders modules by position; the tag says which observation each entity came from
+            ordered = [modules[e.custom_properties["attributes"].pop("obs_index")][0] for e in build.entities[1:]]
+            add(build, [p_obs, *ordered])
 
-            geom = Geometry(
-                id=geom_id,
-                type=GeometryType.BOX,
-                bounds_min=Vector3(x=pt_3d[0] - half_w, y=pt_3d[1] - half_h, z=pt_3d[2] - half_d),
-                bounds_max=Vector3(x=pt_3d[0] + half_w, y=pt_3d[1] + half_h, z=pt_3d[2] + half_d),
-                provenance=Provenance.INFERRED,
-                confidence=float(obs.confidence),
-            )
-            world.geometries[geom_id] = geom
-
-            mounted_rel = Relationship(
-                kind=RelationshipKind.MOUNTED_ON,
-                target_id=host_eid,
-                confidence=float(obs.confidence),
-                provenance=Provenance.INFERRED,
-                metadata={
-                    "basis": "optical ray unprojection onto fitted wall plane",
-                    "pixel_box": [float(c) for c in obs.bbox_px],
-                },
-            )
-
-            fixture_entity = Entity(
-                id=ent_id,
-                name=f"{label_leaf.title()} on {host_eid}",
-                type=EntityType.INFRASTRUCTURE,
-                transform={
-                    "position": {"x": pt_3d[0], "y": pt_3d[1], "z": pt_3d[2]},
-                    "normal": [float(n) for n in plane_normal],
-                },
-                geometry_ids=[geom_id],
-                relationships=[mounted_rel],
-                semantic_labels=[obs.label],
-                provenance=Provenance.INFERRED,
-                confidence=float(obs.confidence),
-                uncertainty=Uncertainty(
-                    confidence=float(obs.confidence),
-                    note="optical ray unprojection onto fitted wall plane",
-                ),
-                custom_properties={
-                    "subclass": obs.label,
-                    "host_wall": host_eid,
-                    "pixel_box": [float(c) for c in obs.bbox_px],
-                },
-            )
-
-            world.entities[ent_id] = fixture_entity
-            if hasattr(world, "relationships"):
-                world.relationships.append(mounted_rel)
-
-            facts["fixtures_placed"] += 1
-            facts["placed_ids"].append(ent_id)
+        for i, (obs, leaf, center, size) in enumerate(modules):
+            if i in used:
+                continue
+            if leaf not in ("socket", "switch"):
+                facts["rejected"].append({"class_path": obs.label, "reason": "no assembly for this fixture class",
+                                          "host_wall": host_eid})
+                continue
+            add(build_module(module_obs(obs, leaf, center, size), tuple(map(float, normal)), up=tuple(map(float, up)),
+                             entity_id=new_id(leaf)), [obs])
 
     return facts

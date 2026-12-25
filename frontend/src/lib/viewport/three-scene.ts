@@ -10,37 +10,37 @@ import type {
   CamerasPayload,
   WorldIR,
 } from "@/types/worldir";
-import { pointsBounds, robustPointsBounds } from "./loaders";
-import { buildLodPointSubset } from "./spatial-index";
-import { clampPointSize, computePointCloudColors, type PointColorMode } from "./point-cloud-model";
-import { computeClippingPlaneParams, type ClippingState } from "./clipping-model";
+import { pointsBounds, robustPointsBounds } from "./loaders.ts";
+import { buildLodPointSubset } from "./spatial-index.ts";
+import { clampPointSize, computePointCloudColors, type PointColorMode } from "./point-cloud-model.ts";
+import { computeClippingPlaneParams, type ClippingState } from "./clipping-model.ts";
 import {
   parseSplatBuffer,
   parsePlySplatBuffer,
   type ParsedSplatCloud,
   type HybridRenderMode,
-} from "./splat-model";
-import { isOversizedEntity } from "./oversized";
-import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
-import { installLighting, presetFor, type LightingPreset } from "./lighting";
-import { surfaceParams } from "./surface-materials";
-import { entityDisplay } from "./entity-display";
+} from "./splat-model.ts";
+import { isOversizedEntity } from "./oversized.ts";
+import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model.ts";
+import { installLighting, presetFor, type LightingPreset } from "./lighting.ts";
+import { surfaceParams } from "./surface-materials.ts";
+import { entityDisplay } from "./entity-display.ts";
 import { qualityFor, type QualityTier } from "./quality-tier.ts";
-import { centroid, cutawayHides, dollyForFov, nearestCenter, orthoFrustum, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
-import { shouldAutoFrame } from "./autoframe";
-import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
-import type { MeasureKind, Vec3 } from "./measure-model";
-import { STRUCTURE_COLORS, choosePointDisplay, decimatePoints, type PointDisplayMode, type StructurePoint } from "./structure-points-model";
+import { centroid, cutawayHides, dollyForFov, nearestCenter, orthoFrustum, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model.ts";
+import { shouldAutoFrame } from "./autoframe.ts";
+import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model.ts";
+import type { MeasureKind, Vec3 } from "./measure-model.ts";
+import { STRUCTURE_COLORS, choosePointDisplay, decimatePoints, type PointDisplayMode, type StructurePoint } from "./structure-points-model.ts";
 import {
   getTemporalChangeColor,
   type TemporalEntityChangeItem,
   type SpatialChangeClusterItem,
-} from "../studio/temporal-model";
+} from "../studio/temporal-model.ts";
 import {
   type ClashItem,
   getClashSeverityColor,
-} from "../studio/clash-bcf-model";
-import { type HeatmapPoint } from "../studio/surface-quality-model";
+} from "../studio/clash-bcf-model.ts";
+import { type HeatmapPoint } from "../studio/surface-quality-model.ts";
 import { TransformGizmoController } from "../studio/transform-gizmo.ts";
 import { extractRoomBoundariesFromWorld } from "../studio/room-boundary-snap.ts";
 import { DEFAULT_SNAP_CONFIG, type TransformGizmoMode, type SnapConfig } from "../studio/transform-types.ts";
@@ -54,7 +54,7 @@ import {
   computeWalkDelta,
   resolveWallCollision,
   type Obstacle,
-} from "./walk-model";
+} from "./walk-model.ts";
 
 export interface ViewportLayers {
   points: boolean;

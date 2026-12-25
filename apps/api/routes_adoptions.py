@@ -37,6 +37,7 @@ from apps.api.models import Session as CaptureSession
 from apps.api.models import World, WorldEditCommand, WorldVersion, utcnow
 from apps.api.tenancy import assert_visible, world_scope
 from provenance import Provenance
+from world_ir.artifact_store import FileArtifactStore
 from world_ir.incremental import apply_incremental_update
 from world_ir.schema_v1 import Entity
 from world_ir.world_v1 import WorldIR
@@ -200,6 +201,33 @@ def _remap_ids(world: WorldIR, mapping: dict[str, str]) -> WorldIR:
     return WorldIR.from_dict(walk(world.to_dict()))
 
 
+#: The world sections an entity points into by id; adoption carries what the adopted entities refer to (CT04).
+_CARRIED = ("materials", "surfaces", "components", "observations")
+
+
+def _referenced(world: WorldIR, roots: list[Any]) -> tuple[dict[str, dict[str, Any]], set[str]]:
+    """Every item of the ``_CARRIED`` sections that ``roots`` name, directly or through another such item, and
+    every ``artifact://`` payload any of them names. By value, for the reason given in ``_remap_ids``."""
+    found: dict[str, dict[str, Any]] = {section: {} for section in _CARRIED}
+    uris: set[str] = set()
+    todo: list[Any] = [r.to_dict() for r in roots]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo.extend((*v.keys(), *v.values()))
+        elif isinstance(v, list):
+            todo.extend(v)
+        elif isinstance(v, str):
+            if v.startswith("artifact://"):
+                uris.add(v)
+            for section in _CARRIED:
+                item = getattr(world, section).get(v)
+                if item is not None and v not in found[section]:
+                    found[section][v] = item
+                    todo.append(item.to_dict())
+    return found, uris
+
+
 def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bool:
     """Check if an entity represents an intentional manual user edit (protected by Rule 18)."""
     if user_edited_ids and entity.id in user_edited_ids:
@@ -234,6 +262,11 @@ def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_
     geometries = {gid: prefix + gid for eid in renamed for gid in candidate_world.entities[eid].geometry_ids
                   if gid in candidate_world.geometries}
     out = _remap_ids(candidate_world, {**geometries, **renamed})
+    # A material, surface, ... under a base id but with other content is another one. Repeats until nothing clashes:
+    # renaming a material changes the surface that names it.
+    while clash := {k: prefix + k for section in _CARRIED for k, v in getattr(out, section).items()
+                    if (b := getattr(base_world, section).get(k)) is not None and b.to_dict() != v.to_dict()}:
+        out = _remap_ids(out, clash)
     for old, new in renamed.items():
         out.entities[new].custom_properties["source_entity_id"] = old
     return out
@@ -623,6 +656,18 @@ async def commit_adoption(
     inc_res = apply_incremental_update(base_world, updated_entities, updated_geometries=list(geometries.values()))
     synthesized_world = inc_res.new_world
     synthesized_world.name = base_world.name
+    # New dicts: apply_incremental_update shares these containers with base_world.
+    carried, uris = _referenced(cand_world, [*updated_entities, *geometries.values()])
+    for section, items in carried.items():
+        setattr(synthesized_world, section, {**getattr(synthesized_world, section), **items})
+    # Exports read pipeline-artifacts only, while re-framed meshes (and a run's textures) live in other stores.
+    payloads = areg.source_artifact_store(recon, store)
+    pipeline = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
+    for uri in sorted(uris):
+        try:
+            pipeline.put(payloads.get(uri))
+        except KeyError:
+            log.warning("adoption %s: payload %s is in no source store", adoption_id, uri)
 
     # expect_parent makes the HEAD move one conditional UPDATE: a correction that lands between the check above and
     # here wins, and this commit fails with 409 instead of chaining onto (and overwriting) it.

@@ -29,6 +29,7 @@ import {
 } from "@/lib/studio/capture-requests-model";
 import StateBlock from "@/components/ui/StateBlock";
 import JobStages from "@/components/reconstruct/JobStages";
+import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
 import { isApiError, listSessions, type SessionRow } from "@/lib/api";
 import { apiGet } from "@/lib/api/client";
 import { listEvidenceQuality } from "@/lib/api/evidence-quality";
@@ -51,6 +52,7 @@ function CapturePageInner() {
   const worldIdParam = searchParams.get("world") || "";
 
   const [worldId, setWorldId] = useState<string>(worldIdParam);
+  const [showReadiness, setShowReadiness] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"open" | "satisfied" | "dismissed">("open");
   const [activeTab, setActiveTab] = useState<"requests" | "upload" | "sessions">(worldIdParam ? "requests" : "upload");
   const requestsRead = useApi(
@@ -313,6 +315,21 @@ function CapturePageInner() {
             />
 
             <PhotoDropZone pathOnly className="mt-3" worldId={worldId || null} onCreated={(res) => router.push(`/worlds/${res.world_id}`)} />
+
+            <button
+              type="button"
+              onClick={() => setShowReadiness((v) => !v)}
+              aria-expanded={showReadiness}
+              data-testid="reconstruct-readiness-toggle"
+              className="mt-3 text-xs underline text-fg-muted hover:text-[var(--accent)]"
+            >
+              {showReadiness ? "Hide machine readiness" : "Check machine readiness"}
+            </button>
+            {showReadiness && (
+              <div className="mt-2">
+                <ReadinessPanel onClose={() => setShowReadiness(false)} />
+              </div>
+            )}
 
             {qualityRead.error && <StateBlock className="mt-4" kind="error" title="Could not load photo checks" reason={say(qualityRead.error)} action={{ label: "Retry", onClick: qualityRead.refetch }} />}
             {problems.length > 0 && (

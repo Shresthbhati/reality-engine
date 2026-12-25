@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { API_URL } from "./support";
 
 test("an old report link says reports are not served and invents none", async ({ page }) => {
   await page.goto("/reports/x");
@@ -7,19 +6,10 @@ test("an old report link says reports are not served and invents none", async ({
   await expect(page.getByRole("cell", { name: "Report", exact: true })).toHaveCount(0);
 });
 
-test("/evidence counters match GET /api/evidence/quality", async ({ page, request }) => {
-  const body = (await (await request.get(`${API_URL}/api/evidence/quality`)).json()) as {
-    items: { result: string | null }[];
-  };
-  const n = (r: string) => body.items.filter((i) => i.result === r).length;
+// #596 folded Evidence into Capture: next.config.ts redirects /evidence to Home, so its counter page is not served.
+test("the retired /evidence route lands on Home", async ({ page }) => {
   await page.goto("/evidence");
-  const counter = (label: string) =>
-    page.getByText(label, { exact: true }).first().locator("xpath=preceding-sibling::div[1]");
-  await expect(counter("Total files")).toHaveText(String(body.items.length));
-  await expect(counter("Accepted")).toHaveText(String(n("accepted")));
-  await expect(counter("Rejected")).toHaveText(String(n("rejected")));
-  await expect(counter("Needs review")).toHaveText(String(n("needs_review")));
-  await expect(counter("Accepted with warning")).toHaveText(String(n("accepted_with_warning")));
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("unreachable API shows an error state, not an empty state (/worlds and Home)", async ({ page }) => {

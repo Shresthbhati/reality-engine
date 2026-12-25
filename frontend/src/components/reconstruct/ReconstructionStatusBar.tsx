@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleDashed,
+  Cpu,
   Loader2,
   Lightbulb,
   Plus,
@@ -20,12 +21,21 @@ import type {
   VersionRelation,
   WorldStatus,
 } from "@/lib/api";
-import { changeCategoryCounts, describeBuild, evidenceInVersion, modelStateCopy, versionEvidenceSummary } from "@/lib/api";
+import {
+  changeCategoryCounts,
+  classifyReconstructionState,
+  describeBuild,
+  evidenceInVersion,
+  modelStateCopy,
+  versionEvidenceSummary,
+  type RuntimeClassification,
+} from "@/lib/api";
 import type { WorldIR } from "@/types/worldir";
 import ScaleCard from "@/components/reconstruct/ScaleCard";
 import JobStages from "@/components/reconstruct/JobStages";
 import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
 import CameraCard from "@/components/reconstruct/CameraCard";
+import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
 import RoomSummaryCard from "@/components/reconstruct/RoomSummaryCard";
 import { parseCaptureQuality } from "@/lib/viewport/structure-points-model";
 import { cn } from "@/lib/utils";
@@ -88,11 +98,29 @@ function QualityRow({ bar }: { bar: QualityBar }) {
 }
 
 /** Plain-language failure line; a user-requested cancel is not an error. */
-function failureCopy(status: WorldStatus): string {
+function failureCopy(status: WorldStatus, classification: RuntimeClassification): string {
   const f = status.failure;
   if (!f) return "";
   if (f.kind === "cancelled") return "Cancelled. Your photos are kept and the previous model is unchanged.";
   if (f.kind === "insufficient_evidence") return `Needs more evidence: ${f.message ?? "no usable photographs"}`;
+  if (classification.category === "resource_refused" && classification.admission) {
+    const parts: string[] = [];
+    if (classification.admission.ram) {
+      const { requiredMb, reserveMb, availableMb } = classification.admission.ram;
+      parts.push(
+        `RAM needs ${requiredMb} MB${reserveMb !== null ? ` + ${reserveMb} MB reserve` : ""}, ${availableMb} MB available`,
+      );
+    }
+    if (classification.admission.vram) {
+      const { requiredMb, freeMb, detail } = classification.admission.vram;
+      parts.push(
+        `VRAM needs ${requiredMb} MB, ${freeMb !== null ? `${freeMb} MB free` : (detail ?? "unavailable")}`,
+      );
+    }
+    return parts.length > 0
+      ? `Insufficient machine resources (${parts.join("; ")}).`
+      : `Insufficient machine resources: ${f.message ?? "admission refused"}`;
+  }
   return `Could not finish: ${f.message ?? "no details were recorded"}`;
 }
 
@@ -224,8 +252,10 @@ export default function ReconstructionStatusBar({
   onScaleChanged,
 }: ReconstructionStatusBarProps) {
   const [showEvidence, setShowEvidence] = useState(false);
-  // null = automatic: open while there is no model yet (nothing else to look at),
-  // collapsed to a one-line strip once a model exists so the viewport keeps the space.
+  const [showReadiness, setShowReadiness] = useState(false);
+  const [visibleEvidenceCount, setVisibleEvidenceCount] = useState(50);
+  // null = automatic: open while there is no model yet or when a failure needs attention,
+  // collapsed to a one-line strip once a healthy model exists so the viewport keeps the space.
   const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
   const counts = useMemo(() => provenanceCounts(world), [world]);
   // `/worlds/<id>?step=scale` (the reconstruct page's "Set scale" CTA) lands on the open scale card.
@@ -270,6 +300,7 @@ export default function ReconstructionStatusBar({
 
   const model = status.model;
   const copy = modelStateCopy(model?.model_state);
+  const classification = classifyReconstructionState(status);
   const StateIcon = status.in_progress
     ? Loader2
     : status.state === "READY_TO_INSPECT"
@@ -284,7 +315,7 @@ export default function ReconstructionStatusBar({
   // An older version explains itself from its own report, not the current version's.
   const own = viewingOld && inspecting ? inspecting : null;
   const prevLabel = own ? status.versions.find((v) => v.id === own.parent_version_id)?.label ?? null : null;
-  const expanded = expandedPref ?? !status.has_model;
+  const expanded = expandedPref ?? (!status.has_model || Boolean(status.failure));
   const topGuidance = status.guidance[0]?.message ?? null;
 
   return (
@@ -310,11 +341,13 @@ export default function ReconstructionStatusBar({
           data-testid="reconstruction-state"
           className={cn(
             "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold tracking-wide",
-            STATE_STYLE[status.state],
+            classification.category === "queued"
+              ? STATE_STYLE.CAPTURING
+              : STATE_STYLE[status.state],
           )}
         >
           <StateIcon className={cn("h-3.5 w-3.5", status.in_progress && "animate-spin")} aria-hidden />
-          {status.state_label}
+          {classification.label}
         </span>
         {model && (
           <span className="shrink-0 text-fg-muted" data-testid="model-state">
@@ -366,7 +399,7 @@ export default function ReconstructionStatusBar({
           {viewingOld ? (
             <span className="text-warning">Viewing {inspecting?.label}, an earlier version</span>
           ) : status.failure ? (
-            failureCopy(status)
+            failureCopy(status, classification)
           ) : status.last_run?.unchanged ? (
             <span className="text-fg-muted">Already up to date: this model reflects all your photos</span>
           ) : status.last_run && !status.last_run.adopted ? (
@@ -378,16 +411,37 @@ export default function ReconstructionStatusBar({
         {status.in_progress && (
           <ResourcePressurePanel active={status.in_progress} compact className="hidden sm:inline-flex shrink-0" />
         )}
-        {!status.in_progress && status.job && onRetry && (status.state === "FAILED" || status.state === "CANCELLED") && (
-          <button
-            type="button"
-            onClick={() => onRetry(status.job!.session_id)}
-            data-testid="retry-reconstruction"
-            className="shrink-0 rounded border border-[var(--accent)]/40 px-2 py-0 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10"
-          >
-            Try again
-          </button>
+        {!status.in_progress && status.job && (status.state === "FAILED" || status.state === "CANCELLED") && (
+          classification.category === "resource_refused" ? (
+            <button
+              type="button"
+              onClick={() => setShowReadiness(true)}
+              data-testid="recheck-readiness"
+              className="shrink-0 rounded border border-warning/40 px-2 py-0 text-[10px] font-medium text-warning hover:bg-warning-subtle"
+            >
+              Check readiness
+            </button>
+          ) : onRetry ? (
+            <button
+              type="button"
+              onClick={() => onRetry(status.job!.session_id)}
+              data-testid="retry-reconstruction"
+              className="shrink-0 rounded border border-[var(--accent)]/40 px-2 py-0 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10"
+            >
+              Try again
+            </button>
+          ) : null
         )}
+        <button
+          type="button"
+          onClick={() => setShowReadiness((v) => !v)}
+          aria-expanded={showReadiness}
+          data-testid="toggle-readiness-panel"
+          className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--border)] px-1.5 py-0 text-[10px] text-fg-muted hover:bg-elevated hover:text-fg"
+        >
+          <Cpu className="h-3 w-3" aria-hidden />
+          Readiness
+        </button>
         {status.in_progress && status.job && onCancel && (
           <button
             type="button"
@@ -419,11 +473,13 @@ export default function ReconstructionStatusBar({
               data-testid="reconstruction-state"
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide",
-                STATE_STYLE[status.state],
+                classification.category === "queued"
+                  ? STATE_STYLE.CAPTURING
+                  : STATE_STYLE[status.state],
               )}
             >
               <StateIcon className={cn("h-3.5 w-3.5", status.in_progress && "animate-spin")} aria-hidden />
-              {status.state_label}
+              {classification.label}
             </span>
             {model && (
               <span className="text-[11px] text-fg-muted" data-testid="model-state">
@@ -562,10 +618,88 @@ export default function ReconstructionStatusBar({
           {status.failure && (
             <div
               role="alert"
-              className="mt-2 rounded border border-error/40 bg-error-subtle px-2 py-1.5 text-[11px] text-error"
+              className="mt-2 rounded border border-error/40 bg-error-subtle px-2 py-1.5 text-[11px] text-error space-y-1.5"
             >
-              {failureCopy(status)}
-              {status.has_model ? " The previous model is still shown." : ""}
+              <div>
+                {failureCopy(status, classification)}
+                {status.has_model ? " The previous model is still shown." : ""}
+              </div>
+              {classification.admission && (
+                <div
+                  data-testid="admission-breakdown"
+                  className="rounded border border-error/30 bg-[var(--bg-base)] px-2 py-1.5 text-[10px] text-fg space-y-1"
+                >
+                  {classification.admission.ram && (
+                    <div>
+                      <strong>RAM:</strong> Required {classification.admission.ram.requiredMb} MB
+                      {classification.admission.ram.reserveMb !== null
+                        ? ` (+ ${classification.admission.ram.reserveMb} MB reserve)`
+                        : ""}{" "}
+                      · Available {classification.admission.ram.availableMb} MB
+                    </div>
+                  )}
+                  {classification.admission.vram && (
+                    <div>
+                      <strong>VRAM:</strong> Required {classification.admission.vram.requiredMb} MB ·{" "}
+                      {classification.admission.vram.freeMb !== null
+                        ? `Free ${classification.admission.vram.freeMb} MB`
+                        : (classification.admission.vram.detail ?? "reading unavailable")}
+                    </div>
+                  )}
+                  {classification.admission.waitedSeconds !== null && (
+                    <div className="text-fg-muted">
+                      Waited {classification.admission.waitedSeconds}s for memory to clear before refusing.
+                    </div>
+                  )}
+                  <div className="text-fg-muted">
+                    Free system memory or close other heavy processes, then recheck machine readiness before starting a new run.
+                  </div>
+                </div>
+              )}
+              {status.failure.message && (
+                <p
+                  data-testid="failure-raw-diagnostic"
+                  className="rounded border border-[var(--border)] bg-[var(--bg-base)] px-2 py-1 font-mono text-[10px] text-fg-muted break-words"
+                >
+                  {status.failure.message}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {classification.category === "resource_refused" ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowReadiness(true)}
+                    data-testid="open-readiness-panel"
+                    className="rounded border border-warning/40 bg-[var(--bg-base)] px-2 py-0.5 text-[10px] font-medium text-warning hover:bg-elevated cursor-pointer"
+                  >
+                    Recheck machine readiness
+                  </button>
+                ) : (
+                  !status.in_progress && status.job && onRetry && (status.state === "FAILED" || status.state === "CANCELLED") && (
+                    <button
+                      type="button"
+                      onClick={() => onRetry(status.job!.session_id)}
+                      className="rounded border border-error/40 bg-[var(--bg-base)] px-2 py-0.5 text-[10px] font-medium text-error hover:bg-elevated cursor-pointer"
+                    >
+                      Try again
+                    </button>
+                  )
+                )}
+                {status.state === "NEEDS_MORE_EVIDENCE" && (
+                  <button
+                    type="button"
+                    onClick={onAddPhotos}
+                    className="rounded border border-warning/40 bg-[var(--bg-base)] px-2 py-0.5 text-[10px] font-medium text-warning hover:bg-elevated cursor-pointer"
+                  >
+                    Add evidence
+                  </button>
+                )}
+                {(/colmap|engine|unavailable|tool|admission|memory|ram|vram/i.test(status.failure.message ?? "")) && (
+                  <Link href="/settings" className="text-[10px] underline text-fg hover:text-[var(--accent)]">
+                    Check Reconstruction Tools
+                  </Link>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -688,7 +822,7 @@ export default function ReconstructionStatusBar({
           </p>
         )}
         <ul className="max-h-40 divide-y divide-[var(--border)] overflow-y-auto border-t border-[var(--border)] text-[11px]">
-          {status.evidence.map((e: EvidenceStatus) => (
+          {status.evidence.slice(0, visibleEvidenceCount).map((e: EvidenceStatus) => (
             <li key={e.id} className="flex items-center gap-3 px-3 py-1">
               <span className="w-48 shrink-0 truncate text-fg" title={e.name}>
                 {e.name}
@@ -714,9 +848,29 @@ export default function ReconstructionStatusBar({
             </li>
           ))}
         </ul>
+        {status.evidence.length > visibleEvidenceCount && (
+          <div className="border-t border-[var(--border)] px-3 py-1 text-center">
+            <button
+              type="button"
+              data-testid="show-more-evidence"
+              onClick={() => setVisibleEvidenceCount((c) => c + 50)}
+              className="text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              Show {Math.min(50, status.evidence.length - visibleEvidenceCount)} more ({status.evidence.length - visibleEvidenceCount} remaining)
+            </button>
+          </div>
+        )}
         </>
       )}
       </div>
+      )}
+      {showReadiness && (
+        <div className="max-h-[45vh] overflow-y-auto border-t border-[var(--border)] p-3">
+          <ReadinessPanel
+            admission={classification.admission}
+            onClose={() => setShowReadiness(false)}
+          />
+        </div>
       )}
     </section>
   );

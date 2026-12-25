@@ -5,6 +5,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import BillingSection from "@/components/billing/BillingSection";
 import { getSystemTools, setColmapPath, type SystemTools } from "@/lib/api/system-tools";
 import { EngineManager } from "@/components/engine/EngineManager";
+import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
 import {
   DensityPref,
   setDensity,
@@ -374,6 +375,11 @@ export default function SettingsPage() {
               <p className="text-xs text-success mt-1">{purgedMessage}</p>
             )}
           </div>
+        </Section>
+
+        {/* Machine Readiness & Runtime Section */}
+        <Section title="Machine Readiness">
+          <ReadinessPanel />
         </Section>
 
         {/* Keyboard Shortcuts Section */}

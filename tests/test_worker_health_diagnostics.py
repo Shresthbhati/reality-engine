@@ -96,6 +96,22 @@ def test_stale_running_jobs_are_counted(api):
     assert d["oldest_queued_age_s"] is None
 
 
+def test_running_job_with_worker_id_does_not_500(api):
+    import apps.api.db as db_mod
+    from apps.api.models import Job
+
+    async def _add() -> None:
+        async with db_mod.get_sessionmaker()() as db:
+            db.add(Job(id="job_live", type="PROCESS_EVIDENCE", entity_type="session", entity_id="s", team_id="tenant-a",
+                       status="running", worker_id="worker-A", heartbeat_at=utcnow()))
+            await db.commit()
+
+    asyncio.run(_add())
+    r = api.get("/api/system/workers", headers=_hdr("tenant-a"))
+    assert r.status_code == 200, r.text
+    assert r.json()["running"] == 1
+
+
 def test_endpoint_requires_authentication(api):
     r = api.get("/api/system/workers")
     assert r.status_code in (401, 403), r.text

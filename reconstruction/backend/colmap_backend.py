@@ -15,6 +15,7 @@ not hypothetical, and must fail loudly, not fake a result.
 from __future__ import annotations
 
 import dataclasses
+import logging
 import math
 import os
 import shutil
@@ -28,7 +29,7 @@ import numpy as np
 from provenance import Uncertainty
 
 from evidence.session import EvidenceItem, EvidenceKind
-from .colmap_config import ColmapConfig
+from .colmap_config import ColmapConfig, detect_colmap_gpu
 from .interface import (
     IReconstructionBackend,
     ReconstructedCameraPose,
@@ -384,6 +385,9 @@ def _subprocess_env(colmap_path: str) -> Dict[str, str]:
 MAX_WORKSPACE_PATH_CHARS = ColmapConfig.max_workspace_path_chars   # default ceiling; ColmapConfig can override per run
 
 
+log = logging.getLogger(__name__)
+
+
 class WorkspacePathTooLong(RuntimeError):
     """The COLMAP workspace path would push COLMAP's own file paths past what Windows allows."""
 
@@ -460,6 +464,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         #: spent; a dense failure raises rather than degrading into a
         #: sparse-only success.
         self.dense_mvs = self._config.dense_mvs if dense_mvs is None else bool(dense_mvs)
+        #: why affine SIFT was abandoned in the last run, or None
+        self.sift_fallback: Optional[str] = None
         #: Optional ArtifactStore. When set AND dense_mvs=True, the
         #: fused cloud is ingested through the canonical chain
         #: (parse -> PointCloudData -> content-addressed artifact)
@@ -543,7 +549,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 "to run real reconstruction (see docs/RECONSTRUCTION_BACKEND_DECISION.md)"
             )
         env = _subprocess_env(colmap_path)
-        gpu_flag = "1" if self._config.use_gpu else "0"
+        gpu_flag = self._gpu_flag()
+        self.sift_fallback = None
 
         # Dense continuation is an explicit opt-in, and its capability
         # precondition is checked BEFORE any compute is spent: a binary
@@ -579,7 +586,6 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                     "--ImageReader.camera_model", "PINHOLE",
                     "--ImageReader.camera_params", f"{fx},{fy},{cx},{cy}",
                 ]
-            extractor_args += _sift_extraction_args(robust=self.robust_sift)
             is_det = self.is_deterministic(len(image_evidence))
             items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
             sources = {f"{item.id}{_uri_to_path(item.source_uri).suffix or '.jpg'}": _uri_to_path(item.source_uri)
@@ -602,11 +608,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             # Affine-shape SIFT is CPU-only in COLMAP: when robust SIFT
             # is on, extraction/matching run on CPU (the measured
             # configuration); GPU stays available for the baseline.
-            extraction_gpu = "0" if self.robust_sift else gpu_flag
-            matching_gpu = "0" if self.robust_sift else gpu_flag
-            _run("feature_extractor",
-                 ["--database_path", str(db_path), "--image_path", str(image_dir),
-                  *extractor_args, "--FeatureExtraction.use_gpu", extraction_gpu])
+            matching_gpu = self._extract_features(
+                ["--database_path", str(db_path), "--image_path", str(image_dir), *extractor_args], env, gpu_flag)
             matcher_extra = ["--FeatureMatching.num_threads", "1"] if is_det else []
             _run("exhaustive_matcher",
                  ["--database_path", str(db_path),
@@ -667,6 +670,26 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 cached = False
             self._legacy_names = cached
         return cached
+
+    def _gpu_flag(self) -> str:
+        use = self._config.use_gpu
+        if use is None or os.environ.get("RE_COLMAP_GPU", "").strip():
+            use = detect_colmap_gpu(self._colmap_binary)["use_gpu"]
+        return "1" if use else "0"
+
+    def _extract_features(self, args: List[str], env: Dict[str, str], gpu_flag: str) -> str:
+        """Run feature_extractor and return the use_gpu flag the matcher should use. Affine-shape SIFT is CPU-only
+        and memory-hungry; when it fails, standard SIFT (GPU when available) keeps the multi-view result."""
+        if self.robust_sift:
+            try:
+                self._run_step("feature_extractor",
+                               [*args, *_sift_extraction_args(robust=True), "--FeatureExtraction.use_gpu", "0"], env)
+                return "0"
+            except ReconstructionStepError as exc:
+                self.sift_fallback = f"affine SIFT failed, used standard SIFT: {str(exc).splitlines()[0]}"
+                log.warning("%s\n%s", self.sift_fallback, exc.stderr[-4000:])
+        self._run_step("feature_extractor", [*args, "--FeatureExtraction.use_gpu", gpu_flag], env)
+        return gpu_flag
 
     def _run_step(self, step: str, args: List[str], env: Dict[str, str]) -> None:
         # Bounded, OWNED subprocess lifecycle: a hung COLMAP step
@@ -874,9 +897,6 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             extractor_args += ["--ImageReader.single_camera", "1"]
         if folders is not None:
             extractor_args += ["--ImageReader.single_camera_per_folder", "1"]
-        extractor_args += _sift_extraction_args(robust=self.robust_sift)
-        # Affine-shape SIFT is CPU-only in COLMAP (see reconstruct()).
-        cpu_or_gpu = "0" if self.robust_sift else gpu_flag
         pinned = ["--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"] \
             if trusted is not None else []
 
@@ -884,13 +904,12 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             self._run_step(step, args, env)
 
         def extract_and_match(only_new: bool):
-            args = ["--database_path", str(db_path), "--image_path", str(image_dir), *extractor_args,
-                    "--FeatureExtraction.use_gpu", cpu_or_gpu]
+            args = ["--database_path", str(db_path), "--image_path", str(image_dir), *extractor_args]
             if only_new:
                 lst = ws / "new_images.txt"
                 lst.write_text("\n".join(new_names) + "\n")
                 args += ["--image_list_path", str(lst)]
-            run("feature_extractor", args)
+            cpu_or_gpu = self._extract_features(args, env, gpu_flag)
             matcher_extra = ["--FeatureMatching.num_threads", "1"] if is_det else []
             run("exhaustive_matcher", ["--database_path", str(db_path), "--FeatureMatching.use_gpu", cpu_or_gpu,
                                        *_sift_matching_args(guided=self.guided_matching), *matcher_extra])
@@ -1053,6 +1072,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         info["frame"] = "preserved" if info.get("mode") in ("incremental", "reused") else "re-solved"
         if mapper_attempts_log:
             info["mapper_attempts"] = [dict(a) for a in mapper_attempts_log]
+        if self.sift_fallback:
+            info["sift_fallback"] = self.sift_fallback
         info["registered_total"] = len(registered_names)
         info["unregistered"] = sorted(evidence_id_by_name[n] for n in by_name if n not in set(registered_names))
         info["seconds"] = dict(timings, total=round(time.time() - t_start, 2))

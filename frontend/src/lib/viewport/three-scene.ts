@@ -10,7 +10,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { settleTier, type Tier } from "./quality-tier";
+import { isSoftwareRenderer, settleTier, type Tier } from "./quality-tier";
 import type {
   CamerasPayload,
   WorldIR,
@@ -226,6 +226,7 @@ export class WorldSceneController {
   private orthoCamera = new THREE.OrthographicCamera();
   private orthographic = false;
   private tier: Tier = 2;
+  private software = false;
   private composer: { fx: EffectComposer; camera: THREE.Camera; passes: Array<{ dispose(): void }> } | null = null;
   // drawn on demand: frames still owed, and the frame times measured once the camera comes to rest
   private framesLeft = 60;
@@ -424,6 +425,13 @@ export class WorldSceneController {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const gl = this.renderer.getContext();
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    this.software = isSoftwareRenderer(String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    if (this.software) {
+      this.tier = 0;
+      this.renderer.setPixelRatio(1);
+    }
     this.renderer.info.autoReset = false; // contact shading draws in several passes: count them all
     this.renderer.setSize(w, h);
     // the canvas follows its container; onResize only changes the drawing buffer
@@ -3859,7 +3867,7 @@ export class WorldSceneController {
             this.frameTimes = null;
             const settled = settleTier({ tier: this.tier, fast: this.fastRuns }, median);
             this.fastRuns = settled.fast;
-            this.setTier(settled.tier);
+            if (!this.software) this.setTier(settled.tier);
           }
         }
       }

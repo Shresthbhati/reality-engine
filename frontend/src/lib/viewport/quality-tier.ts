@@ -2,6 +2,11 @@
 
 export type Tier = 0 | 1 | 2;
 
+/** A CPU rasteriser (no usable GPU): every effect costs seconds there, so the viewport starts and stays light. */
+export function isSoftwareRenderer(name: string): boolean {
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
 /** Slower than 30 fps drops a tier, faster than about 70 fps regains one, anything between stays. */
 export function nextTier(current: Tier, medianFrameMs: number): Tier {
   if (medianFrameMs > 33) return Math.max(0, current - 1) as Tier;

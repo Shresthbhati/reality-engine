@@ -620,8 +620,11 @@ def _enrich_element_property_sets(ifc_api, model, element, world, entity: Entity
         height = props.get("height_m") or rise
         write("Pset_SpaceCommon", {
             **held("IsExternal", "is_external", bool),
-            **sized(GrossFloorArea=area, NetFloorArea=area, Height=height,
-                    GrossVolume=area * height if area and height else None)})
+            # net_* come from room_solids; once it has run, an absent net value is unknown, not the gross one
+            **sized(GrossFloorArea=area, Height=height,
+                    NetFloorArea=props.get("net_floor_area_m2") if "deducted_element_ids" in props else area,
+                    NetVolume=props.get("net_volume_m3"),
+                    GrossVolume=props.get("gross_volume_m3") or (area * height if area and height else None))})
 
     elif ifc_class == "IfcDoor":
         write("Pset_DoorCommon", {

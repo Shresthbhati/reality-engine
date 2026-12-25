@@ -92,3 +92,5 @@ export function createStudioStore(ctx: StudioReducerCtx) {
     dispatch: (a) => set((s) => studioReducer(s, a, ctx)),
   }));
 }
+
+export const useStudioStore = createStudioStore({ hasPendingReview: false });

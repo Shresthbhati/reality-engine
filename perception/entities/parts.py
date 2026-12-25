@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -14,7 +12,7 @@ from world_ir.schema_v1 import Geometry, GeometryType, Vector3
 _DISPLAY_THICKNESS = 0.05
 
 
-def dim(value: Optional[float], metric: bool, basis: str = "photo measurement") -> dict:
+def dim(value: float | None, metric: bool, basis: str = "photo measurement") -> dict:
     unit = "m" if metric else "model_units"
     if value is None:
         return {"value": None, "unit": unit, "state": "UNKNOWN", "basis": "not measured"}

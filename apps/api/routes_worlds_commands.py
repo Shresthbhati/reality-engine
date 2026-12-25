@@ -25,7 +25,6 @@ from apps.api.auth import AuthContext, enforce_project_isolation, get_auth_conte
 from apps.api.db import get_db
 from apps.api.models import World, WorldEditCommand, WorldVersion, new_id, utcnow
 from world_ir.measure import COORD_LIMIT
-from world_ir.validation import _up_axis
 from world_ir.schema_v1 import (
     ConfidenceVector,
     Entity,
@@ -38,6 +37,7 @@ from world_ir.schema_v1 import (
     Uncertainty,
     Vector3,
 )
+from world_ir.validation import _up_axis
 from world_ir.world_v1 import WorldIR
 
 commands_router = APIRouter(tags=["commands"])
@@ -359,7 +359,12 @@ def _replace_boxes(worldir: WorldIR, ent: Entity, old_position: dict | None, old
 
 def _create_ceiling_fan(worldir: WorldIR, entity_id: str, params: dict) -> Entity:
     """A user-placed ceiling fan (labelled user-specified). Only what the user gave is sized."""
-    from perception.entities.ceiling_fan import BladeObservation, CylinderPart, RodPart, build_ceiling_fan
+    from engine.pipeline.single_image_fixtures import (
+        BladeObservation,
+        CylinderPart,
+        RodPart,
+        build_ceiling_fan,
+    )
 
     def size(key):
         if params.get(key) is None:

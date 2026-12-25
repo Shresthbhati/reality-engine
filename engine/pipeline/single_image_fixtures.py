@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from perception.detail.crop_pass import HighResCropPass
-from perception.entities.ceiling_fan import CylinderPart, build_ceiling_fan
+from perception.entities.ceiling_fan import BladeObservation, CylinderPart, RodPart, build_ceiling_fan  # noqa: F401 - apps.api imports these from here
 from perception.entities.parts import dim
 from perception.entities.switchboard import ModuleObservation, PlateObservation, build_module, build_switchboard
 from provenance import Provenance, Uncertainty

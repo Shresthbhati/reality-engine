@@ -44,8 +44,9 @@ LICENSES.yaml convention (see the ledger sync in this change).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Tuple
 
 from exporters.floorplan import _arc_pieces
 from provenance import Provenance
@@ -202,7 +203,7 @@ def _reassign_relationship_guids(model, world_id: str) -> None:
                 rel.RelatedElements, key=lambda o: o.GlobalId)
 
 
-def _bounds_extent(geom) -> Optional[Tuple[float, float, float]]:
+def _bounds_extent(geom) -> Tuple[float, float, float] | None:
     """Real AABB extent (dx, dy, dz) from measured bounds, or None."""
     if geom.bounds_min is None or geom.bounds_max is None:
         return None
@@ -216,7 +217,7 @@ def _bounds_extent(geom) -> Optional[Tuple[float, float, float]]:
     return (dx, dy, dz)
 
 
-def _get_primary_geom(world, entity: Entity) -> Optional[Geometry]:
+def _get_primary_geom(world, entity: Entity) -> Geometry | None:
     """Return the first geometry with valid bounds attached to the entity."""
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
@@ -225,7 +226,7 @@ def _get_primary_geom(world, entity: Entity) -> Optional[Geometry]:
     return None
 
 
-def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> Optional[str]:
+def _find_host_wall_id(world, entity: Entity, wall_ids: Sequence[str]) -> str | None:
     """Find the host wall entity ID for a door, window, or opening."""
     # 1. in_wall custom property
     in_wall = entity.custom_properties.get("in_wall")
@@ -390,7 +391,7 @@ def _make_vertical(builder, points: list, up: tuple, base: float, height: float)
                            position_x_axis=ex, extrusion_vector=(0.0, 0.0, 1.0))
 
 
-def _straight_slab(slab: Any, up: tuple) -> Optional[tuple]:
+def _straight_slab(slab: Any, up: tuple) -> tuple | None:
     """(start, direction, outward, up, length, height, thickness) of a straight wall_slab that states them all."""
     if not isinstance(slab, dict) or slab.get("arc"):
         return None
@@ -540,7 +541,7 @@ def _resolve_ifc_class(entity: Entity) -> str:
     return "IfcBuildingElementProxy"
 
 
-def _plain_box(geometry, up: tuple) -> Optional[tuple]:
+def _plain_box(geometry, up: tuple) -> tuple | None:
     """(long side, short side, height) of an authored box or plane, the only bounds that ARE the element's size. The bounds of a
     mesh or of points are a hull (a turned wall's gives neither area nor thickness), and so is anything under a tilted up."""
     if geometry.type not in (GeometryType.BOX, GeometryType.PLANE) or geometry.data_uri or max(map(abs, up)) < 1.0 - 1e-6:
@@ -561,7 +562,7 @@ def _area_3d(points) -> float:
     return math.hypot(*n) / 2.0
 
 
-def _wall_sizes(entity: Entity, box: Optional[tuple]) -> tuple:
+def _wall_sizes(entity: Entity, box: tuple | None) -> tuple:
     """(side area, thickness); None where the world does not say."""
     props = entity.custom_properties
     slab = props.get("wall_slab") or {}
@@ -1135,7 +1136,7 @@ def _metres_per_length_unit(f) -> float:
     return scale
 
 
-def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Optional[Geometry], dict[str, Any]]:
+def _extract_ifc_geometry(elem, geom_id: str, scale: float) -> tuple[Geometry | None, dict[str, Any]]:
     rep = getattr(elem, "Representation", None)
     if not rep:
         return None, {}

@@ -172,6 +172,7 @@ def test_arched_head_without_metric_scale_stores_no_metres():
 
 
 def test_cluster_unclaimed_drops_small_groups():
+    pytest.importorskip("open3d")
     pts = np.vstack([_shaft(0.25, 1.0, n=2000), _shaft(0.25, 1.0, n=2000) + (5, 0, 0), _shaft(0.05, 0.1, n=40) + (10, 0, 0)])
     assert [len(c) for c in cluster_unclaimed(pts)] == [2000, 2000]
     assert cluster_unclaimed(np.empty((0, 3))) == []

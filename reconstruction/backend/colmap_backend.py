@@ -22,13 +22,13 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
 import numpy as np
 
+from evidence.session import EvidenceItem, EvidenceKind
 from provenance import Uncertainty
 
-from evidence.session import EvidenceItem, EvidenceKind
 from .colmap_config import ColmapConfig, detect_colmap_gpu
 from .interface import (
     IReconstructionBackend,
@@ -82,7 +82,7 @@ class ReconstructionStepError(RuntimeError):
     build or the `output_path is not a directory` contract of the mapper.
     """
 
-    def __init__(self, step: str, proc: "subprocess.CompletedProcess[str]",
+    def __init__(self, step: str, proc: subprocess.CompletedProcess[str],
                  command: List[str]):
         tail = (proc.stderr or "").strip().splitlines()[-15:]
         detail = "\n".join(tail) if tail else (proc.stdout or "").strip()[-800:]
@@ -403,10 +403,10 @@ def _check_workspace_path(ws: Path) -> None:
 
 
 class ColmapReconstructionBackend(IReconstructionBackend):
-    def __init__(self, colmap_binary: str = "colmap", use_gpu: Optional[bool] = None,
-                 robust_sift: Optional[bool] = None, guided_matching: Optional[bool] = None,
-                 dense_mvs: Optional[bool] = None, artifact_store=None, session=None,
-                 config: Optional[ColmapConfig] = None, deterministic: Optional[bool] = None):
+    def __init__(self, colmap_binary: str = "colmap", use_gpu: bool | None = None,
+                 robust_sift: bool | None = None, guided_matching: bool | None = None,
+                 dense_mvs: bool | None = None, artifact_store=None, session=None,
+                 config: ColmapConfig | None = None, deterministic: bool | None = None):
         # Explicit kwargs win over the config file/defaults (None = "not given"); ignoring them
         # silently turned dense_mvs=True into a sparse-only run.
         base = config if config is not None else ColmapConfig.from_file()
@@ -465,7 +465,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         #: sparse-only success.
         self.dense_mvs = self._config.dense_mvs if dense_mvs is None else bool(dense_mvs)
         #: why affine SIFT was abandoned in the last run, or None
-        self.sift_fallback: Optional[str] = None
+        self.sift_fallback: str | None = None
         #: Optional ArtifactStore. When set AND dense_mvs=True, the
         #: fused cloud is ingested through the canonical chain
         #: (parse -> PointCloudData -> content-addressed artifact)
@@ -1166,8 +1166,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         # that this method's caller is about to delete. Refusal (not
         # fallback) when the cloud would be untraceable.
         if self.artifact_store is not None:
-            from world_ir.artifact_store import ArtifactStore
             from reconstruction.dense_ingest import ingest_fused_ply
+            from world_ir.artifact_store import ArtifactStore
             if not isinstance(self.artifact_store, ArtifactStore):
                 raise TypeError(
                     "artifact_store must be a world_ir.artifact_store."

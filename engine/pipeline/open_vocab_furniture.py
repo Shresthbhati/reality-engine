@@ -11,10 +11,13 @@ Mask R-CNN detections so a sofa Mask R-CNN is good at is never lost.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import List, Tuple
 
-from perception.architecture.furniture_fit import attach_furniture_fits  # noqa: F401 -- for apps.api, which may not import perception
+from perception.architecture.furniture_fit import (
+    attach_furniture_fits,  # noqa: F401 -- for apps.api, which may not import perception
+)
 from perception.instances.furniture_from_detections import FurnitureDetection, _canon
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
@@ -100,6 +103,7 @@ def unload_open_vocab_furniture() -> None:
 
 def _grounded_raw(path: Path, prompts: Sequence[str] = PROMPTS):
     import torch
+
     from engine.core.image_io import open_oriented
 
     proc, model, dev = _load()

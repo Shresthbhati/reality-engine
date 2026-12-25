@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from collections.abc import Sequence
 from types import SimpleNamespace
-from typing import List, Sequence
 
 import numpy as np
 
@@ -51,7 +51,7 @@ _TYPES = {"column": EntityType.COLUMN, "arch": EntityType.ARCH, "dome": EntityTy
 _Z = (0.0, 0.0, 1.0)
 
 
-def cluster_unclaimed(points, eps_m: float = 0.10, min_points: int = MIN_CLUSTER_POINTS) -> List[np.ndarray]:
+def cluster_unclaimed(points, eps_m: float = 0.10, min_points: int = MIN_CLUSTER_POINTS) -> list[np.ndarray]:
     """DBSCAN groups of at least ``min_points`` points; non-finite rows are ignored."""
     pts = np.asarray(points, float).reshape(-1, 3)
     pts = pts[np.isfinite(pts).all(axis=1)]
@@ -218,7 +218,7 @@ def promote_curved_features(world: WorldIR, clusters: Sequence[np.ndarray], up, 
         for gid in world.entities.pop(eid).geometry_ids:
             world.geometries.pop(gid, None)
 
-    added: List[str] = []
+    added: list[str] = []
     skipped: Counter = Counter()
     for cluster in clusters:
         pts = np.asarray(cluster, float).reshape(-1, 3)

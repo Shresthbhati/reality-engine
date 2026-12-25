@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from typing import Any, Optional, Tuple
+from typing import Any, Optional, Tuple, cast
 
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
@@ -309,7 +309,7 @@ def reconstruct(
 
     opts = options or UniversalPipelineOptions(**kwargs)
     started = time.perf_counter()
-    package, items = UniversalPipeline._ingest_media(media, opts, None)
+    package, items = UniversalPipeline._ingest_media(media, opts, cast("Any", None))
     inputs = [
         progressive.EvidenceInput(item=i, name=item_path(i).name, path=item_path(i),
                                   facts=ImageFacts(ok=True, evidence_class="photograph_unverified",
@@ -317,13 +317,13 @@ def reconstruct(
                                   if opts.backends else inspect_image(item_path(i)))
         for i in items
     ]
-    baselines = ()
+    baselines: tuple = ()
     if opts.scale_reference:
         ref = opts.scale_reference  # its ids may be file names or paths
         ids = {str(i.source_uri): i.id for i in items} | {item_path(i).name: i.id for i in items}
         baselines = (dataclasses.replace(ref, evidence_id_a=ids.get(ref.evidence_id_a, ref.evidence_id_a),
                                          evidence_id_b=ids.get(ref.evidence_id_b, ref.evidence_id_b)),)
-    injected = {}
+    injected: dict[str, Any] = {}
     if opts.backends:
         injected = dict(reconstruction_backend=opts.backends[0], depth_model=None, perception_model=None,
                         mesh_enabled=False, detail_enabled=False)
@@ -337,11 +337,11 @@ def reconstruct(
     if opts.backends and len(opts.backends) > 1:
         ignored.append("backends[1:]")
     return UniversalPipelineResult(
-        world=prog.world,
-        validation_report=validate_world_ir(prog.world),
-        compile_diagnostics=prog.vs_result.compile if prog.vs_result is not None else None,
+        world=cast("WorldIR", prog.world),
+        validation_report=validate_world_ir(cast("WorldIR", prog.world)),
+        compile_diagnostics=cast("Any", prog.vs_result).compile if prog.vs_result is not None else None,
         evidence_package=package,
-        scale_state=prog.scale_state,
+        scale_state=cast("Any", prog.scale_state),
         telemetry={
             "stages": dict(prog.stage_facts), "attempts": prog.attempts, "level": prog.level,
             "degraded": prog.degraded, "excluded": prog.excluded, "ignored_options": ignored,

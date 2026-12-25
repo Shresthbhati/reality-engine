@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -62,7 +62,7 @@ def _interior_point(cp: dict) -> Optional[Tuple[float, float, float]]:
         return None
     _, _, u = _room_basis(cp)
     h = float(cp.get("height_m") or 2.5)
-    return tuple(float(v) for v in (arr.mean(axis=0) + u * (h / 2.0)))
+    return cast("tuple[float, float, float]", tuple(float(v) for v in (arr.mean(axis=0) + u * (h / 2.0))))
 
 
 def surfaces_from_world(world) -> Tuple[List[PlanarSurface], Dict[str, object], List[str]]:
@@ -271,10 +271,10 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
         if ent is None:
             continue
         attach_appearance(ent, appearance)
-        ent.custom_properties["color_state"] = appearance.color_state
+        cast("Any", ent).custom_properties["color_state"] = appearance.color_state
         if appearance.color_rgb is not None and appearance.color_state != "not_measured":
-            ent.custom_properties["mean_color_rgb"] = list(appearance.color_rgb)
-            ent.custom_properties["color_source"] = "image_projected"
+            cast("Any", ent).custom_properties["mean_color_rgb"] = list(appearance.color_rgb)
+            cast("Any", ent).custom_properties["color_source"] = "image_projected"
             attach_material_hypotheses(ent)          # M3: ESTIMATED hypotheses beside the colour, never a fact
             summary["measured"] += 1
         if appearance.atlas_uri:

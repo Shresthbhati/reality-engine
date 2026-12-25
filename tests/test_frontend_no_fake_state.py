@@ -245,6 +245,7 @@ def test_inspector_never_persists_an_invented_confidence():
     assert "const conf: number | null" in code, (
         "Inspector confidence must be modelled as number | null"
     )
+    code = _code(inspector.with_name("CorrectionForm.tsx"))
     assert "confidenceChange" in code, (
         "commit payloads must only carry confidence when the operator set it"
     )
@@ -280,7 +281,7 @@ def test_production_sources_have_no_arbitrary_defaults():
 
     # Assert truthful 'Not available' labels for unmeasured/unrecorded properties
     assert "Not available" in nav_code
-    assert "Not available" in inspector_code
+    assert "Not available" in _code(FRONTEND_SRC / "components" / "inspector" / "tabs" / "IssuesTab.tsx")
 
 
 def test_building_topology_inspector_is_canonical():

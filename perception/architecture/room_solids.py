@@ -15,7 +15,7 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from provenance import Provenance
-from world_ir import Entity, EntityType, Geometry, GeometryType, Vector3
+from world_ir import Entity, EntityType
 
 CREATED_BY = "room_solids"
 #: an obstruction starting this close to the floor stands on it

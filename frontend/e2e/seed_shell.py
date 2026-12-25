@@ -64,7 +64,7 @@ def _box(wir: WorldIR, eid: str, kind: EntityType, lo, hi, name: str, prov=Prove
 
 
 def _contains(parent: Entity, child: Entity) -> None:
-    parent.relationships.append(Relationship(target_id=child.id, kind=RelationshipKind.CONTAINS))
+    parent.relationships.append(Relationship(target_id=child.id, kind=RelationshipKind.CONTAINS, confidence=None))
 
 
 def _checker(hole: bool = False) -> bytes:

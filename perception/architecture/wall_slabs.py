@@ -21,7 +21,7 @@ inferred wall segments carry ``provenance=INFERRED`` and low confidence.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -316,7 +316,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
                 cells = grid[sy0:sy1, sx0:sx1]
             else:       # view the flat piece spanning the opening's two ends
                 p0, p1 = (_along(_outline(w), x / L) for x in (r.offset_m, r.offset_m + r.width_m))
-                mid = (p0 + p1) / 2 - np.asarray(w.arc.center_ab)
+                mid = (p0 + p1) / 2 - np.asarray(cast("Any", w.arc).center_ab)
                 n2 = -layout.radial_sign(w) * mid / max(float(np.linalg.norm(mid)), 1e-9)
                 run2 = (p1 - p0) / max(float(np.linalg.norm(p1 - p0)), 1e-9)
                 cells = wall_view_grid(world_pt(p0, floor_h), run2[0] * e1 + run2[1] * e2, n2[0] * e1 + n2[1] * e2, u,

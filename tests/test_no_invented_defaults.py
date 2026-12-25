@@ -7,6 +7,9 @@ own assertion, written before the default was changed.
 
 from __future__ import annotations
 
+import pytest
+
+from tests.test_assistant_tools import _head, _shell_world, client  # noqa: F401  (client is a fixture)
 from world_ir.schema_v1 import Measurement
 
 
@@ -70,3 +73,18 @@ def test_composed_world_confidence_is_the_minimum_of_the_known_values():
                          name="N", kind="neighbourhood")
     assert two.global_confidence == 0.7
     assert compose_worlds([("wB", "B", unknown, 0.0, 0.0, 0.0, 1.0)], name="H", kind="house").global_confidence is None
+
+
+@pytest.mark.parametrize("op, body", [
+    ("reclassify", {"entity_id": "wall-n", "new_class": "column"}),
+    ("split", {"entity_id": "wall-n"}),
+    ("merge", {"primary_entity_id": "wall-n", "secondary_entity_ids": ["floor"]}),
+])
+def test_a_correction_without_a_note_is_saved_with_no_note(client, op, body):
+    """CT05: the route forwards note=None, which crashed on .strip() -- a 500, and the correction was lost."""
+    wid = _shell_world(client)
+    head = _head(client, wid)
+    res = client.post(f"/api/worlds/{wid}/corrections/{op}", json={**body, "parent_version_id": head})
+    assert res.status_code == 200, res.text
+    assert _head(client, wid) != head
+    assert client.get(f"/api/worlds/{wid}/worldir").json()["metadata"]["user_decisions"][-1]["note"] is None

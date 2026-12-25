@@ -58,6 +58,7 @@ from reconstruction.colmap_session import ColmapSession
 from reconstruction.proc import (
     discard_job,
     get_dead_worker_jobs,
+    is_worker_alive,  # used by queue_diagnostics (apps.api must not import reconstruction there)
     recover_orphaned_jobs,
     register_worker,
     set_current_job,

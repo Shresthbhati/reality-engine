@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Map, FileText } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import { StateBlock } from "@/components/ui/StateBlock";
 import StatusBadge from "@/components/ui/StatusBadge";
 import SessionTimeline from "@/components/ui/SessionTimeline";
 import { getSession, listEvidence, isApiError, unsupportedForAnalysis } from "@/lib/api";
@@ -19,7 +20,7 @@ export default async function SessionDetailPage({
   try { session = (await getSession(id)).row; }
   catch (e) { if (isApiError(e) && e.code === "not_found") notFound(); throw e; }
 
-  let evidenceList: { id: string; name: string; type: string; processingState?: string }[] = [];
+  let evidenceList: { id: string; name: string; type: string; processingState?: string }[] | null = null;
   let evidenceError: string | null = null;
   try { evidenceList = (await listEvidence({ sessionId: session.id })).rows; }
   catch (e) { evidenceError = isApiError(e) ? e.describe() : String(e); }
@@ -92,7 +93,7 @@ export default async function SessionDetailPage({
           </InfoSection>
 
           <InfoSection title="Evidence">
-            <InfoRow label="Items" value={String(evidenceList.length)} />
+            <InfoRow label="Items" value={String(evidenceList?.length ?? 0)} />
           </InfoSection>
         </aside>
       </div>
@@ -111,10 +112,12 @@ export default async function SessionDetailPage({
         <h3 className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: "var(--text-tertiary)" }}>
           Evidence
         </h3>
-        {evidenceList.length === 0 || evidenceError ? (
-          <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
-            {evidenceError ?? "No Evidence recorded for this Session."}
-          </p>
+        {evidenceError ? (
+          <StateBlock kind="error" title="Evidence" reason={evidenceError} />
+        ) : evidenceList === null ? (
+          <StateBlock kind="loading" title="Loading evidence…" />
+        ) : evidenceList.length === 0 ? (
+          <StateBlock kind="empty" title="No evidence recorded." />
         ) : (
           <div className="flex flex-col gap-1.5">
             {evidenceList.map((e) => (
@@ -188,7 +191,7 @@ export default async function SessionDetailPage({
         <h3 className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: "var(--text-tertiary)" }}>
           Provenance
         </h3>
-        <ProvenanceChain evidenceCount={evidenceList.length} analysisCount={analysis.length} resultCount={results.length} />
+        <ProvenanceChain evidenceCount={evidenceList?.length ?? 0} analysisCount={analysis.length} resultCount={results.length} />
       </div>
     </div>
   );

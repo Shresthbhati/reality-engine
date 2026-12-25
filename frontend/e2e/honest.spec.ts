@@ -35,3 +35,23 @@ test("unreachable API shows an error state, not an empty state (/worlds and Home
   await expect(page.getByText(/No worlds yet/i)).toHaveCount(0);
   await expect(page.locator("footer").getByRole("status")).toHaveText("Offline");
 });
+
+test("Home shows an error block with Retry on a 500, then lists worlds after Retry", async ({ page }) => {
+  let failing = true;
+  await page.route("**/api/worlds", async (route) => {
+    if (failing) {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page.getByText(/No worlds yet/i)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /retry/i })).toBeVisible();
+
+  failing = false;
+  await page.getByRole("button", { name: /retry/i }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

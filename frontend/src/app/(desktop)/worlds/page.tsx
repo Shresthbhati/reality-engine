@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Globe, Plus, TriangleAlert, Archive, Trash2, CheckCircle2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
-import EmptyState from "@/components/ui/EmptyState";
+import { StateBlock } from "@/components/ui/StateBlock";
 import WorldCard from "@/components/ui/WorldCard";
 import { isApiError, listWorlds, type WorldRow } from "@/lib/api";
 
@@ -67,30 +67,10 @@ export default async function WorldsPage({
         })}
       </div>
 
-      {failure && (
-        <div
-          className="mx-6 mt-4 flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-          style={{ background: "var(--error-subtle)", color: "var(--error)" }}
-          role="alert"
-        >
-          <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{failure}</span>
-        </div>
-      )}
-
-      {worlds.length === 0 && !failure ? (
-        <EmptyState
-          icon={status === "trash" ? Trash2 : status === "archived" ? Archive : Globe}
-          message={
-            status === "trash"
-              ? "Trash is empty."
-              : status === "archived"
-              ? "No archived worlds."
-              : "No Worlds yet."
-          }
-          actionLabel={status === "active" ? "Create World" : undefined}
-          actionHref={status === "active" ? "/worlds/new" : undefined}
-        />
+      {failure ? (
+        <StateBlock kind="error" title="Worlds" reason={failure} />
+      ) : worlds.length === 0 ? (
+        <StateBlock kind="empty" title="No worlds yet." />
       ) : (
         <div
           className="grid gap-4 p-6"

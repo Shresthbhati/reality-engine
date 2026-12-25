@@ -21,8 +21,7 @@ export const NOT_AVAILABLE_TITLE = "Not available yet";
 
 /** Top-bar mode tabs, honestly mapped to what exists today. */
 export const MODE_TABS: NavEntry[] = [
-  { id: "ingest", label: "Capture", href: "/capture", matches: ["/capture", "/reconstruct"] },
-  { id: "process", label: "Process", href: "/sessions", matches: ["/sessions"] },
+  { id: "ingest", label: "Capture", href: "/capture", matches: ["/capture", "/sessions"] },
   { id: "explore", label: "Explore", href: "/worlds", matches: ["/worlds", "/evidence"] },
   { id: "compare", label: "Compare", href: null },
   { id: "analyze", label: "Analyze", href: null }, // analysis runs from Studio › Analyze
@@ -34,16 +33,14 @@ export const RAIL_ITEMS: NavEntry[] = [
   { id: "home", label: "Home", href: "/" },
   { id: "worlds", label: "3D Studio", href: "/worlds", matches: ["/worlds"] },
   { id: "sites", label: "Sites", href: "/sites", matches: ["/sites"] },
-  { id: "ingest", label: "Capture", href: "/capture", matches: ["/capture", "/reconstruct"] },
-  { id: "evidence", label: "Evidence", href: "/evidence", matches: ["/evidence"] },
-  { id: "sessions", label: "Sessions", href: "/sessions", matches: ["/sessions"] },
+  { id: "ingest", label: "Capture", href: "/capture", matches: ["/capture", "/sessions"] },
   // the id stays "reports": Sidebar keys its icon on it
   { id: "reports", label: "Deliveries", href: "/deliveries", matches: ["/deliveries"] },
   { id: "settings", label: "Settings", href: "/settings" },
 ];
 
 /** Mobile bottom tab bar: these five are tabs, the rest go behind "More". */
-export const MOBILE_PRIMARY_IDS = ["home", "worlds", "sites", "ingest", "sessions"];
+export const MOBILE_PRIMARY_IDS = ["home", "worlds", "sites", "ingest", "reports"];
 
 /** Where the top bar's Export button goes. */
 export const EXPORT_HREF = "/deliveries";

@@ -174,9 +174,9 @@ const COMMANDS: Command[] = [
   // Worlds & Navigation
   { label: "Open Home", href: "/", icon: Globe },
   { label: "Open Worlds", href: "/worlds", icon: Globe },
-  { label: "New session", href: "/reconstruct", icon: Camera },
+  { label: "New session", href: "/capture", icon: Camera },
   { label: "Create Spatial World", href: "/worlds/new", icon: Globe },
-  { label: "Attach Evidence", href: "/evidence", icon: ShieldCheck },
+  { label: "Attach Evidence", href: "/capture", icon: ShieldCheck },
 ];
 
 

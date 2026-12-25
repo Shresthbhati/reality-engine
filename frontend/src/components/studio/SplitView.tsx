@@ -74,7 +74,7 @@ export default function SplitView({ layout, link, worldId, world, ownPosition, s
             <p role="status">Finding the position…</p>
           ) : (
             <>
-              <p>This world has no position on Earth, so there is no map.</p>
+              <p>This world is not georeferenced (no position on Earth), so there is no map.</p>
               <button type="button" className="text-[var(--accent)] underline cursor-pointer" onClick={async () => router.push(await sitePage(worldId))}>
                 Place on map
               </button>

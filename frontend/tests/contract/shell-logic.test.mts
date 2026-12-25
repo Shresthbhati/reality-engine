@@ -33,6 +33,8 @@ test("every nav href points at a real route; entries without one are null (disab
   }
   assert.equal(MODE_TABS.find((t) => t.id === "compare")?.href, null);
   assert.ok(RAIL_ITEMS.every((e) => e.href !== null), "rail has no disabled placeholders");
+  const redirected = ["/reconstruct", "/sessions/new", "/sessions", "/activity", "/evidence"];
+  assert.ok([...MODE_TABS, ...RAIL_ITEMS].every((e) => !redirected.includes(e.href ?? "")), "no nav link to a redirected route");
 });
 
 test("Home is active only on /, never on a world workspace", () => {

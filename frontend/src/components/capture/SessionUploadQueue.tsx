@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isSupportedMediaFile } from "@/lib/reconstruct/upload-files";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -239,7 +240,7 @@ export default function SessionUploadQueue({
   const addPickedFiles = useCallback(
     (picked: File[]) => {
       if (picked.length === 0) return;
-      setSessionError(null);
+      setSessionError(picked.some(isSupportedMediaFile) ? null : "None of those files look like supported photos or videos.");
       const { next, skippedDuplicates } = enqueueFiles(itemsRef.current, picked);
       itemsRef.current = next;
       setItems(next);

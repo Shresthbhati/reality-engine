@@ -55,7 +55,7 @@ import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
 import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
 import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
-import { Loader2, X, AlertTriangle } from "lucide-react";
+import { Loader2, X, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
 import { studioStateFromQuery, useStudioStore } from "@/lib/workspace/studio-store";
@@ -926,6 +926,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         </>
       }
     >
+      {/* The timeline zone: a 40px strip, 220px when open (36_UI_SPEC section 3). Phones keep their own heights. */}
+      <div className={cn("relative z-30 shrink-0 overflow-y-auto border-t border-[var(--border)]", layout === "mobile" ? "max-h-[30vh]" : bottomOpen ? "h-[220px]" : "h-10")}>
+      {layout !== "mobile" && (
+        <button
+          type="button"
+          onClick={() => dispatch({ type: "toggleTimeline" })}
+          aria-expanded={bottomOpen}
+          aria-label={bottomOpen ? "Collapse timeline" : "Expand timeline"}
+          className="sticky top-0 z-10 float-right flex h-10 w-10 cursor-pointer items-center justify-center bg-[var(--bg-base)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          {bottomOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        </button>
+      )}
       {/* Reconstruction insights: real findings + supporting photographs */}
       {showCentre && (
         <InsightsPanel
@@ -935,12 +948,12 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           onOpenChange={setInsightsPref}
           onSelectEntity={handleSelectEntity}
           onSelectEvidence={handleSelectEvidence}
-          onOpenEvidence={() => router.push("/evidence")}
+          onOpenEvidence={() => setBrowseOpen(true)}
         />
       )}
 
       {/* Reconstruction state, versions, scale */}
-      <div className="z-30 max-h-[14vh] shrink-0 overflow-y-auto md:max-h-[24vh] border-t border-[var(--border)]">
+      <div className="border-t border-[var(--border)]">
         <ReconstructionStatusBar
           status={reconStatus}
           error={statusError}
@@ -957,6 +970,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           }}
           onScaleChanged={refreshStatus}
         />
+      </div>
       </div>
 
       {/* Mobile: Scene | View | Details */}

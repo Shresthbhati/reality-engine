@@ -153,7 +153,7 @@ import {
 import { DEFAULT_SNAP_CONFIG, type TransformGizmoMode, type SnapConfig } from "@/lib/studio/transform-types";
 
 const NO_SHELL_REASON =
-  "No reconstructed room shell yet (no measured footprint). Only legacy bounding boxes can be drawn, so the view modes are unavailable.";
+  "Nothing to draw yet, so the view modes are unavailable.";
 
 const PANEL = { background: "var(--bg-surface)", border: "1px solid var(--border)" } as const;
 
@@ -304,9 +304,10 @@ export default function World3DViewport({
   const [cutawayState, setCutawayState] = useState(true);
   const cutaway = cutawayProp ?? cutawayState;
   const [hasShell, setHasShell] = useState(false);
+  const [hasEntities, setHasEntities] = useState(false);
   const [outdoorInfo, setOutdoorInfo] = useState<{ summary: string; total: number; imported: number; generated: number; skipped: number } | null>(null);
   // the view modes apply to the room shell AND to map-imported / generated outdoor parts
-  const hasModes = hasShell || outdoorInfo !== null;
+  const hasModes = hasShell || hasEntities || outdoorInfo !== null;
 
   // Linked panes. The camera is read four times a second (no render loop): every way of moving it is covered.
   const hasWorld = Boolean(world);
@@ -846,6 +847,7 @@ export default function World3DViewport({
       controller.loadWorldData(world, points, cameras, mesh, { structurePoints, suppressLegacy: unplaced });
       setStats(controller.getStatistics());
       setHasShell(controller.hasShell());
+      setHasEntities(controller.hasEntities());
       if (controller.hasOutdoor()) {
         const o = controller.getOutdoorSummary();
         setOutdoorInfo({ summary: outdoorSummary(o.parts), total: o.parts.length, imported: o.imported, generated: o.generated, skipped: o.skipped });

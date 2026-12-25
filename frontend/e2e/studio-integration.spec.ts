@@ -7,8 +7,8 @@ const { worldId } = seed();
 const WORLD = `/worlds/${worldId}`;
 
 test("PhotoDropZone accepts video/* and rejects unsupported files with honest error", async ({ page }) => {
-  await page.goto("/reconstruct");
-  const input = page.getByTestId("photo-input");
+  await page.goto("/capture");
+  const input = page.getByTestId("capture-photo-input");
   await expect(input).toHaveAttribute("accept", "image/*,video/*");
 
   // Upload an unsupported .txt file: client rejects with honest error and never navigates
@@ -18,7 +18,7 @@ test("PhotoDropZone accepts video/* and rejects unsupported files with honest er
     buffer: Buffer.from("not a video or photo"),
   });
   await expect(page.getByRole("alert").first()).toContainText(/supported photos or videos/i);
-  await expect(page).toHaveURL(/\/reconstruct$/);
+  await expect(page).toHaveURL(/\/capture$/);
 });
 
 test("Viewport supports Bounds [B], Reset camera [0], and Uncertainty [U] legend", async ({ page }) => {

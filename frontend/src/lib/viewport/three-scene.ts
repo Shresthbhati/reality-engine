@@ -426,6 +426,8 @@ export class WorldSceneController {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.info.autoReset = false; // contact shading draws in several passes: count them all
     this.renderer.setSize(w, h);
+    // the canvas follows its container; onResize only changes the drawing buffer
+    Object.assign(this.renderer.domElement.style, { width: "100%", height: "100%" });
     container.appendChild(this.renderer.domElement);
 
     // Lighting
@@ -2078,6 +2080,11 @@ export class WorldSceneController {
   /** True when map-imported / generated outdoor parts (buildings, roads, furniture ...) are drawn. */
   public hasOutdoor(): boolean {
     return this.outdoor.parts.length > 0;
+  }
+
+  /** True when entities are drawn (as blocks or boxes): the view styles apply to them too. */
+  public hasEntities(): boolean {
+    return this.entityMeshes.size > 0;
   }
 
   /** True when some entity is drawn as a solid size-only block (the legend explains them). */

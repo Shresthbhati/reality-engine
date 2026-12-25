@@ -263,9 +263,24 @@ def screens() -> None:
     print(f"world  {made['worldId']}\nStudio http://localhost:3210/worlds/{made['worldId']}\nblurred photo {photo}")
 
 
-async def main(world_id: str, width: float, depth: float) -> None:
+def measured_room() -> WorldIR:
+    """One 6 x 5 m room with a footprint and four solid walls: enough to read a wall's length and export a floor plan."""
+    wir = WorldIR(id="x")
+    storey = _box(wir, "storey", EntityType.STOREY, (0, 0, 0), (6, H, 5), name="Ground floor")
+    room = _room(wir, storey, "room", "Room", [(0, 0), (6, 0), (6, 5), (0, 5)])
+    # the floor-plan exporter reads the plan-view outline and its axes
+    room.custom_properties["footprint_polygon_m"] = [[0, 0], [6, 0], [6, 5], [0, 5]]
+    room.custom_properties["footprint_basis"] = {"up": [0, 1, 0], "e1": [1, 0, 0], "e2": [0, 0, 1]}
+    for eid, start, end, outward in (("wall-n", (0, 0), (6, 0), (0, 0, -1)), ("wall-e", (6, 0), (6, 5), (1, 0, 0)),
+                                     ("wall-s", (6, 5), (0, 5), (0, 0, 1)), ("wall-w", (0, 5), (0, 0), (-1, 0, 0))):
+        _wall(wir, room, eid, start, end, outward)
+        cp = wir.entities[eid].custom_properties
+        cp["dimensions"] = {"length_m": {"value": cp["length_m"], "unit": "m", "basis": "made-up e2e value"}}
+    return wir
+
+
+async def main(world_id: str, wir: WorldIR) -> None:
     async with get_sessionmaker()() as db:
-        wir = shell(width, depth)
         wir.id = world_id
         await svc.commit_version(db, world_id=world_id, world=wir, parent=None)
 
@@ -274,5 +289,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "screens":
         screens()
         sys.exit()
-    asyncio.run(main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 6.0,
-                     float(sys.argv[3]) if len(sys.argv) > 3 else 5.0))
+    if sys.argv[2:] == ["room"]:
+        asyncio.run(main(sys.argv[1], measured_room()))
+    else:
+        asyncio.run(main(sys.argv[1], shell(float(sys.argv[2]) if len(sys.argv) > 2 else 6.0,
+                                            float(sys.argv[3]) if len(sys.argv) > 3 else 5.0)))

@@ -26,7 +26,11 @@ import re
 from typing import Literal
 
 import httpx
-from mcp.server.fastmcp import FastMCP, Image
+
+try:  # the "agent" extra: importing this module must work without it
+    from mcp.server.fastmcp import FastMCP, Image
+except ModuleNotFoundError:
+    FastMCP = Image = None  # type: ignore[assignment,misc]
 
 #: The API this server talks to when REALITY_API_URL is unset.
 DEFAULT_API_URL = "http://127.0.0.1:8000"
@@ -236,6 +240,8 @@ def anchored_view(world: dict, anchor_id: str) -> dict:
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     """The MCP server. ``client`` is injected by tests (an ASGI transport over the app)."""
     http = client if client is not None else default_client()
+    if FastMCP is None:
+        raise RuntimeError("the MCP server needs the 'agent' extra: pip install \"reality-engine[agent]\"")
     mcp = FastMCP("reality-engine")
 
     async def _request(method: str, path: str, **kwargs) -> httpx.Response:

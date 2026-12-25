@@ -161,7 +161,7 @@ _SURFACE_DEFAULTS = {
 }
 
 
-def _authored_material(world: "WorldIR", entity):
+def _authored_material(world: WorldIR, entity):
     """The WorldIR material the entity names, or None."""
     mat_id = getattr(entity, "material_id", None)
     if not mat_id and getattr(entity, "material_ids", None):
@@ -201,7 +201,7 @@ def _embed_texture(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, img
     return tex_idx
 
 
-def _photo_atlas(texture: dict, artifact_store: Optional[ArtifactStore], vertices) -> "tuple[str, bytes, list]":
+def _photo_atlas(texture: dict, artifact_store: ArtifactStore | None, vertices) -> tuple[str, bytes, list]:
     """(uri, png, one UV per vertex) for a surface's photo atlas. ``vertices`` are WORLD positions, the space the atlas
     frame is recorded in. Raises when the reference cannot be used."""
     if vertices is None:
@@ -226,8 +226,8 @@ def _photo_atlas(texture: dict, artifact_store: Optional[ArtifactStore], vertice
     return texture["uri"], png, uv.tolist()
 
 
-def _furniture_faces(cp: dict, geometry, artifact_store: Optional[ArtifactStore], vertices, faces, entity_id: str,
-                     warnings: Optional[list]) -> "tuple[list, list]":
+def _furniture_faces(cp: dict, geometry, artifact_store: ArtifactStore | None, vertices, faces, entity_id: str,
+                     warnings: list | None) -> tuple[list, list]:
     """Split a fitted furniture mesh (8 vertices per box part) into ``(plain triangles, textured faces)``, each textured
     face being ``(key, its 4 world vertices, its triangles, atlas)``. A face with no usable photo stays plain."""
     record = cp.get("furniture_appearance")
@@ -285,7 +285,7 @@ def _resolve_material(
     artifact_store: Optional[ArtifactStore] = None,
     tail_buffer: Optional[bytearray] = None,
     base_buffer_len: int = 0,
-    atlas: "tuple[str, bytes, list] | None" = None,
+    atlas: tuple[str, bytes, list] | None = None,
 ) -> Optional[int]:
     """Resolve or create a glTF PBR material for an entity (Task 9.1)."""
     mat = _authored_material(world, entity)
@@ -402,7 +402,7 @@ def _scale_extras(world: "WorldIR") -> dict:
     sb = scale_block(world)
     return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "warnings")}
 def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
-                   _unresolved: Optional[list] = None, _warnings: Optional[list] = None) -> dict:
+                   _unresolved: list | None = None, _warnings: list | None = None) -> dict:
     """Build a glTF 2.0 JSON structure (as a plain dict) from `world`.
 
     Only entities with a transform position AND a BOX/PLANE/MESH
@@ -512,7 +512,8 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                                         "reason": "geometry payload could not be resolved from the artifact store"})
                 continue
         cp = entity.custom_properties if isinstance(entity.custom_properties, dict) else {}
-        appearance = cp.get("appearance") if isinstance(cp.get("appearance"), dict) else {}
+        recorded = cp.get("appearance")
+        appearance = recorded if isinstance(recorded, dict) else {}
         authored = _authored_material(world, entity)
         unmeasured = appearance.get("color_state") == "not_measured"
         atlas = None
@@ -853,7 +854,7 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
 @dataclass(frozen=True)
 class GltfExportReport(ExportReport):
     #: exported entities that lost something on the way (e.g. an unreadable photo atlas)
-    warnings: "tuple[str, ...]" = ()
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         return {**super().to_dict(), "warnings": list(self.warnings)}

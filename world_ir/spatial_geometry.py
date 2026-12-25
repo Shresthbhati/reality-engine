@@ -149,7 +149,13 @@ def _aabb_of(world, entity):
 
 
 def _payload_points(world, entity, store):
-    from world_ir.geometry_data import _MAGIC, _MESH_MAGIC, MeshData, PointCloudData, payload_is_observations
+    from world_ir.geometry_data import (
+        _MAGIC,
+        _MESH_MAGIC,
+        MeshData,
+        PointCloudData,
+        payload_is_observations,
+    )
 
     pts = []
     for gid in entity.geometry_ids:

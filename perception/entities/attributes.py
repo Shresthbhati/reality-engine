@@ -384,7 +384,6 @@ def infer_entity_attributes(
     for tag in tags_lower:
         if tag in MATERIAL_BY_TAG:
             material_label = MATERIAL_BY_TAG[tag]
-            material_confidence = 0.85
             notes.append(f"Material '{material_label}' inferred from visual tag '{tag}'")
             break
     if material_label is None and color_rgb is not None:
@@ -396,7 +395,6 @@ def infer_entity_attributes(
             notes.append(f"Material '{material_label}' inferred from optical color evidence")
     if material_label is None and class_id in MATERIAL_BY_CLASS:
         material_label = MATERIAL_BY_CLASS[class_id]
-        material_confidence = 0.70 if class_id == "furniture.sofa" else 0.80
         notes.append(f"Material '{material_label}' inferred from class prior for '{class_id}'")
 
     return EntityAttributes(

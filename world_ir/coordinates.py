@@ -102,7 +102,7 @@ class Transform:
     target_frame: Frame
     matrix: Mat4 = IDENTITY_MATRIX
     timestamp: Optional[float] = None
-    uncertainty: Uncertainty = field(default_factory=Uncertainty)
+    uncertainty: Optional[Uncertainty] = None
 
     @staticmethod
     def identity(frame: Frame, timestamp: Optional[float] = None) -> "Transform":
@@ -140,17 +140,21 @@ class Transform:
                 f"cannot compose {self.source_frame}->{self.target_frame} "
                 f"with {other.source_frame}->{other.target_frame}: frame mismatch"
             )
-        combined_confidence = self.uncertainty.confidence * other.uncertainty.confidence
-        notes = [n for n in (self.uncertainty.note, other.uncertainty.note) if n]
+        if self.uncertainty is None or other.uncertainty is None:
+            combined_confidence = None
+            notes = [n for n in (self.uncertainty.note if self.uncertainty else None,
+                               other.uncertainty.note if other.uncertainty else None) if n]
+        else:
+            combined_confidence = self.uncertainty.confidence * other.uncertainty.confidence
+            notes = [n for n in (self.uncertainty.note, other.uncertainty.note) if n]
         return Transform(
             source_frame=self.source_frame,
             target_frame=other.target_frame,
             matrix=_mat_mul(other.matrix, self.matrix),
             timestamp=other.timestamp if other.timestamp is not None else self.timestamp,
-            uncertainty=Uncertainty(
-                confidence=combined_confidence,
-                note="; ".join(notes) if notes else None,
-            ),
+            uncertainty=(Uncertainty(confidence=combined_confidence,
+                                     note="; ".join(notes) if notes else None)
+                         if combined_confidence is not None else None),
         )
 
     def to_dict(self) -> dict:
@@ -159,7 +163,7 @@ class Transform:
             "target_frame": self.target_frame.value,
             "matrix": [list(row) for row in self.matrix],
             "timestamp": self.timestamp,
-            "uncertainty": self.uncertainty.to_dict(),
+            "uncertainty": self.uncertainty.to_dict() if self.uncertainty is not None else None,
         }
 
     @staticmethod
@@ -178,7 +182,7 @@ class Transform:
             target_frame=Frame(data["target_frame"]),
             matrix=matrix,
             timestamp=data.get("timestamp"),
-            uncertainty=Uncertainty.from_dict(data.get("uncertainty", {})),
+            uncertainty=Uncertainty.from_dict(data["uncertainty"]) if data.get("uncertainty") is not None else None,
         )
 
 
@@ -241,5 +245,5 @@ def make_rigid_transform(
         source_frame=source_frame,
         target_frame=target_frame,
         matrix=matrix,
-        uncertainty=uncertainty if uncertainty is not None else Uncertainty(),
+        uncertainty=uncertainty,
     )

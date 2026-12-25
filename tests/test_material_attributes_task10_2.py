@@ -16,8 +16,7 @@ def test_tag_based_material_classification():
         visual_tags=["oak", "wood_grain"],
     )
     assert attr.material_label == "wood"
-    assert attr.material_confidence is not None
-    assert attr.material_confidence >= 0.80
+    assert attr.material_confidence is None
 
     # Chair with leather tag
     attr_leather = infer_entity_attributes(
@@ -25,8 +24,7 @@ def test_tag_based_material_classification():
         visual_tags=["black", "leather", "office_swivel"],
     )
     assert attr_leather.material_label == "leather"
-    assert attr_leather.material_confidence is not None
-    assert attr_leather.material_confidence >= 0.80
+    assert attr_leather.material_confidence is None
 
     # Faucet with metal tag
     attr_metal = infer_entity_attributes(
@@ -58,12 +56,12 @@ def test_architectural_class_prior_fallback():
     # Sofa with no tags or colors -> fabric prior
     attr_sofa = infer_entity_attributes(class_id="furniture.sofa")
     assert attr_sofa.material_label == "fabric"
-    assert attr_sofa.material_confidence == pytest.approx(0.70)
+    assert attr_sofa.material_confidence is None
 
     # Electrical socket with no tags -> plastic prior
     attr_socket = infer_entity_attributes(class_id="fixtures/electrical/socket")
     assert attr_socket.material_label == "plastic"
-    assert attr_socket.material_confidence == pytest.approx(0.80)
+    assert attr_socket.material_confidence is None
 
 
 def test_infer_and_attach_entity_material_and_entity_properties():
@@ -81,7 +79,7 @@ def test_infer_and_attach_entity_material_and_entity_properties():
 
     # Verify custom_properties and Entity properties
     assert entity.custom_properties.get("material") == "wood"
-    assert entity.custom_properties.get("material_confidence") is not None
+    assert entity.custom_properties.get("material_confidence") is None
 
     # Properties on Entity instance
     assert entity.material == "wood"
@@ -92,15 +90,15 @@ def test_entity_attributes_serialization_roundtrip_with_material():
     attr = EntityAttributes(
         class_id="furniture.desk",
         material_label="wood",
-        material_confidence=0.85,
+        material_confidence=None,
         color_rgb=(120.0, 80.0, 40.0),
         confidence=0.90,
     )
 
     d = attr.to_dict()
     assert d["material_label"] == "wood"
-    assert d["material_confidence"] == 0.85
+    assert d.get("material_confidence") is None
 
     restored = EntityAttributes.from_dict(d)
     assert restored.material_label == "wood"
-    assert restored.material_confidence == 0.85
+    assert restored.material_confidence is None

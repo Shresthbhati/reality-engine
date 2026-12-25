@@ -321,7 +321,7 @@ export function TakeoffScheduleModal({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {report.divisions.map((div) => (
                       <div
-                        key={div.division}
+                        key={div.csi_division}
                         className="p-4 rounded-xl border border-border bg-surface/30 hover:border-accent/40 transition-colors"
                       >
                         <div className="flex items-center justify-between mb-2">
@@ -348,17 +348,17 @@ export function TakeoffScheduleModal({
                           </div>
                           <div>
                             <span className="text-muted-fg block">Material</span>
-                            <span className="font-medium text-fg">{formatCurrency(div.total_material_cost, report.currency)}</span>
+                            <span className="font-medium text-fg">{formatCurrency(div.subtotal_material, report.currency)}</span>
                           </div>
                           <div>
                             <span className="text-muted-fg block">Labor</span>
-                            <span className="font-medium text-fg">{formatCurrency(div.total_labor_cost, report.currency)}</span>
+                            <span className="font-medium text-fg">{formatCurrency(div.subtotal_labor, report.currency)}</span>
                           </div>
                         </div>
 
                         <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between text-xs">
                           <span className="text-muted-fg">Subtotal:</span>
-                          <span className="font-bold text-fg">{formatCurrency(div.total_cost, report.currency)}</span>
+                          <span className="font-bold text-fg">{formatCurrency(div.subtotal_cost, report.currency)}</span>
                         </div>
                       </div>
                     ))}

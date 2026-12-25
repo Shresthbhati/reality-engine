@@ -74,11 +74,11 @@ test("TakeoffReport interface contract conforms to expected structure", () => {
     },
     divisions: [
       {
-        division: "09_finishes",
+        csi_division: "09_finishes",
         division_name: "09 - Finishes",
-        total_material_cost: 8000.0,
-        total_labor_cost: 9500.0,
-        total_cost: 17500.0,
+        subtotal_material: 8000.0,
+        subtotal_labor: 9500.0,
+        subtotal_cost: 17500.0,
         item_count: 6,
         percentage_of_total: 52.1,
       },

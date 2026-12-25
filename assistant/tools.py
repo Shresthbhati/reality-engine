@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from world_ir import measure
+from world_ir.clearance import MAX_ROWS, clearance_table
 from world_ir.world_v1 import WorldIR
 
 NOT_RECORDED = "Not recorded"
@@ -135,6 +136,10 @@ def measure_tool(ctx: Context, kind: str, points: list, scale_state: str | None 
             "note": "scale is not known to be metric; value is in model units" if unit.startswith("model") else ""}
 
 
+def clearance(ctx: Context, a: str | None = None, b: str | None = None, limit: int = MAX_ROWS) -> dict:
+    return clearance_table(ctx.world, a, b, limit)
+
+
 def explain_provenance(ctx: Context, entity_id: str) -> dict:
     e = _require(ctx, entity_id)
     label = provenance_label(e)
@@ -233,6 +238,10 @@ TOOLS: dict[str, dict] = {
         description="Compute distance/height/area/elevation_difference from points; metres only when scale is metric/authored.",
         parameters=_obj({"kind": {"type": "string", "enum": list(measure.KINDS)}, "points": {"type": "array"},
                          "scale_state": {"type": "string", "enum": list(measure.SCALE_STATES)}}, ["kind", "points"])),
+    "clearance": dict(fn=clearance, mutating=False,
+        description="How far is A from B: surface-to-surface gap and centre distance for object pairs (by id, name or "
+                    "type; omit for all objects). unit is 'relative', not metres, without a metric scale; null = unknown.",
+        parameters=_obj({"a": {"type": "string"}, "b": {"type": "string"}, "limit": _LIMIT})),
     "explain_provenance": dict(fn=explain_provenance, mutating=False,
         description="Plain-text account of where an entity's facts came from; unrecorded facts are stated as Not recorded/Unknown.",
         parameters=_obj({"entity_id": {"type": "string"}}, ["entity_id"])),

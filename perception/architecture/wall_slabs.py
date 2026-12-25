@@ -223,11 +223,14 @@ def promote_room_layout(world, result, up, *, wall_planes: Sequence[Tuple[str, n
     if not rooms:
         report["skipped"] = "no room with a measured footprint polygon"
         return report
+    from perception.architecture.room_solids import apply_room_net_measures
+
     P = np.array([p.position for p in result.points], float)
     for room in rooms:
         try:
             _promote_room(world, room, result, P, up, wall_planes, artifact_store, report,
                           layout_edges_ab=layout_edges_ab)
+            apply_room_net_measures(world, room.id, artifact_store=artifact_store)
         except Exception as exc:  # noqa: BLE001 -- the structural world stands; the failure is visible
             report["warnings"].append(f"{room.id}: {type(exc).__name__}: {exc}")
     return report

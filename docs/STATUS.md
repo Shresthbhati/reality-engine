@@ -2,7 +2,7 @@
 
 Generated from `docs/status.yaml` by `scripts/render_status.py`. Do not edit by hand.
 
-Baseline: 595c7e52
+Baseline: 895f988c
 
 | ID | Capability | Status | Gate | Evidence | Tests | Updated | Next |
 |---|---|---|---|---|---|---|---|

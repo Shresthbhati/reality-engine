@@ -227,6 +227,17 @@ def test_anchor_refuses_bad_accuracy_and_source(env, extra):
     assert env.c.get(url).json()["lat"] is None
 
 
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan")])
+def test_anchor_model_rejects_non_finite_accuracy(bad):
+    """A non-finite accuracy must fail validation at the model, not reach storage or the JSON reply."""
+    from pydantic import ValidationError
+
+    from apps.api.routes_sites import AnchorIn
+
+    with pytest.raises(ValidationError):
+        AnchorIn(lat=0, lon=0, accuracy_m=bad)
+
+
 def test_migration_0011_keeps_old_anchors(tmp_path):
     import sqlite3
     from pathlib import Path

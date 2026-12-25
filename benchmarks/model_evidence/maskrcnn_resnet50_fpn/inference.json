@@ -1,0 +1,6 @@
+{
+ "model": "maskrcnn_resnet50_fpn",
+ "identity": "torchvision:models.detection.maskrcnn_resnet50_fpn",
+ "artifact": "datasets/room_capture/pipeline_out_perception/report.json",
+ "cites": "maskrcnn"
+}

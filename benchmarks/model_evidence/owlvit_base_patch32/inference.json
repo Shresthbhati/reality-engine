@@ -1,0 +1,6 @@
+{
+ "model": "owlvit_base_patch32",
+ "identity": "huggingface:google/owlvit-base-patch32",
+ "artifact": "docs/HARDWARE_BENCHMARK_REPORT.json",
+ "cites": "google/owlvit-base-patch32"
+}

@@ -30,6 +30,7 @@ from __future__ import annotations
 import re
 import time
 import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,8 @@ __all__ = [
     "resolve_cached_hub_repo",
     "acquire_hub_model",
     "verify_declared_checkpoint",
+    "resolve_urls",
+    "unresolved",
     "main",
 ]
 
@@ -210,14 +213,73 @@ def verify_declared_checkpoint(name: str) -> dict:
     return {"model": name, "checkpoint": str(ckpt), "declared_sha256": spec.sha256, "status": "verified"}
 
 
+def resolve_urls(spec: Any) -> list[str] | None:
+    """URLs that must all answer for ``spec``'s declared source to still resolve. ``[]`` for in-repo code; ``None``
+    for a source kind this check does not know (reported as a failure, never silently skipped)."""
+    kind, _, ident = spec.source.partition(":")
+    filename = spec.checkpoint.name if spec.checkpoint else ""
+    if kind == "internal":
+        return []
+    if kind == "huggingface":
+        repo, _, revision = ident.partition("@")
+        return [f"https://huggingface.co/api/models/{repo}" + (f"/revision/{revision}" if revision else "")]
+    if kind == "torch.hub":  # torch.hub.load needs a hubconf.py, not just a repository
+        ref = MIDAS_HUB_REF if ident == MIDAS_HUB_REPO else "HEAD"
+        return [f"https://raw.githubusercontent.com/{ident}/{ref}/hubconf.py"]
+    if kind == "github":
+        return [f"https://github.com/{ident}"]
+    if kind == "torchvision":
+        return [f"https://download.pytorch.org/models/{filename}"]
+    if spec.source == "manual:meta/segment-anything":
+        return [f"https://dl.fbaipublicfiles.com/segment_anything/{filename}"]
+    return None
+
+
+def _http_status(url: str) -> int:
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "checkpoint-check"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def unresolved(fetch: Callable[[str], int] = _http_status) -> dict[str, str]:
+    """``{registry name: why}`` for every registered checkpoint that no longer resolves."""
+    from perception import model_registry
+
+    failed: dict[str, str] = {}
+    for name, spec in model_registry.all_specs().items():
+        urls = resolve_urls(spec)
+        if urls is None:
+            failed[name] = f"no way to check source {spec.source!r}"
+            continue
+        for url in urls:
+            try:
+                status = fetch(url)
+            except OSError as exc:
+                failed[name] = f"{url}: {exc}"
+                break
+            if status != 200:
+                failed[name] = f"{url}: HTTP {status}"
+                break
+    return failed
+
+
 def main(argv: list[str] | None = None) -> int:
     """``python -m perception.model_acquisition midas [--model DPT_Hybrid]`` -- pre-download into the hub cache."""
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("target", choices=["midas"], help="which model to pre-download")
+    ap.add_argument("target", choices=["midas", "check"], help="pre-download midas, or check every registered id resolves")
     ap.add_argument("--model", default="DPT_Hybrid", help="torch.hub model entry (MiDaS model type)")
     args = ap.parse_args(argv)
+    if args.target == "check":
+        failed = unresolved()
+        for name, why in failed.items():
+            print(f"UNRESOLVED {name}: {why}")
+        print(f"{len(failed)} registered checkpoint(s) unresolved")
+        return 1 if failed else 0
     repo, ref = MIDAS_HUB_REPO, MIDAS_HUB_REF
     _, acq = acquire_hub_model(repo, args.model, ref=ref, pretrained=True)
     print(acq.to_dict())

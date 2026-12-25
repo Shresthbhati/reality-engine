@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import struct
 
 import pytest
@@ -26,7 +27,8 @@ from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Relat
 from world_ir.world_v1 import WorldIR
 
 # up axis -> (e1, e2 = up x e1, up)
-FRAMES = {"y": ([1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]), "z": ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0])}
+FRAMES = {"y": ([1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]), "z": ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]),
+          "-z": ([1.0, 0, 0], [0, -1.0, 0], [0, 0, -1.0])}
 
 
 def pt(frame, a, b, h=0.0):
@@ -72,7 +74,7 @@ def build(store, frame) -> WorldIR:
                            "floor_area_m2": 12.0, "floor_height_m": 0.0})
     world.entities["wall"] = Entity(
         id="wall", name="wall", type=EntityType.WALL, transform=_position(frame, 2, 0, 1.35),
-        geometry_ids=[_mesh(world, store, "g-wall", frame, (0, 4), (-0.1, 0.1), (0, 2.7))],
+        geometry_ids=[_mesh(world, store, "g-wall", frame, (0, 4), (-0.2, 0), (0, 2.7))],
         relationships=[Relationship(kind=RelationshipKind.PART_OF, target_id="room")],
         custom_properties={"room_id": "room", "length_m": 4.0, "height_m": 2.7, "thickness_m": 0.2,
                            "wall_slab": {"start_xyz_m": pt(frame, 0, 0), "end_xyz_m": pt(frame, 4, 0),
@@ -82,7 +84,7 @@ def build(store, frame) -> WorldIR:
                                                        "sill_m": 0.0, "width_m": 0.9, "height_m": 2.1}]}})
     world.entities["door"] = Entity(
         id="door", name="door", type=EntityType.DOOR, transform=_position(frame, 1.45, 0, 1.05),
-        geometry_ids=[_mesh(world, store, "g-door", frame, (1.0, 1.9), (-0.1, 0.1), (0, 2.1))],
+        geometry_ids=[_mesh(world, store, "g-door", frame, (1.0, 1.9), (-0.2, 0), (0, 2.1))],
         relationships=[Relationship(kind=RelationshipKind.PART_OF, target_id="wall")],
         custom_properties={"in_wall": {"wall_id": "wall", "offset_m": 1.0, "width_m": 0.9}})
     return world
@@ -115,6 +117,7 @@ def gltf_centres(world, store):
 
 
 def ifc_centres(world):
+    """Centres and volumes of the real kernel solids, openings subtracted, in the world's own axes."""
     ifcopenshell = pytest.importorskip("ifcopenshell")
     import ifcopenshell.geom
     import ifcopenshell.util.unit
@@ -124,15 +127,25 @@ def ifc_centres(world):
     scale = ifcopenshell.util.unit.calculate_unit_scale(model)
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
-    # the door is PART_OF its wall, so the exporter aggregates it and the wall's own void would cut it away
-    settings.set("disable-opening-subtractions", True)
-    out = {}
+    y_up = world.metadata["compiled_from"]["up"][1] == 1.0  # IFC is z-up: a y-up world is turned on the way out
+    out, volume = {}, {}
     names = {"IfcWall": "wall", "IfcDoor": "door", "IfcOpeningElement": "void"}
     for element in [e for kind in names for e in model.by_type(kind)]:
-        verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
-        out[names[element.is_a()]] = [
-            v / scale for v in centre([verts[i:i + 3] for i in range(0, len(verts), 3)])]
-    return out
+        geometry = ifcopenshell.geom.create_shape(settings, element).geometry
+        verts = [v / scale for v in geometry.verts]
+        points = [verts[i:i + 3] for i in range(0, len(verts), 3)]
+        if y_up:
+            points = [[x, z, -y] for x, y, z in points]
+        name = names[element.is_a()]
+        out[name] = centre(points)
+        faces = [geometry.faces[i:i + 3] for i in range(0, len(geometry.faces), 3)]
+        volume[name] = sum(  # signed tetrahedra: the solid's volume
+            points[a][0] * (points[b][1] * points[c][2] - points[b][2] * points[c][1])
+            + points[a][1] * (points[b][2] * points[c][0] - points[b][0] * points[c][2])
+            + points[a][2] * (points[b][0] * points[c][1] - points[b][1] * points[c][0]) for a, b, c in faces) / 6.0
+    (filling,) = model.by_type("IfcRelFillsElement")
+    assert filling.RelatedBuildingElement.is_a("IfcDoor") and not filling.RelatedBuildingElement.Decomposes
+    return out, volume
 
 
 def plan(world):
@@ -146,15 +159,21 @@ def plan(world):
 
 
 def check_everywhere(world, store, frame, ends, door):
-    """`ends` and `door` are plan coordinates."""
-    want = {"wall": pt(frame, *[(a + b) / 2 for a, b in zip(*ends)], 1.35), "door": pt(frame, *door, 1.05)}
+    """`ends` and `door` are plan coordinates of the wall line, the inner face of the wall."""
+    out = world.entities["wall"].custom_properties["wall_slab"]["outward"]
+    want = {name: [c + 0.1 * o for c, o in zip(at, out)] for name, at in
+            (("wall", pt(frame, *[(a + b) / 2 for a, b in zip(*ends)], 1.35)), ("door", pt(frame, *door, 1.05)))}
     got_ends, got_door = plan(world)
     assert [v for p in got_ends for v in p] == pytest.approx([v for p in ends for v in p], abs=1e-4)
     assert got_door == pytest.approx(door, abs=1e-4)
-    for name, centres in (("gltf", gltf_centres(world, store)), ("ifc", ifc_centres(world))):
+    ifc, volume = ifc_centres(world)
+    # the wall has the door's hole cut through it, and the door keeps its own solid
+    assert volume["wall"] == pytest.approx((4 * 2.7 - 0.9 * 2.1) * 0.2, abs=1e-3)
+    assert volume["door"] >= 0.9 * 2.1 * 0.2 - 1e-3
+    for name, centres in (("gltf", gltf_centres(world, store)), ("ifc", ifc)):
         for eid in ("wall", "door"):
             assert centres[eid] == pytest.approx(want[eid], abs=1e-3), (name, eid)
-        if name == "ifc" and frame == "z":  # the IFC cut is built z-up only (exporters/ifc_bridge.py)
+        if name == "ifc":
             assert centres["void"] == pytest.approx(want["door"], abs=1e-3)
 
 
@@ -182,8 +201,10 @@ def test_a_moved_wall_takes_its_door_to_every_export(store, frame):
 def test_a_turned_wall_takes_its_door_and_turning_back_restores_both(store, frame):
     world = build(store, frame)
     apply_command(world, "rotate", "wall", {"yaw_deg": 90})
-    check_everywhere(world, store, frame, [(2, -2), (2, 2)], (2, -0.55))
+    check_everywhere(world, store, frame, [(1.9, -2.1), (1.9, 1.9)], (1.9, -0.65))  # about the box's centre
     apply_command(world, "rotate", "wall", {"yaw_deg": 45})
+    apply_command(world, "rotate", "wall", {"yaw_deg": 30})  # off the axes: a turned slab, not its hull box
+    check_everywhere(world, store, frame, [(0.217949, -1.013397), (3.682051, 0.986603)], (1.473686, -0.288397))
     apply_command(world, "rotate", "wall", {"yaw_deg": 0})
     check_everywhere(world, store, frame, [(0, 0), (4, 0)], (1.45, 0))
 
@@ -267,6 +288,7 @@ def test_the_less_common_coordinates_follow_too(store, frame):
     world = build(store, frame)
     e1, e2, u = FRAMES[frame]
     wall = world.entities["wall"]
+    _mesh(world, store, "g-wall", frame, (0, 4), (-0.1, 0.1), (0, 2.7))  # turns about the wall line here
     wall.custom_properties["wall_slab"]["arc"] = {"center_xyz_m": pt(frame, 2, 1), "e1": e1, "e2": e2}
     wall.custom_properties.update({
         "footprint_basis": {"e1": e1, "e2": e2},  # plan coordinates are read in this basis (else world x, y)
@@ -286,3 +308,83 @@ def test_the_less_common_coordinates_follow_too(store, frame):
     ends = pt(frame, 6.9, -2, 0), pt(frame, 7.1, 2, 2.7)
     assert cp["bounds_min"] == pytest.approx([min(c) for c in zip(*ends)])
     assert cp["bounds_max"] == pytest.approx([max(c) for c in zip(*ends)])
+
+
+@pytest.mark.parametrize("frame", ["y", "z"])
+def test_a_turned_wall_reads_back_from_ifc_where_it_was(store, frame, tmp_path):
+    from exporters.ifc_bridge import export_world_to_ifc, import_ifc_to_world
+
+    world = build(store, frame)
+    apply_command(world, "rotate", "wall", {"yaw_deg": 30})
+    export_world_to_ifc(world, tmp_path / "w.ifc")
+    back = import_ifc_to_world(tmp_path / "w.ifc")
+    (wall,) = [e for e in back.entities.values() if e.type == EntityType.WALL]
+    read, meant = back.geometries[wall.geometry_ids[0]], world.geometries[world.entities["wall"].geometry_ids[0]]
+    assert [read.bounds_min.x, read.bounds_min.y, read.bounds_min.z] == pytest.approx([meant.bounds_min.x, meant.bounds_min.y, meant.bounds_min.z], abs=1e-4)
+    assert [read.bounds_max.x, read.bounds_max.y, read.bounds_max.z] == pytest.approx([meant.bounds_max.x, meant.bounds_max.y, meant.bounds_max.z], abs=1e-4)
+
+
+_T = 0.1  # a capture leaning 0.1 rad: up is neither y nor z
+FRAMES["tilted"] = ([1.0, 0, 0], [0, math.sin(_T), -math.cos(_T)], [0, math.cos(_T), math.sin(_T)])
+
+
+@pytest.mark.parametrize("frame", ["y", "z", "-z", "tilted"])
+def test_floor_wall_door_and_storeys_stand_on_one_up_axis(store, frame):
+    ifcopenshell = pytest.importorskip("ifcopenshell")
+    import ifcopenshell.geom
+    import ifcopenshell.util.unit
+
+    e1, e2, u = FRAMES[frame]
+    world = build(store, frame)
+    apply_command(world, "rotate", "wall", {"yaw_deg": 30})
+    plan_outline = [[0, 0], [4, 0], [4, 3], [0, 3]]
+
+    def box(gid, points):
+        lo, hi = (Vector3(*(f(c) for c in zip(*points))) for f in (min, max))
+        world.geometries[gid] = Geometry(id=gid, type=GeometryType.BOX, bounds_min=lo, bounds_max=hi)
+        return [gid]
+
+    def slab_box(top):
+        return [pt(frame, a, b, h) for a, b in plan_outline for h in (top - 0.1, top)]
+
+    # one floor as a plan polygon, the upper one as the slab record the wall solver writes
+    world.entities["floor"] = Entity(
+        id="floor", name="floor", type=EntityType.FLOOR, geometry_ids=box("g-floor", slab_box(0.0)),
+        custom_properties={"floor_polygon_2d": plan_outline, "footprint_basis": {"e1": e1, "e2": e2, "up": u}})
+    world.entities["upper"] = Entity(
+        id="upper", name="upper", type=EntityType.FLOOR, geometry_ids=box("g-upper", slab_box(3.0)),
+        custom_properties={"slab": {"polygon_xyz_m": [pt(frame, a, b, 3.0) for a, b in plan_outline],
+                                    "up": u, "thickness_m": 0.1, "direction": -1}})
+    # storeys as the building envelope writes them, and one known only by its geometry
+    world.entities["s0"] = Entity(id="s0", name="ground", type=EntityType.STOREY,
+                                  custom_properties={"floor_elevation_m": 0.0, "height_m": 3.0})
+    world.entities["s1"] = Entity(id="s1", name="first", type=EntityType.STOREY,
+                                  geometry_ids=box("g-s1", [pt(frame, 0, 0, 3.0)]))
+
+    content, _ = reality.export(world, "ifc")
+    model = ifcopenshell.file.from_string(content.decode("utf-8"))
+    scale = ifcopenshell.util.unit.calculate_unit_scale(model)
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+
+    def heights(element):  # in the file, where z is up
+        verts = ifcopenshell.geom.create_shape(settings, element).geometry.verts
+        z = [v / scale for v in verts[2::3]]
+        return [min(z), max(z)]
+
+    def named(kind, name):
+        (element,) = [e for e in model.by_type(kind) if e.Name.startswith(name + " ")]
+        return element
+
+    assert sorted(s.Elevation for s in model.by_type("IfcBuildingStorey")) == pytest.approx([0.0, 3.0], abs=1e-4)
+    assert heights(named("IfcSlab", "floor"))[1] == pytest.approx(0.0, abs=1e-3)
+    assert heights(named("IfcSlab", "floor"))[0] == pytest.approx(-0.1, abs=1e-3)
+    assert heights(named("IfcSlab", "upper")) == pytest.approx([2.9, 3.0], abs=1e-3)
+    assert heights(named("IfcWall", "wall")) == pytest.approx([0.0, 2.7], abs=1e-3)  # it stands on the floor
+    assert heights(named("IfcDoor", "door")) == pytest.approx([0.0, 2.1], abs=1e-3)
+    shape = ifcopenshell.geom.create_shape(settings, named("IfcDoor", "door")).geometry
+    v = [[c / scale for c in shape.verts[i:i + 3]] for i in range(0, len(shape.verts), 3)]
+    faces = [shape.faces[i:i + 3] for i in range(0, len(shape.faces), 3)]
+    volume = sum(v[a][0] * (v[b][1] * v[c][2] - v[b][2] * v[c][1]) + v[a][1] * (v[b][2] * v[c][0] - v[b][0] * v[c][2])
+                 + v[a][2] * (v[b][0] * v[c][1] - v[b][1] * v[c][0]) for a, b, c in faces) / 6.0
+    assert volume == pytest.approx(0.9 * 2.1 * 0.2, abs=1e-3)  # turned with its wall, not the hull of it

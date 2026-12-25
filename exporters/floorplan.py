@@ -830,7 +830,7 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
     for r in report.get("rooms", []):
         area = float(r.get("area_m2", 0.0))
         perim = float(r.get("perimeter_m", 0.0))
-        h = float(r.get("height_m") or 2.6)
+        h = r.get("height_m")
         gross = float(r.get("wall_area_gross_m2", 0.0))
         op_area = float(r.get("opening_area_m2", 0.0))
         net = float(r.get("wall_area_net_m2", 0.0))
@@ -845,7 +845,7 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
             r.get("name", "")[:18],
             f"{area:.2f}",
             f"{perim:.2f}",
-            f"{h:.2f}",
+            f"{float(h):.2f}" if h else "—",
             f"{gross:.2f}",
             f"{op_area:.2f}",
             f"{net:.2f}",
@@ -1017,32 +1017,32 @@ def _sheet3_opening_schedules(world, report: dict, unit: str) -> List[str]:
         for w in walls:
             for o in w.get("openings", []):
                 kind = str(o.get("kind", "door")).lower()
-                width = float(o.get("width_m", 0.9))
-                height = float(o.get("height_m", 2.1))
-                area = width * height
+                width, height = o.get("width_m"), o.get("height_m")
+                w_s, h_s = (f"{float(v):.2f}" if v is not None else "—" for v in (width, height))
+                a_s = f"{float(width) * float(height):.2f}" if width is not None and height is not None else "—"
                 host = f"{r.name} ({w['id'][:8]})"
 
                 if "window" in kind:
                     window_rows.append([
                         f"W-{w_idx:02d}",
                         host,
-                        f"{width:.2f}",
-                        f"{height:.2f}",
-                        f"{float(o.get('sill_m', 0.9)):.2f}",
-                        f"{area:.2f}",
-                        "FIXED / GLAZED",
-                        str(o.get("fire_rating", "UNRATED")),
+                        w_s,
+                        h_s,
+                        f"{float(o['sill_m']):.2f}" if o.get("sill_m") is not None else "—",
+                        a_s,
+                        str(o.get("glazing") or "—"),
+                        str(o.get("fire_rating") or "—"),
                     ])
                     w_idx += 1
                 else:
                     door_rows.append([
                         f"D-{d_idx:02d}",
                         host,
-                        f"{width:.2f}",
-                        f"{height:.2f}",
-                        f"{area:.2f}",
-                        "SINGLE SWING",
-                        str(o.get("fire_rating", "FR-30")),
+                        w_s,
+                        h_s,
+                        a_s,
+                        str(o.get("operation") or "—"),
+                        str(o.get("fire_rating") or "—"),
                     ])
                     d_idx += 1
 
@@ -1071,19 +1071,19 @@ def _sheet3_opening_schedules(world, report: dict, unit: str) -> List[str]:
         r_walls = _room_walls(world, world.entities[r["id"]]) if r["id"] in world.entities else []
         for w in r_walls:
             l_m = float(w.get("length_m", 0.0))
-            h_m = float(r.get("height_m") or 2.6)
+            h_m = float(r.get("height_m") or 0.0)
             g_area = l_m * h_m
             op_area = sum(float(o.get("width_m", 0.0)) * float(o.get("height_m", 0.0)) for o in w.get("openings", []))
             n_area = max(0.0, g_area - op_area)
-            state = (w.get("dimension") or {}).get("state", "MEASURED")
+            state = (w.get("dimension") or {}).get("state", "UNKNOWN")
             wall_rows.append([
                 w["id"][:12],
                 r.get("name", "")[:15],
                 f"{l_m:.2f}",
-                f"{h_m:.2f}",
-                f"{g_area:.2f}",
+                f"{h_m:.2f}" if h_m else "—",
+                f"{g_area:.2f}" if h_m else "—",
                 f"{op_area:.2f}",
-                f"{n_area:.2f}",
+                f"{n_area:.2f}" if h_m else "—",
                 state,
             ])
 

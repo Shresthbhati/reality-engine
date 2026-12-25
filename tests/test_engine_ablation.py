@@ -59,6 +59,17 @@ def test_same_input_same_table_and_difference_is_shown(tmp_path):
     assert first["captures"]["cap1"]["table"]["a"]["differences"] == {"wall_count": [4, 3]}
 
 
+def test_a_metric_that_moves_between_two_baselines_is_noise_not_an_engine_effect(tmp_path):
+    seen = []
+
+    def run(dataset, off, run_dir):
+        seen.append(off)
+        cameras = 8 if off is None and seen.count(None) == 1 else 5
+        return {**fake()(dataset, off, run_dir), "registered_cameras": cameras}
+
+    assert verdicts(go(tmp_path, run)) == {"a": "within_noise", "b": "within_noise"}
+
+
 def test_unmeasured_is_not_no_change(tmp_path):
     none = {"wall_count": None, "openings": None}
     res = go(tmp_path, fake({None: none, "a": none, "b": none}))
@@ -98,7 +109,7 @@ def test_crash_keeps_finished_runs_and_rerun_only_does_the_rest(tmp_path):
     assert set(saved["captures"]["cap1"]["runs"]) == {"baseline", "off:a"}
     again = fake()
     go(tmp_path, again)
-    assert again.calls == [("cap1", "b")]
+    assert again.calls == [("cap1", "b"), ("cap1", None)]
 
 
 def test_a_run_that_raises_is_recorded_and_the_others_continue(tmp_path):

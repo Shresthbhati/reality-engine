@@ -123,6 +123,17 @@ test("confidence ramp stays distinguishable from the surface in both themes", ()
   assert.deepEqual(fails, []);
 });
 
+test("evidence tokens meet 4.5:1 against base and surface, in both themes", () => {
+  const fails: string[] = [];
+  for (const [name, t] of THEMES)
+    for (const fg of ["--ev-strong", "--ev-muted", "--ev-accent", "--ev-neutral", "--ev-warn"])
+      for (const bg of ["--bg-base", "--bg-surface"]) {
+        const c = contrast(t[fg], t[bg]);
+        if (c < 4.5) fails.push(`${name}: ${fg} on ${bg} = ${c.toFixed(2)}`);
+      }
+  assert.deepEqual(fails, []);
+});
+
 // --- source guard: components must use the tokens, not raw palette colours ------------------------------------------
 
 import { readdirSync, statSync } from "node:fs";

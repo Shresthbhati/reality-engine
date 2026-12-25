@@ -4,9 +4,7 @@ import { useEffect, useRef } from "react";
 import { Map as MapLibreMap, NavigationControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-// Free, no-key demo style — real tiles, not fabricated. Swap for the
-// project's own dark cartography style once one is provisioned.
-const STYLE_URL = "https://demotiles.maplibre.org/style.json";
+import { mapStyleConfig } from "@/lib/map/map-style";
 
 export interface WorldMapProps {
   center?: [number, number];
@@ -23,7 +21,16 @@ export interface WorldMapProps {
   onClick?: (lngLat: { lng: number; lat: number }) => void;
 }
 
-export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bearing = 0, className, onLoad, onClick }: WorldMapProps) {
+export default function WorldMap({
+  center = [0, 20],
+  zoom = 1.4,
+  pitch = 0,
+  bearing = 0,
+  className,
+  onLoad,
+  onClick,
+}: WorldMapProps) {
+  const { styleUrl, satellite, satelliteUrl, satelliteAttribution } = mapStyleConfig();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
 
@@ -32,7 +39,7 @@ export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bear
 
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: STYLE_URL,
+      style: styleUrl,
       center,
       zoom,
       pitch,
@@ -40,8 +47,30 @@ export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bear
       attributionControl: { compact: true },
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+
+    if (satellite && satelliteUrl) {
+      map.addSource("reality-satellite", {
+        type: "raster",
+        tiles: [satelliteUrl],
+        tileSize: 256,
+        attribution: satelliteAttribution ?? undefined,
+      });
+      map.addLayer({
+        id: "reality-satellite",
+        type: "raster",
+        source: "reality-satellite",
+        minzoom: 0,
+        maxzoom: 22,
+      });
+    }
+
     map.on("load", () => onLoad?.(map));
     map.on("click", (e) => onClick?.({ lng: e.lngLat.lng, lat: e.lngLat.lat }));
+    // A tile provider that cannot be reached leaves the outline on a plain
+    // background; MapLibre keeps the last valid style, never fabricating data.
+    map.on("error", (e) => {
+      console.warn("Map tile provider error:", e.error?.message ?? String(e));
+    });
     mapRef.current = map;
 
     return () => {
@@ -56,5 +85,16 @@ export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bear
     mapRef.current?.easeTo({ pitch, bearing, duration: 400 });
   }, [pitch, bearing]);
 
-  return <div ref={containerRef} className={className} style={{ width: "100%", height: "100%" }} />;
+  const caption = satellite
+    ? `Satellite imagery from ${satelliteAttribution ?? "the tile provider"}; the map area you view is sent to the tile provider.`
+    : `The map area you view is sent to the tile provider (${new URL(styleUrl).hostname}).`;
+
+  return (
+    <>
+      <div ref={containerRef} className={className} style={{ width: "100%", height: "100%" }} />
+      <p className="mt-1 text-xs text-fg-muted" data-testid="map-attribution">
+        {caption}
+      </p>
+    </>
+  );
 }

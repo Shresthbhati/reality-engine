@@ -25,6 +25,7 @@ import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CO
 import { installLighting, presetFor, type LightingPreset } from "./lighting";
 import { surfaceParams } from "./surface-materials";
 import { entityDisplay } from "./entity-display";
+import { qualityFor, type QualityTier } from "./quality-tier.ts";
 import { centroid, cutawayHides, dollyForFov, nearestCenter, orthoFrustum, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
@@ -205,6 +206,7 @@ export class WorldSceneController {
   private orthoCamera!: THREE.OrthographicCamera;
   private activeCamera!: THREE.Camera;
   private orthoActive = false;
+  private qualityTier: QualityTier = "medium";
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private raycaster: THREE.Raycaster;
@@ -405,7 +407,7 @@ export class WorldSceneController {
     container.appendChild(this.renderer.domElement);
 
     // Lighting (VW01) — after the renderer exists
-    this.lighting = installLighting(this.renderer, this.scene);
+    this.lighting = installLighting(this.renderer, this.scene, this.qualityTier);
 
     this.controls = new OrbitControls(this.activeCamera, this.renderer.domElement);
     this.controls.enableDamping = true;

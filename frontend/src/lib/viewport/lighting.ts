@@ -6,6 +6,8 @@
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { shadowMapSize } from "./quality-tier.ts";
+import type { QualityTier } from "./quality-tier";
 import type { ShellRenderMode } from "./room-shell-model";
 
 export type LightingPreset = "studio" | "flat";
@@ -49,6 +51,7 @@ let keyLight: THREE.DirectionalLight | null = null;
 export function installLighting(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
+  qualityTier: QualityTier = "medium",
 ): { apply(p: LightingPreset, bounds: THREE.Box3): void; dispose(): void } {
   pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
@@ -59,8 +62,8 @@ export function installLighting(
   keyLight = new THREE.DirectionalLight(0xffffff, 1);
   keyLight.castShadow = true;
   const shadow = keyLight.shadow as THREE.DirectionalLightShadow;
-  shadow.mapSize.width = 2048;
-  shadow.mapSize.height = 2048;
+  shadow.mapSize.width = shadowMapSize(qualityTier);
+  shadow.mapSize.height = shadowMapSize(qualityTier);
   shadow.normalBias = 0.02;
   scene.add(keyLight);
 

@@ -264,7 +264,7 @@ def test_another_teams_world_is_never_listed_counted_or_paged(env, monkeypatch):
     body = env.c.get(f"/api/places/{D1}/worlds", headers=b).json()
     assert body["total"] == 1 and [w["id"] for w in body["worlds"]] == [theirs]
     r = env.c.get(f"/api/worlds/{theirs}/place", headers=a)
-    assert r.status_code == 404 and "b1" not in r.text
+    assert r.status_code == 404 and "b1" not in r.json()["detail"]  # not r.text: the random request_id can contain "b1"
 
 
 def test_world_place(env):

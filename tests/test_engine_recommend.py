@@ -1,3 +1,7 @@
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from apps.api.routes_engines import engines_router
 from engine.multiengine.recommend import DOWNLOADS, recommend
 
 
@@ -21,3 +25,10 @@ def test_commercial_only_hides_restricted_engines():
 def test_every_download_slot_exists_and_is_offered():
     r = recommend(vram_mb=24576)
     assert set(DOWNLOADS) <= _ids(r, "download") | _ids(r, "downloaded")
+
+
+def test_recommendations_route():
+    app = FastAPI()
+    app.include_router(engines_router)
+    body = TestClient(app).get("/api/engines/recommendations", params={"vram_mb": 2048}).json()
+    assert body["vram_mb"] == 2048 and body["engines"]["needs_bigger_device"]

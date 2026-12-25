@@ -205,27 +205,47 @@ def _remap_ids(world: WorldIR, mapping: dict[str, str]) -> WorldIR:
 _CARRIED = ("materials", "surfaces", "components", "observations")
 
 
+def _strings(v: Any):
+    """Every string in ``v``, dict keys included, at any depth."""
+    if isinstance(v, dict):
+        for k, x in v.items():
+            yield from _strings(k)
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
+    elif isinstance(v, str):
+        yield v
+
+
 def _referenced(world: WorldIR, roots: list[Any]) -> tuple[dict[str, dict[str, Any]], set[str]]:
-    """Every item of the ``_CARRIED`` sections that ``roots`` name, directly or through another such item, and
-    every ``artifact://`` payload any of them names. By value, for the reason given in ``_remap_ids``."""
-    found: dict[str, dict[str, Any]] = {section: {} for section in _CARRIED}
+    """Every item of the ``_CARRIED`` sections that names one of ``roots`` (a surface names its wall, not the reverse)
+    or is named by them, directly or through another such item, and every ``artifact://`` payload any of them names.
+    By value, for the reason given in ``_remap_ids``."""
+    ids = {r.id for r in roots}
+    found = {section: {k: v for k, v in getattr(world, section).items() if not ids.isdisjoint(_strings(v.to_dict()))}
+             for section in _CARRIED}
     uris: set[str] = set()
-    todo: list[Any] = [r.to_dict() for r in roots]
+    todo = [item.to_dict() for item in (*roots, *(v for items in found.values() for v in items.values()))]
     while todo:
-        v = todo.pop()
-        if isinstance(v, dict):
-            todo.extend((*v.keys(), *v.values()))
-        elif isinstance(v, list):
-            todo.extend(v)
-        elif isinstance(v, str):
-            if v.startswith("artifact://"):
-                uris.add(v)
+        for s in _strings(todo.pop()):
+            if s.startswith("artifact://"):
+                uris.add(s)
             for section in _CARRIED:
-                item = getattr(world, section).get(v)
-                if item is not None and v not in found[section]:
-                    found[section][v] = item
+                item = getattr(world, section).get(s)
+                if item is not None and s not in found[section]:
+                    found[section][s] = item
                     todo.append(item.to_dict())
     return found, uris
+
+
+def _separate_clashing_items(base_world: WorldIR, world: WorldIR, prefix: str) -> WorldIR:
+    """A material, surface, ... under a base id but with other content is another one: it gets a new id. Repeats until
+    nothing clashes: renaming a material changes the surface that names it."""
+    while clash := {k: prefix + k for section in _CARRIED for k, v in getattr(world, section).items()
+                    if (b := getattr(base_world, section).get(k)) is not None and b.to_dict() != v.to_dict()}:
+        world = _remap_ids(world, clash)
+    return world
 
 
 def _is_user_edit(entity: Entity, user_edited_ids: set[str] | None = None) -> bool:
@@ -262,11 +282,7 @@ def _separate_reused_ids(base_world: WorldIR, candidate_world: WorldIR, session_
     geometries = {gid: prefix + gid for eid in renamed for gid in candidate_world.entities[eid].geometry_ids
                   if gid in candidate_world.geometries}
     out = _remap_ids(candidate_world, {**geometries, **renamed})
-    # A material, surface, ... under a base id but with other content is another one. Repeats until nothing clashes:
-    # renaming a material changes the surface that names it.
-    while clash := {k: prefix + k for section in _CARRIED for k, v in getattr(out, section).items()
-                    if (b := getattr(base_world, section).get(k)) is not None and b.to_dict() != v.to_dict()}:
-        out = _remap_ids(out, clash)
+    out = _separate_clashing_items(base_world, out, prefix)
     for old, new in renamed.items():
         out.entities[new].custom_properties["source_entity_id"] = old
     return out
@@ -499,6 +515,8 @@ async def propose_adoption(
             if c not in kept:
                 props = cand_world.entities[b].custom_properties
                 props.setdefault("source_entity_id", c)
+        # The remap rewrote references inside materials, surfaces, ...: one that equalled a HEAD item may not any more.
+        cand_world = _separate_clashing_items(base_world, cand_world, f"s-{payload.session_id[:8]}-")
 
     adoption_id = f"adp_{uuid.uuid4().hex[:12]}"
     now = utcnow().isoformat()
@@ -666,7 +684,7 @@ async def commit_adoption(
     for uri in sorted(uris):
         try:
             pipeline.put(payloads.get(uri))
-        except KeyError:
+        except (KeyError, ValueError):  # ValueError: not a well-formed artifact URI
             log.warning("adoption %s: payload %s is in no source store", adoption_id, uri)
 
     # expect_parent makes the HEAD move one conditional UPDATE: a correction that lands between the check above and

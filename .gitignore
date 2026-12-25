@@ -1,0 +1,81 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Rendered/real capture fixtures are large and machine-specific --
+# never committed (docs/archive/audits/REAL_CAPTURE_VERTICAL_SLICE_AUDIT.md).
+datasets/*/
+!datasets/README.md
+benchmarks/measured_rooms/*/photos/
+
+# Exception: the committed reproducible real dataset (RECONSTRUCTION_
+# REAL_WORLD_ROBUSTNESS P0) -- a deterministic 32-photo subset of the
+# public COLMAP South Building set with filtered sparse ground truth.
+# Regenerable any time via scripts/fetch_south_building.py (download,
+# verify, subset, filter); images are public distributed by the COLMAP
+# authors for exactly this purpose.
+!datasets/south_building/
+!datasets/south_building/images/
+!datasets/south_building/images/*
+!datasets/south_building/sparse/
+!datasets/south_building/sparse/*
+!datasets/south_building/MANIFEST.json
+!datasets/south_building/runs/
+!datasets/south_building/runs/*
+# Generated Evidence Matrix + WorldStore of a measurement run: large and regenerable
+# from the committed images (the run's report.json is committed).
+datasets/south_building/runs/multi_engine_*/evidence-world/
+!datasets/scene_disjoint_evaluation/
+datasets/scene_disjoint_evaluation/images/
+!datasets/scene_disjoint_evaluation/manifest.json
+!datasets/scene_disjoint_evaluation/ground_truth_identities.json
+
+data/
+
+# Scratch, build and logs
+_*
+# ...but never package markers: `_*` silently kept exporters/citydb/__init__.py out of the repo
+!__init__.py
+# ...and the capability probes that conftest.py imports (tests/_capabilities.py)
+!tests/_capabilities.py
+*.log
+*.err
+.antigravity/
+MagicMock/
+build/
+dist/
+*.canvas
+tmpcheck.py
+security_audit_report.json
+.audit_*.txt
+
+
+# stray COLMAP database written to the cwd by ad-hoc colmap runs
+/db.db
+
+# Claude mem database and SQLite files
+.claude/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Root-level scratch output and throwaway helpers (anchored so tests/ and packages are untouched)
+/t.txt
+/test_*.txt
+/quick_test*
+/quick_ingest_check.py
+/run_tests.py
+/pr_body_*.md
+*.base
+/'
+/artifacts/
+
+# Editor / agent tool state
+.obsidian/
+.kilo/
+.freebuff/
+.serena/
+
+.ua/

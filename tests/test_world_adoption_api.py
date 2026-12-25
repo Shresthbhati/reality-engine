@@ -1,0 +1,88 @@
+"""Tests for multi-session world adoption API & progressive project evolution (Tasks 6.2 & 6.3).
+
+Verifies Decision 027 contracts through the API, with server-measured registration evidence
+(see tests/test_adoption_safety.py for the evidence / staleness / geometry contracts):
+1. A proposal's candidate is the second session's persisted reconstruction, aligned by a MEASURED registration.
+2. Unmeasurable registration is refused with 422 (A11, A19); unmeasured feature evidence is UNKNOWN / non-automatic.
+3. 5-state semantic ChangeSet: new, uncertain, conflicting (matched/updated depend on solver precision).
+4. Strict Rule 18 protection: late reconstruction never overwrites manual user edits.
+5. Atomic adoption transaction: version increment, HEAD move, and the proposal state machine.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from tests.test_adoption_safety import SESSION_PTS, _propose, _s, _target, _wall, second_session
+from tests.test_reconstruction_lifecycle_semantics import client  # noqa: F401
+from world_ir.schema_v1 import Entity, EntityType
+
+
+def test_propose_and_commit_world_adoption_lifecycle(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    """Proposal, 5-state changeset, Rule 18 edit protection, explicit acceptance of UNKNOWN alignment, atomic commit."""
+    target_edit_id = "wall_manual_edit_01"
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall(target_edit_id, (0.0, 0.0, 1.3)), _wall("wall_matched_01", (2.5, 0.0, 1.3))])
+
+    cmd_res = client.post(f"/api/worlds/{wid}/commands", json={
+        "command_type": "move", "entity_id": target_edit_id, "params": {"position": [10.0, 10.0, 0.0]},
+        "description": "User adjusted wall manually"})
+    assert cmd_res.status_code == 201
+
+    # The second visit's reconstruction, in ITS frame: a new kitchen, a partial chair, and a wall that clashes with the manual edit
+    kitchen = Entity(id="room_kitchen_02", type=EntityType.ROOM, name="Kitchen", custom_properties={"floor_area_m2": 15.0})
+    chair = Entity(id="chair_uncertain_09", type=EntityType.FURNITURE, name="Obscured Chair", confidence=0.45,
+                   custom_properties={"coverage_state": "PARTIALLY_OBSERVED", "position": list(_s((1.0, 1.0, 0.5)))})
+    clash = _wall(target_edit_id, _s((0.0, 0.0, 1.3)))
+    sid, *_ = second_session(client, entities=[kitchen, _wall("wall_kitchen_k01", _s((7.0, 2.0, 1.3))), chair, clash])
+
+    prop_res = _propose(client, wid, sid, min_confidence=0.60)
+    assert prop_res.status_code == 200, prop_res.text
+    prop = prop_res.json()
+    assert prop["adoption_id"].startswith("adp_") and prop["world_id"] == wid and prop["session_id"] == sid
+    assert prop["status"] == "PROPOSED" and prop["automatic"] is False and prop["alignment_tier"] == "UNKNOWN"
+    # the user edit committed a HEAD without a cloud: the measurement used the cloud of the ancestor it descends from
+    assert prop["registration"]["target"]["points_from_version_id"] != prop["parent_version_id"]
+    cs = prop["change_set"]
+    assert "room_kitchen_02" in cs["new"] and "wall_kitchen_k01" in cs["new"]
+    assert "chair_uncertain_09" in cs["uncertain"]
+    assert target_edit_id in cs["conflicting"]  # clashing with the user edit
+
+    aid = prop["adoption_id"]
+    assert client.get(f"/api/worlds/{wid}/adoptions/{aid}").json()["adoption_id"] == aid
+
+    commit_res = client.post(f"/api/worlds/{wid}/adoptions/{aid}/commit",
+                             json={"resolutions": {target_edit_id: "keep_edit"}, "accept_unverified_alignment": True})
+    assert commit_res.status_code == 200, commit_res.text
+    assert commit_res.json()["status"] == "ADOPTED" and commit_res.json()["version_id"].startswith("v-")
+
+    final = client.get(f"/api/worlds/{wid}/worldir").json()["entities"]
+    assert "room_kitchen_02" in final and "wall_kitchen_k01" in final
+    p = final[target_edit_id]["transform"]["position"]  # Rule 18: the manual edit was strictly retained
+    assert p["x"] == 10.0 and p["y"] == 10.0
+    k = final["wall_kitchen_k01"]["transform"]["position"]  # re-framed into the world frame
+    assert abs(k["x"] - 7.0) < 0.2 and abs(k["y"] - 2.0) < 0.2
+
+
+def test_refuse_unmeasurable_registration_with_422(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    """A session with no shared structure with HEAD is refused with 422 (A11, A19) -- no confidence is invented."""
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_x", (1, 1, 1))], points=SESSION_PTS + np.array([5000.0, 0.0, 0.0]))
+    refuse_res = _propose(client, wid, sid, min_confidence=0.70)
+    assert refuse_res.status_code == 422
+    assert "Automatic cross-session alignment refused" in refuse_res.json()["detail"]
+
+
+def test_reject_adoption_flow(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    """Verify proposal rejection and subsequent commit failure."""
+    wid = _target(client, tmp_path, monkeypatch)
+    sid, *_ = second_session(client, entities=[_wall("w_r", _s((3, 3, 1.3)))])
+    prop_res = _propose(client, wid, sid)
+    assert prop_res.status_code == 200, prop_res.text
+    aid = prop_res.json()["adoption_id"]
+
+    rej_res = client.post(f"/api/worlds/{wid}/adoptions/{aid}/reject")
+    assert rej_res.status_code == 200 and rej_res.json()["status"] == "REJECTED"
+
+    commit_res = client.post(f"/api/worlds/{wid}/adoptions/{aid}/commit", json={"accept_unverified_alignment": True})
+    assert commit_res.status_code == 409 and "rejected" in commit_res.json()["detail"]

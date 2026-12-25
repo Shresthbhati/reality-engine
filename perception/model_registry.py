@@ -1,0 +1,489 @@
+"""Minimal model/checkpoint registry (mapping campaign P0.3).
+
+Today the repo's model acquisition is implicit: MiDaS downloads via
+`torch.hub` (with an explicit trust decision, see
+`perception/depth/midAS_backend.py`), torchvision models pull weights via
+the torchvision weights API (same default cache), and SAM needs a torch-hub
+cache seeded by hand. Nothing records **what** a backend needs, **where**
+it lands on disk, or **how to verify it** -- so "did the model actually
+load, from where, verified by hash?" is unanswerable, and offline
+reproducibility is accidental rather than declared.
+
+This module is deliberately NOT a model marketplace: it is one dict-shaped
+fact source backends consult, plus a checker that answers "is the
+checkpoint present and hash-verified?" for a declared entry. Backends that
+manage their own acquisition (torchvision/torch.hub) call
+`record_pretrained` after loading so a run's report can state the exact
+acquisition without this module performing any download itself.
+
+Registry format (a frozen dataclass, not a dict of loose strings):
+
+    ModelSpec(name, task, source, checkpoint, sha256=None,
+              framework="", license="", input_contract="", output_contract="")
+
+`checkpoint_for`/`record_pretrained` keep the acquisition path in one
+place; `verify_checkpoint` gives offline users a real hash gate.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, Iterable, Optional
+
+#: torch/torchvision's default checkpoint cache -- where a plain
+#: weights-API load lands (torch.hub.set_dir's default layout).
+_TORCH_HOME = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
+#: Hugging Face hub cache (transformers `from_pretrained` layout).
+_HF_HOME = Path.home() / ".cache" / "huggingface" / "hub"
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """One declared model/checkpoint. `source` is where the weights came
+    from ("torchvision", "torch.hub:intel-isl/MiDaS", "manual"); where the
+    binary lands is `checkpoint` (resolved, may not exist yet)."""
+
+    name: str
+    task: str
+    source: str
+    checkpoint: Optional[Path]  # None for non-learned (heuristic) entries
+    sha256: Optional[str] = None
+    framework: str = "torch"
+    license: str = ""
+    commercial_ok: bool = True
+    measured_vram_mb: float = 0.0
+    status: str = "active"  # "active" | "candidate" | "deprecated"
+    input_contract: str = ""
+    output_contract: str = ""
+    version: str = ""
+    architecture: str = ""
+    device_compatibility: tuple[str, ...] = ("cpu", "cuda")
+    init_cost_s: Optional[float] = None
+    inference_cost_s: Optional[float] = None
+    integration_status: str = "implemented_and_tested"
+    known_limitations: str = ""
+
+    def to_dict(self) -> dict:
+        d = {
+            "name": self.name,
+            "version": self.version,
+            "task": self.task,
+            "architecture": self.architecture,
+            "source": self.source,
+            "checkpoint": str(self.checkpoint) if self.checkpoint is not None else None,
+            "framework": self.framework,
+            "license": self.license,
+            "commercial_ok": self.commercial_ok,
+            "device_compatibility": list(self.device_compatibility),
+            "measured_vram_mb": self.measured_vram_mb,
+            "init_cost_s": self.init_cost_s,
+            "inference_cost_s": self.inference_cost_s,
+            "status": self.status,
+            "integration_status": self.integration_status,
+            "input_contract": self.input_contract,
+            "output_contract": self.output_contract,
+            "known_limitations": self.known_limitations,
+            "present": self.checkpoint is not None and self.checkpoint.exists(),
+        }
+        if self.sha256:
+            d["sha256"] = self.sha256
+        if self.checkpoint is not None and self.checkpoint.exists() and self.sha256:
+            d["sha256_verified"] = verify_checkpoint(self.checkpoint, self.sha256)
+        return d
+
+
+#: The registry. Backends add/lookup here; tests may mutate a copy.
+_REGISTRY: Dict[str, ModelSpec] = {}
+
+
+def record_pretrained(
+    name: str,
+    task: str,
+    source: str,
+    checkpoint: Path,
+    sha256: Optional[str] = None,
+    **kwargs,
+) -> ModelSpec:
+    """Register (or re-register) a pretrained model's acquisition facts.
+    Called by backends after a real load so reports can state provenance;
+    never performs a download."""
+    spec = ModelSpec(
+        name=name,
+        task=task,
+        source=source,
+        checkpoint=checkpoint,
+        sha256=sha256,
+        **kwargs,
+    )
+    _REGISTRY[name] = spec
+    return spec
+
+
+def get(name: str) -> Optional[ModelSpec]:
+    return _REGISTRY.get(name)
+
+
+def all_specs() -> Dict[str, ModelSpec]:
+    return dict(_REGISTRY)
+
+
+def default_cache_dir() -> Path:
+    """torch/torchvision's default checkpoint cache -- where a plain
+    `pretrained=True`-style load lands. Exposed so backends can both
+    pre-check availability and report the path."""
+    return _TORCH_HOME
+
+
+def checkpoint_for(name: str, cache_dir: Optional[Path] = None) -> Optional[Path]:
+    """Return the on-disk checkpoint path for `name` if present in the
+    cache (torchvision layout), else None. Purely a lookup -- no download."""
+    base = cache_dir or _TORCH_HOME
+    candidates = sorted(base.glob(f"{name}*"))
+    return candidates[0] if candidates else None
+
+
+def verify_checkpoint(path: Path, expected_sha256: str) -> bool:
+    """Stream-hash `path` and compare to `expected_sha256`."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest() == expected_sha256.lower()
+
+
+class CheckpointMismatch(RuntimeError):
+    """A checkpoint's bytes do not match the sha256 declared for it in the registry."""
+
+
+def require_verified(path: Path) -> None:
+    """Call before loading weights from `path`. Raises `CheckpointMismatch` when a registry entry
+    for this exact file declares a sha256 that the bytes do not match. Files with no declared
+    hash pass (nothing to compare to); the registry report shows which those are."""
+    p = Path(path)
+    for spec in _REGISTRY.values():
+        if spec.sha256 and spec.checkpoint is not None and Path(spec.checkpoint) == p:
+            if not verify_checkpoint(p, spec.sha256):
+                raise CheckpointMismatch(f"{p} does not match declared sha256 for {spec.name}")
+
+
+# Default declared models across perception, depth, and matching
+_DEFAULT_MODELS = [
+    ModelSpec(
+        name="midas_dpt_hybrid",
+        task="monocular_depth",
+        source="torch.hub:intel-isl/MiDaS",
+        checkpoint=_TORCH_HOME / "dpt_hybrid_384.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=1200.0,
+        status="active",
+        input_contract="RGB image (3, H, W) normalized",
+        output_contract="Relative inverse depth map (H, W)",
+    ),
+    ModelSpec(
+        name="midas_small",
+        task="monocular_depth",
+        source="torch.hub:intel-isl/MiDaS",
+        checkpoint=_TORCH_HOME / "midas_v21_small_256.pt",
+        license="MIT",
+        commercial_ok=True,
+        measured_vram_mb=350.0,
+        status="active",
+        input_contract="RGB image (3, 256, 256)",
+        output_contract="Relative depth map (256, 256)",
+    ),
+    ModelSpec(
+        name="maskrcnn_resnet50_fpn",
+        task="instance_segmentation",
+        source="torchvision:models.detection.maskrcnn_resnet50_fpn",
+        checkpoint=_TORCH_HOME / "maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth",
+        license="BSD-3-Clause",
+        commercial_ok=True,
+        measured_vram_mb=900.0,
+        status="active",
+        input_contract="RGB image tensor [0, 1]",
+        output_contract="Boxes, labels, scores, masks",
+    ),
+    ModelSpec(
+        name="sam_vit_h",
+        task="promptable_segmentation",
+        source="manual:meta/segment-anything",
+        checkpoint=_TORCH_HOME / "sam_vit_h_4b8939.pth",
+        sha256="a7bf3b02f3ebf1267abb613ffec9f445bc47bc52968b1ddf35e446fa6613f92a",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=2500.0,
+        status="active",
+        input_contract="RGB image (1024, 1024)",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="sam_vit_b",
+        task="promptable_segmentation",
+        source="manual:meta/segment-anything",
+        checkpoint=_TORCH_HOME / "sam_vit_b_01ec64.pth",
+        sha256="01ec64d29a2fca3fce371c1464b3a06070fbf0231936c5b964344407b8b4088a",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=950.0,
+        status="active",
+        input_contract="RGB image (1024, 1024)",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="lightglue_aliked",
+        task="feature_matching",
+        source="torch.hub:cvg/LightGlue",
+        checkpoint=_TORCH_HOME / "aliked-n16.pth",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=450.0,
+        status="candidate",
+        input_contract="Keypoints and descriptors from two views",
+        output_contract="Correspondences and match confidence",
+    ),
+    ModelSpec(
+        name="dedode",
+        task="feature_matching",
+        source="torch.hub:Parskatt/DeDoDe",
+        checkpoint=_TORCH_HOME / "dedode_detector_L.pth",
+        license="MIT",
+        commercial_ok=True,
+        measured_vram_mb=600.0,
+        status="candidate",
+        input_contract="Paired RGB images",
+        output_contract="Sparse tie points and matching scores",
+    ),
+    ModelSpec(
+        name="xfeat",
+        task="feature_extraction",
+        source="github:verlab/accelerated_features",
+        checkpoint=_TORCH_HOME / "xfeat.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=350.0,
+        status="candidate",
+        input_contract="Single or stereo RGB image",
+        output_contract="Keypoints and 64-d local descriptors",
+    ),
+    ModelSpec(
+        name="heuristic_depth_prior",
+        task="metric_depth",
+        source="internal:perception.depth.metric_depth_backend",
+        checkpoint=None,
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=0.0,  # CPU-only numpy heuristic: no model weights, no GPU use
+        status="candidate",
+        input_contract="RGB image + optional camera intrinsics",
+        output_contract="Heuristic depth-like prior in an arbitrary relative scale (H, W), not metres; scale_state='relative'",
+    ),
+    ModelSpec(
+        name="depth_anything_v2",
+        task="monocular_depth",
+        source="torch.hub:Depth-Anything/Depth-Anything-V2",
+        checkpoint=_TORCH_HOME / "depth_anything_v2_vits.pth",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=1100.0,
+        status="candidate",
+        input_contract="RGB image (H, W, 3)",
+        output_contract="Affinity-aligned relative depth map",
+    ),
+    ModelSpec(
+        name="depth_anything_v2_metric_indoor",
+        task="metric_depth",
+        source="huggingface:depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf",
+        checkpoint=_HF_HOME / "models--depth-anything--Depth-Anything-V2-Metric-Indoor-Small-hf",
+        license="undeclared",
+        commercial_ok=False,
+        measured_vram_mb=240.0,
+        status="candidate",
+        input_contract="RGB image (H, W, 3)",
+        output_contract="Metric depth map in meters (H, W)",
+    ),
+    ModelSpec(
+        name="owlvit_base_patch32",
+        task="open_vocabulary_detection",
+        source="huggingface:google/owlvit-base-patch32",
+        checkpoint=_HF_HOME / "models--google--owlvit-base-patch32",
+        license="Apache-2.0",
+        commercial_ok=True,
+        status="active",  # perception/detection/backends.py OwlVitDetector
+        input_contract="RGB image + text queries",
+        output_contract="Boxes + per-query scores",
+    ),
+    ModelSpec(
+        name="owlv2_base_patch16",
+        task="open_vocabulary_detection",
+        source="huggingface:google/owlv2-base-patch16-ensemble",
+        checkpoint=_HF_HOME / "models--google--owlv2-base-patch16-ensemble",
+        license="Apache-2.0",
+        commercial_ok=True,
+        status="candidate",  # declared; no detector backend registered yet
+        input_contract="RGB image + text queries",
+        output_contract="Boxes + per-query scores",
+    ),
+    ModelSpec(
+        name="grounding_dino_tiny",
+        task="open_vocabulary_detection",
+        source="huggingface:IDEA-Research/grounding-dino-tiny",
+        checkpoint=_HF_HOME / "models--IDEA-Research--grounding-dino-tiny",
+        license="Apache-2.0",
+        commercial_ok=True,
+        status="candidate",  # declared; no detector backend registered yet
+        input_contract="RGB image + text prompt",
+        output_contract="Boxes + phrase labels + scores",
+    ),
+    ModelSpec(
+        name="sam2_hiera_tiny",
+        task="promptable_segmentation",
+        source="github:facebookresearch/sam2",
+        checkpoint=_TORCH_HOME / "sam2_hiera_tiny.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=450.0,
+        status="candidate",
+        input_contract="RGB image (1024, 1024) or native",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="sam2_1_hiera_small_hf",
+        task="promptable_segmentation",
+        source="huggingface:facebook/sam2.1-hiera-small@ee5bba1d82bb8749febdf90f45e84b687142ba03",
+        checkpoint=_HF_HOME / "models--facebook--sam2.1-hiera-small",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=1670.0,  # measured: RTX 4050, fp32, 14-15 box prompts on a 1536x1024 photo (peak allocated)
+        status="active",  # integrated: perception/segmentation/sam2_box_prompter.py -> grounded_scene.py -> vertical_slice perception stage
+        input_contract="RGB image + detector boxes",
+        output_contract="One binary instance mask per box (H, W)",
+    ),
+    ModelSpec(
+        name="florence2_base_hf",
+        task="object_detection",
+        source="huggingface:florence-community/Florence-2-base@00921df66db728a9ceb750f5eca43e5c203a2051",
+        checkpoint=_HF_HOME / "models--florence-community--Florence-2-base",
+        license="MIT",
+        commercial_ok=True,
+        measured_vram_mb=631.0,  # measured: RTX 4050, fp32, <OD> on one 1536x1024 room photograph (peak allocated)
+        status="active",  # opt-in second-opinion detector: perception/detection/florence2_detector.py -> vertical_slice perception_second_opinion
+        input_contract="RGB image",
+        output_contract="Labelled boxes without scores (the <OD> task has none)",
+    ),
+    ModelSpec(
+        name="dinov2_small_hf",
+        task="appearance_embedding",
+        source="huggingface:facebook/dinov2-small@ed25f3a31f01632728cabb09d1542f84ab7b0056",
+        checkpoint=_HF_HOME / "models--facebook--dinov2-small",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=0.0,  # not yet measured (22M parameters, one 224x224 batch per photograph)
+        status="active",  # integrated: perception/instances/dinov2_hf.py -> vertical_slice perception_appearance -> association gate
+        input_contract="RGB crop of an instance mask, 224x224",
+        output_contract="Unit-norm 384-d CLS embedding per instance",
+    ),
+    ModelSpec(
+        name="sam2_hiera_small",
+        task="promptable_segmentation",
+        source="github:facebookresearch/sam2",
+        checkpoint=_TORCH_HOME / "sam2_hiera_small.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=650.0,
+        status="candidate",
+        input_contract="RGB image (1024, 1024) or native",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="sam2_hiera_base_plus",
+        task="promptable_segmentation",
+        source="github:facebookresearch/sam2",
+        checkpoint=_TORCH_HOME / "sam2_hiera_base_plus.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=900.0,
+        status="candidate",
+        input_contract="RGB image (1024, 1024) or native",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="sam2_hiera_large",
+        task="promptable_segmentation",
+        source="github:facebookresearch/sam2",
+        checkpoint=_TORCH_HOME / "sam2_hiera_large.pt",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=1750.0,
+        status="candidate",
+        input_contract="RGB image (1024, 1024) or native",
+        output_contract="Binary masks (N, H, W)",
+    ),
+    ModelSpec(
+        name="mast3r_vitlarge",
+        task="dense_matching",
+        source="github:naver/mast3r",
+        checkpoint=_TORCH_HOME / "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth",
+        license="CC-BY-NC-4.0",
+        commercial_ok=False,
+        measured_vram_mb=1200.0,
+        status="candidate",
+        input_contract="Pair of RGB images (H, W, 3)",
+        output_contract="Dense pointmaps (H, W, 3) and correspondences",
+    ),
+    ModelSpec(
+        name="dinov2_vits14",
+        task="visual_reid",
+        source="torch.hub:facebookresearch/dinov2",
+        checkpoint=_TORCH_HOME / "dinov2_vits14_pretrain.pth",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=350.0,
+        status="candidate",
+        input_contract="RGB image crop or masked instance (H, W, 3)",
+        output_contract="Normalized embedding vector (384,)",
+    ),
+    ModelSpec(
+        name="dinov2_vitb14",
+        task="visual_reid",
+        source="torch.hub:facebookresearch/dinov2",
+        checkpoint=_TORCH_HOME / "dinov2_vitb14_pretrain.pth",
+        license="Apache-2.0",
+        commercial_ok=True,
+        measured_vram_mb=700.0,
+        status="candidate",
+        input_contract="RGB image crop or masked instance (H, W, 3)",
+        output_contract="Normalized embedding vector (768,)",
+    ),
+]
+
+for m in _DEFAULT_MODELS:
+    if m.name not in _REGISTRY:
+        _REGISTRY[m.name] = m
+
+
+ALLOWED_PRODUCTION_LICENCES: frozenset[str] = frozenset(
+    {"Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause"}
+)
+
+
+class LicenceNotAllowedError(RuntimeError):
+    """A model's licence is empty or not cleared for production use."""
+
+
+def assert_production_licences(model_names: Iterable[str]) -> None:
+    """Raise unless every named model has an allowed production licence.
+
+    Unknown names raise KeyError; disallowed or empty licences raise
+    LicenceNotAllowedError naming the model and its licence."""
+    for name in model_names:
+        spec = get(name)
+        if spec is None:
+            raise KeyError(name)
+        if spec.license not in ALLOWED_PRODUCTION_LICENCES:
+            raise LicenceNotAllowedError(
+                f"model {name!r} has licence {spec.license!r}, "
+                "not allowed for production"
+            )

@@ -1,0 +1,401 @@
+# Reality Engine — Third-Party License Registry
+# Constitution Article VII: no source reuse without a recorded license
+# decision. This file records (a) the DECLARED runtime dependencies,
+# and (b) the federation candidates with their binding-time
+# obligations. "verify" methods are mandatory: license fields from
+# package metadata are not authoritative on all installs.
+
+declared_runtime:
+
+  - package: ifcopenshell
+    declared_license: LGPL-3.0
+    version_observed: "0.8.5"
+    usage: runtime dependency for the WorldIR -> IFC bridge
+      (exporters/ifc_bridge.py, P8-03); optional import, gracefully
+      reported when absent
+    verify: pip show ifcopenshell / upstream repo license file at release time
+    redistribution_obligations: >-
+      LGPL-3.0 applies to ifcopenshell itself; dynamic import (not
+      source reuse) keeps Reality Engine unmodified. Record notice in
+      distributions that bundle it.
+
+  - package: numpy
+    declared_license: BSD-3-Clause
+    version_observed: "2.5.2"
+    usage: runtime dependency (pyproject.toml)
+    verify: pip show numpy / PKG-INFO classifier at release time
+    redistribution_obligations: keep BSD-3-Clause notice in distributions
+
+  - package: scipy
+    declared_license: BSD-3-Clause
+    version_observed: "1.18.1"
+    usage: runtime dependency (meshing preprocessing, outlier filters)
+    verify: pip show scipy at release time
+    redistribution_obligations: keep BSD-3-Clause notice
+
+  - package: torch (optional extra "perception")
+    declared_license: BSD-style (torch license)
+    version_observed: "2.14.0"
+    usage: monocular depth (MiDaS), detection (Mask R-CNN)
+    verify: pip show torch / LICENSE file at release time
+    redistribution_obligations: notice retention; weights carry their own terms (see models)
+
+  - package: torchvision (optional extra "perception")
+    declared_license: BSD-style
+    version_observed: "0.29.0"
+    usage: Mask R-CNN detection backend
+    verify: pip show torchvision at release time
+    redistribution_obligations: notice retention
+
+  - package: pillow (optional, image/depth decoding)
+    declared_license: HPND-style (Pillow license)
+    version_observed: "12.3.0"
+    usage: image importers, 16-bit PNG depth decoding
+    verify: pillow LICENSE file at release time
+    redistribution_obligations: notice retention
+
+  - package: open3d (optional extra "geometry")
+    declared_license: MIT
+    version_observed: "0.20.0"
+    usage: statistical outlier removal on sparse points (reconstruction/pointcloud_clean.py); SciPy fallback when absent
+    verify: LICENSE read at the isl-org/Open3D repository 2026-11-16; pip show open3d at release time
+    redistribution_obligations: keep the MIT notice; it depends on dash (MIT), whose stray top-level "benchmarks" package is why
+      the repo's benchmarks/ is a regular package
+
+  - package: usd-core (optional extra "geometry")
+    declared_license: Tomorrow Open Source Technology License 1.0 (modified Apache-2.0; read in the OpenUSD LICENSE.txt)
+    version_observed: "0.26.11"
+    usage: real binary USD export (sdk.reality "usdc") and pxr validation of the usda export
+    verify: LICENSE.txt of PixarAnimationStudios/OpenUSD; read it before redistributing the library itself
+    redistribution_obligations: keep the licence notice; the licence is not plain Apache-2.0
+
+  - package: pycolmap (optional extra "geometry")
+    declared_license: BSD-3-Clause
+    version_observed: "4.2.1"
+    usage: independent cross-check and fallback reader for COLMAP camera models (reconstruction/colmap_intrinsics.py)
+    verify: pip show pycolmap / upstream colmap LICENSE at release time
+    redistribution_obligations: keep the BSD-3-Clause notice
+
+  - package: manifold3d (optional extra "geometry")
+    declared_license: Apache-2.0
+    version_observed: "3.5.5"
+    usage: watertightness verdict on the reconstructed surface and mesh booleans (geometry/mesh_boolean.py)
+    verify: pip show manifold3d / elalish/manifold LICENSE at release time
+    redistribution_obligations: notice retention
+
+  - package: pytest (dev only)
+    declared_license: MIT
+    version_observed: "9.1.1"
+    usage: test framework (not shipped)
+    verify: pip show pytest at release time
+    redistribution_obligations: none (dev-only)
+
+external_binaries:
+
+  - binary: COLMAP 4.2.0
+    declared_license: BSD-3-Clause
+    integration: subprocess (reconstruction/backend/colmap_backend.py, reconstruction/meshing/surface.py)
+    hardware_note: CPU-only build in use (no CUDA dense matching)
+    verify: "`colmap -h` banner + upstream license file at packaging time"
+    redistribution_obligations:
+      - BSD-3-Clause notice retention if bundled
+      - subprocess integration avoids linking obligations
+    decision: subprocess federation (recorded 2026-09-14, Decision 021)
+
+federation_candidates:  # NOT bound yet — obligations apply when bound
+
+  - candidate: OpenMVS
+    declared_license: AGPL-3.0
+    binding_obligations: >
+      AGPL is viral for distributed derivatives; subprocess boundary
+      with the user installing OpenMVS separately is the default safe
+      pattern. Record the integration decision in DESIGN_DECISIONS.md
+      before any binding.
+    target_capability: dense_mvs
+
+  - candidate: ORB-SLAM3
+    declared_license: GPL-3.0
+    binding_obligations: >
+      GPL-3.0 — subprocess-only integration; never link/vendor source
+      into the runtime. Binary availability checked at runtime with
+      honest BACKEND_UNAVAILABLE.
+    target_capability: vio_localization
+
+  - candidate: OpenVINS
+    declared_license: GPL-3.0 (with linking exceptions per upstream — verify)
+    binding_obligations: verify upstream exception text before choosing
+      library vs subprocess integration.
+    target_capability: vio_localization
+
+  - candidate: Basalt
+    declared_license: BSD-3-Clause
+    binding_obligations: notice retention; friendliest VIO candidate.
+    target_capability: vio_localization
+
+  - candidate: OpenSfM
+    declared_license: BSD-2-Clause
+    binding_obligations: notice retention.
+    target_capability: geospatial reconstruction (P14-01 era)
+
+  - candidate: OpenDroneMap / ODM
+    declared_license: AGPL-3.0 (per upstream — verify)
+    binding_obligations: same pattern as OpenMVS (subprocess, user-installed).
+    target_capability: aerial reconstruction (P14-01 era)
+
+  - candidate: AliceVision / Meshroom
+    declared_license: MPL-2.0 (AliceVision) / MPL-2.0 core (Meshroom; pipeline CC-BY-SA for some nodes — verify per node)
+    binding_obligations: file-level MPL is library-friendly; verify node
+      licenses before shipping outputs derived from them.
+    target_capability: reconstruction registry (P5-01)
+
+  - candidate: IfcOpenShell
+    declared_license: LGPL-3.0
+    binding_obligations: dynamic-link friendly; notice retention.
+    target_capability: BIM bridge (P8-03)
+
+  - candidate: 3DCityDB
+    declared_license: Apache-2.0 (per upstream — verify)
+    binding_obligations: notice retention.
+    target_capability: city interoperability (P14-01)
+
+  - candidate: SAM (segment-anything)
+    declared_license: Apache-2.0
+    binding_obligations: notice retention; model checkpoint terms per
+      Meta's SAM license page (verify at acquisition time).
+    target_capability: image_segmentation (currently environment-broken)
+
+  - candidate: MiDaS (model weights)
+    declared_license: Apache-2.0
+    binding_obligations: notice retention; weights downloaded at runtime
+      (never vendored silently — model registry P0-40-era rule).
+    target_capability: monocular_depth (in use)
+
+models:
+
+  - model: midas_dpt_hybrid
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 1200.0
+    status: active
+    acquisition: torch.hub download at first use
+    checksum: unpinned
+    verify: record sha256 in the model registry when acquisition lands
+
+  - model: midas_small
+    license: MIT
+    commercial_ok: true
+    measured_vram_mb: 350.0
+    status: active
+    acquisition: torch.hub download at first use
+    checksum: unpinned
+    verify: record sha256 in the model registry
+
+  - model: maskrcnn_resnet50_fpn
+    license: BSD-3-Clause
+    commercial_ok: true
+    measured_vram_mb: 900.0
+    status: active
+    acquisition: torchvision download at first use
+    checksum: bf2d0c1e
+    verify: torchvision checksum match
+
+  - model: sam_vit_h
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 2500.0
+    status: active
+    acquisition: direct checkpoint download
+    checksum: a7bf3b02f3ebf1267abb613ffec9f445bc47bc52968b1ddf35e446fa6613f92a
+    verify: sha256 match
+
+  - model: sam_vit_b
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 950.0
+    status: active
+    acquisition: direct checkpoint download
+    checksum: 01ec64d29a2fca3fce371c1464b3a06070fbf0231936c5b964344407b8b4088a
+    verify: sha256 match
+
+  - model: lightglue_aliked
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 450.0
+    status: candidate
+    acquisition: torch.hub download cvg/LightGlue
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: dedode
+    license: MIT
+    commercial_ok: true
+    measured_vram_mb: 600.0
+    status: candidate
+    acquisition: torch.hub download Parskatt/DeDoDe
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: xfeat
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 350.0
+    status: candidate
+    acquisition: github clone verlab/accelerated_features
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: metric3d_v2
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 1800.0
+    status: candidate
+    acquisition: torch.hub download YvanYin/Metric3D
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: heuristic_depth_prior
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 0.0
+    status: candidate
+    acquisition: internal (perception.depth.metric_depth_backend); no checkpoint, CPU heuristic, not a learned model
+    checksum: n/a
+    verify: not a learned model; must never be reported as measured metric depth
+
+  - model: depth_anything_v2
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 1100.0
+    status: candidate
+    acquisition: torch.hub download Depth-Anything/Depth-Anything-V2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: depth_anything_v2_metric_indoor
+    license: undeclared
+    commercial_ok: false
+    measured_vram_mb: 240.0
+    status: candidate
+    acquisition: huggingface download depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf
+    checksum: unpinned
+    verify: model card declares no licence; refused for production until reviewed (LICENCE_REVIEW_REQUIRED)
+
+  - model: owlvit_base_patch32
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 0.0   # not yet measured
+    status: active
+    acquisition: huggingface google/owlvit-base-patch32
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: owlv2_base_patch16
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 0.0   # not yet measured
+    status: candidate
+    acquisition: huggingface google/owlv2-base-patch16-ensemble
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: grounding_dino_tiny
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 0.0   # not yet measured
+    status: candidate
+    acquisition: huggingface IDEA-Research/grounding-dino-tiny
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: sam2_hiera_tiny
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 450.0
+    status: candidate
+    acquisition: github facebookresearch/sam2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: sam2_1_hiera_small_hf
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 1670.0
+    status: active
+    acquisition: huggingface facebook/sam2.1-hiera-small (snapshot_download; local cache only)
+    checksum: git revision ee5bba1d82bb8749febdf90f45e84b687142ba03
+    verify: model card license apache-2.0 read 2026-11-15
+
+  - model: florence2_base_hf
+    license: MIT
+    commercial_ok: true
+    measured_vram_mb: 631.0
+    status: active
+    acquisition: huggingface florence-community/Florence-2-base (snapshot_download; local cache only)
+    checksum: git revision 00921df66db728a9ceb750f5eca43e5c203a2051
+    verify: model card license mit read 2026-11-16
+
+  - model: dinov2_small_hf
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 0.0   # not yet measured
+    status: active
+    acquisition: huggingface facebook/dinov2-small (snapshot_download; local cache only)
+    checksum: git revision ed25f3a31f01632728cabb09d1542f84ab7b0056
+    verify: model card license apache-2.0 read 2026-11-16
+
+  - model: sam2_hiera_small
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 650.0
+    status: candidate
+    acquisition: github facebookresearch/sam2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: sam2_hiera_base_plus
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 900.0
+    status: candidate
+    acquisition: github facebookresearch/sam2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: sam2_hiera_large
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 1750.0
+    status: candidate
+    acquisition: github facebookresearch/sam2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: mast3r_vitlarge
+    license: CC-BY-NC-4.0
+    commercial_ok: false
+    measured_vram_mb: 1200.0
+    status: candidate
+    acquisition: github naver/mast3r
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: dinov2_vits14
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 350.0
+    status: candidate
+    acquisition: torch.hub facebookresearch/dinov2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+  - model: dinov2_vitb14
+    license: Apache-2.0
+    commercial_ok: true
+    measured_vram_mb: 700.0
+    status: candidate
+    acquisition: torch.hub facebookresearch/dinov2
+    checksum: unpinned
+    verify: record sha256 in model registry
+
+# Rule: before ANY new source/model is vendored or bundled, add its row
+# here with the verified license text path. An empty row is a bug.

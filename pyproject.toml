@@ -1,0 +1,106 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reality-engine"
+version = "0.1.0"
+description = "Reality Engine core: evidence -> reconstruction -> WorldIR -> WorldStore -> viewer"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pillow>=10.0",
+    "opencv-python-headless>=4.8",   # photo quality/contribution measurement, opening detection: imported by core evidence + pipeline code
+    "pyproj>=3.4",                   # geo/osm_context.py imports it unguarded at module level
+    "pyyaml>=6.0",                   # perception/ontology.py (imported by engine.multiengine) reads YAML at import time
+    "shapely>=2.0",                  # world_ir/constraints.py (imported by apps.api.jobs, perception.world_bridge): was only
+    "networkx>=3.0",                 # present transitively via ifcopenshell / the meshing extra, i.e. undeclared
+    "tomli>=2.0; python_version<'3.11'",
+]
+
+[project.optional-dependencies]
+# Geometry libraries the pipeline uses when present and replaces with a recorded fallback when absent (point-cloud cleaning,
+# real USD export, COLMAP model reading, mesh booleans). Every one of them is optional at runtime.
+geometry = [
+    "open3d",       # MIT: statistical outlier removal (reconstruction/pointcloud_clean.py)
+    "usd-core",     # Apache-2.0/Pixar: real OpenUSD stage export (exporters/usd_stage.py)
+    "pycolmap",     # BSD-3: read COLMAP models without the CLI (reconstruction/colmap_model.py)
+    "manifold3d",   # Apache-2.0: watertight mesh booleans (geometry/mesh_boolean.py)
+]
+# The application API service (apps/api) and every test that drives it. Mirrors apps/api/requirements.txt; kept
+# here so `pip install -e ".[dev]"` (what CI runs) installs it -- without aiosqlite the API / reliability suites
+# are skipped wholesale by pytest.importorskip("aiosqlite"), which is a silent loss of coverage, not a pass.
+api = [
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy[asyncio]>=2.0",   # [asyncio] pulls in greenlet, which the async engine needs
+    "aiosqlite>=0.20.0",
+    "python-multipart",
+    "httpx",
+    "pydantic>=2.0",              # every apps/api route module
+    "alembic>=1.13",              # apps/api/migrations (Task 1.1)
+    "boto3>=1.28",                # S3/R2/MinIO storage adapter (Task T-6.3)
+]
+# IFC export (exporters/ifc_bridge.py) needs IfcOpenShell; without it the API answers 501 for format=ifc. Declared so a clean
+# `pip install -e ".[dev]"` exercises the IFC tests instead of silently skipping them.
+export = ["ifcopenshell>=0.8", "ezdxf>=1.4"]
+# EXR depth-map import (evidence/depth_exr.py, RGB-D captures). Without it EXR depth is refused explicitly, never guessed.
+rgbd = ["OpenEXR>=3.2"]
+# Video-frame tracking backend (perception/instances/track_backend.py); OPTIONAL: its tests skip visibly without it.
+tracking = ["imageio>=2.30"]
+# Guarded optional imports (each degrades explicitly when absent): mesh repair/topology, resource-governor memory probes.
+meshing = ["trimesh>=4.0", "networkx>=3.0"]
+resources = ["psutil>=5.9"]
+dev = ["pytest>=7.0", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "pyyaml>=6.0", "jsonschema>=4.18", "ruff>=0.4", "mypy>=1.0", "pre-commit>=3.0", "reality-engine[api]", "reality-engine[export]", "reality-engine[rgbd]", "reality-engine[meshing]", "reality-engine[resources]"]
+perception = ["torch>=2.0", "torchvision>=0.15", "numpy>=1.24", "segment-anything>=1.0", "timm>=0.9", "transformers>=4.40", "kornia>=0.7"]
+# colmap is a C++ binary (colmap/colmap), not a Python package.
+# The CLI expects `colmap` on PATH. No PyPI package exists.
+
+[project.scripts]
+reality = "apps.cli.main:main"
+
+[tool.setuptools.packages.find]
+include = [
+    "engine*", "world_ir*", "provenance*", "events*",
+    "evidence*", "reconstruction*", "perception*", "exporters*",
+    "sdk*", "apps*", "uncertainty*", "worldstore*",
+    "registration*", "trajectories*", "procedural*", "synthetic*", "geo*",
+    "assistant*", "planning*", "world*",   # world/: imported by engine, sdk and apps.api; absent from the wheel until now
+    "adoption*",    # adoption/: imported at module level by apps/api/adoption_registration.py
+    "worldgraph*",  # worldgraph/: imported by the shipped world-graph code
+    "geometry*",    # geometry/ (namespace package): imported by engine.compiler.geometry_compiler
+    "adoption*", "worldgraph*",   # adoption/ (registration measurement) and worldgraph/ (its contracts): imported by apps.api.adoption_registration
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"  # slice HTTP concurrency tests use plain async fixtures
+markers = [
+    "canonical_interior: canonical two-storey interior fixture tests",
+    "golden_loop: golden evidence-to-world loop tests",
+    "slow: long-running test (real-model downloads, GPU); deselect with -m 'not slow'",
+    "e2e: end-to-end vertical slice test",
+    "integration: integration test across real modules",
+    "physics: downstream physics/simulation test (requires reality-engine-child); excluded from core CI",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = [
+    "E501",   # line too long — enforced by formatter, not linter
+    "UP006",  # use 'type' instead of 'Type' (keep 3.9 compat annotations)
+    "UP007",  # use X | Y (keep 3.9 compat union annotations)
+]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+# Core packages only — perception extras are optional
+ignore_missing_imports = true

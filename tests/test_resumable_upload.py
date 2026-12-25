@@ -142,3 +142,28 @@ def test_resumable_finalize_rejects_unsupported_content(client):
     from apps.api.storage import staging_root
 
     assert not (staging_root() / f"{upload_id}.partial").exists()
+
+
+def test_resumable_start_above_the_upload_limit_is_refused(client, monkeypatch):
+    from apps.api.storage import staging_root
+
+    monkeypatch.setenv("UPLOAD_MAX_BYTES", "1000")
+    before = set(staging_root().glob("*"))
+    r = client.post("/api/uploads/resumable/start", data={"filename": "a.jpg", "total_size": "1001"})
+    assert r.status_code == 413, r.text
+    assert set(staging_root().glob("*")) == before
+
+
+def test_resumable_chunk_is_limited_by_the_size_stored_at_start(client):
+    from apps.api.storage import staging_path
+
+    r = client.post("/api/uploads/resumable/start", data={"filename": "a.jpg", "total_size": "1000"})
+    upload_id = r.json()["upload_id"]
+    # The client now claims a larger total_size; the stored one still applies.
+    r = client.post(
+        "/api/uploads/resumable/chunk",
+        data={"upload_id": upload_id, "offset": "0", "total_size": "999999"},
+        files={"file": ("x", io.BytesIO(_jpg_bytes(1001)), "image/jpeg")},
+    )
+    assert r.status_code == 413, r.text
+    assert staging_path(upload_id).stat().st_size == 0

@@ -94,10 +94,11 @@ def _max_files_per_session() -> int:
     return value if value > 0 else default
 
 
-async def _read_bounded_upload(file) -> bytes:
+async def _read_bounded_upload(file, limit: int | None = None, detail: str | None = None) -> bytes:
     """Read an upload without loading an unbounded body into memory: one
     byte past the limit is enough to refuse with 413."""
-    limit = _max_upload_bytes()
+    if limit is None:
+        limit = _max_upload_bytes()
     chunks = []
     remaining = limit + 1
     while True:
@@ -108,7 +109,7 @@ async def _read_bounded_upload(file) -> bytes:
         remaining -= len(chunk)
         if remaining <= 0:
             raise HTTPException(
-                413, f"upload exceeds {limit} bytes; split the capture or raise UPLOAD_MAX_BYTES"
+                413, detail or f"upload exceeds {limit} bytes; split the capture or raise UPLOAD_MAX_BYTES"
             )
     return b"".join(chunks)
 
@@ -382,6 +383,10 @@ async def resumable_start(
     /resumable/{id}/finalize. Content is validated on finalize, not here."""
     if total_size <= 0:
         raise HTTPException(400, "total_size must be positive")
+    if total_size > _max_upload_bytes():
+        raise HTTPException(
+            413, f"upload exceeds {_max_upload_bytes()} bytes; split the capture or raise UPLOAD_MAX_BYTES"
+        )
     await assert_visible(db, Session, session_id, auth)
     if session_id:
         limit = _max_files_per_session()
@@ -431,11 +436,10 @@ async def resumable_chunk(
         raise HTTPException(404, "Upload not found")
     if up.status != "pending":
         raise HTTPException(409, f"Upload {upload_id} is already {up.status}")
-    data = await file.read()
-    if offset + len(data) > total_size:
-        raise HTTPException(400, "chunk exceeds declared total_size")
+    # The size stored at start is the limit; the client's total_size is accepted but not trusted.
+    data = await _read_bounded_upload(file, max(0, up.size - offset), "chunk exceeds the size declared at start")
     new_offset = stage_chunk(upload_id, offset, data)
-    return {"upload_id": upload_id, "offset": new_offset, "total_size": total_size}
+    return {"upload_id": upload_id, "offset": new_offset, "total_size": up.size}
 
 
 @uploads.post("/resumable/{upload_id}/finalize", status_code=201)

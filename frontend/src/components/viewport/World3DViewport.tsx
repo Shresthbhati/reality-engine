@@ -2072,7 +2072,8 @@ export default function World3DViewport({
         {/* Right edge: slim vertical tool column */}
         <div
           className="absolute right-3 top-20 z-10 flex flex-col items-center gap-0.5 rounded-lg p-1"
-          style={PANEL}
+          // The open Analyze drawer is fixed, 420px wide on the right: step out from under it so tools can be switched.
+          style={drawer ? { ...PANEL, right: "min(428px, calc(100% - 44px))" } : PANEL}
           role="toolbar"
           aria-label="Viewport tools"
           aria-orientation="vertical"

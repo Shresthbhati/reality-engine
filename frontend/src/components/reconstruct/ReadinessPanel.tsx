@@ -119,8 +119,8 @@ export default function ReadinessPanel({ admission, onClose, className }: Readin
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true); // capture: the Studio swallows Escape
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
   const stale = isReadinessStale(snapshot?.fetchedAt, nowMs);

@@ -219,7 +219,7 @@ test("[UI-contract] /reconstruct pre-flight readiness toggle and /worlds/[id]/pi
     });
   });
 
-  await page.goto("/reconstruct");
+  await page.goto("/capture");
   await page.getByTestId("reconstruct-readiness-toggle").click();
   await expect(page.getByTestId("readiness-panel")).toBeVisible();
 

@@ -92,7 +92,7 @@ def build_ceiling_fan(entity_id: str, *, axis_point: Vec, axis: Vec = (0.0, -1.0
         if p is None:
             continue
         length = p.length_m if name == "rod" else p.height_m
-        e = part(name, f"{entity_id}/{name}", p, {("length" if name == "rod" else "height"): length, "radius": p.radius_m})
+        e = part(name, f"{entity_id}_{name}", p, {("length" if name == "rod" else "height"): length, "radius": p.radius_m})
         if e is None:
             continue
         if length is not None and p.radius_m is not None:
@@ -102,7 +102,7 @@ def build_ceiling_fan(entity_id: str, *, axis_point: Vec, axis: Vec = (0.0, -1.0
     hub_radius = hub.radius_m if hub is not None else None
     count = 0
     for i, b in enumerate(blades):
-        e = part("blade", f"{entity_id}/blade{i + 1}", b, {"length": b.length_m, "width": b.width_m})
+        e = part("blade", f"{entity_id}_blade{i + 1}", b, {"length": b.length_m, "width": b.width_m})
         if e is None:
             continue
         count += 1
@@ -118,11 +118,12 @@ def build_ceiling_fan(entity_id: str, *, axis_point: Vec, axis: Vec = (0.0, -1.0
         RelationshipKind.ATTACHED_TO, host_ceiling_id, provenance=Provenance.INFERRED)]
     out.entities.insert(0, Entity(
         id=entity_id, type=EntityType.INFRASTRUCTURE, name="Ceiling fan", semantic_labels=["electrical.fan"],
-        component_ids=[e.id for e in out.entities], provenance=Provenance.RECONSTRUCTED,
+        component_ids=[e.id for e in out.entities], transform={"position": dict(zip("xyz", spin["origin"]))},
+        provenance=Provenance.RECONSTRUCTED,
         confidence=min(e.confidence for e in out.entities),
         observations=list({o.id: o for o in seen}.values()), relationships=relations,
         custom_properties={"entity_class": "electrical.fan", "rotation_axis": spin, "blade_count": count,
-                           "blade_count_state": "lower_bound"}))
+                           "blade_count_state": "lower_bound" if count else "unknown"}))
     if source == "user":
         label_user(out)
     return out

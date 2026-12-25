@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from perception.detail.crop_pass import HighResCropPass
+from perception.entities.ceiling_fan import CylinderPart, build_ceiling_fan
+from perception.entities.parts import dim
 from perception.entities.switchboard import ModuleObservation, PlateObservation, build_module, build_switchboard
 from provenance import Provenance, Uncertainty
 from world_ir import EntityType, Relationship, RelationshipKind
@@ -251,4 +253,34 @@ def place_wall_fixtures(
             add(build_module(module_obs(obs, leaf, center, size), tuple(map(float, normal)), up=tuple(map(float, up)),
                              entity_id=new_id(leaf)), [obs])
 
+    return facts
+
+
+def place_ceiling_fans(world, item, detections, *, ceiling_op, ceiling_eid, f: float, cx: float, cy: float,
+                       min_score: float) -> Dict[str, Any]:
+    """One assembly per "ceiling fan" detection, hung where the box centre's ray meets the fitted ceiling plane.
+
+    Only the motor and hub a fan cannot be without are recorded, with unknown sizes; a rod or blades the detector
+    did not report are not created. No ceiling plane: nothing is placed."""
+    facts: Dict[str, Any] = {"detected": len(detections), "placed": 0, "rejected": []}
+    for i, d in enumerate(detections):
+        x0, y0, x1, y1 = d.box_xyxy
+        pt = None
+        if ceiling_op is not None:
+            pt = unproject_ray_to_plane((x0 + x1) / 2, (y0 + y1) / 2, f, cx, cy, ceiling_op.normal, ceiling_op.d)
+        if d.score < min_score or pt is None:
+            facts["rejected"].append({"label": d.label, "reason": "low confidence" if d.score < min_score
+                                      else "no ceiling plane under the box: the fan cannot be placed"})
+            continue
+        normal = np.asarray(ceiling_op.normal, dtype=float)
+        down = normal if float(normal @ pt) < 0 else -normal       # the side of the ceiling the camera is on
+        seen = dict(evidence_ids=(item.id,), confidence=float(d.score))
+        build = build_ceiling_fan(f"{item.id}_fan{i + 1}", axis_point=pt, axis=tuple(float(v) for v in down),
+                                  motor=CylinderPart(**seen), hub=CylinderPart(**seen), host_ceiling_id=ceiling_eid)
+        build.entities[0].custom_properties["dimensions"] = {"footprint_diameter": dim(
+            (x1 - x0) / f * pt[2], False,
+            "box width at the ceiling-plane depth; the fan hangs below, so an upper bound")}
+        build.entities[0].custom_properties["position_basis"] = "box centre ray on the ceiling plane (rod length unknown)"
+        build.add_to(world)
+        facts["placed"] += 1
     return facts

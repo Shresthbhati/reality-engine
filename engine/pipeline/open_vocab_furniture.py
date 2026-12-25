@@ -22,6 +22,7 @@ MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 PROMPTS: Tuple[str, ...] = (
     "sofa", "armchair", "chair", "dining table", "coffee table", "desk", "bed", "wardrobe", "bookshelf", "dresser",
     "nightstand", "tv stand", "television", "floor lamp",
+    "ceiling fan",   # not furniture: the single-image path hangs it on the ceiling
 )
 BOX_THRESHOLD = 0.35
 TEXT_THRESHOLD = 0.25
@@ -51,7 +52,7 @@ def clean_detections(raw: Sequence[Tuple[str, float, Tuple[float, float, float, 
     gw, gh = grid_size
     kept: List[Tuple[str, float, Tuple[float, float, float, float]]] = []
     for label, score, box in sorted(raw, key=lambda r: -r[1]):
-        if _canon(label) is None:
+        if _canon(label) is None and label != "ceiling fan":
             continue
         share = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1]) / float(sw * sh)
         if not (MIN_BOX_FRAME_SHARE <= share <= MAX_BOX_FRAME_SHARE):

@@ -111,6 +111,7 @@ def test_ceiling_fan_is_motor_hub_rod_and_only_the_observed_blades_with_a_rotati
     assert hub.geometry_ids == [] and hub.custom_properties["dimensions"]["height"]["state"] == "UNKNOWN"
     world = b.add_to(WorldIR(id="w"))
     nodes = export_to_gltf(world)["nodes"]
+    nodes = [n for n in nodes if "mesh" in n]     # the sized root has an empty node
     assert len(nodes) == 5  # rod, motor, 3 blades (hub height unknown -> no shape invented)
     assert all(n["extras"]["rotation_axis"]["direction"] == [0.0, -1.0, 0.0] for n in nodes)
     blades = [n for n in nodes if n["extras"]["part"] == "blade"]

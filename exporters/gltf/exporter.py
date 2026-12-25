@@ -474,6 +474,14 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
     for entity in world.entities.values():
         geometry = _entity_exportable_geometry(world, entity)
         if geometry is None:
+            fan = entity.custom_properties or {}
+            if fan.get("entity_class") == "electrical.fan" and (entity.transform or {}).get("position"):
+                # a fan of unknown size still exists: an empty node at its axis, no invented shape
+                entity_id_to_node_idx[entity.id] = len(gltf["nodes"])
+                gltf["nodes"].append({
+                    "name": entity.name or entity.id,
+                    "translation": [float(entity.transform["position"][k]) for k in "xyz"],
+                    "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
             continue  # nothing real to export (see module docstring)
 
         pos = None

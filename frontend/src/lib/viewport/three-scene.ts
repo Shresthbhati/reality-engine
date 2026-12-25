@@ -218,6 +218,16 @@ export interface CameraInfo {
   metersPerPx: number;
 }
 
+/** The GPU's name, asked of a throwaway context: antialiasing has to be chosen before the renderer exists. */
+function rendererName(): string {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return "";
+  const debug = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return name;
+}
+
 export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
@@ -423,11 +433,9 @@ export class WorldSceneController {
     this.camera = new THREE.PerspectiveCamera(50, w / Math.max(1, h), 0.05, 5000);
     this.camera.position.set(4, 3, 6);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.software = isSoftwareRenderer(rendererName());
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.software, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    const gl = this.renderer.getContext();
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    this.software = isSoftwareRenderer(String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     if (this.software) {
       this.tier = 0;
       this.renderer.setPixelRatio(1);
@@ -443,7 +451,7 @@ export class WorldSceneController {
     this.applyLighting(new THREE.Box3());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    this.controls.enableDamping = !this.software; // damping is dozens of redraws per drag
     this.controls.dampingFactor = 0.06;
     this.controls.screenSpacePanning = true;
     this.controls.maxDistance = 200;
@@ -3715,8 +3723,9 @@ export class WorldSceneController {
 
   private cameraMoved() {
     this.movedAt = performance.now();
-    this.framesLeft = 60;
-    this.frameTimes = [];
+    // no settle frames or frame timing on a CPU rasteriser: there is no tier to win back
+    this.framesLeft = this.software ? 1 : 60;
+    this.frameTimes = this.software ? null : [];
   }
 
   /**
@@ -3853,7 +3862,7 @@ export class WorldSceneController {
         const moving = now - this.movedAt < 150;
         this.draw(moving);
         if (moving) {
-          this.framesLeft = 60;
+          this.framesLeft = this.software ? 1 : 60;
         } else {
           this.framesLeft--;
           // render time, not the gap between frames: that is never under the screen's refresh period (16.7 ms at 60 Hz)
@@ -3867,7 +3876,7 @@ export class WorldSceneController {
             this.frameTimes = null;
             const settled = settleTier({ tier: this.tier, fast: this.fastRuns }, median);
             this.fastRuns = settled.fast;
-            if (!this.software) this.setTier(settled.tier);
+            this.setTier(settled.tier);
           }
         }
       }

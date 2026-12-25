@@ -5,6 +5,9 @@ import { AlertTriangle, CheckCircle2, Circle, CircleSlash, Clock, Loader2, Minus
 import { useApi } from "@/lib/api/hooks";
 import { fetchWorldReport } from "@/lib/api/worldir";
 import { useWorldStatus } from "@/lib/api/reconstructions";
+import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
+import { classifyReconstructionState } from "@/lib/api/readiness";
+import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
 import {
   NOT_RECORDED,
   buildPipelineNodes,
@@ -118,6 +121,7 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
     excludedCount: status.evidence_summary?.excluded?.length,
   });
   const summary = buildPipelineSummary(status, stages?.compile?.entities);
+  const classification = classifyReconstructionState(status);
   const duration = formatDuration(jobDurationSeconds(job ?? null));
   const toneColor = TONE_COLOR[summary.tone];
 
@@ -225,6 +229,26 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
           ))}
         </dl>
       </section>
+      {(job?.status === "queued" || job?.status === "running" || job?.status === "failed" || status.in_progress) && (
+        <ResourcePressurePanel
+          active={job?.status === "queued" || job?.status === "running" || status.in_progress}
+          admission={job?.admission ?? status.job?.admission ?? null}
+          recoveredFrom={typeof job?.payload?.recovered_from === "string" ? job.payload.recovered_from : null}
+        />
+      )}
+      {!compact && classification.category === "resource_refused" && classification.admission && (
+        <div
+          role="alert"
+          data-testid="pipeline-admission-alert"
+          className="rounded-md border border-error/40 bg-error-subtle p-3 text-xs text-error space-y-2"
+        >
+          <div>
+            <strong>Resource refused:</strong>{" "}
+            {classification.admission.rawMessage}
+          </div>
+          <ReadinessPanel admission={classification.admission} />
+        </div>
+      )}
     </div>
   );
 }

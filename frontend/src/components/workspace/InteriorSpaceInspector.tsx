@@ -18,14 +18,14 @@ function Fact({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
-      <span className="text-[11px] text-fg-muted">{label}</span>
+      <span className="text-[11px] text-fg-subtle">{label}</span>
       <span className="text-[11px] font-mono text-fg text-right">
         {value === null ? (
           <span className="text-fg-subtle">not measured</span>
         ) : (
           <>
             {Number.isInteger(value) ? value : value.toFixed(2)}
-            {unit && <span className="text-fg-muted"> {unit}</span>}
+            {unit && <span className="text-fg-subtle"> {unit}</span>}
             {provenance && (
               <span className="text-fg-subtle text-[10px] ml-1">{provenance}</span>
             )}
@@ -54,7 +54,7 @@ function IdList({
 }) {
   return (
     <div className="py-1.5">
-      <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
+      <div className="text-[10px] uppercase tracking-wider text-fg-subtle mb-1">
         {label} ({items.length})
       </div>
       {items.length === 0 ? (
@@ -101,12 +101,12 @@ export default function InteriorSpaceInspector({
     <div className="space-y-3" data-testid="interior-space-inspector">
       <header>
         <h3 className="text-sm font-semibold text-fg">{space.name}</h3>
-        <p className="text-[11px] font-mono text-fg-muted mt-0.5">
+        <p className="text-[11px] font-mono text-fg-subtle mt-0.5">
           {KIND_LABELS[space.kind]} &middot; {space.rawType} &middot; {space.id}
         </p>
       </header>
 
-      <div className="rounded border border-[var(--border)] divide-y divide-[var(--border)] px-2.5 py-1">
+      <div className="rounded border border-line divide-y divide-line-subtle px-2.5 py-1">
         {isCorridor ? (
           <>
             <Fact label="Length" value={length} unit="m" provenance={dimU?.provenance} />
@@ -130,8 +130,8 @@ export default function InteriorSpaceInspector({
       </div>
 
       {space.bounds && (
-        <div className="rounded border border-[var(--border)] px-2.5 py-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
+        <div className="rounded border border-line px-2.5 py-1.5">
+          <div className="text-[10px] uppercase tracking-wider text-fg-subtle mb-1">
             Bounding geometry
           </div>
           <div className="text-[11px] font-mono text-fg">
@@ -147,7 +147,7 @@ export default function InteriorSpaceInspector({
         </div>
       )}
 
-      <div className="divide-y divide-[var(--border)]">
+      <div className="divide-y divide-line-subtle">
         <IdList
           label="Connected rooms"
           items={space.connectedRooms}
@@ -165,8 +165,8 @@ export default function InteriorSpaceInspector({
         />
       </div>
 
-      <div className="pt-2 border-t border-[var(--border)]">
-        <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-1">
+      <div className="pt-2 border-t border-line">
+        <div className="text-[10px] uppercase tracking-wider text-fg-subtle mb-1">
           Contained elements ({space.containsElements.length})
         </div>
         {space.containsElements.length === 0 ? (
@@ -190,7 +190,7 @@ export default function InteriorSpaceInspector({
         )}
       </div>
 
-      <div className="pt-2 border-t border-[var(--border)] text-[10px] text-fg-subtle leading-relaxed">
+      <div className="pt-2 border-t border-line text-[10px] text-fg-subtle leading-relaxed">
         {space.observationCount} observation(s), {space.relationshipCount}{" "}
         relationship(s) recorded on this entity.
       </div>

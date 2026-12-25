@@ -10,16 +10,18 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import logging
 import os
 import tempfile
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import event, or_, select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.models import (
@@ -30,32 +32,38 @@ from apps.api.models import (
     JobLog,
     Session,
     World,
-    WorldVersion,
     new_id,
     utcnow,
 )
 from engine.pipeline import world_delta
 from engine.pipeline.dense_gate import dense_auto_enabled
-from reconstruction.colmap_session import ColmapSession
-from engine.pipeline.single_image_furniture import maskrcnn_furniture_detector, unload_furniture_model
-from engine.pipeline.open_vocab_furniture import combined_furniture_detector, unload_open_vocab_furniture
-from engine.pipeline.single_image_layout import make_layout_analyzer
+from engine.pipeline.open_vocab_furniture import (
+    attach_furniture_fits,
+    combined_furniture_detector,
+    unload_open_vocab_furniture,
+)
 from engine.pipeline.progressive import (
     EvidenceInput,
     InsufficientEvidence,
     run_progressive,
 )
+from engine.pipeline.single_image_furniture import (
+    maskrcnn_furniture_detector,
+    unload_furniture_model,
+)
+from engine.pipeline.single_image_layout import make_layout_analyzer
 from evidence.image_check import ImageFacts, inspect_image
 from evidence.session import EvidenceItem, EvidenceKind
+from reconstruction.colmap_session import ColmapSession
 from reconstruction.proc import (
     discard_job,
+    get_dead_worker_jobs,
+    is_worker_alive,  # used by queue_diagnostics (apps.api must not import reconstruction there)
+    recover_orphaned_jobs,
+    register_worker,
     set_current_job,
     terminate_job_procs,
-    recover_orphaned_jobs,
-    is_worker_alive,
-    register_worker,
     unregister_worker,
-    get_dead_worker_jobs,
 )
 
 log = logging.getLogger("reality.api.jobs")
@@ -467,6 +475,9 @@ def enqueue_job(
     return job
 
 
+from engine.pipeline.facade import (  # noqa: E402
+    capture_readiness,  # noqa: E402  (module re-exported by the facade: apps.api must not import reconstruction)
+)
 from reconstruction.scene_identity import capture_quality  # noqa: E402
 
 
@@ -557,6 +568,15 @@ async def _run_process_evidence(db: AsyncSession, job: Job) -> str:
     return "succeeded"
 
 
+def _may_be_same_place(group, primary, grouping) -> bool:
+    """True if a link between the groups falls short of proof but beats every wrong pair measured (at most
+    ``uncertain_inliers``, SCENE_IDENTITY.md). Such photographs are left to COLMAP's own verification."""
+    limits = grouping.thresholds
+    return any(e["inliers"] > limits.uncertain_inliers and e["inlier_ratio"] >= limits.min_inlier_ratio
+               and ((e["a"] in group.members and e["b"] in primary.members)
+                    or (e["b"] in group.members and e["a"] in primary.members)) for e in grouping.uncertain_links)
+
+
 def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     """Group this world's photographs by verified correspondence (reconstruction.scene_identity).
 
@@ -566,7 +586,7 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     cannot run (no OpenCV, unreadable image) that is recorded as ``state: unavailable`` and nothing is excluded.
     """
     from apps.api import worldstore_service
-    from reconstruction.scene_identity import SceneRegistry, make_pair_verifier, group_images
+    from reconstruction.scene_identity import SceneRegistry, group_images, make_pair_verifier
 
     verifier = None
     try:
@@ -580,18 +600,21 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
         primary = next((g for g in groups if last and g.group_id == last["group_id"]), groups[0] if groups else None)
         excluded = {m: (f"belongs to a different scene group ({g.group_id}); no verified correspondence links it "
                         f"to this world's scene ({primary.group_id})")
-                    for g in groups if g is not primary for m in g.members}
+                    for g in groups if g is not primary and not _may_be_same_place(g, primary, grouping)
+                    for m in g.members}
         return {"state": "ok", "primary_group_id": primary.group_id if primary else None,
                 "groups": [{"group_id": g.group_id, "members": g.members} for g in groups],
                 "unlinked": grouping.unlinked, "uncertain_links": grouping.uncertain_links,
                 "declared_conflicts": grouping.declared_conflicts, "verified_pairs": grouping.verified_pairs,
+                "matcher_name": getattr(verifier, "matcher_name", None),
                 "excluded": excluded}
     except Exception as exc:  # noqa: BLE001 -- the gate is advisory infrastructure; its failure is recorded, not hidden
         log.warning("scene gate unavailable for world %s: %s", world_id, exc)
-        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {}}
+        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {},
+                "matcher_name": getattr(verifier, "matcher_name", None)}
     finally:
-        # The LightGlue/ALIKED verifier holds model weights + cached descriptors on the GPU; COLMAP starts next and
-        # needs that VRAM. Drop the reference and release the allocator cache on success AND failure.
+        # COLMAP starts next and needs the VRAM: drop the verifier and release the allocator cache on success AND
+        # failure, whatever ran on the GPU before this stage.
         verifier = None
         _release_gpu_after_stage()
 
@@ -651,16 +674,88 @@ class DurableJobCheckpointStore:
 _RecordOnlyStore = DurableJobCheckpointStore
 
 
+def _make_abandoned_aw(
+    loop: asyncio.AbstractEventLoop,
+    abandoned: threading.Event,
+    aw_lock: threading.Lock,
+    inflight_futures: set,
+    get_stage_cancelled: Callable[[], threading.Event | None] = lambda: None,
+):
+    """Build a thread-safe `aw(coro)` bridge from the stage worker thread to `loop`.
+
+    Holding `aw_lock` across the abandonment check and `run_coroutine_threadsafe` submission
+    plus re-checking on `loop` before awaiting `coro` closes the race where abandonment occurs
+    between the check and scheduling onto `loop`.
+    """
+
+    def _is_abandoned() -> bool:
+        if abandoned.is_set():
+            return True
+        ev = get_stage_cancelled()
+        return ev is not None and ev.is_set()
+
+    def _close_if_unstarted(coro) -> None:
+        try:
+            if inspect.getcoroutinestate(coro) == inspect.CORO_CREATED:
+                coro.close()
+        except Exception:  # noqa: BLE001 -- best-effort cleanup for unawaited coroutine
+            pass
+
+    def aw(coro):
+        """Await a coroutine on the job's event loop from the stage worker thread."""
+
+        async def _run_guarded():
+            if _is_abandoned():
+                _close_if_unstarted(coro)
+                raise RuntimeError("job handler abandoned; stage thread stopped")
+            return await coro
+
+        with aw_lock:
+            if _is_abandoned():
+                _close_if_unstarted(coro)
+                raise RuntimeError("job handler abandoned; stage thread stopped")
+            try:
+                fut = asyncio.run_coroutine_threadsafe(_run_guarded(), loop)
+            except BaseException:
+                _close_if_unstarted(coro)
+                raise
+            inflight_futures.add(fut)
+        try:
+            return fut.result()
+        finally:
+            with aw_lock:
+                inflight_futures.discard(fut)
+            _close_if_unstarted(coro)
+
+    return aw
+
+
 async def _run_reconstruct_session(db: AsyncSession, job: Job) -> str:
     """Wrapper that owns the world's persistent COLMAP session lifecycle: whatever happens
     inside, an exception leaves the COMMITTED COLMAP state untouched (staging is discarded),
     so a failed or rejected run can never poison the next incremental registration."""
-    holder: dict = {"abandoned": threading.Event()}
+    holder: dict = {
+        "abandoned": threading.Event(),
+        "aw_lock": threading.Lock(),
+        "inflight_futures": set(),
+    }
     try:
         return await _run_reconstruct_session_inner(db, job, holder)
     except BaseException:
         # a timed-out/cancelled handler leaves its stage thread running; stop it touching the session again
-        holder["abandoned"].set()
+        with holder["aw_lock"]:
+            holder["abandoned"].set()
+            pending = list(holder["inflight_futures"])
+        if pending:
+            loop = asyncio.get_running_loop()
+            wrapped = [asyncio.wrap_future(f, loop=loop) for f in pending]
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*wrapped, return_exceptions=True),
+                    timeout=5.0,
+                )
+            except BaseException:  # noqa: BLE001 -- best-effort drain; never mask the original exception
+                pass
         session = holder.get("session")
         if session is not None:
             session.discard()
@@ -683,13 +778,35 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
 
     loop = asyncio.get_running_loop()
     abandoned = holder.setdefault("abandoned", threading.Event())
+    aw_lock = holder.setdefault("aw_lock", threading.Lock())
+    inflight_futures = holder.setdefault("inflight_futures", set())
+    aw = _make_abandoned_aw(
+        loop,
+        abandoned,
+        aw_lock,
+        inflight_futures,
+        get_stage_cancelled=lambda: holder.get("stage_cancelled"),
+    )
 
-    def aw(coro):
-        """Await a coroutine on the job's event loop from the stage worker thread."""
-        if abandoned.is_set():  # the handler was cancelled or timed out: never touch the session again
-            coro.close()
-            raise RuntimeError("job handler abandoned; stage thread stopped")
-        return asyncio.run_coroutine_threadsafe(coro, loop).result()
+    def aw_commit_job_fields(
+        *,
+        stage: str | None = None,
+        heartbeat: bool = False,
+        payload: dict | None = None,
+        admission: dict | None = None,
+    ) -> None:
+        async def _apply_and_commit():
+            if stage is not None:
+                job.stage = stage
+            if heartbeat:
+                job.heartbeat_at = utcnow()
+            if payload is not None:
+                job.payload = payload
+            if admission is not None:
+                job.payload = {**(job.payload or {}), "admission": admission}
+            await db.commit()
+
+        aw(_apply_and_commit())
 
     def _inline(fn, *args):
         # was `await asyncio.to_thread(fn, *args)`; the segments already run inside the stage worker thread
@@ -722,6 +839,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     prior_ids = None
     prog = None
     resolved = None
+    readiness_pre = None
     run_inputs = None
     scale_ref_notes = None
     scene_excluded = None
@@ -758,9 +876,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 f"world {world.id} belongs to {world.team_id!r}"
             )
 
-        job.stage = "checking_reconstruction_backend"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="checking_reconstruction_backend", heartbeat=True)
 
         # Licence Gate (BUILD_SPEC rule 3 & RE-SEC-000001):
         # Refuse to run any model with a non-commercial or undeclared licence in the pipeline path.
@@ -780,9 +896,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             assert_production_licences_for(models_to_check)
         try:
             from engine.pipeline.vertical_slice import (
-                VerticalSliceError,
                 VerticalSliceOptions,
-                vertical_slice,
             )
             from world_ir.artifact_store import FileArtifactStore
         except Exception as exc:  # pragma: no cover - depends on optional deps
@@ -815,9 +929,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     f"Reconstruction failed: test backend {backend_spec!r} unavailable: {exc}"
                 ) from exc
 
-        job.stage = "resolving_evidence"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="resolving_evidence", heartbeat=True)
         # Progressive refinement: the model is built from ALL photo evidence of
         # every session attached to this world (compile(A+B) IS the definition
         # of V2), never just the newest session's batch.
@@ -875,14 +987,12 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         return SegmentReport(warnings=([f"{n_skipped_resolve} skipped evidence item(s)"] if skipped_evidence else []))
 
     def seg_evidence_quality(ctx) -> SegmentReport:
-        nonlocal eval_inputs, items, run_inputs, scene_excluded, scene_info
+        nonlocal eval_inputs, items, readiness_pre, run_inputs, scene_excluded, scene_info
         # Validate + classify every image BEFORE any expensive stage: bytes that
         # are not images must never reach COLMAP (measured: 3 garbage "photos"
         # wedged the pipeline for >90 s), and non-photographic material is kept
         # out of observed geometry.
-        job.stage = "analyzing_evidence"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="analyzing_evidence", heartbeat=True)
         if test_backend is not None:
             # The offline deterministic-backend seam never reads pixels (its
             # placeholder "photos" are the point of the seam), so there is nothing
@@ -924,6 +1034,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         run_inputs = [ei for ei in eval_inputs if ei.item.id not in scene_excluded]
         for eid, why in scene_excluded.items():
             skipped_evidence.append({"evidence_id": eid, "reason": why})
+        # Capture readiness (CPU only, bounded): are these photographs overlapped enough to share one frame? Advisory; it never
+        # changes which photographs run. RE_CAPTURE_READINESS=0 opts out. See reconstruction/capture_readiness.py.
+        if test_backend is None and run_inputs and os.environ.get("RE_CAPTURE_READINESS") != "0":
+            from world_ir.artifact_store import FileArtifactStore as _FAS
+
+            readiness_pre = _inline(capture_readiness.for_job, [(ei.item.id, ei.path, ei.name) for ei in run_inputs],
+                                    _FAS(worldstore_service.worldstore_root() / "pipeline-artifacts"))
         return SegmentReport(warnings=(
             [f"{len(skipped_evidence) - n_skipped_resolve} evidence item(s) excluded by scene identity"]
             if len(skipped_evidence) > n_skipped_resolve else []))
@@ -931,15 +1048,19 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     def seg_reconstruct(ctx) -> SegmentReport:
         nonlocal artifact_store, baselines, basis_from_note, dimension_state_for_basis, intrinsics_record, options, prog, scale_ref_notes, world_ir
         # user-facing stage: what the engine is actually about to do
-        job.stage = ("building_rough_model" if len(items) <= 1
-                     else "refining" if prior_ids else "reconstructing")
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(
+            stage=("building_rough_model" if len(items) <= 1 else "refining" if prior_ids else "reconstructing"),
+            heartbeat=True,
+        )
         artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
         # Operator-measured distances between two of this world's photographs (POST /api/worlds/{id}/scale):
         # the ONLY source of metric scale. Without one the world stays RELATIVE -- meters are never assumed.
         from reconstruction.scale import (
-            ScaleAnchoringError, ScaleReference, basis_from_note, consolidate_references, dimension_state_for_basis,
+            ScaleAnchoringError,
+            ScaleReference,
+            basis_from_note,
+            consolidate_references,
+            dimension_state_for_basis,
         )
 
         baselines = []
@@ -997,7 +1118,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         layout_analyzer, unload_layout_models = (None, lambda: None) if test_backend is not None else make_layout_analyzer()
         # P108: the multi-view rung runs the fine stages (pose ... finalize) in-process; their results are reported to the
         # manifest after this stage. A failure inside any of them raises out of the rung, so the ladder still falls back.
-        from engine.pipeline import vertical_slice as _vs   # resolved at call time: the module attribute is the test seam
+        from engine.pipeline import (
+            vertical_slice as _vs,  # resolved at call time: the module attribute is the test seam
+        )
         from engine.pipeline.stages.ladder import Ladder
         fine: dict = {}
         try:
@@ -1008,7 +1131,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
                                         else combined_furniture_detector),
                     layout_analyzer=layout_analyzer,
-                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts, stage_sink=fine),
+                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts,
+                        stage_sink=fine,
+                        stage_admission=ctx.state.get("stage_admission"),
+                        stage_cancel=should_cancel),
                 )
             )
         finally:
@@ -1055,20 +1181,47 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             except Exception as exc:  # noqa: BLE001 -- the rebuilt world stands; the failure is visible
                 world_ir.metadata["correction_carry"] = {"error": f"{type(exc).__name__}: {exc}"}
 
-        # ---- M2: measured colour + planar texture per solid room surface, from the posed photos ----
+        # ---- GM04: a furniture shape for objects whose points fit one (never fails the job; it records why not) ----
+        attach_furniture_fits(world_ir, artifact_store=artifact_store)
+
+        # ---- M2 + TX06: measured colour and photo texture for room surfaces and fitted furniture, from the posed photos ----
         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is
         # recorded on the world and never loses an otherwise valid reconstruction.
+        _depth = getattr(prog.vs_result, "metric_depth_by_id", {})     # no multi-view result -> no depth
+        _views, _views_error = [], None                                # built once, for both uses
         try:
-            from perception.materials.room_surfaces import measure_world_appearance, views_from_photos
+            from perception.materials.room_surfaces import views_from_photos
+
+            _items_by_id = {it.id: it for it in items}
+            _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id, _depth)
+        except Exception as exc:  # noqa: BLE001 -- recorded by both steps below
+            _views_error = exc
+        try:
+            from perception.materials.room_surfaces import measure_world_appearance
+
             # the compiler measures it itself when handed CompileOptions.appearance_views: do not repeat the work
             if not (world_ir.metadata.get("surface_appearance") or {}).get("available"):
-                _items_by_id = {it.id: it for it in items}
-                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id)
+                if _views_error:
+                    raise _views_error
                 measure_world_appearance(world_ir, _views, artifact_store=artifact_store,
                                          intrinsics_sources=_intr_sources, skipped=_skipped)
         except Exception as exc:  # noqa: BLE001 -- appearance is an enrichment, not a precondition for the world
             world_ir.metadata["surface_appearance"] = {"available": False,
                                                        "reason": f"{type(exc).__name__}: {exc}"}
+        try:
+            from engine.pipeline.photo_appearance import attach_mesh_appearance
+
+            if _views_error:
+                raise _views_error
+            attach_mesh_appearance(world_ir, _views, artifact_store=artifact_store)
+            if errors := (world_ir.metadata.get("furniture_appearance") or {}).get("errors"):
+                log.warning("job %s: furniture appearance failed for some objects: %s", job.id, errors)
+        except Exception as exc:  # noqa: BLE001 -- same: never fails the job
+            log.warning("job %s: furniture appearance failed: %s: %s", job.id, type(exc).__name__, exc)
+            world_ir.metadata["furniture_appearance"] = {"available": False,
+                                                         "reason": f"{type(exc).__name__}: {exc}"}
+        _depth.clear()                                  # per-photo maps are large: release them with the measurement
+        _views = _views_error = None
 
         # Provenance + determinism record: stamp every reconstructed entity
         # with the session, backend, and pipeline configuration it was built
@@ -1100,7 +1253,10 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # stays intact.
         _assert_reconstruction_traced(world_ir)
         # P111: architectural constraints are data, not exceptions -- an error degrades the stage, never fails it.
-        from world_ir.constraints import check_architectural_constraints, violations_to_segment_fields
+        from world_ir.constraints import (
+            check_architectural_constraints,
+            violations_to_segment_fields,
+        )
         c_warnings, c_metrics = violations_to_segment_fields(check_architectural_constraints(world_ir))
         # Room geometry coherence (duplicate walls, open loops, opening hosting, attachments, camera conflicts, topology).
         # Findings and per-check "unknown"s are recorded on the world (metadata.room_geometry_validation) BEFORE the world is
@@ -1193,15 +1349,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     Session.status == "processing")))).scalars().all():
                 other.status = "complete"
                 other.processing_completed_at = utcnow()
-            job.payload = {
-                "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
-                "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
-                "changes": ["No change: this evidence is already fully reflected in the current version."],
-                "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
-                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
-                "scene_identity": scene_info,
-            }
-            aw(db.commit())
+            aw_commit_job_fields(
+                payload={
+                    "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
+                    "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
+                    "changes": ["No change: this evidence is already fully reflected in the current version."],
+                    "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
+                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+                    "scene_identity": scene_info,
+                },
+            )
             finished_early = True  # payload and sessions are already final; the tail is skipped
             return SegmentReport()
         # Every geometry-eligible photo records THIS attempt, adopted or not: a photo
@@ -1226,22 +1383,21 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 for other in others.scalars().all():
                     other.status = "complete"
                     other.processing_completed_at = utcnow()
-            job.payload = {
-                "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
-                "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
-                "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
-                "kept_version_id": world.current_version_id, "level": prog.level,
-                "level_name": prog.level_name, "model_state": prog.model_state,
-                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
-                "scene_identity": scene_info,
-            }
-            aw(db.commit())
+            aw_commit_job_fields(
+                payload={
+                    "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
+                    "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
+                    "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
+                    "kept_version_id": world.current_version_id, "level": prog.level,
+                    "level_name": prog.level_name, "model_state": prog.model_state,
+                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+                    "scene_identity": scene_info,
+                },
+            )
             finished_early = True
             return SegmentReport(warnings=[f"candidate not adopted ({decision['verdict']}); the kept version stands"])
 
-        job.stage = "committing_version"
-        job.heartbeat_at = utcnow()
-        aw(db.commit())
+        aw_commit_job_fields(stage="committing_version", heartbeat=True)
         # Opt-in evidence-to-world stage (RE_EVIDENCE_WORLD=1): real engines -> Evidence Matrix -> canonical entities. It records
         # its facts under stages.evidence_world and NEVER changes the job's grade; only an operator cancel stops the job.
         ew_facts = None
@@ -1271,12 +1427,23 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             holder["evidence_world"] = ew_facts
             if ew_facts["status"] == "cancelled":
                 raise _JobCancelled(f"job {job.id} cancelled by operator")
+        readiness = None
+        if readiness_pre is not None:
+            _sess = holder.get("session")
+            _model = next((Path(getattr(_sess, rel)) / "sparse" / "0" for rel in ("staging", "current")
+                           if _sess is not None and (Path(getattr(_sess, rel)) / "sparse" / "0" / "images.txt").is_file()), None)
+            readiness = _inline(capture_readiness.for_job_after, readiness_pre, list(prog.registered_ids), _model, None,
+                                artifact_store)
         report = {
             "status": "SUCCESS" if (prog.level >= 2 and prog.registration_status == "success") else "PARTIAL_SUCCESS",
             "session_id": session.id,
             "images_ingested": len(items),
             "camera_model": intrinsics_record,
             "scene_identity": scene_info,
+            # payload for the UI: status ready | needs_more_photos | blocked | unknown, reason, user_message, per-image
+            # diagnosis, frame.shared_frame / frame.unregistered_ids (unregistered photographs are independent hypotheses),
+            # artifact hash. None when the check is disabled or the test backend is used.
+            "capture_readiness": readiness,
             "capture_quality": capture_quality(
                 len(items), prog.registered_ids, len(prog.points),
                 n_duplicates_dropped=sum(1 for s in skipped_evidence if "duplicate" in s.get("reason", "")),
@@ -1320,9 +1487,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                     "colmap_session": prog.stage_facts.get("colmap_session"),
                     # per-camera support and structured findings; None for the single-image fallback (no multi-view result)
                     "diagnostics": prog.stage_facts.get("reconstruction_diagnostics"),
+                    "bundle_adjustment": prog.stage_facts.get("bundle_adjustment"),
                     # what the bounded correction loop would do (recommendation only; nothing was applied to this version)
                     "correction_plan": prog.stage_facts.get("correction_plan"),
                 },
+                **({"capture_readiness": capture_readiness.stage_entry(readiness)} if readiness else {}),
                 "scale": {"state": prog.scale_state, "meters_per_unit": prog.meters_per_unit,
                           "references": [{"evidence_id_a": b.evidence_id_a, "evidence_id_b": b.evidence_id_b,
                                           "distance_m": b.distance_m, "method": b.method} for b in baselines],
@@ -1388,7 +1557,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 f"adopted version '{version_row.id}' failed read-back verification: {reasons}"
             )
 
-        if holder.get("evidence_world"):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
+        if holder.get("evidence_world") and not (abandoned.is_set() or ctx.cancelled):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
             try:
                 _evw.record_committed_version(world.team_id, world.id, job.id, version_row.id)
             except Exception as exc:  # noqa: BLE001 -- bookkeeping only: without it the evidence world simply cannot be proposed to HEAD
@@ -1397,7 +1566,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # The version is adopted AND reads back cleanly: only now does this run's COLMAP state become
         # the base for the next incremental registration. A failure to persist it is not a job
         # failure (the next run simply falls back to a full reconstruction).
-        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id"):
+        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id") and not (abandoned.is_set() or ctx.cancelled):
             try:
                 _inline(
                     _commit_scene_result, world.id, scene_info,
@@ -1433,9 +1602,14 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     # (a coroutine scheduled back on this loop) and DbCheckpointStore is only ever called from that thread.
     from apps.api.db import get_sessionmaker
     from apps.api.stage_checkpoints import DbCheckpointStore
+    from engine.hardware.admission import StageAdmission, build_workload_needs, fine_stage_needs
     from engine.pipeline.stages.base import StageContext
-    from engine.hardware.admission import StageAdmission
-    from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
+    from engine.pipeline.stages.registry import (
+        PIPELINE_VERSION,
+        PROFILE_NAME,
+        SPATIAL_PROFILE_NAME,
+        build_stages,
+    )
     from engine.pipeline.stages.runner import StageCancelled, run_stages
 
     pipeline_profile = (
@@ -1461,6 +1635,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             ),
         },
     )
+    holder["stage_cancelled"] = ctx.cancel
     ended = [0]
 
     cancel_before = {"evidence_resolve", "evidence_quality", "reconstruct", "compile_validate"}
@@ -1475,26 +1650,105 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         aw(db.refresh(job, attribute_names=["cancel_requested"]))
         return bool(job.cancel_requested)
 
+    quality_profile = (job.payload or {}).get("quality_profile") if isinstance(job.payload, dict) else None
+    init_needs, init_basis = build_workload_needs(photo_count=None, quality_profile=quality_profile)
+    admission = StageAdmission.from_env(needs=init_needs, basis_by_stage=init_basis)
+
+    def _vram_scope(source: str | None) -> str:
+        return "whole_device" if source in ("torch", "nvidia-smi") else "unavailable"
+
+    def _on_defer(stage_name: str, problems: list[str], waited_s: float, snap) -> None:
+        if admission is None:
+            return
+        need = admission.needs.get(stage_name)
+        aw_commit_job_fields(
+            stage=f"deferred_memory:{stage_name}",
+            heartbeat=True,
+            admission={
+                "state": "deferred",
+                "stage": stage_name,
+                "reason": "; ".join(problems),
+                "waited_s": round(waited_s, 1),
+                "need_ram_mb": need.ram_mb if need else None,
+                "need_vram_mb": need.vram_mb if need else None,
+                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap.avail_ram_mb is not None else None,
+                "free_vram_mb": round(snap.free_vram_mb, 1) if snap.free_vram_mb is not None else None,
+                "vram_source": snap.vram_source,
+                "vram_scope": _vram_scope(snap.vram_source),
+                "basis": admission.basis_by_stage.get(stage_name),
+            },
+        )
+
+    def _on_admit(adm) -> None:
+        if admission is None:
+            return
+        snap = adm.snapshot
+        need = admission.needs.get(adm.stage)
+        if adm.decision == "fail":
+            state = "refused"
+        elif adm.waited_s > 0 or (job.payload or {}).get("admission", {}).get("state") == "deferred":
+            state = "admitted"
+        else:
+            return
+        aw_commit_job_fields(
+            heartbeat=True,
+            admission={
+                "state": state,
+                "stage": adm.stage,
+                "reason": adm.reason,
+                "waited_s": round(adm.waited_s, 1),
+                "need_ram_mb": need.ram_mb if need else None,
+                "need_vram_mb": need.vram_mb if need else None,
+                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap and snap.avail_ram_mb is not None else None,
+                "free_vram_mb": round(snap.free_vram_mb, 1) if snap and snap.free_vram_mb is not None else None,
+                "vram_source": snap.vram_source if snap else "unknown",
+                "vram_scope": _vram_scope(snap.vram_source if snap else None),
+                "basis": admission.basis_by_stage.get(adm.stage),
+            },
+        )
+
+    def _on_stage_end(r) -> None:
+        ended.__setitem__(0, ended[0] + 1)
+        if admission is not None and r.name == "evidence_resolve" and resolved is not None:
+            updated_needs, updated_basis = build_workload_needs(
+                photo_count=len(resolved),
+                quality_profile=quality_profile,
+            )
+            admission.needs = updated_needs
+            admission.basis_by_stage = updated_basis
+
     def drive():
+        admission = StageAdmission.from_env()  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+        # The rung's fine stages run INSIDE `reconstruct`, so they are admitted
+        # there over their own measured needs (fine_stage_needs); the top-level
+        # report stages of the same names do no work. One policy, two need maps.
+        ctx.state["stage_admission"] = admission.for_needs(fine_stage_needs()) if admission is not None else None
         return run_stages(
             stages, ctx,
             checkpoints=DurableJobCheckpointStore(
                 DbCheckpointStore(get_sessionmaker(), job.team_id, loop=loop,
                                   versions={s.name: s.version for s in specs}),
                 abandoned),
-            should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
+            should_cancel=should_cancel, on_end=_on_stage_end,
+            on_defer=_on_defer, on_admit=_on_admit,
             pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
             stage_timeouts=_stage_timeouts(),
-            admission=StageAdmission.from_env(),  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+            admission=admission,  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
         )
 
     try:
         manifest = await asyncio.to_thread(drive)
     except StageCancelled:
         raise _JobCancelled(f"job {job.id} cancelled by operator") from None
-    if any(r.status == "failed" for r in manifest.stages):
+    required = {s.name: s.required for s in specs}
+    fatal = [r for r in manifest.stages if r.status == "failed" and required.get(r.name, True)]
+    if fatal:
         # the ORIGINAL exception (type, message, failure_kind, retryable) drives process_next_job's grading
-        raise ctx.state.get("stage_exc") or RuntimeError(next(r.error for r in manifest.stages if r.status == "failed"))
+        raise ctx.state.get("stage_exc") or RuntimeError(fatal[0].error or f"required stage {fatal[0].name!r} failed")
+    # A failed OPTIONAL stage never aborts an adopted, verified reconstruction: the rung can
+    # continue without a fine stage refused by memory admission, and a failed spatial/global
+    # pass is documented to grade the job PARTIAL, never FAILED. manifest.grade() is the one
+    # grading rule; the failure reasons are kept below.
     if finished_early:  # unchanged / not-adopted: the segment already wrote the payload and sessions
         return manifest.grade(specs)
 
@@ -1517,6 +1771,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     if skipped_evidence:
         degraded.append(f"{len(skipped_evidence)} skipped evidence item(s)")
     degraded.extend(_stage_facts_degraded(prog.stage_facts))
+    degraded.extend(f"optional stage {r.name} failed: {r.error or 'no error recorded'}" for r in manifest.stages
+                    if r.status == "failed" and not required.get(r.name, True))
     if colmap_commit_fault:
         degraded.append(f"COLMAP state not persisted ({colmap_commit_fault}); the next run rebuilds from the evidence")
     degraded.extend(f"changed with uncertainty: {u}" for u in decision["uncertainties"])
@@ -1524,6 +1780,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         degraded.append(f"validation warning: {warning}")
     # manifest.grade() is the one grading rule; `degraded` only supplies the reasons recorded on the payload
     outcome = manifest.grade(specs)
+
+    # Resource admission is part of the outcome's audit trail. Refusals already
+    # failed the job above; degradations grade PARTIAL; record-mode notes are
+    # kept for diagnostics. The measured reason is carried verbatim -- it is
+    # never rewritten into a success claim.
+    resource_admission = {
+        name: {k: v for k, v in entry.items() if v is not None}
+        for name, entry in (ctx.state.get("admission") or {}).items()
+        if entry.get("decision") != "admit"
+    }
 
     # The completed reconstruction is a real product event: link it into
     # the application model (session complete + attached world), carry
@@ -1562,6 +1828,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "model_state": prog.model_state,
         "outcome": outcome,
         "degraded": degraded,
+        "resource_admission": resource_admission,
         "validated": True,
         "adopted": True,
         "verdict": decision["verdict"],
@@ -1915,7 +2182,6 @@ async def reap_stale_jobs(db: AsyncSession) -> int:
     if max_attempts reached), ensuring zero lost jobs on worker crash/restart.
     """
     from datetime import timedelta
-    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
 
     cutoff = utcnow() - timedelta(seconds=_stale_after_seconds())
     stale = [tuple(r) for r in (await db.execute(
@@ -1943,6 +2209,13 @@ async def reap_stale_jobs(db: AsyncSession) -> int:
                     reaped += 1
             # Process cleanup is independent of who won the row: the dead worker's children are orphans either way.
             await recover_orphaned_jobs(db, dead_id)
+            # A dead worker cannot release its memory claims: recover them with the job,
+            # or every later admission in this process would keep paying for them.
+            from engine.hardware.reservations import global_reservation_book
+
+            released = global_reservation_book().release_owner(f"{dead_id}:")
+            if released:
+                log.warning("Released %d stale resource reservation(s) for recovered job %s", released, dead_id)
     return reaped
 
 
@@ -1963,9 +2236,12 @@ async def _cas_recover(db: AsyncSession, seen: tuple, why: str, *extra_where) ->
         entry = ("recovered", "WARNING",
                  f"Worker shut down mid-job (attempt {seen_attempts}/{max_attempts}); requeued" if why == "shutdown"
                  else f"Recovered stale job from crashed worker (attempt {seen_attempts}/{max_attempts}); requeued")
-    fixed = _withdrawn_payload((await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none(), values["status"])
+    cur_payload = (await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none()
+    fixed = _withdrawn_payload(cur_payload, values["status"])
     if fixed is not None:  # a dead worker's success claim must not outlive the requeue/failure that voids it
         values["payload"] = fixed
+    elif values["status"] == JOB_QUEUED:
+        values["payload"] = {**(cur_payload or {}), "recovered_from": why, "recovered_attempts": seen_attempts}
     res = await db.execute(
         update(Job).where(Job.id == seen_id, Job.status == JOB_RUNNING, Job.worker_id == seen_worker,
                           Job.attempts == seen_attempts, *extra_where)
@@ -2035,21 +2311,21 @@ async def claim_next_job(db: AsyncSession, worker_id: str | None = None) -> Job 
     return job
 
 
+async def _reset_session_for_finalization(db: AsyncSession, job: Job) -> None:
+    """Discard any uncommitted ORM mutations left by an aborted/timed-out handler and
+    reload `job` from the database before grading and finalizing."""
+    await db.rollback()
+    db.expire_all()
+    if job in db:
+        await db.refresh(job)
+
+
 async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Job | None:
     """Claim and run one queued job. Returns the job, or None if queue empty."""
     job = await claim_next_job(db, worker_id=worker_id)
     if job is None:
         return None
 
-    from reconstruction.proc import (
-        discard_job,
-        set_current_job,
-        terminate_job_procs,
-        recover_orphaned_jobs,
-        is_worker_alive,
-        register_worker,
-        unregister_worker,
-    )
 
     # Register this worker for crash detection
     register_worker(job.id)
@@ -2080,7 +2356,7 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
             outcome = await _run_with_lease(handler(db, job), lease_lost, _job_timeout_seconds())
         except TimeoutError as exc:
             terminate_job_procs(job.id)
-            await db.refresh(job, attribute_names=["cancel_requested"])
+            await _reset_session_for_finalization(db, job)
             if job.cancel_requested:
                 # Timeout and cancel raced: the operator's explicit
                 # cancel wins over the timeout failure.
@@ -2129,6 +2405,11 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
             await asyncio.shield(_release_interrupted(seen))
         except BaseException:  # noqa: BLE001 -- the reaper recovers it from the stale heartbeat if this write cannot land
             log.warning("job %s: could not hand the job back on shutdown; the reaper will recover it", job_id, exc_info=True)
+        try:
+            await db.rollback()
+            db.expire_all()
+        except BaseException:  # noqa: BLE001
+            pass
         set_current_job(None)
         unregister_worker(job_id)
         discard_job(job_id)
@@ -2139,10 +2420,12 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         log.warning("job %s: %s; abandoning this attempt without writing state", job_id, exc)
         terminate_job_procs(job_id)
         await db.rollback()
+        db.expire_all()
         abandoned = True
     except _JobCancelled as exc:
         log.warning("job %s cancelled: %s", job.id, exc)
         terminate_job_procs(job.id)
+        await _reset_session_for_finalization(db, job)
         job.status = JOB_CANCELLED
         job.error = f"cancelled by operator: {exc}"
         job.completed_at = utcnow()
@@ -2158,8 +2441,12 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         )
     except Exception as exc:
         log.exception("job %s failed", job.id)
-        import traceback
 
+        terminate_job_procs(job.id)
+        try:
+            await _reset_session_for_finalization(db, job)
+        except Exception:
+            log.warning("job %s: could not reset session before failure grading", job.id, exc_info=True)
         # Log full traceback internally; store safe concise message on job row (T-6.8 / T-1.3)
         job.error = f"{type(exc).__name__}: {str(exc).strip() or 'Internal processing failure'}"
         job.payload = {**(job.payload or {}), "traceback_logged": True}
@@ -2237,6 +2524,7 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         set_current_job(None)
         unregister_worker(job_id)
         discard_job(job_id)
+        db.expire_all()
     return await db.get(Job, job_id, populate_existing=True)  # the row as it stands now (not this worker's stale copy)
 
 
@@ -2274,7 +2562,6 @@ async def sweep_trash(db: AsyncSession) -> int:
 async def worker_loop(poll_seconds: float = 1.0) -> None:
     """Background worker. Started with the API process or standalone worker daemon."""
     from apps.api.db import get_sessionmaker
-    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
 
     maker = get_sessionmaker()
     # A previous process may have died mid-job: reap once at startup so

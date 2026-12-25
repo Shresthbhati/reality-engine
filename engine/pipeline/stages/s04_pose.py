@@ -7,6 +7,7 @@ VerticalSliceError, which the runner records as ``failed``; a partial registrati
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
@@ -57,9 +58,11 @@ class Pose:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_pose
 
+        ctx.check_cancel()  # before COLMAP / registration
         started = datetime.now(timezone.utc)
         lap = ctx.state.get("lap", _no_lap)   # the ladder driver supplies the per-stage timing hook (stage_timings_s)
         pose = run_pose(ctx.state["evidence_items"], ctx.state["vertical_slice_options"], lap=lap, lap_validation=lap)
+        ctx.check_cancel()  # abandoned during the backend run: do not publish the pose or adopt intrinsics
         ctx.state["pose"] = pose
         result = pose.result
         adopted = adopt_solved_intrinsics(ctx, pose)
@@ -72,7 +75,7 @@ class Pose:
                             f"{len(pose.evidence_items)} cameras registered")
         return StageResult(
             name=self.spec.name, status="degraded" if warnings else "succeeded", inputs_hash="",
-            outputs={"intrinsics_adopted": adopted} if adopted else {},
+            outputs={"intrinsics_adopted": json.dumps(adopted, sort_keys=True)} if adopted else {},
             metrics={"cameras_registered": float(len(result.camera_poses)),
                      "cameras_input": float(len(pose.evidence_items)), "points": float(len(result.points))},
             warnings=warnings, error=None, started_at=started, ended_at=datetime.now(timezone.utc),

@@ -63,7 +63,7 @@ export interface ShellTexture {
 type RawPart = Omit<ShellPart, "confidence" | "provenance" | "confidenceState" | "texture">;
 
 /** The only thing the viewer modes may differ in. Geometry (ids, positions, indices) is identical. */
-export type ShellRenderMode = "solid" | "wireframe" | "both" | "confidence";
+export type ShellRenderMode = "solid" | "clay" | "xray" | "wireframe" | "both" | "confidence";
 
 type V3 = [number, number, number];
 type Props = Record<string, unknown>;
@@ -221,10 +221,74 @@ function windowsOnEdge(
 
 interface SlabOpening { entityId: string; kind: string; offset: number; width: number; sill: number; height: number }
 
+/** A curved wall: the room face is an arc; offsets `s` run along it, `t` outwards through the thickness. */
+export interface CurvedWall {
+  length: number;
+  at(s: number, t: number, v: number): V3;
+  /** offsets from s0 to s1 in short straight pieces, 5 mm chord error like the backend's `_arc_pieces` */
+  steps(s0: number, s1: number): number[];
+}
+
+/** Null for a straight wall and for a broken `arc` record, which is then drawn straight. */
+export function curvedWall(ws: unknown): CurvedWall | null {
+  const slab = (ws ?? {}) as Props;
+  const arc = (slab.arc ?? {}) as Props;
+  const r = numberOr(arc.radius_m), start = numberOr(arc.start_angle_rad), sweep = numberOr(arc.sweep_rad);
+  const { center_xyz_m: centre, e1, e2 } = arc;
+  const { up, outward } = slab;
+  if (r === null || start === null || sweep === null || r <= 0 || !sweep) return null;
+  if (!isV3(centre) || !isV3(e1) || !isV3(e2) || !isV3(up) || !isV3(outward)) return null;
+  const radial = (angle: number): V3 => add(mul(e1, Math.cos(angle)), mul(e2, Math.sin(angle)));
+  const side = dot(outward, radial(start + sweep / 2)) < 0 ? -1 : 1; // thickness away from the centre, or towards it
+  const length = r * Math.abs(sweep);
+  const piece = r * 2 * Math.acos(1 - Math.min(0.005 / r, 1));
+  return {
+    length,
+    at: (s, t, v) => add(add(centre, mul(radial(start + Math.sign(sweep) * (s / r)), r + side * t)), mul(up, v)),
+    steps: (s0, s1) => {
+      const n = Math.max(1, Math.ceil((s1 - s0) / piece));
+      const even = Array.from({ length: n + 1 }, (_, k) => s0 + ((s1 - s0) * k) / n);
+      // a 1 mm sliver at each end gives the end normal the true radius, so two pieces of one wall meet without a band
+      return s1 - s0 > 0.004 ? [s0, s0 + 0.001, ...even.slice(1, -1), s1 - 0.001, s1] : even;
+    },
+  };
+}
+
+/** A sheet between two rows of points, wound so that it faces `toward`. Its own vertices: its edges stay sharp. */
+function addSheet(positions: number[], indices: number[], a: V3[], b: V3[], toward: V3) {
+  const base = positions.length / 3, n = a.length;
+  positions.push(...a.flat(), ...b.flat());
+  const flip = dot(cross(sub(a[1], a[0]), sub(b[0], a[0])), toward) < 0;
+  for (let i = 0; i + 1 < n; i++) {
+    for (const [x, y, z] of [[i, i + 1, n + i + 1], [i, n + i + 1, n + i]]) indices.push(base + x, base + (flip ? z : y), base + (flip ? y : z));
+  }
+}
+
+/** One wall piece bent along the arc: room face, far face, top, bottom and both ends. */
+function arcBox(id: string, entityId: string, wall: CurvedWall, s0: number, s1: number, v0: number, v1: number, T: number,
+  color: Resolved): RawPart {
+  const steps = wall.steps(s0, s1);
+  const row = (t: number, v: number) => steps.map((s) => wall.at(s, t, v));
+  const [a, b, c, d] = [row(0, v0), row(0, v1), row(T, v0), row(T, v1)];
+  const mid = Math.floor(steps.length / 2);
+  const out = sub(wall.at(steps[mid], T, 0), wall.at(steps[mid], 0, 0));
+  const up = sub(b[0], a[0]);
+  const positions: number[] = [], indices: number[] = [];
+  addSheet(positions, indices, a, b, mul(out, -1));
+  addSheet(positions, indices, c, d, out);
+  addSheet(positions, indices, b, d, up);
+  addSheet(positions, indices, a, c, mul(up, -1));
+  const last = steps.length - 1;
+  addSheet(positions, indices, [a[0], b[0]], [c[0], d[0]], sub(a[0], a[1]));
+  addSheet(positions, indices, [a[last], b[last]], [c[last], d[last]], sub(a[last], a[last - 1]));
+  return { id, kind: "wall", entityId, positions, indices, color: color.color, colorMeasured: color.measured, opacity: 1 };
+}
+
 interface Slab {
   entity: { id: string; custom_properties?: Props };
   start: V3; dir: V3; out: V3; up: V3; length: number; height: number; thickness: number;
   openings: SlabOpening[];
+  curve: CurvedWall | null;
 }
 
 function numberOr(v: unknown): number | null { return typeof v === "number" && Number.isFinite(v) ? v : null; }
@@ -240,7 +304,10 @@ function slabOf(e: { id: string; type?: string; custom_properties?: Props }): Sl
     if (offset === null || width === null || sill === null || h === null) continue;
     openings.push({ entityId: String(o.entity_id ?? ""), kind: String(o.kind ?? "opening"), offset, width, sill, height: h });
   }
-  return { entity: e, start: ws.start_xyz_m, dir: ws.direction, out: ws.outward, up: ws.up, length, height, thickness, openings };
+  const curve = curvedWall(ws);
+  // a broken arc is drawn straight: its `length_m` is measured along the curve, so span start to end instead
+  const span = curve ? curve.length : ws.arc && isV3(ws.end_xyz_m) ? len(sub(ws.end_xyz_m, ws.start_xyz_m)) : length;
+  return { entity: e, start: ws.start_xyz_m, dir: ws.direction, out: ws.outward, up: ws.up, length: span, height, thickness, openings, curve };
 }
 
 /** Axis-aligned (s0, s1, v0, v1) boxes tiling a wall rectangle minus its rectangular openings (mirror of room_layout.wall_pieces). */
@@ -288,24 +355,36 @@ function slabParts(world: WorldIR, roomId: string, sl: Slab, fallbackColor: Reso
   const at = (s: number, t: number, v: number): V3 => add(add(add(sl.start, mul(sl.dir, s)), mul(sl.out, t)), mul(sl.up, v));
   wallPieces(sl.length, sl.height, sl.openings).forEach(([s0, s1, v0, v1], k) => {
     const T = sl.thickness;
+    if (sl.curve) {
+      parts.push(arcBox(`${id}:box${k}`, id, sl.curve, s0, s1, v0, v1, T, color));
+      return;
+    }
     parts.push(boxPart(`${id}:box${k}`, "wall", id, [at(s0, 0, v0), at(s1, 0, v0), at(s1, T, v0), at(s0, T, v0),
       at(s0, 0, v1), at(s1, 0, v1), at(s1, T, v1), at(s0, T, v1)], color, 1));
   });
   const flagged = (k: ShellKind): Resolved => ({ color: TYPE_FALLBACK[k], measured: false });
+  const sheet = (pid: string, kind: ShellKind, entityId: string, s: number, t: number, v: number, ds: number, dv: number,
+    c: Resolved, opacity: number): RawPart => {
+    const curve = sl.curve;
+    if (!curve) return rectPart(pid, kind, entityId, at(s, t, v), mul(sl.dir, ds), mul(sl.up, dv), c, opacity);
+    const steps = curve.steps(s, s + ds);
+    const positions: number[] = [], indices: number[] = [];
+    addSheet(positions, indices, steps.map((x) => curve.at(x, t, v)), steps.map((x) => curve.at(x, t, v + dv)), sl.out);
+    return { id: pid, kind, entityId, positions, indices, color: c.color, colorMeasured: c.measured, opacity };
+  };
   for (const o of sl.openings) {
-    const o0 = at(o.offset, sl.thickness / 2, o.sill);
     if (o.kind === "window") {
-      parts.push(rectPart(`${id}:glass:${o.entityId}`, "window_glass", o.entityId || id, o0, mul(sl.dir, o.width), mul(sl.up, o.height),
+      parts.push(sheet(`${id}:glass:${o.entityId}`, "window_glass", o.entityId || id, o.offset, sl.thickness / 2, o.sill, o.width, o.height,
         flagged("window_glass"), 0.35));
     }
     const t = 0.05;
-    const bars: Array<[V3, V3, V3]> = [
-      [at(o.offset, 0, o.sill + o.height - t), mul(sl.dir, o.width), mul(sl.up, t)],
-      [at(o.offset, 0, o.sill), mul(sl.dir, t), mul(sl.up, o.height)],
-      [at(o.offset + o.width - t, 0, o.sill), mul(sl.dir, t), mul(sl.up, o.height)],
+    const bars: Array<[number, number, number, number]> = [ // offset, height above floor, width, rise
+      [o.offset, o.sill + o.height - t, o.width, t],
+      [o.offset, o.sill, t, o.height],
+      [o.offset + o.width - t, o.sill, t, o.height],
     ];
-    if (o.kind !== "door") bars.push([at(o.offset, 0, o.sill), mul(sl.dir, o.width), mul(sl.up, t)]);
-    bars.forEach(([oo, du, dv], k) => parts.push(rectPart(`${id}:frame:${o.entityId}:${k}`, "window_frame", o.entityId || id, oo, du, dv,
+    if (o.kind !== "door") bars.push([o.offset, o.sill, o.width, t]);
+    bars.forEach(([s, v, ds, dv], k) => parts.push(sheet(`${id}:frame:${o.entityId}:${k}`, "window_frame", o.entityId || id, s, 0, v, ds, dv,
       flagged("window_frame"), 1)));
   }
   return parts;
@@ -595,6 +674,9 @@ function buildRawParts(world: WorldIR): RawPart[] {
 
 // ---- Material per render mode (the ONLY thing the modes change) -------------------------------------------------
 
+export const CLAY_COLOR: V3 = [201, 197, 189]; // #c9c5bd
+export const XRAY_OPACITY = 0.18;
+
 export interface PartMaterial {
   color: V3;
   /** diagonal stripe overlay */
@@ -633,10 +715,12 @@ export function isEstimated(part: ShellPart): boolean {
 }
 
 export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: ConfidencePalette = DEFAULT_CONF_PALETTE): PartMaterial {
+  // clay shows shape only: one grey, no texture, and no "not measured" stripes because no colour is claimed
+  if (mode === "clay") return { color: CLAY_COLOR, hatch: false, opacity: part.opacity, textured: false };
   if (mode !== "confidence") {
     const textured = !!part.texture;
     // a textured part is not "colour not measured": the flat colour only shows through where the atlas has no texel
-    return { color: part.color, hatch: !part.colorMeasured && !textured, opacity: part.opacity, textured };
+    return { color: part.color, hatch: !part.colorMeasured && !textured, opacity: mode === "xray" ? Math.min(part.opacity, XRAY_OPACITY) : part.opacity, textured };
   }
   if (part.evidenceState && part.evidenceState in EVIDENCE_PALETTE && part.confidenceState !== "scored") {
     const evColor = EVIDENCE_PALETTE[part.evidenceState];
@@ -651,7 +735,11 @@ export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: Confid
 
 export interface LegendItem { label: string; color: V3; hatch: boolean }
 
-export function legendFor(mode: ShellRenderMode): LegendItem[] {
+export function legendFor(mode: ShellRenderMode, hasBlocks = false, hasPhotoShapes = false): LegendItem[] {
+  // entity blocks are solid only in these two styles; `hatch: false` keeps the line in a scene without a shell
+  const block: LegendItem[] = hasBlocks && (mode === "solid" || mode === "clay")
+    ? [{ label: "Block = size known, shape not known", color: CLAY_COLOR, hatch: false }] : [];
+  if (hasPhotoShapes && mode === "solid") block.push({ label: "Photo on an estimated shape", color: CLAY_COLOR, hatch: false });
   if (mode === "confidence") {
     return [
       { label: "Observed", color: EVIDENCE_PALETTE.OBSERVED, hatch: false },
@@ -663,6 +751,40 @@ export function legendFor(mode: ShellRenderMode): LegendItem[] {
       { label: "Unknown", color: EVIDENCE_PALETTE.UNKNOWN, hatch: false },
     ];
   }
-  if (mode === "wireframe") return [];
-  return [{ label: "Striped = colour not measured (type default)", color: [200, 194, 184], hatch: true }];
+  if (mode === "wireframe" || mode === "clay") return block;
+  return [{ label: "Striped = colour not measured (type default)", color: [200, 194, 184], hatch: true }, ...block];
+}
+
+// ---- merged wall outline ---------------------------------------------------------------------------------------
+
+/**
+ * Line segments (6 numbers each) of pieces that tile one wall: a stretch drawn by two pieces is a cut between them,
+ * not an edge of the wall, so only stretches covered an odd number of times are kept.
+ * ponytail: lines are bucketed to 1 mm; a line sitting exactly on a bucket boundary would keep its cut line.
+ */
+export function outlineSegments(seg: ArrayLike<number>): number[] {
+  const lines = new Map<string, { o: V3; d: V3; ends: number[] }>();
+  for (let i = 0; i + 5 < seg.length; i += 6) {
+    const a: V3 = [seg[i], seg[i + 1], seg[i + 2]];
+    const ab = sub([seg[i + 3], seg[i + 4], seg[i + 5]], a);
+    const L = len(ab);
+    if (L < 1e-4) continue;
+    let d = mul(ab, 1 / L);
+    if ((d.find((n) => Math.abs(n) > 1e-4) ?? 0) < 0) d = mul(d, -1);
+    const o = sub(a, mul(d, dot(a, d))); // the point of the line nearest the origin
+    const key = [...o, ...d].map((n) => Math.round(n * 1000)).join();
+    const line = lines.get(key) ?? { o, d, ends: [] };
+    const t = dot(a, d);
+    line.ends.push(t, t + dot(ab, d));
+    lines.set(key, line);
+  }
+  const out: number[] = [];
+  for (const { o, d, ends } of lines.values()) {
+    // between consecutive sorted ends, the coverage is odd exactly on every other interval
+    ends.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < ends.length; i += 2) {
+      if (ends[i + 1] - ends[i] > 1e-4) out.push(...add(o, mul(d, ends[i])), ...add(o, mul(d, ends[i + 1])));
+    }
+  }
+  return out;
 }

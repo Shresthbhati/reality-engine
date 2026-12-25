@@ -6,7 +6,7 @@ const eslintConfig = [
   ...nextVitals,
   ...nextTs,
   {
-    ignores: [".next/**", "out/**", "build/**", "next-env.d.ts", "node_modules/**", "playwright-report/**", "test-results/**"],
+    ignores: [".next/**", "out/**", "build/**", "next-env.d.ts", "node_modules/**", "public/maplibre/**", "playwright-report/**", "test-results/**"],
   },
 ];
 

@@ -3,13 +3,13 @@ import { seed } from "./support";
 
 const { worldId } = seed();
 
-for (const route of ["/", "/worlds", "/evidence", `/worlds/${worldId}`]) {
+for (const route of ["/", "/worlds", "/capture", `/worlds/${worldId}`]) {
   test(`shell present on ${route.replace(worldId, "<seeded>")}`, async ({ page }) => {
     await page.goto(route);
     await expect(page.getByRole("link", { name: "Reality Engine home" })).toContainText(/reality engine/i);
 
     const rail = page.getByRole("navigation", { name: "Primary" });
-    for (const label of ["Home", "3D Studio", "Sites", "Capture", "Evidence", "Sessions"]) {
+    for (const label of ["Home", "3D Studio", "Sites", "Capture", "Deliveries"]) {
       await expect(rail.getByText(label, { exact: true })).toBeVisible();
     }
     const secondary = page.getByRole("navigation", { name: "Secondary" });

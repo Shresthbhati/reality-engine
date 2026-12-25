@@ -18,6 +18,7 @@ class Finalize:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_finalize
 
+        ctx.check_cancel()  # before the heavy call
         started = datetime.now(timezone.utc)
         s = ctx.state
         pose = s["pose"]
@@ -27,6 +28,7 @@ class Finalize:
             clock=s.get("clock", {}), lap=s.get("lap", lambda name: None),
             options=getattr(ctx, "options", None),
         )
+        ctx.check_cancel()
         s["slice_result"] = out
         return StageResult(
             name=self.spec.name, status="succeeded", inputs_hash="", outputs={},

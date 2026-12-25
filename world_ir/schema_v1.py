@@ -39,6 +39,9 @@ class GeometryType(str, Enum):
     TERRAIN = "terrain"  # Height map or terrain mesh
     VOXEL = "voxel"  # Voxel grid
     IMPLICIT = "implicit"  # Implicit surface (SDF)
+    # Additive representations (one physical entity may carry several; see world_ir/representations.py):
+    TSDF = "tsdf"  # Truncated signed-distance volume (data_uri holds the voxel payload)
+    GAUSSIAN_SPLAT = "gaussian_splat"  # 3D Gaussian splat set (appearance representation, not a surface)
     UNKNOWN = "unknown"  # Geometry present but type not determined
 
 
@@ -195,7 +198,7 @@ class Measurement:
     """
     value: float
     unit: str  # SI units only (meter, kg, second, etc.)
-    precision: float = 0.01  # Standard deviation or margin of error (legacy)
+    precision: float | None = None  # Standard deviation or margin of error (legacy); None = not measured
     timestamp: float | None = None
     provenance: Provenance = Provenance.UNKNOWN
     confidence: float | None = None
@@ -224,7 +227,7 @@ class Measurement:
         return Measurement(
             value=data["value"],
             unit=data["unit"],
-            precision=data.get("precision", 0.01),
+            precision=data.get("precision"),  # absent/null stays unknown: never a substituted 0.01
             timestamp=data.get("timestamp"),
             provenance=Provenance(data.get("provenance", Provenance.UNKNOWN.value)),
             confidence=float(data["confidence"]) if data.get("confidence") is not None else None,
@@ -367,7 +370,11 @@ class Material:
 
 @dataclass
 class Geometry:
-    """3D geometry representation."""
+    """3D geometry representation.
+
+    bounds_min / bounds_max, and the vertices and points behind data_uri, are in WORLD coordinates. Entity.transform
+    position is where the producer says the thing is (usually its centre); it is never added to them.
+    """
     id: str = field(default_factory=lambda: f"geom-{uuid4()}")
     type: GeometryType = GeometryType.UNKNOWN
     lod_level: int = 0  # Level of detail (0=coarse, higher=detail)
@@ -386,9 +393,24 @@ class Geometry:
     # without the key, and measurements are recorded facts, never
     # fabricated to make a geometry look validated.
     quality_metrics: dict | None = None
+    # Multi-representation contract (additive; omitted from dicts while empty so v1 worlds stay byte-identical).
+    # frame: coordinate frame the bounds/payload are expressed in ("" = the world's own coordinate_frame).
+    # derived_from: id of the Geometry this one was computed from (mesh from TSDF, LOD from mesh, ...), so
+    # provenance of a representation is traceable and an edit to the source can invalidate its derivatives.
+    frame: str = ""
+    derived_from: str = ""
+    # units: unit of the coordinates ("meter", "model_unit", ...; "" = not recorded).
+    # metric_status: "metric" (physically scaled), "relative" (arbitrary/SfM scale), "unknown" ("" = not recorded).
+    #   Never inferred: a producer states it, and validation refuses metric units on a non-metric status.
+    # evidence_ids: source evidence (image/scan/observation ids) the geometry was computed from.
+    # created_in_version: WorldIR.version stamp when this representation was written ("" semantic: None = unset).
+    units: str = ""
+    metric_status: str = ""
+    evidence_ids: list[str] = field(default_factory=list)
+    created_in_version: int | None = None
 
     def to_dict(self) -> dict:
-        return {
+        d: dict = {
             "id": self.id,
             "type": self.type.value,
             "lod_level": self.lod_level,
@@ -403,6 +425,19 @@ class Geometry:
             "observations": [o.to_dict() for o in self.observations],
             "quality_metrics": self.quality_metrics,
         }
+        if self.frame:
+            d["frame"] = self.frame
+        if self.derived_from:
+            d["derived_from"] = self.derived_from
+        if self.units:
+            d["units"] = self.units
+        if self.metric_status:
+            d["metric_status"] = self.metric_status
+        if self.evidence_ids:
+            d["evidence_ids"] = list(self.evidence_ids)
+        if self.created_in_version is not None:
+            d["created_in_version"] = self.created_in_version
+        return d
 
     @staticmethod
     def from_dict(data: dict) -> Geometry:
@@ -420,6 +455,12 @@ class Geometry:
             confidence=float(data["confidence"]) if data.get("confidence") is not None else None,
             observations=[Observation.from_dict(o) for o in data.get("observations", [])],
             quality_metrics=data.get("quality_metrics"),
+            frame=data.get("frame", "") or "",
+            derived_from=data.get("derived_from", "") or "",
+            units=data.get("units", "") or "",
+            metric_status=data.get("metric_status", "") or "",
+            evidence_ids=list(data.get("evidence_ids", []) or []),
+            created_in_version=data.get("created_in_version"),
         )
 
 
@@ -741,10 +782,6 @@ class Entity:
     @staticmethod
     def from_dict(data: dict) -> Entity:
         raw_state = data.get("statement_state")
-        try:
-            from .v2_extensions import ExternalReference as _ExternalReference
-        except Exception:  # pragma: no cover - defensive
-            _ExternalReference = None
         return Entity(
             id=data.get("id", f"ent-{uuid4()}"),
             type=EntityType(data.get("type", EntityType.UNKNOWN.value)),

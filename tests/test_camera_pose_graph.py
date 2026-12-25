@@ -18,10 +18,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from engine.core.camera_pose_graph import cycle_residuals
 from perception.camera_pose_graph import (
     ReferencePose,
     compare_pair_rotations,
-    cycle_residuals,
     read_colmap_text_model,
     relative_rotation,
     rotation_angle_deg,
@@ -474,3 +474,34 @@ def test_translation_baselines_are_positive_on_a_noise_free_scene():
     assert tr["direction_residual"]["max"] < 1e-6
     assert tr["scale"].startswith("gauge:")
     assert result["reference_comparison"]["centre_error_model_units"]["max"] < 1e-3
+
+
+def test_translation_solve_with_cheirality_points_does_not_crash():
+    """Regression: the cheirality loop variable shadowed the scale matrix in
+    _translation_average, so any points3d call died in lstsq with
+    'Incompatible dimensions'. The points3d path must run and report its
+    cheirality residuals."""
+    R = {n: rotation_exp(np.array([0.01 * i, 0.02 * i, 0.0])) for i, n in enumerate(["a", "b", "c", "d"])}
+    c = {"a": np.array([0., 0, 0]), "b": np.array([1., 0, 0]),
+         "c": np.array([0., 1., 0]), "d": np.array([1., 1., 1.])}
+    points3d = {n: [("p1", np.array([0.5, 0.5, 3.0]))] for n in c}
+    result = solve_pose_graph(sorted(R), _edges(R, c), points3d=points3d)
+    tr = result["translation"]
+    assert tr["cheirality"]["n_observations"] == 3  # root camera pinned: no variable, not counted
+    assert tr["cheirality"]["n_violations"] == 0
+
+
+def test_translation_extreme_baseline_spread_is_ambiguous_not_estimated():
+    """Regression (South Building measurement): direction-only scales are
+    unbounded above, so near-parallel inconsistent directions reconcile by
+    sending baselines to ~1e11 with tiny residuals and status 'estimated'.
+    A layout whose solved baseline scales span >1e6 must be reported
+    ambiguous, with the ratio named -- never as resolved centres."""
+    R, c = _scene(4, seed=263)
+    R = {**R, "far": _rand_R(999)}
+    c = {**c, "far": np.array([1e7, 0.0, 0.0])}
+    result = solve_pose_graph(sorted(R), _edges(R, c))
+    tr = result["translation"]
+    assert tr["status"] == "ambiguous"
+    assert tr["baseline_scale_ratio"] > 1e6
+    assert "ratio" in tr["reason"]

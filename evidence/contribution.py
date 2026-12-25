@@ -243,10 +243,10 @@ def analyze_contribution(
             per_image.append(ImageContribution(eid, label, verified_matches=max(best_m, later),
                                                is_new=is_new, status=status))
             continue
-        sh = shifts.get(best_key)
+        sh = shifts.get(best_key or "")
         label = "redundant" if (sh is not None and sh < REDUNDANT_MEDIAN_SHIFT) else "new_view"
         per_image.append(ImageContribution(
-            eid, label, best_partner=best_key.split("|")[0], verified_matches=best_m,
+            eid, label, best_partner=(best_key or "").split("|")[0], verified_matches=best_m,
             median_shift_fraction=sh, is_new=is_new,
             status="REDUNDANT" if label == "redundant" else "NOVEL_VIEW",
         ))

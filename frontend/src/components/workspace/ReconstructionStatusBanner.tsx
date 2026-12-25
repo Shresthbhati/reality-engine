@@ -40,13 +40,13 @@ const PRESENTATION: Record<
   },
   insufficient_evidence: {
     icon: HelpCircle,
-    border: "border-[var(--border)]",
+    border: "border-line-strong",
     bg: "bg-surface",
     text: "text-fg",
   },
   not_reconstructed: {
     icon: Clock,
-    border: "border-[var(--border)]",
+    border: "border-line",
     bg: "bg-surface",
     text: "text-fg-muted",
   },

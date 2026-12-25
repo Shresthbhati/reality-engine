@@ -85,8 +85,8 @@ def _cityjson_object_type(entity) -> str:
     return _ENTITY_TYPE_MAP.get(entity.type, "GenericCityObject")
 
 
-def _world_corners(geom, position: dict):
-    """The 8 world-space AABB corners of `geom` placed at `position`.
+def _world_corners(geom):
+    """The 8 world-space AABB corners of `geom` (bounds are world space).
 
     Degenerate axes floor to _MIN_DIMENSION_M (same rule as the Blender
     exporter); geometry with no recorded bounds returns None -- the
@@ -97,15 +97,14 @@ def _world_corners(geom, position: dict):
     dx = max(_MIN_DIMENSION_M, geom.bounds_max.x - geom.bounds_min.x)
     dy = max(_MIN_DIMENSION_M, geom.bounds_max.y - geom.bounds_min.y)
     dz = max(_MIN_DIMENSION_M, geom.bounds_max.z - geom.bounds_min.z)
-    cx, cy, cz = position["x"], position["y"], position["z"]
     corners = []
     for sx in (0.0, 1.0):
         for sy in (0.0, 1.0):
             for sz in (0.0, 1.0):
                 corners.append((
-                    cx + geom.bounds_min.x + sx * dx,
-                    cy + geom.bounds_min.y + sy * dy,
-                    cz + geom.bounds_min.z + sz * dz,
+                    geom.bounds_min.x + sx * dx,
+                    geom.bounds_min.y + sy * dy,
+                    geom.bounds_min.z + sz * dz,
                 ))
     return corners
 
@@ -134,7 +133,7 @@ def export_to_cityjson(world: "WorldIR") -> dict:
         if geom is None:
             continue  # no BOX/PLANE geometry with real bounds
 
-        corners = _world_corners(geom, entity.transform["position"])
+        corners = _world_corners(geom)
         if corners is None:
             continue  # geometry carries no real bounds
 
@@ -224,7 +223,7 @@ def export_to_cityjson_with_report(world: "WorldIR") -> tuple:
             reasons.append(
                 "no BOX/PLANE geometry with real bounds attached")
             continue
-        corners = _world_corners(geom, entity.transform["position"])
+        corners = _world_corners(geom)
         if corners is None:
             skipped.append(entity.id)
             reasons.append("geometry has no real bounds_min/bounds_max")

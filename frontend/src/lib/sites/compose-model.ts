@@ -20,6 +20,8 @@ export interface Anchor {
   lat: number;
   lon: number;
   rotation_deg: number;
+  /** left out: the server records "manual" */
+  source?: "geocoder";
 }
 
 export type MaybeAnchor = { lat: number | null; lon: number | null; rotation_deg: number | null };

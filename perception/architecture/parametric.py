@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -480,7 +480,7 @@ def _optimize_axis(
                         return float("inf")
                     return r
                 t_opt = _golden(f, -span, span)
-                tilted = _tilt(axis, direction, u2 if d is u1 else u1, t_opt, 0.0) if False else None
+                tilted = _tilt(axis, direction, u2 if direction is u1 else u1, t_opt, 0.0) if False else None
                 # (kept simple: evaluate candidate directly)
                 cand = _tilt(axis, direction, u2 if direction is u1 else u1, t_opt, 0.0)
                 try:
@@ -1102,24 +1102,25 @@ def fit_parametric_object(
         # Swapped arguments: fit_parametric_object(class_path, points)
         class_path, points_or_observations = points_or_observations, class_path
 
-    cp = (class_path or "fallback/unknown_object").lower()
+    resolved_class_path = class_path or "fallback/unknown_object"
+    cp = resolved_class_path.lower()
 
     if "table" in cp or "desk" in cp:
-        return fit_table_template(points_or_observations, class_path, bounds)
+        return fit_table_template(points_or_observations, resolved_class_path, bounds)
     elif "cabinet" in cp or "wardrobe" in cp or "shelf" in cp or "storage" in cp:
         if "media" in cp or "console" in cp:
-            return fit_media_console_template(points_or_observations, class_path, bounds)
-        return fit_cabinet_template(points_or_observations, class_path, bounds)
+            return fit_media_console_template(points_or_observations, resolved_class_path, bounds)
+        return fit_cabinet_template(points_or_observations, resolved_class_path, bounds)
     elif "sofa" in cp or "couch" in cp:
-        return fit_sofa_template(points_or_observations, class_path, bounds)
+        return fit_sofa_template(points_or_observations, resolved_class_path, bounds)
     elif "chair" in cp or "armchair" in cp or "seating" in cp:
-        return fit_chair_template(points_or_observations, class_path, bounds)
+        return fit_chair_template(points_or_observations, resolved_class_path, bounds)
     elif "bed" in cp or "sleeping" in cp:
-        return fit_bed_template(points_or_observations, class_path, bounds)
+        return fit_bed_template(points_or_observations, resolved_class_path, bounds)
     elif "tv" in cp or "monitor" in cp or "display" in cp:
-        return fit_tv_template(points_or_observations, class_path, bounds)
+        return fit_tv_template(points_or_observations, resolved_class_path, bounds)
     elif "media" in cp or "console" in cp:
-        return fit_media_console_template(points_or_observations, class_path, bounds)
+        return fit_media_console_template(points_or_observations, resolved_class_path, bounds)
     else:
         # Default box template
         pts, center, (w, d, h), yaw = _extract_points(points_or_observations, bounds)
@@ -1129,7 +1130,7 @@ def fit_parametric_object(
         rms = _compute_box_residuals(pts, b0, b1)
         return ParametricObjectFit(
             template="generic_box",
-            class_path=class_path or "fallback/unknown_object",
+            class_path=resolved_class_path,
             center=center,
             dimensions=(w, d, h),
             rotation_rad=yaw,

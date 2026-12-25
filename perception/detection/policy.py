@@ -34,6 +34,8 @@ _KEEP_ALIASES: Dict[str, Tuple[str, ...]] = {
     "desk": (),
     "cabinet": ("shelf", "bookcase", "bookshelf", "cupboard", "drawer"),
     "wardrobe": ("closet",),
+    "pc cabinet": ("computer tower", "cpu cabinet"),
+    "drawer unit": ("chest of drawer", "chest of drawers", "drawer cabinet"),
     "tv": ("television", "monitor"),
     "lamp": ("table lamp", "floor lamp"),
     "sink": (),
@@ -74,6 +76,7 @@ STRUCTURE_QUERIES: List[str] = [
     "post box", "bench", "fire hydrant", "stairs", "bridge", "metro entrance", "bus stop shelter",
     "kiosk", "tree", "sofa", "chair", "table", "bed", "desk", "cabinet", "bookcase", "tv", "lamp",
     "sink", "toilet", "bathtub", "refrigerator", "stove", "wardrobe", "curtain",
+    "pc cabinet", "drawer unit",
 ]
 TRANSIENT_QUERIES: List[str] = [
     "person", "pedestrian", "crowd", "child", "car", "taxi", "bus", "truck", "van", "motorcycle",

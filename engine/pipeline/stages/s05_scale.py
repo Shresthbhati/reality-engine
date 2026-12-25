@@ -22,11 +22,14 @@ class Scale:
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_frame, run_scale
 
+        ctx.check_cancel()  # before the heavy call
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
         sc = run_scale(pose.result, pose.evidence_items, ctx.state["vertical_slice_options"])
-        ctx.state["scale"] = sc
+        ctx.check_cancel()  # between the two heavy calls: do not start run_frame for an abandoned stage
         fr = run_frame(sc.result, ctx.state["vertical_slice_options"], sc.unit_k, sc.unit_facts, sc.scale_note)
+        ctx.check_cancel()  # all-or-nothing: scale, frame and the re-framed pose are published together or not at all
+        ctx.state["scale"] = sc
         ctx.state["frame"] = fr
         ctx.state["pose"] = dataclasses.replace(pose, result=fr.result)
         warnings = [sc.scale_error] if sc.scale_error else []

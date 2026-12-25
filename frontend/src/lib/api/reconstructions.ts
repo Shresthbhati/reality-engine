@@ -108,7 +108,7 @@ export interface WorldStatus {
   state: ReconstructionState;
   state_label: string;
   in_progress: boolean;
-  job: { id: string; status: string; stage: string | null; session_id: string; created_at: string | null } | null;
+  job: { id: string; status: string; stage: string | null; session_id: string; admission?: import("./types").JobAdmissionDto | null; created_at: string | null } | null;
   has_model: boolean;
   model: {
     version_id: string;
@@ -235,16 +235,16 @@ export function createReconstruction(
   return apiPostFiles<CreateReconstructionResult>("/api/reconstructions", "files", files, fields);
 }
 
-/** Import photos/videos already on THIS machine (POST /api/reconstructions/from-path). */
+/** Import photos or video from a local folder or file path on this machine. */
 export function createReconstructionFromPath(
-  path: string,
-  opts: { worldId?: string | null; name?: string | null } = {},
+  localPath: string,
+  opts: { worldId?: string | null; name?: string | null; evidenceClass?: string | null } = {},
 ): Promise<CreateReconstructionResult> {
-  return apiPost<CreateReconstructionResult>("/api/reconstructions/from-path", {
-    path,
-    world_id: opts.worldId ?? null,
-    name: opts.name ?? null,
-  });
+  const body: Record<string, string> = { path: localPath };
+  if (opts.worldId) body.world_id = opts.worldId;
+  if (opts.name) body.name = opts.name;
+  if (opts.evidenceClass) body.evidence_class = opts.evidenceClass;
+  return apiPost<CreateReconstructionResult>("/api/reconstructions/from-path", body, { timeoutMs: 120_000 });
 }
 
 /** Ask the engine to stop a running reconstruction (takes effect at the next stage boundary). */
@@ -294,6 +294,10 @@ export function useWorldStatus(
         setError(null);
         if (wasProgressRef.current && !next.in_progress) settledRef.current?.(next);
         wasProgressRef.current = next.in_progress;
+        const isTerminalFailure =
+          !next.in_progress &&
+          (next.state === "FAILED" || next.state === "CANCELLED" || next.state === "NEEDS_MORE_EVIDENCE");
+        if (isTerminalFailure) return;
         timer = setTimeout(load, next.in_progress ? 1500 : 8000);
       } catch (err) {
         if (cancelled) return;

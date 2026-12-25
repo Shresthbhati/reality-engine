@@ -19,65 +19,58 @@ technical configuration.
 from __future__ import annotations
 
 import dataclasses
-import numpy as np
-import os
-import shutil
 import tempfile
 import time
 import tracemalloc
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Union
+
+import numpy as np
 
 from engine.compiler.building_envelope import reconstruct_building_envelope
-from engine.core.resource_governor import (
-    GovernedExecution,
-    compute_governor_policy,
-    probe_system_resources,
-)
-from evidence.cad_importer import import_cad_floorplan_file, promote_cad_floorplan
-from perception.reasoning.physical_plausibility import validate_physical_plausibility
-from perception.style.analyzer import analyze_world_design_style
-from planning.completeness import evaluate_scene_completeness
-from perception.architecture.shared_walls import deduplicate_shared_walls
-from reconstruction.scale.georeferencing import georeference_world_from_gnss
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
     CompileOptions,
     compile_reconstruction_to_world,
 )
 from engine.core.device import select_device
+from engine.core.resource_governor import (
+    compute_governor_policy,
+)
 from evidence.importers import import_folder
 from evidence.packages import DeterministicPackageBuilder, EvidencePackage
 from evidence.session import EvidenceItem
+from perception.architecture.shared_walls import deduplicate_shared_walls
 from perception.materials.material_hypotheses import hypothesize_materials
+from perception.reasoning.physical_plausibility import validate_physical_plausibility
 from perception.spatial_reasoning import (
     SpatialInferenceResult,
     infer_spatial_relationships,
 )
+from perception.style.analyzer import analyze_world_design_style
+from planning.completeness import evaluate_scene_completeness
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
 from reconstruction.backend.interface import (
-    IReconstructionBackend,
     ReconstructionResult,
 )
-from reconstruction.batch import MemoryBudget
 from reconstruction.orchestrator import ReconstructionOrchestrator
 from reconstruction.scale import (
     MetricScaleFusionEngine,
-    ScaleAnchoringError,
     ScaleDiagnostics,
     ScaledReconstruction,
     ScaleReference,
     ScaleState,
-    anchor_metric_scale,
     unscaled,
 )
-from world_ir.artifact_store import ArtifactStore, MemoryArtifactStore
+from reconstruction.scale.georeferencing import georeference_world_from_gnss
+from world_ir.artifact_store import ArtifactStore
 from world_ir.schema_v1 import EntityType
-from worldstore.store import WorldStore
 from world_ir.validation import WorldValidationReport, validate_world_ir
 from world_ir.world_v1 import WorldIR
+from worldstore.store import WorldStore
 
 
 class PipelineMode(str, Enum):
@@ -93,16 +86,16 @@ class UniversalPipelineOptions:
     """Options for universal pipeline execution."""
     mode: PipelineMode = PipelineMode.AUTO
     session_name: str = "auto-session"
-    work_dir: Optional[Path] = None
-    scale_reference: Optional[ScaleReference] = None
+    work_dir: Path | None = None
+    scale_reference: ScaleReference | None = None
     seed: int = 42
     enable_spatial_reasoning: bool = True
     enable_materials: bool = True
     enable_fine_grained_perception: bool = True
     enable_validation_gate: bool = True
-    max_images: Optional[int] = None
-    backends: Optional[Sequence[Any]] = None
-    compile_options: Optional[CompileOptions] = None
+    max_images: int | None = None
+    backends: Sequence[Any] | None = None
+    compile_options: CompileOptions | None = None
 
 
 @dataclass
@@ -110,19 +103,19 @@ class UniversalPipelineResult:
     """Container for the output of an autonomous reconstruction run."""
     world: WorldIR
     validation_report: WorldValidationReport
-    compile_diagnostics: CompileDiagnostics
-    spatial_inference: Optional[SpatialInferenceResult] = None
-    evidence_package: Optional[EvidencePackage] = None
-    reconstruction_result: Optional[ReconstructionResult] = None
+    compile_diagnostics: CompileDiagnostics | None
+    spatial_inference: SpatialInferenceResult | None = None
+    evidence_package: EvidencePackage | None = None
+    reconstruction_result: ReconstructionResult | None = None
     telemetry: Dict[str, Any] = field(default_factory=dict)
     scale_state: ScaleState = ScaleState.RELATIVE
 
     def save_to_store(
         self,
         store_or_path: Union[WorldStore, str, Path],
-        parent: Optional[str] = None,
-        version_id: Optional[str] = None,
-        message: Optional[str] = None,
+        parent: str | None = None,
+        version_id: str | None = None,
+        message: str | None = None,
     ) -> str:
         """Persist the reconstructed world atomically into WorldStore."""
         if isinstance(store_or_path, (str, Path)):
@@ -132,7 +125,7 @@ class UniversalPipelineResult:
         stored = store.save_version(self.world, parent=parent, version_id=version_id)
         return stored.version_id
 
-    def export(self, format: str, artifact_store: Optional[ArtifactStore] = None):
+    def export(self, format: str, artifact_store: ArtifactStore | None = None):
         """Export the world to any supported format (IFC, glTF, USD, OBJ, DXF, SVG, PDF)."""
         from sdk import reality
         return reality.export(self.world, format, artifact_store=artifact_store)
@@ -142,13 +135,14 @@ class UniversalPipelineResult:
         entities = len(self.world.entities)
         rooms = sum(1 for e in self.world.entities.values() if e.type == EntityType.ROOM)
         walls = sum(1 for e in self.world.entities.values() if e.type == EntityType.WALL)
-        edges = self.spatial_inference.total_edges_created if self.spatial_inference else 0
+        edges = (f"{self.spatial_inference.total_edges_created} spatial relationships inferred"
+                 if self.spatial_inference else "spatial relationships not inferred")
         runtime = self.telemetry.get("total_runtime_s", 0.0)
         device = self.telemetry.get("device", "cpu")
         valid = self.validation_report.is_valid
         return (
             f"UniversalPipelineResult: {entities} entities ({rooms} rooms, {walls} walls), "
-            f"{edges} spatial relationships inferred. Valid={valid}. "
+            f"{edges}. Valid={valid}. "
             f"Runtime={runtime:.2f}s on {device}."
         )
 
@@ -160,7 +154,7 @@ class UniversalPipeline:
     def reconstruct(
         cls,
         media: Union[str, Path, Sequence[Union[str, Path, EvidenceItem]], EvidencePackage],
-        options: Optional[UniversalPipelineOptions] = None,
+        options: UniversalPipelineOptions | None = None,
     ) -> UniversalPipelineResult:
         """Single-call universal spatial reconstruction."""
         opts = options or UniversalPipelineOptions()
@@ -368,7 +362,7 @@ class UniversalPipeline:
         media: Union[str, Path, Sequence[Union[str, Path, EvidenceItem]], EvidencePackage],
         opts: UniversalPipelineOptions,
         work_dir: Path,
-    ) -> tuple[Optional[EvidencePackage], List[EvidenceItem]]:
+    ) -> tuple[EvidencePackage | None, List[EvidenceItem]]:
         """Ingest raw media into verified EvidenceItems and an optional EvidencePackage."""
         if isinstance(media, EvidencePackage):
             items = media.to_evidence_items()
@@ -403,7 +397,7 @@ class UniversalPipeline:
                 if opts.max_images:
                     items = items[: opts.max_images]
                 return None, items
-            
+
             # List of paths
             from evidence.importers import import_file
             for item in media:
@@ -448,7 +442,7 @@ class UniversalPipeline:
         cls,
         recon: ReconstructionResult,
         opts: UniversalPipelineOptions,
-        evidence_items: Optional[List[EvidenceItem]] = None,
+        evidence_items: List[EvidenceItem] | None = None,
     ) -> tuple[ScaledReconstruction, ScaleState]:
         """Anchor metric scale via multi-way fusion engine if evidence exists; preserve honest RELATIVE otherwise."""
         engine = MetricScaleFusionEngine(target_error_max_pct=1.5)

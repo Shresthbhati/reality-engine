@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import struct
+from datetime import timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -146,7 +147,14 @@ async def import_world_package(
     await db.commit()
     await db.refresh(w)
 
-    version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    try:
+        version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    except Exception:
+        # No version, no world: a failed import must not leave an empty row behind.
+        await db.rollback()
+        await db.execute(delete(World).where(World.id == target_id))
+        await db.commit()
+        raise
 
     db.add(
         ActivityEvent(
@@ -1411,6 +1419,11 @@ async def list_derived_artifacts(
             "artifact_id": record.id,
             "kind": f"export:{record.format}",
             "built_from_version_id": record.version_id,
+            "created_at": record.created_at.replace(tzinfo=timezone.utc).isoformat(),  # SQLite drops the zone; stored as UTC
+            "download_url": (
+                f"/api/worlds/{world_id}/export/{record.artifact_uri[9:]}/download?format={record.format}"
+                if (record.artifact_uri or "").startswith("sha256://") else None
+            ),
         }
         for record in records
     ]
@@ -1439,14 +1452,11 @@ async def commit_world_correction(world_id: str, body: CommitRequest, db: AsyncS
     if w is None:
         raise HTTPException(404, "World not found")
     enforce_project_isolation(w, auth)
-
-    # Content validation runs first: a malformed correction payload (422/413)
-    # can never masquerade as a version-precondition failure (428/409), and a
-    # rejected payload returns before any version check or persistence.
+    # Validate the payload BEFORE the version preconditions: a malformed body is a 422 whatever
+    # base version it names (a raw NaN used to surface as a 428 "base version required").
     validated = _validate_commit_changes(body.changes)
     if body.commit_message is not None and len(body.commit_message) > 500:
         raise HTTPException(422, "commit_message must be at most 500 chars")
-
     if not body.parent_version_id or not body.parent_version_id.strip():
         current = w.current_version_id or "unknown"
         raise HTTPException(428, f"base version is required; current HEAD is '{current}'")

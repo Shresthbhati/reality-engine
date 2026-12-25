@@ -8,6 +8,7 @@ single-image one. The orphan must cost one window, not the world.
 from __future__ import annotations
 
 import dataclasses
+import sys
 
 import perception.architecture.windows as windows_mod
 from engine.compiler import CompileOptions, compile_reconstruction_to_world
@@ -40,8 +41,13 @@ def _compile_with_window_on(monkeypatch, host_plane):
     plane being inspected, or a fixed id) on the first wall plane it is asked about."""
     fit = _real_window_fit()
     calls = []
+    real_detect = detect_window
 
     def fake_detect(pi, **kwargs):
+        # Only the compiler's window promotion is under test. The room graph also calls detect_window (since #537 it does so
+        # correctly, with keyword arguments); it must keep the real detector or it would consume the single fake fit.
+        if sys._getframe(1).f_globals.get("__name__") == "perception.architecture.room_graph":
+            return real_detect(pi, **kwargs)
         calls.append(pi.plane_id)
         if len(calls) > 1:
             return None

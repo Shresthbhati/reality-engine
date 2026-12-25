@@ -15,7 +15,7 @@ STAGES = ["evidence_resolve", "evidence_quality", "reconstruct", *FINE, "quality
           "changeset_commit"]
 
 
-def _first_run(client, tmp_path, monkeypatch, expect="succeeded"):
+def _first_run(client, tmp_path, monkeypatch, expect="succeeded", timeout=90.0):
     monkeypatch.setenv("REALITY_TEST_BACKEND", "tests.test_cli_compile:_TwoViewBackend")
     monkeypatch.setenv("WORLDSTORE_ROOT", str(tmp_path / "ws"))
     import apps.api.worldstore_service as ws_svc
@@ -27,7 +27,7 @@ def _first_run(client, tmp_path, monkeypatch, expect="succeeded"):
     for i in range(3):
         _upload_photo(client, sid, f"frame_{i:02d}.jpg", b"jpeg-" + f"{i}".encode() * 8)
 
-    job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=90.0)
+    job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=timeout)
     assert job["status"] == expect, job.get("error")
     return sid, job
 
@@ -71,6 +71,31 @@ def test_rejected_candidate_grades_partial_through_the_manifest(client, tmp_path
     assert again["status"] == "partial", again.get("error")
     assert again["payload"]["adopted"] is False and again["payload"]["kept_version_id"] == first["payload"]["version_id"]
     assert {i["name"]: i["status"] for i in _stages(client, again)}["changeset_commit"] == "degraded"
+
+
+def test_refused_optional_stage_does_not_fail_an_adopted_reconstruction(client, tmp_path, monkeypatch):
+    """A fine stage refused by memory admission is recorded failed (never hidden), but the rung
+    continued without it and the adopted version is durable: the job grades PARTIAL, not FAILED,
+    and the payload keeps the adopted version (a failed job made it un-proposable: the
+    real-session adoption journey hit exactly that on a GPU-less runner)."""
+    import engine.hardware.admission as admission_mod
+    from engine.hardware.admission import MemorySnapshot
+
+    monkeypatch.setenv("RE_MEMORY_ADMISSION", "enforce")
+    monkeypatch.setenv("RE_ADMISSION_MAX_WAIT_S", "0")
+    monkeypatch.setattr(admission_mod, "snapshot", lambda want_vram=False: MemorySnapshot(
+        avail_ram_mb=65536.0, rss_mb=100.0, free_vram_mb=None, vram_source="unknown"))
+    # a bigger budget than the other tests: this run executes the full fine chain with several stages refused
+    _, job = _first_run(client, tmp_path, monkeypatch, expect="partial", timeout=240.0)
+    assert job["payload"]["adopted"] is True and job["payload"]["version_id"], job["payload"]
+    assert job["payload"]["outcome"] == "partial"
+    by = {i["name"]: i for i in _stages(client, job)}
+    assert by["depth"]["status"] == "failed" and "admission refused" in by["depth"]["error"], by["depth"]
+    failed_optional = {name for name, i in by.items() if i["status"] == "failed"}
+    assert failed_optional, "the forced admission reading must refuse at least one optional stage"
+    for name in failed_optional:  # every one is recorded, not just the first
+        assert any(f"optional stage {name} failed" in d for d in job["payload"]["degraded"]), (
+            name, job["payload"]["degraded"])
 
 
 def test_failing_required_stage_fails_the_job_with_the_stage_error(client):

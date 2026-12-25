@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 
 from provenance import Provenance, Uncertainty
 from reconstruction.meshing.mesh import MeshData
@@ -34,12 +37,222 @@ class TerrainElevationGrid:
     crs: str = "EPSG:4326"  # Coordinate Reference System
     nodata: float = -9999.0
     geo_anchor: Optional[Tuple[float, float]] = None  # (lat, lon) reference anchor
+    # Provenance of a real elevation tile (GE04). Unknown stays unknown:
+    # ``None`` unless a caller/import states the value; nothing fills these in.
+    elevation_source: str | None = None
+    elevation_licence: str | None = None
+    elevation_year: int | None = None
+    vertical_accuracy_m: float | None = None
 
     def __post_init__(self) -> None:
         if self.elevation.ndim != 2:
             raise ValueError(f"Elevation grid must be 2D, got shape {self.elevation.shape}")
         if self.resolution_m <= 0:
             raise ValueError(f"Resolution must be positive, got {self.resolution_m}")
+
+    @property
+    def missing_cell_count(self) -> int:
+        """Cells with no height: the nodata value, NaN, or non-finite.
+
+        Missing heights stay missing in ``elevation`` -- they are counted
+        here, never filled with 0 or any other invented value.
+        """
+        missing = ~np.isfinite(self.elevation)
+        if math.isfinite(self.nodata):
+            missing = missing | (self.elevation == self.nodata)
+        return int(np.count_nonzero(missing))
+
+    @property
+    def valid_cell_count(self) -> int:
+        """Cells carrying a stated height."""
+        return int(self.elevation.size) - self.missing_cell_count
+
+
+def import_elevation_tile_geotiff(
+    path: Union[str, Path],
+    *,
+    source: str,
+    licence: str,
+    year: int,
+    vertical_accuracy_m: float,
+) -> TerrainElevationGrid:
+    """Import one user-supplied single-band GeoTIFF elevation tile (GE04).
+
+    The format chosen for GE04 is GeoTIFF, read with Pillow -- already a
+    declared core dependency (``pyproject.toml``); rasterio/GDAL/tifffile are
+    not declared and are not used. The caller must state the tile's source,
+    licence, year, and vertical accuracy; they are stored on the returned
+    grid and invalid values are refused. Nothing is invented: a tile without
+    ModelPixelScale/ModelTiepoint georeferencing, without a stated EPSG CRS
+    (GeoKey 2048/3072), or without a GDAL_NODATA value is refused.
+    Palette/indexed tiles and PixelIsPoint tiles are also refused.
+
+    Raster order is preserved exactly as in the file (row 0 first, as
+    written). ``bounds`` is the file-CRS extent (west, south, east, north)
+    from the tiepoint and pixel scale, and ``resolution_m`` carries the file
+    cell size in metres; a tile whose CRS is not in metres is refused, as no
+    reprojection or unit conversion is performed. Cells equal to the file's
+    nodata value, NaN, or non-finite are missing: they stay as written in
+    ``elevation`` and are counted by ``grid.missing_cell_count`` -- never
+    filled with 0.
+    """
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("elevation source must be supplied as a non-empty string")
+    if not isinstance(licence, str) or not licence.strip():
+        raise ValueError("elevation licence must be supplied as a non-empty string")
+    if isinstance(year, bool) or not isinstance(year, int) or not 1900 <= year <= 2100:
+        raise ValueError(f"elevation year must be a plausible year (1900-2100), got {year!r}")
+    if (
+        isinstance(vertical_accuracy_m, bool)
+        or not isinstance(vertical_accuracy_m, (int, float))
+        or not math.isfinite(float(vertical_accuracy_m))
+        or float(vertical_accuracy_m) <= 0
+    ):
+        raise ValueError(
+            f"stated vertical accuracy must be a positive finite number, got {vertical_accuracy_m!r}"
+        )
+
+    tile_path = str(path)
+    if not tile_path.lower().endswith((".tif", ".tiff")):
+        raise ValueError(f"{tile_path}: GE04 imports single-band GeoTIFF tiles (.tif/.tiff) only")
+
+    try:
+        from PIL import Image
+    except ImportError as exc:  # pragma: no cover - Pillow is a declared core dependency
+        raise ValueError(
+            f"{tile_path}: Pillow is not available, so the GeoTIFF tile cannot be read "
+            "(pip install pillow); refusing to guess another reader"
+        ) from exc
+
+    try:
+        image = Image.open(tile_path)
+    except FileNotFoundError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - PIL raises several decode errors
+        raise ValueError(f"{tile_path}: not a readable GeoTIFF tile ({exc})") from exc
+
+    with image:
+        if image.format != "TIFF":
+            raise ValueError(f"{tile_path}: file content is {image.format}, not TIFF/GeoTIFF")
+        tags = image.tag_v2
+        raw = np.asarray(image)
+        samples = tags.get(277)  # SamplesPerPixel
+        if (
+            image.mode not in ("F", "I", "I;16", "I;16B", "I;16L", "L")
+            or samples not in (None, 1)
+            or raw.ndim != 2
+            or raw.dtype.kind not in "fiu"
+        ):
+            raise ValueError(
+                f"{tile_path}: elevation tile must be single-band numeric data "
+                "in a numeric mode (F, I, I;16, I;16B, I;16L, L), "
+                f"got mode {image.mode!r} with shape {raw.shape}"
+            )
+        elevation = np.array(raw, dtype=np.float64)
+
+        scale = tags.get(33550)  # ModelPixelScaleTag
+        tiepoint = tags.get(33922)  # ModelTiepointTag
+        if scale is None or tiepoint is None or len(scale) < 2 or len(tiepoint) < 6:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF georeferencing missing (no ModelPixelScale/"
+                "ModelTiepoint tiepoint); refusing to invent bounds or resolution"
+            )
+        if tags.get(34264) is not None:  # ModelTransformationTag
+            raise ValueError(
+                f"{tile_path}: GeoTIFF carries a transformation matrix (rotated/sheared "
+                "tiles are not supported by this import); refusing to guess the placement"
+            )
+        cell_x, cell_y = float(scale[0]), float(scale[1])
+        tie_i, tie_j, tie_x, tie_y = (
+            float(tiepoint[0]),
+            float(tiepoint[1]),
+            float(tiepoint[3]),
+            float(tiepoint[4]),
+        )
+        if not all(math.isfinite(v) for v in (cell_x, cell_y, tie_i, tie_j, tie_x, tie_y)):
+            raise ValueError(f"{tile_path}: GeoTIFF pixel scale / tiepoint is not finite")
+        if cell_x <= 0 or cell_y <= 0:
+            raise ValueError(f"{tile_path}: GeoTIFF pixel scale must be positive, got {(cell_x, cell_y)}")
+        if not math.isclose(cell_x, cell_y, rel_tol=1e-9, abs_tol=0.0):
+            raise ValueError(
+                f"{tile_path}: GeoTIFF pixel scale is unequal ({cell_x} x {cell_y}); "
+                "the terrain grid holds a single cell size, refusing to average it"
+            )
+
+        epsg: int | None = None
+        raster_type: int | None = None
+        geokeys = tags.get(34735)  # GeoKeyDirectoryTag
+        if geokeys is not None and len(geokeys) >= 4:
+            for index in range(int(geokeys[3])):
+                offset = 4 + 4 * index
+                if offset + 3 >= len(geokeys):
+                    break
+                key_id, location, count, value = (int(v) for v in geokeys[offset : offset + 4])
+                if location == 0 and count == 1 and key_id == 1025:
+                    if raster_type is not None and raster_type != value:
+                        raise ValueError(
+                            f"{tile_path}: GeoTIFF states conflicting raster-type keys; refusing to pick one"
+                        )
+                    raster_type = value
+                if location == 0 and count == 1 and key_id in (2048, 3072) and value not in (0, 32767):
+                    if epsg is not None and epsg != value:
+                        raise ValueError(f"{tile_path}: GeoTIFF states conflicting CRS keys; refusing to pick one")
+                    epsg = value
+        if raster_type == 2:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF is PixelIsPoint (RasterTypeGeoKey 1025=2); "
+                "refusing to misplace it by half a cell with PixelIsArea bounds"
+            )
+        if raster_type is not None and raster_type != 1:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF RasterTypeGeoKey 1025 is {raster_type}, "
+                "not PixelIsArea (1); refusing to guess the placement"
+            )
+        if epsg is None:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF does not state an EPSG CRS (GeoKey 2048/3072); "
+                "refusing to invent one"
+            )
+        try:
+            metric = all(axis.unit_name == "metre" for axis in CRS.from_epsg(epsg).axis_info[:2])
+        except CRSError:
+            metric = False
+        if not metric:
+            raise ValueError(
+                f"{tile_path}: EPSG:{epsg} is not a known CRS measured in metres (degrees and feet are not "
+                "converted here); reproject the tile to a metric CRS first"
+            )
+
+        raw_nodata = tags.get(42113)  # GDAL_NODATA
+        if raw_nodata is None:
+            raise ValueError(
+                f"{tile_path}: GeoTIFF states no GDAL_NODATA value; refusing to guess "
+                "which cells are missing"
+            )
+        if isinstance(raw_nodata, (bytes, bytearray)):
+            raw_nodata = bytes(raw_nodata).decode("ascii", "ignore")
+        try:
+            nodata = float(str(raw_nodata).strip())
+        except ValueError as exc:
+            raise ValueError(f"{tile_path}: unparseable GDAL_NODATA value {raw_nodata!r}") from exc
+
+    rows, cols = elevation.shape
+    west = tie_x - tie_i * cell_x
+    north = tie_y + tie_j * cell_y
+    east = west + cols * cell_x
+    south = north - rows * cell_y
+
+    return TerrainElevationGrid(
+        elevation=elevation,
+        bounds=(west, south, east, north),
+        resolution_m=cell_x,
+        crs=f"EPSG:{epsg}",
+        nodata=nodata,
+        elevation_source=source.strip(),
+        elevation_licence=licence.strip(),
+        elevation_year=year,
+        vertical_accuracy_m=float(vertical_accuracy_m),
+    )
 
 
 @dataclass
@@ -130,7 +343,7 @@ def generate_terrain_mesh_from_grid(
     z_coords = np.linspace(min_z, max_z, rows)
 
     # Replace nodata values with minimum valid elevation
-    valid_mask = grid.elevation != grid.nodata
+    valid_mask = np.isfinite(grid.elevation) & (grid.elevation != grid.nodata)
     if not np.any(valid_mask):
         raise ValueError("Elevation grid contains only nodata values")
 

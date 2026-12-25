@@ -325,6 +325,7 @@ def test_pipeline_reconstruction_auto_correct_option():
 
     class DummyDepth:
         facts = None
+        metric_maps: list = []
 
     class DummyDense:
         world = WorldIR(id="w1")
@@ -381,6 +382,7 @@ def test_pipeline_autonomous_correction_option():
 
     class DummyDepth:
         facts = None
+        metric_maps: list = []
 
     class DummyDense:
         world = WorldIR(id="w2")

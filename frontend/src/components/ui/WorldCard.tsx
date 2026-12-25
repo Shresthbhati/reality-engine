@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Globe,
   MoreVertical,
   Edit2,
   Copy,
@@ -16,6 +15,7 @@ import {
   Download,
 } from "lucide-react";
 import type { WorldRow } from "@/lib/types";
+import WorldPreview from "@/components/ui/WorldPreview";
 import {
   archiveWorld,
   deleteWorld,
@@ -136,11 +136,11 @@ export default function WorldCard({
         style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
       >
         <Link
-          href={`/worlds/${world.id}`}
-          className="h-32 flex items-center justify-center shrink-0 block"
-          style={{ background: "var(--bg-elevated)" }}
+          href={`/worlds/${encodeURIComponent(world.id)}`}
+          aria-label={`Open ${world.name}`}
+          className="block h-32 w-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
-          <Globe className="w-6 h-6" style={{ color: "var(--text-tertiary)" }} />
+          <WorldPreview src={world.thumbnailUrl} className="h-full" />
         </Link>
 
         {/* Menu Toggle Button */}

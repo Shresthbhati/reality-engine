@@ -31,6 +31,9 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("WORLDSTORE_ROOT", str(tmp_path / "ws"))
     monkeypatch.setenv("REALITY_SIGNING_KEY", SECRET)
     monkeypatch.setenv("REALITY_API_TOKEN", "master-token-for-tests")
+    # Counts in these tests describe stored rows; an in-process worker claiming a job between the
+    # INSERT and the aggregate query makes the expected depth race. The worker has its own tests.
+    monkeypatch.setenv("REALITY_DISABLE_IN_PROCESS_WORKER", "1")
     import apps.api.db as db_mod
     importlib.reload(db_mod)
     import apps.api.main as main_mod
@@ -91,6 +94,22 @@ def test_stale_running_jobs_are_counted(api):
     assert d["running"] == 1
     assert d["stale_running"] == 1
     assert d["oldest_queued_age_s"] is None
+
+
+def test_running_job_with_worker_id_does_not_500(api):
+    import apps.api.db as db_mod
+    from apps.api.models import Job
+
+    async def _add() -> None:
+        async with db_mod.get_sessionmaker()() as db:
+            db.add(Job(id="job_live", type="PROCESS_EVIDENCE", entity_type="session", entity_id="s", team_id="tenant-a",
+                       status="running", worker_id="worker-A", heartbeat_at=utcnow()))
+            await db.commit()
+
+    asyncio.run(_add())
+    r = api.get("/api/system/workers", headers=_hdr("tenant-a"))
+    assert r.status_code == 200, r.text
+    assert r.json()["running"] == 1
 
 
 def test_endpoint_requires_authentication(api):

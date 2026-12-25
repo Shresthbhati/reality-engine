@@ -1,0 +1,104 @@
+name: Adoption real-session journey
+
+# The acceptance run for adoption on REAL photographs: production reconstruction (real COLMAP + MiDaS through the job
+# runner) of two overlapping South Building sessions, then measured registration -> proposal -> explicit acceptance of the
+# UNKNOWN-confidence alignment -> commit -> app restart -> verification. Nothing is seeded. It needs more RAM than a typical
+# dev laptop has free (the job's memory admission needs ~3.3 GB; the guard is NOT lowered), hence a hosted 16 GB runner.
+# Never blocks PRs: it runs on manual dispatch and on pushes that touch this file or the journey test.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/adoption-real-session.yml"
+      - "tests/integration/test_real_session_adoption_journey.py"
+      - "apps/api/adoption_registration.py"
+      - "apps/api/routes_adoptions.py"
+      - "reconstruction/backend/colmap_backend.py"
+      - "perception/availability.py"
+
+jobs:
+  journey:
+    name: Real-photo adoption journey
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      QT_QPA_PLATFORM: offscreen
+      RE_MEMORY_ADMISSION: enforce   # the production guard, explicitly: conftest.py would otherwise default pytest runs to 'record'
+      JOURNEY_ARTIFACT_DIR: ${{ github.workspace }}/journey-artifacts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install COLMAP (real SfM engine) and prove the binary RUNS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y colmap
+          # The distro package can be installed yet unable to start (an unresolved shared library): find and install what is
+          # missing, then require `colmap help` to exit 0. A binary that merely exists on PATH is not an engine.
+          for attempt in 1 2 3; do
+            if colmap help > /dev/null 2> colmap_err.txt; then break; fi
+            cat colmap_err.txt
+            echo "--- unresolved libraries:"; ldd "$(command -v colmap)" | grep "not found" || true
+            for lib in $(ldd "$(command -v colmap)" | awk '/not found/ {print $1}' | sed -E 's/\.so.*//; s/^lib//' | tr 'A-Z' 'a-z'); do
+              echo "--- apt candidates for $lib:"; apt-cache search -n "$lib" | head -5
+              for pkg in $(apt-cache search -n "$lib" | awk '{print $1}' | grep -v -E -- '-dev$|-dbg$|-doc$' | head -3); do sudo apt-get install -y "$pkg" || true; done
+            done
+          done
+          colmap help | head -3
+          colmap help > /dev/null   # hard gate: a non-zero exit fails the job here, not 9 minutes into the journey
+      - name: Install package (editable, with perception models)
+        run: pip install -e ".[dev,perception]"
+      - name: Pre-download the MiDaS checkpoint (torch.hub cache, pinned ref)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # torch.hub sends it to the GitHub API, avoiding the 403 rate limit
+        run: python -m perception.model_acquisition midas --model DPT_Hybrid
+      - name: Engine gate (executable checks, never PATH presence) and machine report
+        run: |
+          free -m
+          echo "colmap: $(command -v colmap)"
+          colmap help > colmap_help.txt   # exit status is NOT hidden behind a pipe
+          head -1 colmap_help.txt
+          python - <<'PY'
+          import sys, torch
+          from perception.availability import report_real_models, _first_existing
+          print("torch", torch.__version__)
+          ckpt = _first_existing(["midas_small", "dpt_hybrid_384.pt", "dpt_large_384.pt", "dpt_hybrid-midas-501f0c75.pt"])
+          print("midas checkpoint read by production code:", ckpt, (ckpt.stat().st_size // 2**20) if ckpt else None, "MiB")
+          status = {m.name: m for m in report_real_models()}
+          for n in ("colmap", "midas"):
+              print(n, status[n].status, status[n].reason)
+          bad = [n for n in ("colmap", "midas") if status[n].status != "available"]
+          sys.exit(f"engines not usable: {bad}" if bad else 0)
+          PY
+      - name: Preflight - every COLMAP option the backend emits vs this binary's own help (full mismatch list, after legacy translation)
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          from reconstruction.backend.colmap_backend import translate_options, uses_legacy_option_names
+          steps = ["feature_extractor", "exhaustive_matcher", "mapper", "model_converter", "image_undistorter",
+                   "patch_match_stereo", "stereo_fusion", "bundle_adjuster", "image_registrator", "point_triangulator"]
+          helps = {s: (lambda p: p.stdout + p.stderr)(subprocess.run(["colmap", s, "-h"], capture_output=True, text=True)) for s in steps}
+          legacy = uses_legacy_option_names(helps["feature_extractor"])
+          print("binary spells renamed options the OLD way:", legacy)
+          src = Path("reconstruction/backend/colmap_backend.py").read_text()
+          emitted = sorted(set(re.findall(r'"(--[A-Za-z_]+\.[A-Za-z_]+)"', src)))
+          known = "\n".join(helps.values())
+          missing = [o for o in emitted if translate_options([o], legacy)[0] not in known]
+          print("emitted dotted options:", len(emitted))
+          print("NOT accepted by this binary (after translation):", missing or "none")
+          for s in ("mapper", "feature_extractor", "exhaustive_matcher"):
+              print(f"--- {s} options:"); print("\n".join(l.strip() for l in helps[s].splitlines() if l.strip().startswith("--"))[:3500])
+          PY
+      - name: Run the real-session adoption journey
+        run: pytest tests/integration/test_real_session_adoption_journey.py -v -s --tb=short -rs -p no:cacheprovider
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adoption-journey-evidence
+          path: journey-artifacts/
+          if-no-files-found: warn

@@ -100,11 +100,13 @@ class ObservationTable:
         out = []
         for i in range(len(self)):
             v = int(self.visibility[i])
+            wp = self.world_pos[i]
+            bbox = self.bbox_px[i]
             out.append(Observation(
                 observation_id=str(self.obs_id[i]), image_id=str(self.image_id[i]), label=str(self.class_path[i]),
-                world_pos=tuple(float(x) for x in self.world_pos[i]), sigma_m=float(self.sigma_m[i]),
+                world_pos=(float(wp[0]), float(wp[1]), float(wp[2])), sigma_m=float(self.sigma_m[i]),
                 depth_source=DepthSource.RELATIVE, model=str(self.model[i]), confidence=(None if self.score[i] != self.score[i] else float(self.score[i])),
-                bbox_px=tuple(float(x) for x in self.bbox_px[i]), visibility=_VIS_INV.get(v),
+                bbox_px=(float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])), visibility=_VIS_INV.get(v),
             ))
         return out
 

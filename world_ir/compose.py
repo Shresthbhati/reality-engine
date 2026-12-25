@@ -45,6 +45,12 @@ class ComposeError(ValueError):
     """The sources cannot be composed exactly (mixed up axes, scaled sources, ...)."""
 
 
+def yaw_matrix(yaw_deg: float) -> np.ndarray:
+    """Rotation of the (east, south) plane: +90 turns east into south (clockwise on the map)."""
+    th = math.radians(yaw_deg)
+    return np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
+
+
 def _num3(v) -> bool:
     return isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(i, (int, float)) and not isinstance(i, bool) for i in v)
 
@@ -164,9 +170,8 @@ def _transform_source(world: WorldIR, wid: str, src_axis: str, tgt_axis: str, tx
     d = copy.deepcopy(world.to_dict())
     h1, h2 = (0, 2) if tgt_axis == "y" else (0, 1)
     P = np.eye(3) if src_axis == tgt_axis else (_P_Z_TO_Y if src_axis == "z" else _P_Z_TO_Y.T)
-    th = math.radians(yaw)
     R = np.eye(3)
-    R[h1, h1], R[h1, h2], R[h2, h1], R[h2, h2] = math.cos(th), -math.sin(th), math.sin(th), math.cos(th)
+    R[np.ix_([h1, h2], [h1, h2])] = yaw_matrix(yaw)
     pts = _footprint_points(d)
     if pts:
         q = np.array([P @ np.asarray(p, float) for p in pts])
@@ -271,7 +276,7 @@ def _link(parent: Entity, child: Entity):
 
 
 def _add_containers(out: WorldIR, sources, kind: str, name: str, warn: list):
-    plots = []
+    plots: list[Entity] = []
     for wid, sname in sources:
         mine = [e for e in out.entities.values() if e.custom_properties.get("source_world_id") == wid]
         rooms = [e for e in mine if e.type is EntityType.ROOM]
@@ -427,7 +432,8 @@ def compose_worlds(sources: Sequence[tuple], *, name: str, kind: str, connectors
         for e in c.entities:
             out.entities[e.id] = e
     _drop_overlapping_generated(out, tgt, warn)
-    out.global_confidence = min(s[2].global_confidence for s in sources)
+    known = [s[2].global_confidence for s in sources if s[2].global_confidence is not None]
+    out.global_confidence = min(known) if known else None
     out.metadata = {
         "composed_from": provenance,
         "compose": {"kind": kind, "name": name, "source_count": len(sources)},

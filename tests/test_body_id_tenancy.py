@@ -81,6 +81,11 @@ def test_owner_can_group_their_own_evidence(env):
     assert res.status_code == 200 and res.json()["total_items"] == 1
 
 
+def _body(res) -> dict:
+    """Response body without the per-request id, which differs on every call."""
+    return {k: v for k, v in res.json().items() if k != "request_id"}
+
+
 @pytest.mark.parametrize("who", ["b", "b-admin"])
 def test_foreign_evidence_cannot_be_grouped_and_leaks_nothing(env, who):
     client, h, ids, *_ = env
@@ -88,7 +93,7 @@ def test_foreign_evidence_cannot_be_grouped_and_leaks_nothing(env, who):
     unknown = _group(client, h[who], ["ev_does_not_exist"])
     # Same status and same body shape as an unknown id: existence is not disclosed, and no GPS/timestamp is derived.
     assert foreign.status_code == unknown.status_code
-    assert foreign.json() == unknown.json()
+    assert _body(foreign) == _body(unknown)
     assert "12.3456" not in foreign.text and ids["evidence_id"] not in foreign.text
 
 
@@ -101,7 +106,7 @@ def test_mixed_batch_returns_nothing_partial(env):
     res = _group(client, h["b"], [up.json()["evidence_id"], ids["evidence_id"]])
     # A batch naming a foreign id is rejected as a whole, exactly like one naming an unknown id: no partial grouping.
     unknown = _group(client, h["b"], [up.json()["evidence_id"], "ev_does_not_exist"])
-    assert res.status_code == unknown.status_code and res.json() == unknown.json()
+    assert res.status_code == unknown.status_code and _body(res) == _body(unknown)
     assert ids["evidence_id"] not in res.text and "12.3456" not in res.text
 
 

@@ -185,6 +185,16 @@ class TestSharedClockBackend:
         assert all(s.sync_state is SyncState.UNSYNCHRONIZED for s in alignment.samples)
         assert "must be a number" in alignment.diagnostics.backend_attempts[0]["reason"]
 
+    def test_non_numeric_uncertainty_is_unavailable_not_coerced(self, tmp_path):
+        stream = _imu_stream(tmp_path, [1.0])
+
+        alignment = stream.synchronized(
+            "cam1", {"clock_offset_s": 3.2, "clock_offset_uncertainty_s": "0.05"}
+        )
+
+        assert all(s.sync_state is SyncState.UNSYNCHRONIZED for s in alignment.samples)
+        assert "must be a number" in alignment.diagnostics.backend_attempts[0]["reason"]
+
 
 class TestHonestDegradation:
     def test_no_metadata_all_samples_unsynchronized(self, tmp_path):
@@ -296,6 +306,19 @@ class TestBackendSelectionSeam:
         stream = _imu_stream(tmp_path, [1.0])
         with pytest.raises(SynchronizationError, match="must not be empty"):
             synchronize_stream(stream, "cam0", {}, backends=())
+
+    def test_invalid_residual_metadata_is_refused(self, tmp_path):
+        stream = _imu_stream(tmp_path, [1.0])
+
+        class BadResidual(ISynchronizationBackend):
+            name = "bad_residual"
+
+            def build_model(self, stream, context):
+                context.metadata["_residual_max"] = "not-a-number"
+                return ClockModel(clock_id=context.clock_id, method=SyncMethod.GNSS_PPS)
+
+        with pytest.raises(SynchronizationError, match="_residual_max"):
+            synchronize_stream(stream, "cam0", {}, backends=(BadResidual(),))
 
 
 class TestOriginalTimestampsPreserved:

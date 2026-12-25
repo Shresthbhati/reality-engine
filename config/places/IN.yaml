@@ -1,0 +1,8 @@
+# Administrative level names for India. A level that is not listed here has no
+# name (level_name returns None); add one only with a source.
+country: IND   # ISO 3166-1 alpha-3
+levels:
+  0: Country
+  1: State or Union Territory
+  2: District
+  3: Subdistrict

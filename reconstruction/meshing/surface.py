@@ -15,7 +15,6 @@ geometry is worse than an honest absence.
 
 from __future__ import annotations
 
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -39,12 +38,11 @@ class MeshingError(RuntimeError):
 
 
 def _find_colmap(binary: str) -> str:
-    resolved = shutil.which(binary)
+    from engine.core import tool_locate as locate
+
+    resolved = locate.which(binary)
     if resolved is None:
-        raise MeshingUnavailableError(
-            f"COLMAP binary {binary!r} not found on PATH -- surface "
-            "reconstruction unavailable (set colmap_binary or install COLMAP)"
-        )
+        raise MeshingUnavailableError("surface reconstruction unavailable: " + locate.not_found_message(binary))
     return resolved
 
 

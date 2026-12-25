@@ -111,6 +111,10 @@ def sample_points(points: Sequence[Sequence[float]], limit: int = MAX_POINTS) ->
     return [[round(float(c), 4) for c in p] for p in pts]
 
 
+def _point_count(patch: Patch) -> int:
+    return len(patch.points) if patch.points is not None else 0
+
+
 def build_patch(rec: dict, to_prev: Optional[Callable[[np.ndarray], np.ndarray]] = None,
                 scale: float = 1.0) -> Patch:
     """A record (as stored on the version report) -> Patch, optionally mapped into the previous frame."""
@@ -189,7 +193,7 @@ def _pair(a: Patch, b: Patch, ext: float) -> Optional[dict]:
     """How patch ``a`` (previous) relates to ``b`` (candidate, in a's frame), or None when unrelated."""
     if a.type != b.type:
         return None
-    if a.planar and b.planar:
+    if a.planar and b.planar and a.normal is not None and b.normal is not None:
         ang = math.degrees(math.acos(min(1.0, abs(float(a.normal @ b.normal)))))
         if ang > ANGLE_TOL_DEG:
             return None
@@ -265,7 +269,7 @@ def reconcile(prev_records: List[dict], cand_records: List[dict], *, ext_prev: f
         pids = [P[i].id for i in pi]
         qids = [Q[j].id for j in qj]
         typ = (P[pi[0]] if pi else Q[qj[0]]).type
-        base = {"type": typ, "prev": pids, "cand": qids}
+        base: Dict[str, object] = {"type": typ, "prev": pids, "cand": qids}
         if not qj:
             relations.append({**base, "kind": "removed", "signal": None,
                               "provenance": P[pi[0]].provenance,
@@ -279,7 +283,7 @@ def reconcile(prev_records: List[dict], cand_records: List[dict], *, ext_prev: f
             continue
         sub = {(i, j): edges[(i, j)] for i in pi for j in qj if (i, j) in edges}
         signals = sorted({e["signal"] for e in sub.values()})
-        rel = {**base, "signal": "+".join(signals)}
+        rel: Dict[str, object] = {**base, "signal": "+".join(signals)}
         if len(pi) == 1 and len(qj) == 1:
             i, j = pi[0], qj[0]
             e = sub[(i, j)]
@@ -353,9 +357,9 @@ def reconcile(prev_records: List[dict], cand_records: List[dict], *, ext_prev: f
                     return sum(v * w for v, w in vals_weights) / tot
 
                 prev_cov = wmean([(union_cover(P[i], [Q[j] for j in qj if (i, j) in sub]) if any((i, j) in sub for j in qj) else 0.0,
-                                   len(P[i].points)) for i in pi])
+                                   _point_count(P[i])) for i in pi])
                 cand_cov = wmean([(union_cover(Q[j], [P[i] for i in pi if (i, j) in sub]) if any((i, j) in sub for i in pi) else 0.0,
-                                   len(Q[j].points)) for j in qj])
+                                   _point_count(Q[j])) for j in qj])
                 rel.update(cover_prev=round(prev_cov, 3), cover_cand=round(cand_cov, 3))
                 if prev_cov >= COVER_SAME and cand_cov >= COVER_SAME:
                     rel["kind"] = "regrouped"

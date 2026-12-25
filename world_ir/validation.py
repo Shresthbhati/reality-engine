@@ -52,8 +52,21 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from provenance import Provenance
 from world_ir import WorldIR
-from world_ir.observations import AssociationState, LEDGER_KEY, ledger_of
+from world_ir.geometry_quality import quality_issues
+from world_ir.observations import LEDGER_KEY, AssociationState, ledger_of
+from world_ir.relationship_semantics import relationship_findings
+from world_ir.representations import derivation_problems
 from world_ir.schema_v1 import EntityType, RelationshipKind
+from world_ir.spatial_geometry import (
+    Footprint,
+    footprint_of,
+    intersection_area,
+    max_outside_distance,
+    polygon_area,
+    separation_lower_bound,
+    vertical_overlap,
+)
+from world_ir.spatial_index import GridIndex
 
 
 class ValidationSeverity(str, Enum):
@@ -182,7 +195,7 @@ def _check_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
 
 
 def _check_duplicate_identity(world: WorldIR, issues: List[ValidationIssue]) -> None:
-    seen = {}
+    seen: Dict[Tuple[str, str, Tuple[str, ...]], str] = {}
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
         fingerprint = (
@@ -410,18 +423,30 @@ def _entity_states(entity) -> Set[str]:
     return states
 
 
-def _entity_aabb(world: WorldIR, entity) -> Optional[Tuple[Tuple[float, ...], Tuple[float, ...]]]:
-    lo, hi = None, None
+def _entity_aabb(
+    world: WorldIR, entity
+) -> Optional[Tuple[Tuple[float, float, float], Tuple[float, float, float]]]:
+    lo: Optional[Tuple[float, float, float]] = None
+    hi: Optional[Tuple[float, float, float]] = None
     for gid in entity.geometry_ids:
         g = world.geometries.get(gid)
         if g is None or g.bounds_min is None or g.bounds_max is None:
             continue
-        gl, gh = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z), (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
+        gl: Tuple[float, float, float] = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z)
+        gh: Tuple[float, float, float] = (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
         if not all(math.isfinite(v) for v in gl + gh):
             continue
-        lo = gl if lo is None else tuple(min(a, b) for a, b in zip(lo, gl))
-        hi = gh if hi is None else tuple(max(a, b) for a, b in zip(hi, gh))
-    return None if lo is None else (lo, hi)
+        if lo is None:
+            lo = gl
+        else:
+            lo = (min(lo[0], gl[0]), min(lo[1], gl[1]), min(lo[2], gl[2]))
+        if hi is None:
+            hi = gh
+        else:
+            hi = (max(hi[0], gh[0]), max(hi[1], gh[1]), max(hi[2], gh[2]))
+    if lo is None or hi is None:
+        return None
+    return (lo, hi)
 
 
 def _iou(a, b) -> float:
@@ -445,12 +470,15 @@ def _metric_unit_paths(value, path: str):
             yield from _metric_unit_paths(v, f"{path}[{n}]")
 
 
-def _linked(world: WorldIR, a_id: str, a, predicate) -> bool:
-    """True if `a` has a relationship (either direction) with an entity satisfying `predicate`."""
+def _linked(world: WorldIR, a_id: str, a, predicate, incoming=None) -> bool:
+    """True if `a` has a relationship (either direction) with an entity satisfying `predicate`. `incoming` (target id ->
+    entities pointing at it) makes the reverse direction O(degree) instead of a scan of the whole world."""
     for rel in a.relationships:
         t = world.entities.get(rel.target_id)
         if t is not None and predicate(t):
             return True
+    if incoming is not None:
+        return any(predicate(o) for o in incoming.get(a_id, ()))
     return any(predicate(o) and any(r.target_id == a_id for r in o.relationships) for o in world.entities.values())
 
 
@@ -485,7 +513,8 @@ def _check_cross_entity_consistency(world: WorldIR, issues: List[ValidationIssue
             if neighbour not in visited:
                 _dfs_cycle(neighbour, path + [neighbour])
             elif neighbour in rec_stack:
-                cycle_pair = tuple(sorted([node, neighbour]))
+                pair = sorted((node, neighbour))
+                cycle_pair: Tuple[str, str] = (pair[0], pair[1])
                 if cycle_pair not in cycles_found:
                     cycles_found.add(cycle_pair)
                     issues.append(ValidationIssue(
@@ -737,15 +766,16 @@ def _check_invariants(world: WorldIR, issues: List[ValidationIssue]) -> None:
     for (etype, _labels), members in groups.items():
         severity = (ValidationSeverity.ERROR if etype not in _SURFACE_TYPES or SURFACE_DUPLICATE_BLOCKS
                     else ValidationSeverity.WARNING)
-        for i in range(len(members)):
-            for j in range(i + 1, len(members)):
-                (a, ba), (b, bb) = members[i], members[j]
-                iou = _iou(ba, bb)
-                if iou > _DUPLICATE_IOU and frozenset((a, b)) not in distinct:
-                    issues.append(ValidationIssue(
-                        severity, "invariant_6_duplicate_entity",
-                        f"entities {a} and {b} are the same class and overlap {iou:.0%} (IoU) with no "
-                        "DIFFERENT_ENTITY / PHYSICAL_INTERSECTION decision"))
+        # IoU > 0 needs overlapping boxes, so a grid broadphase yields exactly the pairs the O(n^2) scan could flag
+        # (same pairs, same order: members are in id order and candidate_pairs is sorted).
+        member_boxes = dict(members)
+        for a, b in GridIndex(member_boxes).candidate_pairs(0.0):
+            iou = _iou(member_boxes[a], member_boxes[b])
+            if iou > _DUPLICATE_IOU and frozenset((a, b)) not in distinct:
+                issues.append(ValidationIssue(
+                    severity, "invariant_6_duplicate_entity",
+                    f"entities {a} and {b} are the same class and overlap {iou:.0%} (IoU) with no "
+                    "DIFFERENT_ENTITY / PHYSICAL_INTERSECTION decision"))
 
     # 7. each Opening references a Surface; each Surface references a Space
     #    Enforced once the world models that level at all (task 5.1 adds the hierarchy): a compiled world with planes
@@ -754,16 +784,21 @@ def _check_invariants(world: WorldIR, issues: List[ValidationIssue]) -> None:
     is_space = lambda t: t.type in _SPACE_TYPES
     has_surfaces = any(is_surface(e) for e in world.entities.values())
     has_spaces = any(is_space(e) for e in world.entities.values())
+    incoming: Dict[str, list] = {}
+    for owner in world.entities.values():
+        for r in owner.relationships:
+            incoming.setdefault(r.target_id, []).append(owner)
+    boundary_ids = {x for r in world.entities.values() if is_space(r) for x in (_props(r).get("boundary_element_ids") or ())}
     for eid in ids:
         e = world.entities[eid]
         cp = _props(e)
         if e.type in _OPENING_TYPES and has_surfaces:
             host = cp.get("host_wall_id") or cp.get("surface_id") or (cp.get("bootstrap") or {}).get("host_entity_id")
-            if not ((host in world.entities and is_surface(world.entities[host])) or _linked(world, eid, e, is_surface)):
+            if not ((host in world.entities and is_surface(world.entities[host])) or _linked(world, eid, e, is_surface, incoming)):
                 _err(issues, "invariant_7_opening_without_surface", f"opening {eid} ({e.type.value}) references no surface (wall/floor/ceiling)")
         elif e.type in _SURFACE_TYPES and has_spaces:
-            in_boundary = any(eid in (_props(r).get("boundary_element_ids") or ()) for r in world.entities.values() if is_space(r))
-            if not ((cp.get("space_id") or cp.get("room_id")) in world.entities or in_boundary or _linked(world, eid, e, is_space)):
+            in_boundary = eid in boundary_ids
+            if not ((cp.get("space_id") or cp.get("room_id")) in world.entities or in_boundary or _linked(world, eid, e, is_space, incoming)):
                 issues.append(ValidationIssue(
                     ValidationSeverity.ERROR if SURFACE_WITHOUT_SPACE_BLOCKS else ValidationSeverity.WARNING,
                     "invariant_7_surface_without_space", f"surface {eid} ({e.type.value}) references no space (room/corridor)"))
@@ -862,10 +897,12 @@ def _check_door_connectivity(world: WorldIR, issues: List[ValidationIssue]) -> N
                                       f"rooms with no door/opening evidenced to another room: {res['rooms_without_door_evidence'][:5]}"))
 
 
-def validate_world_ir(world: WorldIR) -> WorldValidationReport:
+def validate_world_ir(world: WorldIR, artifact_store=None) -> WorldValidationReport:
     """Full validation: structural self-check + geometric/provenance
     depth. Deterministic issue ordering (sorted entity/geometry ids,
-    fixed check order)."""
+    fixed check order). With `artifact_store` (the ArtifactStore the world's
+    data_uris point into) the geometry PAYLOADS are opened and measured too;
+    without one, payload checks are honestly absent -- never assumed to pass."""
     issues: List[ValidationIssue] = []
 
     # 1. The world's own structural self-check (dangling references,
@@ -889,8 +926,211 @@ def validate_world_ir(world: WorldIR) -> WorldValidationReport:
     _check_topology(world, issues)
     _check_confidence_vectors(world, issues)
     _check_invariants(world, issues)
+    _check_geometry_references(world, issues)
+    _check_geometry_contract_fields(world, issues)
+    _check_spatial_relationships(world, issues, artifact_store)
+    _check_unknown_regions(world, issues)
+    _extend(issues, derivation_problems(world))
+    _extend(issues, relationship_findings(world, _up_axis(world), artifact_store))
+    if artifact_store is not None:
+        _extend(issues, quality_issues(world, artifact_store))
 
     return WorldValidationReport(issues=issues)
+
+
+def _extend(issues: List[ValidationIssue], triples) -> None:
+    for severity, code, message in triples:
+        issues.append(ValidationIssue(ValidationSeverity(severity), code, message))
+
+
+# --- spatial relationships & geometry ownership (WorldIR compiler boundary) -------------------------------------
+# Every threshold is metres on measured AABBs. ERROR only where a relationship is geometrically impossible
+# (an opening nowhere near the wall it claims to be cut into); a heuristic that a legitimate world can trip
+# (rooms with rotated footprints, thin-slab storeys) is a WARNING that reports the measured number.
+_CONTAINER_TYPES = {EntityType.ROOM, EntityType.CORRIDOR, EntityType.STOREY, EntityType.LEVEL, EntityType.BUILDING}
+_LEVEL_TYPES = {EntityType.STOREY, EntityType.LEVEL}
+_HOST_LINKS = {RelationshipKind.PART_OF, RelationshipKind.ATTACHED_TO, RelationshipKind.EMBEDDED_IN, RelationshipKind.MOUNTED_ON}
+_OPENING_HOST_GAP_M = 0.5      # opening AABB further than this from its host surface is impossible
+_ADJACENT_GAP_M = 1.0          # ADJACENT_TO/ADJOINS across more than a wall thickness plus slack
+_OVERLAP_GAP_M = 0.1           # OVERLAPS claimed between boxes that do not touch
+_ENCLOSURE_GAP_M = 0.5         # INSIDE/PART_OF a container whose box is disjoint from the child's
+_STOREY_ELEVATION_SLACK_M = 0.5
+_ROOM_OVERLAP_FRACTION = 0.15  # shared plan area / smaller room plan area
+_OPENING_OUTSIDE_HOST_M = 0.25  # opening vertex beyond the host's exact plan footprint
+_MIN_VERTICAL_OVERLAP_M = 0.1   # spaces overlapping less than a slab thickness in height share no space
+
+
+def _up_axis(world: WorldIR) -> int:
+    cf = world.metadata.get("compiled_from") if isinstance(world.metadata, dict) else None
+    up = cf.get("up") if isinstance(cf, dict) else None
+    if isinstance(up, (list, tuple)) and len(up) == 3:
+        return max(range(3), key=lambda i: abs(float(up[i])))
+    return 1  # the compiler's default (Y-up), matching the support-surface check above
+
+
+_METRIC_STATUSES = {"", "metric", "relative", "unknown"}
+
+
+def _check_geometry_contract_fields(world: WorldIR, issues: List[ValidationIssue]) -> None:
+    """units / metric_status are stated by the producer, never inferred; they must not contradict each other or
+    the world's declared scale (a relative SfM cloud labelled metres is exactly the silent-scale defect)."""
+    scale = world.metadata.get("scale") if isinstance(world.metadata, dict) else None
+    world_relative = isinstance(scale, dict) and str(scale.get("state") or "").lower() in _RELATIVE_SCALE_STATES
+    for gid in sorted(world.geometries):
+        g = world.geometries[gid]
+        if g.metric_status not in _METRIC_STATUSES:
+            issues.append(ValidationIssue(ValidationSeverity.WARNING, "geometry_unknown_metric_status",
+                                          f"geometry {gid} metric_status {g.metric_status!r} is not metric/relative/unknown"))
+        unit_is_metric = g.units.strip().lower() in _METRIC_UNITS
+        if g.metric_status == "relative" and unit_is_metric:
+            _err(issues, "geometry_metric_units_on_relative",
+                 f"geometry {gid} is relative-scale but labelled in metric unit {g.units!r}")
+        if g.metric_status == "metric" and g.units and not unit_is_metric:
+            _err(issues, "geometry_metric_status_without_metric_units",
+                 f"geometry {gid} claims metric status with non-metric unit {g.units!r}")
+        if world_relative and (g.metric_status == "metric" or unit_is_metric):
+            _err(issues, "geometry_metric_in_relative_world",
+                 f"geometry {gid} claims metric scale but the world's scale state is relative")
+
+
+def _check_geometry_references(world: WorldIR, issues: List[ValidationIssue]) -> None:
+    """Orphan geometry (owned by nothing) and duplicate stored payloads. An entity with NO geometry is not
+    flagged: an explicit absence is a legitimate statement (see world_ir/unknown_region.py)."""
+    referenced = {gid for e in world.entities.values() for gid in e.geometry_ids}
+    referenced |= {s.geometry_id for s in world.surfaces.values() if s.geometry_id}
+    for gid in sorted(set(world.geometries) - referenced):
+        issues.append(ValidationIssue(ValidationSeverity.WARNING, "geometry_orphan",
+                                      f"geometry {gid} is referenced by no entity or surface"))
+    by_hash: Dict[str, List[str]] = {}
+    for gid in sorted(world.geometries):
+        h = world.geometries[gid].data_hash
+        if h:
+            by_hash.setdefault(h, []).append(gid)
+    for h, gids in sorted(by_hash.items()):
+        if len(gids) > 1:
+            issues.append(ValidationIssue(ValidationSeverity.WARNING, "geometry_duplicate_payload",
+                                          f"geometries {gids} store the identical payload {h[:12]}.."))
+
+
+def _z(v, default):
+    """Index z for a footprint whose height is unknown: unbounded, so the pair is never wrongly excluded."""
+    return default if v is None else v
+
+
+def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue], store=None) -> None:
+    """Relationship claims are checked on ORIENTED footprints (world_ir/spatial_geometry.py), not boxes. A footprint
+    that only bounds the true shape (hull, AABB) can prove 'too far apart' (a lower bound) but never 'overlapping'
+    or 'touching'; those conclusions need an exact footprint and are otherwise reported as *_unproven."""
+    ids = sorted(world.entities)
+    boxes = {eid: _entity_aabb(world, world.entities[eid]) for eid in ids}
+    v = _up_axis(world)
+    fps = {eid: footprint_of(world, world.entities[eid], v, store) for eid in ids}
+    warn = lambda code, msg: issues.append(ValidationIssue(ValidationSeverity.WARNING, code, msg))
+    level_checked: Set[Tuple[str, str]] = set()
+
+    def room_on_level(room_id: str, level_id: str) -> None:
+        if (room_id, level_id) in level_checked:
+            return
+        room_box = boxes.get(room_id)
+        level_box = boxes.get(level_id)
+        if room_box is None or level_box is None:
+            return
+        level_checked.add((room_id, level_id))
+        floor, (lo, hi) = room_box[0][v], (level_box[0][v], level_box[1][v])
+        if not lo - _STOREY_ELEVATION_SLACK_M <= floor <= hi + _STOREY_ELEVATION_SLACK_M:
+            warn("spatial_room_off_storey",
+                 f"room {room_id} floor elevation {floor:.2f}m is outside storey {level_id} elevation "
+                 f"[{lo:.2f}, {hi:.2f}]m (+/-{_STOREY_ELEVATION_SLACK_M}m)")
+
+    for eid in ids:
+        e, box, fp = world.entities[eid], boxes[eid], fps[eid]
+        if box is None or fp is None:
+            continue
+        if e.type in _OPENING_TYPES:
+            hosts = [h for h in (_props(e).get("host_wall_id"),) if h]
+            hosts += [r.target_id for r in e.relationships if r.kind in _HOST_LINKS]
+            for hid in dict.fromkeys(hosts):
+                host, hfp = world.entities.get(hid), fps.get(hid)
+                if host is None or hfp is None or host.type not in _SURFACE_TYPES:
+                    continue
+                gap = separation_lower_bound(fp, hfp)
+                if gap > _OPENING_HOST_GAP_M:
+                    _err(issues, "spatial_opening_not_on_host",
+                         f"opening {eid} is at least {gap:.2f}m from its host {hid} ({fp.basis} vs {hfp.basis}); "
+                         "an opening must lie in its host surface")
+                elif hfp.exact:
+                    out = max_outside_distance(hfp.polygon, fp.polygon)
+                    if out > _OPENING_OUTSIDE_HOST_M:
+                        warn("spatial_opening_outside_host_bounds",
+                             f"opening {eid} extends {out:.2f}m beyond the plan footprint of its host {hid}")
+        for rel in e.relationships:
+            target, tfp = world.entities.get(rel.target_id), fps.get(rel.target_id)
+            if target is None or tfp is None:
+                continue
+            gap = separation_lower_bound(fp, tfp)
+            if rel.kind in (RelationshipKind.ADJACENT_TO, RelationshipKind.ADJOINS) and gap > _ADJACENT_GAP_M:
+                warn("spatial_adjacency_not_touching", f"{eid} is {rel.kind.value} {rel.target_id} but they are {gap:.2f}m apart")
+            elif rel.kind is RelationshipKind.OVERLAPS and gap > _OVERLAP_GAP_M:
+                warn("spatial_overlap_not_intersecting", f"{eid} OVERLAPS {rel.target_id} but they are {gap:.2f}m apart")
+            elif rel.kind in (RelationshipKind.INSIDE, RelationshipKind.PART_OF) and target.type in _CONTAINER_TYPES and gap > _ENCLOSURE_GAP_M:
+                warn("spatial_inside_not_enclosed", f"{eid} is {rel.kind.value} {rel.target_id} but its box is {gap:.2f}m outside it")
+            if e.type in _SPACE_TYPES and target.type in _LEVEL_TYPES and rel.kind in (RelationshipKind.PART_OF, RelationshipKind.INSIDE):
+                room_on_level(eid, rel.target_id)
+            if e.type in _LEVEL_TYPES and target.type in _SPACE_TYPES and rel.kind is RelationshipKind.CONTAINS:
+                room_on_level(rel.target_id, eid)
+
+    # ponytail: O(n^2) AABB scan over spaces/levels (fine to thousands); grid broadphase if a district compile needs it.
+    # AABBs over-report rotated footprints, hence WARNING with the measured fraction.
+    linked = {frozenset((eid, r.target_id)) for eid in ids for r in world.entities[eid].relationships
+              if r.kind in (RelationshipKind.OVERLAPS, RelationshipKind.CONTAINS, RelationshipKind.PART_OF, RelationshipKind.INSIDE)}
+    space_fps: Dict[str, Footprint] = {}
+    for eid in ids:
+        fp = fps[eid]
+        if world.entities[eid].type in _SPACE_TYPES and fp is not None and polygon_area(fp.polygon) > 0:
+            space_fps[eid] = fp
+    spaces = list(space_fps)
+    # plan-extent grid broadphase: spaces whose footprint extents do not overlap cannot share area (same pairs, same order)
+    plan_boxes = {sid: ((min(x for x, _ in space_fps[sid].polygon), min(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zlo, -1e12)),
+                  (max(x for x, _ in space_fps[sid].polygon), max(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zhi, 1e12))) for sid in spaces}
+    for a, b in GridIndex(plan_boxes).candidate_pairs(0.0):
+        fa, fb = space_fps[a], space_fps[b]
+        vo = vertical_overlap(fa, fb)
+        if (vo is not None and vo < _MIN_VERTICAL_OVERLAP_M) or frozenset((a, b)) in linked:
+            continue  # different floors (touching at the slab is not sharing space), or already related
+        frac = intersection_area(fa.polygon, fb.polygon) / min(polygon_area(fa.polygon), polygon_area(fb.polygon))
+        if frac <= _ROOM_OVERLAP_FRACTION:
+            continue
+        if fa.exact and fb.exact:
+            warn("spatial_rooms_overlap", f"{a} and {b} share {frac:.0%} of the smaller footprint ({fa.basis}/{fb.basis}) with no OVERLAPS/CONTAINS relationship")
+        else:
+            # the boxes/hulls overlap but at least one only BOUNDS its room: that is not evidence the rooms overlap
+            warn("spatial_rooms_overlap_unproven",
+                 f"{a} and {b} bounds overlap {frac:.0%} but footprints are {fa.basis}/{fb.basis}; overlap of the real rooms is unproven")
+    level_boxes: Dict[str, Tuple[Tuple[float, float, float], Tuple[float, float, float]]] = {}
+    for eid in ids:
+        box = boxes.get(eid)
+        if world.entities[eid].type in _LEVEL_TYPES and box is not None:
+            level_boxes[eid] = box
+    levels = list(level_boxes)
+    for i, a in enumerate(levels):
+        for b in levels[i + 1:]:
+            abox, bbox = level_boxes[a], level_boxes[b]
+            (alo, ahi), (blo, bhi) = (abox[0][v], abox[1][v]), (bbox[0][v], bbox[1][v])
+            shorter = min(ahi - alo, bhi - blo)
+            shared = min(ahi, bhi) - max(alo, blo)
+            horiz = all(min(abox[1][k], bbox[1][k]) > max(abox[0][k], bbox[0][k]) for k in range(3) if k != v)
+            if shorter >= 0.1 and shared / shorter > 0.5 and horiz:
+                warn("spatial_storeys_overlap", f"storeys {a} and {b} occupy the same elevation band over the same footprint")
+
+
+def _check_unknown_regions(world: WorldIR, issues: List[ValidationIssue]) -> None:
+    from world_ir.unknown_region import is_unknown_region
+
+    for eid in sorted(world.entities):
+        e = world.entities[eid]
+        if is_unknown_region(e) and e.provenance in (Provenance.OBSERVED, Provenance.RECONSTRUCTED, Provenance.ESTIMATED):
+            _err(issues, "unknown_region_claims_evidence",
+                 f"unknown region {eid} claims provenance {e.provenance.value}; a region nobody observed has no evidence")
 
 
 def _check_confidence_vectors(world: WorldIR, issues: List[ValidationIssue]) -> None:

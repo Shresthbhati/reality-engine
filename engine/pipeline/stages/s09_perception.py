@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
+from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
 def persist_observation_table(table) -> tuple[str, str]:
@@ -71,13 +72,23 @@ def _attribute_pass(table, evidence_items) -> dict:
 class Perception:
     spec =StageSpec(name="perception", version="1", resource_class="gpu", required=False)
 
+    def on_refused(self, ctx: StageContext, reason: str) -> None:
+        """Admission refused the stage: publish the skipped outcome the dense and finalize stages read."""
+        from engine.pipeline.vertical_slice import PerceptionOutcome
+
+        ctx.state["perception"] = PerceptionOutcome(facts={"status": "skipped", "note": reason})
+
     def run(self, ctx: StageContext) -> StageResult:
         from engine.pipeline.vertical_slice import run_perception
 
+        ctx.check_cancel()  # before the detector loads
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
-        outcome = run_perception(pose.result, ctx.state["layout"].world, pose.evidence_items,
-                                 ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
+        world = ctx.state["layout"].world
+        with rollback_on_abandon(world=world):  # promoted objects are added to the world in place
+            outcome = run_perception(pose.result, world, pose.evidence_items,
+                                     ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
+            ctx.check_cancel()  # abandoned: promoted objects are removed; no outcome, attribute/OCR pass or artifact
         ctx.state["perception"] = outcome
         status, warnings = facts_status(outcome.facts, "perception")
         metrics = {k: float(v) for k, v in outcome.facts.items()
@@ -91,6 +102,7 @@ class Perception:
             table = ObservationTable.from_observations(outcome.observations)
         if table is not None and getattr(ctx.state["vertical_slice_options"], "perception_attributes", False):
             outcome.facts["attributes"] = _attribute_pass(table, pose.evidence_items)
+        ctx.check_cancel()  # after the (model-heavy) attribute pass, before persisting an artifact
         if table is not None:
             sha, uri = persist_observation_table(table)
             outputs["observations"] = sha

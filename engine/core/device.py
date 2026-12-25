@@ -92,28 +92,3 @@ def release_vram() -> None:
         return
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-
-
-def gpu_memory_used_mb() -> float:
-    """Currently allocated GPU memory in MB (torch allocator view). 0.0 when
-    CUDA is unavailable or torch is not installed."""
-    try:
-        import torch
-    except ImportError:
-        return 0.0
-    if torch.cuda.is_available():
-        return float(torch.cuda.memory_allocated() / (1024 * 1024))
-    return 0.0
-
-
-def gpu_free_mb() -> float | None:
-    """Currently free GPU memory in MB (driver view), or None when not
-    available. Used by :func:`select_device` to enforce the VRAM budget."""
-    try:
-        import torch
-    except ImportError:
-        return None
-    if torch.cuda.is_available():
-        free, _ = torch.cuda.mem_get_info()
-        return float(free) / (1024 * 1024)
-    return None

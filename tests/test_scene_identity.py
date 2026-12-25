@@ -301,3 +301,55 @@ def test_make_pair_verifier_creates_lightglue_verifier_when_available(tmp_path):
     ev = verifier("img1", "img2")
     assert ev.matches > 0 and ev.inliers > 0
     assert ev.a == "img1" and ev.b == "img2"
+
+
+def _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers):
+    """jobs._scene_gate on two photos while every learned matcher reports itself available."""
+    from types import SimpleNamespace
+
+    import reconstruction.matching as matching
+    from apps.api import jobs, worldstore_service
+
+    asked = []
+
+    class Fake:
+        def match(self, a, b):
+            return matching.MatchResult(a, b, [], [], inliers, inliers, 1.0 if inliers else 0.0, 0.0, asked[-1])
+
+    monkeypatch.setattr(matching, "get_matcher", lambda name, paths, **kw: asked.append(name) or Fake())
+    monkeypatch.setattr(matching, "available_matchers",
+                        lambda: dict.fromkeys(("sift", "lightglue", "aliked"), "available"))
+    monkeypatch.setattr(worldstore_service, "worldstore_root", lambda: tmp_path)
+    photos = [SimpleNamespace(item=SimpleNamespace(id=i), path=tmp_path / i,
+                              facts=SimpleNamespace(geometry_eligible=True)) for i in ("a", "b")]
+    return jobs._scene_gate("w1", photos, {}), asked
+
+
+def test_scene_check_uses_sift_even_when_learned_matchers_are_available(tmp_path, monkeypatch):
+    out, asked = _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers=40)
+    assert (out["state"], out["matcher_name"], asked) == ("ok", "sift", ["sift"])
+
+
+def test_scene_check_leaves_photos_with_too_few_matches_unlinked_not_excluded(tmp_path, monkeypatch):
+    out, _ = _scene_gate_with_fake_matcher(tmp_path, monkeypatch, inliers=0)
+    assert out["state"] == "ok"
+    assert (out["unlinked"], out["groups"], out["excluded"]) == (["a", "b"], [], {})
+
+
+@pytest.mark.parametrize("inliers, ratio, kept", [(9, 0.28, True), (8, 0.4, False), (18, 0.15, False)])
+def test_scene_check_keeps_photos_that_probably_show_the_same_place(tmp_path, monkeypatch, inliers, ratio, kept):
+    """Real photos of one building taken far apart reached 9-10 consistent matches; a wrong room never passed 8."""
+    from types import SimpleNamespace
+
+    from apps.api import jobs, worldstore_service
+
+    def verify(a, b):
+        return PairEvidence(a, b, 200, 190, 0.95) if a[0] == b[0] else PairEvidence(a, b, 60, inliers, ratio)
+
+    monkeypatch.setattr("reconstruction.scene_identity.make_pair_verifier", lambda *a, **k: verify)
+    monkeypatch.setattr(worldstore_service, "worldstore_root", lambda: tmp_path)
+    photos = [SimpleNamespace(item=SimpleNamespace(id=i), path=tmp_path / i,
+                              facts=SimpleNamespace(geometry_eligible=True)) for i in ("a1", "a2", "a3", "b1", "b2")]
+    out = jobs._scene_gate("w1", photos, {})
+    assert out["state"] == "ok" and len(out["groups"]) == 2          # still reported apart, never merged
+    assert set(out["excluded"]) == (set() if kept else {"b1", "b2"})

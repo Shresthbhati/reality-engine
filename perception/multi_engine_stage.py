@@ -32,6 +32,21 @@ log = logging.getLogger("reality.multi_engine_stage")
 _OK_STATUSES = frozenset({"succeeded", "partial"})
 
 
+def _dedupe_unavailable(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per (engine_id, reason): discovery and the orchestrator both
+    report an engine whose availability probe failed, and listing it twice
+    would overstate how many engines were unavailable."""
+    seen: set[tuple[Any, Any]] = set()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        key = (item.get("engine_id"), item.get("reason"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
 def _overall_status(engines_run: dict[str, str]) -> str:
     """``succeeded`` only when every engine succeeded; otherwise ``partial``/``failed``.
 
@@ -56,6 +71,7 @@ def run_multi_engine_for_job(
     pairs: Sequence[tuple] | None = None,
     matrix_root: Path | str | None = None,
     detection: dict[str, Any] | None = None,
+    should_cancel: Any = None,
 ) -> dict[str, Any]:
     """Run all registered engines on the job's evidence and return facts.
 
@@ -88,6 +104,11 @@ def run_multi_engine_for_job(
             context["pairs"] = list(pairs)
         if cameras:
             context["cameras"] = cameras
+        if should_cancel is not None:
+            # The orchestrator checks this before every engine start, so a
+            # cancelled job stops between engines (a running call is abandoned
+            # only through its timeout contract, never silently).
+            context["should_cancel"] = should_cancel
         # Detection tuning (domain, query budget, tiling, threshold) is threaded
         # through the shared engine context. Engines never read a key they own
         # no meaning for, so this stays additive and cannot change another
@@ -132,8 +153,13 @@ def run_multi_engine_for_job(
             "n_contradictions": len(report.contradictions),
             "n_duplicate_observations": report.duplicate_observations,
             "contradictions": report.contradictions[:200],
-            "unavailable": list(unavailable) + list(report.unavailable),
+            # Discovery and the orchestrator both name an engine that failed its
+            # availability probe; report each (engine, reason) once.
+            "unavailable": _dedupe_unavailable(list(unavailable) + list(report.unavailable)),
             "engine_executions": [e.to_dict() for e in report.engine_executions],
+            #: Pre-flight PC-aware plan: why each engine ran, was deferred for
+            #: VRAM, skipped for an unmet dependency, or was unavailable.
+            "execution_plan": report.execution_plan,
             "total_wall_s": round(report.total_wall_s, 3),
             "vram_peak_mb": report.vram_peak_mb,
             "cross_engine_summary": report.cross_engine_summary,

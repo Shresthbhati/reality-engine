@@ -1,5 +1,11 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
+
+Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).
+
+Evidence: `tests/test_bundle_adjustment.py` (10) + `tests/test_harness_bundle_adjustment_stage.py` (1) + pose-graph/two-view/sfm suites green (53 passed sweep); South Building harness `--skip-production` run `multi_engine_20261214T144720`: BA optimised pass 2 at median reprojection 0.105 px / RMSE 0.135 px (10,300 obs, 6,000 pts, 22 cams), rotation vs reference median 4.99° (tree init) → 1.80° (BA), centre median 1.135 → 0.265 model units; second sequence (10 cams) disconnected after wrong-bridge tracks filtered → named unobservable. S5-25 stays IMPL-UNVERIFIED (harness skips production stages 2–3; reference agreement is not survey accuracy; main CI currently red upstream). Next: verify a second link for the second sequence; exercise python_backend BA end-to-end on a real capture.
+
 ## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
 
 Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.
@@ -231,3 +237,88 @@ Verification: manual test of core fusion paths (single passthrough, two consiste
 - P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
 - Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
 - Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+
+## Session 2026-12-21 - OpenCode: CI repair, refused-stage state, hub acquisition (all merged)
+
+Three PRs merged into main on 2026-12-21:
+- #579 (b4fcddc9): moved the shared COLMAP locator from reconstruction/backend/locate.py to
+  engine/core/tool_locate.py (dependency-neutral infrastructure: engine.core and perception no longer import
+  reconstruction), removed the four dead `import shutil` left by #578 (the four Ruff per-file budget
+  regressions), regenerated the test registry. All previously failing CI checks on main pass.
+- #580 (d79321b5): a refused optional fine stage now publishes its honest skipped outcome
+  (on_refused -> depth/perception/mesh/detail/dense). Root cause of the adoption journey's
+  `KeyError: 'depth'` and the silent fallback to the single-image bootstrap. Red-first tests:
+  tests/test_stage_admission.py 26 passed; ladder/runner/contract 40 passed.
+- #581 (131f06a0): perception/model_acquisition.py -- cache-first torch.hub acquisition, MiDaS pinned to
+  commit 454597711a62eabcbf7d1e89f3fb9f569051ac9b, bounded retries, rate-limit 403 not retried and named
+  with GITHUB_TOKEN/cache remediation, registry-declared sha256 enforced when present. midAS_backend wired;
+  adoption workflow pre-download uses it; 14 tests.
+
+Follow-up merged as a registry refresh: #581's registry snapshot was generated before #579 landed, so the
+squash merge restored #579's stale entry for tests/test_real_model_availability.py; regenerated on main
+(the file now imports engine.core and perception -> deterministic tie -> perception).
+
+Known findings not fixed this session:
+- DISK detector weights (kornia.feature.DISK.from_pretrained('depth')) fail under torch>=2.6
+  weights_only=True; kornia warns and continues. Local torch 2.14 loads the cached checkpoint, so it could
+  not be reproduced here (CI-only environment difference).
+- Adoption journey E2E still depends on reconstruction quality (COLMAP registration count) after the
+  KeyError fix.
+
+Next action: confirm main CI is green after the registry refresh, and read the adoption journey run on
+the #581 merge commit.
+
+### Adoption journey after the optional-stage fix (#584), dispatched E2E run 50789829163
+- Both sessions now reach LEVEL 2 (sparse photogrammetric reconstruction) and the reconstruct job
+  grades PARTIAL with an adopted, verified version (no more 409 "no persisted reconstruction").
+- The adoption proposal is measured (ICP accepted: overlap 0.69, rmse 0.044, 85.8% solver inliers)
+  and then REFUSED fail-closed: "incompatible gauges -- the registration measured a Sim(3) scale
+  of 1.2778 (tolerance 0.02)". The two independent COLMAP runs are each in their own arbitrary
+  gauge; a rigid adoption would mis-scale by ~28%.
+- Classification: the remaining blocker is the per-run reconstruction gauge / adoption scale
+  policy (geometry + adoption owners), NOT infrastructure. The refusal is honest and safe.
+- Evidence: run 50789829163 artifact adoption-journey-evidence (summary.json), registration
+  record c285ff3b7b06f8b8923e6204f847d16dde1d94657d1e069c8f24ab4e684ea59b.
+
+## Session 2026-12-22 - OpenCode: Mandate 6 (reliability, persistence, lifecycle, security)
+
+Repository state verified at session start: main be468fe5; #579/#580/#581/#583/#585 MERGED;
+#584 (optional-stage abort) still OPEN and reconciled with main (merge e8a8cabc); model
+acquisition and cooperative cancellation are on main. #586 carries this session's fixes.
+
+Delivered in #586 (each red-first):
+- Exporters (gltf/ifc/pdf/zip, single/profile/package/compare) ran CPU-bound on the API event
+  loop and froze every other request: now run_in_threadpool. Thread-spy test was red before.
+- Adoption journey asserted the pre-#507 RIGID re-framing; it now uses the proposal's recorded
+  applied_similarity. Pinned exactly (1e-9) in test_adoption_sim3_scale.
+- adoption_id from the URL was joined into a path unvalidated (Windows backslash traversal on
+  read AND commit-write): allowlist single path component, 404 before any FS access. Red before.
+
+Audit evidence (current main, this machine):
+- Job lifecycle: 47 reliability tests passed (reconstruction_reliability, job_failure_injection,
+  job_lifecycle_fault_injection); 68 persistence/lifecycle tests passed (worldstore atomicity and
+  concurrency, commit validation, lease recovery, durable queue, cancellation e2e) with 1 local
+  teardown error under load that passes alone.
+- Cancellation/subprocess ownership: benchmark shows 0 leaked children, 0 leaked threads;
+  graceful stop 41.5 ms, forced 975.6 ms, cooperative stage release 0.1 ms.
+- Golden persistence journey (F): tests/test_golden_loop.py passed (V1 -> restart -> reload ->
+  correction -> V2 -> diff -> export); backup/restore/restart lifecycle + pipeline matrix 16 passed;
+  golden e2e workflow + golden world flow 6 passed. tests/integration/test_release_gate.py could
+  not complete locally: DINOv2 weights are not cached (appearance embedding degrades -> job
+  partial) and one guidance-kind assertion fails; nightly CI is the authority for that file.
+- Security boundary (E): bearer tokens + HMAC scoped tokens (REALITY_SIGNING_KEY required in
+  production), RBAC viewer<editor<admin<system_admin, tenant/project isolation, world share tokens
+  (revocable, survive restart), API keys; token-bucket rate limiting per PROCESS and per peer host
+  (100 rps / 150 burst defaults, env-tunable, 10k bucket cap). NOT present: distributed rate
+  limiting, per-user quota, SSO in-app.
+- Validation (D): commit allowlist rejects unknown mutation fields (no generic setattr); artifact
+  digests are sha256-validated before path joins; upload size/count/JSON limits enforced; NaN/Inf
+  rejected at commit, measurements, procedural and option boundaries; no shell=True / os.system /
+  string subprocess commands in production code; torch.load is weights_only=True everywhere.
+
+Adoption journey chain (not infrastructure, reported not fixed):
+- #584 removes the post-adoption FAILED abort (409 "no persisted reconstruction").
+- After #584 + the journey Sim(3) fix: levels 2/2, proposal measured, commit succeeds, restart
+  succeeds; the post-restart assertion fails because the change set is 2x CONFLICTING (aligned
+  candidate entities sit 5-15 cm from base entities), so the default commit keeps the base and
+  adopts nothing. Change-set classification is the adoption/geometry workstream's.

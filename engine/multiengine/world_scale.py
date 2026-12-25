@@ -25,6 +25,7 @@ import numpy as np
 
 from engine.multiengine.alignment import Sim3
 from engine.multiengine.scale_anchors import ScaleCalibration
+from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import GeometryType, Vector3
 
 CAL_KEY = "scale_calibration"
@@ -273,6 +274,14 @@ def apply_calibration(world: Any, cal: ScaleCalibration, *, parent_version: str,
                                      "dimension_uncertainty_state": unc.get("dimension_uncertainty_state") or "NOT_MEASURED"}
                 counts["uncertainties"] += 1
             g.bounds_min, g.bounds_max = Vector3(*nlo), Vector3(*nhi)
+            if g.data_uri and payload_is_observations(g):  # the points seen behind the box move with it
+                if artifacts is None:
+                    raise CalibrationRefused(f"box geometry {g.id} has observed points that cannot be moved without its artifact store; "
+                                             "refusing to half-scale the world")
+                pre["data_uri"], pre["data_hash"] = g.data_uri, g.data_hash
+                cloud = PointCloudData.from_bytes(artifacts.get(g.data_uri))
+                moved = tf.apply(np.asarray(cloud.points, float))
+                g.data_uri, g.data_hash = artifacts.put(PointCloudData(points=tuple(map(tuple, moved.tolist())), colors=cloud.colors).to_bytes())
             counts["boxes"] += 1
         elif g.type is GeometryType.PLANE:
             plane, hull = qm.get("plane"), qm.get("observed_hull")

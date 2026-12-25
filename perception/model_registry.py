@@ -242,7 +242,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="lightglue_aliked",
         task="feature_matching",
-        source="torch.hub:cvg/LightGlue",
+        # the file kornia's ALIKED.from_pretrained("aliked-n16") downloads (perception/engine_adapters.py)
+        source="url:https://huggingface.co/kornia/aliked/resolve/main/aliked-n16.pth",
         checkpoint=_TORCH_HOME / "aliked-n16.pth",
         license="Apache-2.0",
         commercial_ok=True,
@@ -254,7 +255,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="dedode",
         task="feature_matching",
-        source="torch.hub:Parskatt/DeDoDe",
+        # the detector kornia's DeDoDe.from_pretrained("L-upright", ...) downloads (reconstruction/matching/dedode.py)
+        source="url:https://github.com/Parskatt/DeDoDe/releases/download/dedode_pretrained_models/dedode_detector_L.pth",
         checkpoint=_TORCH_HOME / "dedode_detector_L.pth",
         license="MIT",
         commercial_ok=True,
@@ -290,8 +292,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="depth_anything_v2",
         task="monocular_depth",
-        source="torch.hub:Depth-Anything/Depth-Anything-V2",
-        checkpoint=_TORCH_HOME / "depth_anything_v2_vits.pth",
+        source="huggingface:depth-anything/Depth-Anything-V2-Small-hf",  # perception/depth/depth_anything_backend.py
+        checkpoint=_HF_HOME / "models--depth-anything--Depth-Anything-V2-Small-hf",
         license="Apache-2.0",
         commercial_ok=True,
         measured_vram_mb=1100.0,

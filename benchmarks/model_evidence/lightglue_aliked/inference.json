@@ -1,6 +1,6 @@
 {
  "model": "lightglue_aliked",
- "identity": "torch.hub:cvg/LightGlue",
+ "identity": "url:https://huggingface.co/kornia/aliked/resolve/main/aliked-n16.pth",
  "artifact": "datasets/south_building/runs/multi_engine_real/report.json",
  "cites": "lightglue_aliked"
 }

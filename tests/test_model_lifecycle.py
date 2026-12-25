@@ -87,7 +87,6 @@ def test_committed_evidence_is_valid_and_nothing_else_can_be_active():
     recorded = {p.parent.name for p in mr.EVIDENCE_DIR.glob("*/inference.json")}
     states = {name: mr.lifecycle(name).state for name in mr.all_specs()}
     assert {n for n, s in states.items() if s in ("ACTIVE", "UNAVAILABLE")} == recorded  # which of the two is per machine
-    assert states["depth_anything_v2"] != "ACTIVE"
     assert set(states.values()) <= set(mr.LIFECYCLE)
     assert mr.lifecycle("no_such_engine").state == "DISCOVERED"
 

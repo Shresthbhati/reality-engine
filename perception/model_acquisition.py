@@ -220,6 +220,8 @@ def resolve_urls(spec: Any) -> list[str] | None:
     filename = spec.checkpoint.name if spec.checkpoint else ""
     if kind == "internal":
         return []
+    if kind == "url":
+        return [ident]
     if kind == "huggingface":
         repo, _, revision = ident.partition("@")
         return [f"https://huggingface.co/api/models/{repo}" + (f"/revision/{revision}" if revision else "")]

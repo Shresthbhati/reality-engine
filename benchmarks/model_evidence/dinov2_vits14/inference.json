@@ -1,6 +1,6 @@
 {
  "model": "dinov2_vits14",
  "identity": "torch.hub:facebookresearch/dinov2",
- "artifact": "benchmarks/profiling/rtx4050_profile.json",
- "cites": "dinov2_vits14"
+ "artifact": "benchmarks/results/dinov2_vits14_real_image.json",
+ "cites": "datasets/south_building/images/P1180141.JPG"
 }

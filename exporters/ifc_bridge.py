@@ -89,6 +89,7 @@ _IFC2X3_CLASS = {
     "IfcSanitaryTerminal": "IfcFlowTerminal",
     "IfcSwitchingDevice": "IfcFlowController",
     "IfcElectricDistributionBoard": "IfcElectricDistributionPoint",
+    "IfcFan": "IfcFlowMovingDevice",
 }
 
 _IMPORT_ERROR_MESSAGE = (
@@ -488,6 +489,11 @@ def _resolve_ifc_class(entity: Entity) -> str:
     entity_class = entity.custom_properties.get("entity_class", "")
     if isinstance(entity_class, str) and entity_class:
         ec = entity_class.lower()
+        if ec == "electrical.switchboard":
+            return "IfcElectricDistributionBoard"
+        if ec == "electrical.fan":
+            return "IfcFan"
+        ec = ec.replace("electrical.switchboard.module.", "electrical.")
         if ec.startswith("electrical.socket") or ec.startswith("electrical.plug"):
             return "IfcOutlet"
         if ec.startswith("electrical.switch"):

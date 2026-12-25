@@ -200,6 +200,14 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         return await _assistant(world_id, "measure", {"kind": kind, "points": points})
 
     @mcp.tool()
+    async def clearance(world_id: str, a: str | None = None, b: str | None = None) -> dict:
+        """How far is A from B (bed/wardrobe, door/window...): surface gap and centre distance per pair.
+        a and b are ids, names or types; omit for all objects. unit "relative" means the world has no metric
+        scale: do not call those metres. null means unknown."""
+        args = {k: v for k, v in (("a", a), ("b", b)) if v is not None}
+        return await _assistant(world_id, "clearance", args)
+
+    @mcp.tool()
     async def explain(world_id: str, entity_id: str) -> dict:
         """Plain-text account of where an entity's facts came from (unrecorded facts stay unknown)."""
         return await _assistant(world_id, "explain_provenance", {"entity_id": entity_id})

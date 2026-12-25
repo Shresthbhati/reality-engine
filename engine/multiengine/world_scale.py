@@ -26,6 +26,7 @@ import numpy as np
 from engine.multiengine.alignment import Sim3
 from engine.multiengine.scale_anchors import ScaleCalibration
 from world_ir.geometry_data import PointCloudData, payload_is_observations
+from world_ir.measure import scale_sigma_rel
 from world_ir.schema_v1 import GeometryType, Vector3
 
 CAL_KEY = "scale_calibration"
@@ -107,7 +108,10 @@ def scale_block(world: Any) -> dict[str, Any]:
         warnings.append("Metric scale rests on measurements that were not independently validated")
     return {"state": state, "units": "m" if metric_ready else "model_units", "metric_export_ready": metric_ready, "calibration_status": status,
             "scale_kind": kind, "physically_measured": measured, "basis": basis, "dimension_state": dim, "reference_dimension_state": raw_dim,
-            "scale_m_per_gauge": (cal or {}).get("scale_m_per_gauge") or legacy.get("meters_per_unit"), "warnings": warnings}
+            "scale_m_per_gauge": (cal or {}).get("scale_m_per_gauge") or legacy.get("meters_per_unit"),
+            # 1-sigma of the scale as a fraction; None = never estimated (not zero)
+            "scale_sigma_rel": scale_sigma_rel({"scale": {"state": "metric", "calibration": cal}}) if metric_ready else None,
+            "warnings": warnings}
 
 
 def _tf(cal: ScaleCalibration) -> Sim3:

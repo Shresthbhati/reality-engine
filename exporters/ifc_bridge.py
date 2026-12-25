@@ -46,7 +46,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Tuple, cast
 
 from exporters.floorplan import _arc_pieces
 from provenance import Provenance
@@ -359,7 +359,7 @@ def _declared_up(world: WorldIR) -> tuple[float, ...]:
     cf = world.metadata.get("compiled_from") if isinstance(world.metadata, dict) else None
     up = cf.get("up") if isinstance(cf, dict) else None
     norm = math.hypot(*up) if isinstance(up, (list, tuple)) and len(up) == 3 else 0.0
-    return tuple(float(v) / norm for v in up) if norm else (0.0, 0.0, 1.0)
+    return tuple(float(v) / norm for v in cast("list", up)) if norm else (0.0, 0.0, 1.0)
 
 
 def _heights(geom: Geometry, up: tuple) -> tuple[float, float]:
@@ -399,11 +399,11 @@ def _straight_slab(slab: Any, up: tuple) -> tuple | None:
     thickness, height = slab.get("thickness_m"), slab.get("height_m")
     if not (start and out and thickness and height and (end or (slab.get("direction") and slab.get("length_m")))):
         return None
-    d = slab.get("direction") or [e - s for s, e in zip(start, end)]
+    d = slab.get("direction") or [e - s for s, e in zip(cast("list", start), cast("list", end))]
     norm = math.hypot(*d)
     if not norm:
         return None
-    length = float(slab.get("length_m") or math.dist(start, end))
+    length = float(slab.get("length_m") or math.dist(cast("list", start), cast("list", end)))
     return (start, [v / norm for v in d], out, slab.get("up") or up, length, float(height), float(thickness))
 
 
@@ -436,7 +436,7 @@ def _make_box_cut(builder, wall_geom: Geometry, lo: tuple, hi: tuple, up: tuple)
 def _make_opening_solid(builder, wall_geom: Geometry, opening_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
     """Construct an extruded solid for an opening cutting completely through wall thickness."""
     lo, hi = ([getattr(v, a) for a in "xyz"] for v in (opening_geom.bounds_min, opening_geom.bounds_max))
-    return _make_box_cut(builder, wall_geom, lo, hi, up)
+    return _make_box_cut(builder, wall_geom, tuple(lo), tuple(hi), up)
 
 
 def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry, up: tuple = (0.0, 0.0, 1.0)):
@@ -825,7 +825,7 @@ def export_world_to_ifc(world, path: str | Path, schema: str = "IFC4") -> Dict[s
         ws = wall.custom_properties.get("wall_slab") if wall.type == EntityType.WALL else None
         line = _straight_slab(ws, up)
         if line and any(max(map(abs, v)) < 1.0 - 1e-6 for v in (line[1], line[3])):
-            in_turned_wall.update({o["entity_id"]: (line, o) for o in ws.get("openings", []) if o.get("entity_id")})
+            in_turned_wall.update({o["entity_id"]: (line, o) for o in cast("dict", ws).get("openings", []) if o.get("entity_id")})
 
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]

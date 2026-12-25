@@ -49,7 +49,7 @@ import io
 import json
 import struct
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import Any, Optional, TYPE_CHECKING, cast
 
 import numpy as np
 from PIL import Image
@@ -480,7 +480,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                 entity_id_to_node_idx[entity.id] = len(gltf["nodes"])
                 gltf["nodes"].append({
                     "name": entity.name or entity.id,
-                    "translation": [float(entity.transform["position"][k]) for k in "xyz"],
+                    "translation": [float(cast("dict", entity.transform)["position"][k]) for k in "xyz"],
                     "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
             continue  # nothing real to export (see module docstring)
 
@@ -610,7 +610,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
         # assembly parts (ceiling fan, switchboard) carry what a viewer needs to tell them apart and spin them
         for key in ("part", "assembly_id", "rotation_axis", "source"):
             if key in cp and (key != "source" or cp[key] == "user-specified"):
-                node_entry.setdefault("extras", {})[key] = cp[key]
+                cast("dict", node_entry.setdefault("extras", {}))[key] = cp[key]
         # Export attributes to glTF extras (BUILD_SPEC B19)
         attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")
         if not attrs and isinstance(getattr(entity, "custom_properties", None), dict):

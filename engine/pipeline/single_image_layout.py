@@ -10,7 +10,7 @@ has no plane, and the reason is carried in ``facts``.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -100,7 +100,7 @@ def layout_planes(analysis, pts: Sequence[Tuple[float, float, float]], labels, w
         rms = float(np.sqrt(np.mean(dist[sel] ** 2)))
         cnt = int(sel.sum())
         return DetectedPlane(
-            plane_id=plane_id, normal=tuple(float(c) for c in n), d=float(d), inlier_ids=sorted(ids[sel].tolist()),
+            plane_id=plane_id, normal=cast("tuple[float, float, float]", tuple(float(c) for c in n)), d=float(d), inlier_ids=sorted(ids[sel].tolist()),
             inlier_rms_distance_m=rms,
             uncertainty=Uncertainty(confidence=min(1.0, cnt / (cnt + 10.0)), note=note),
         )
@@ -140,10 +140,10 @@ def add_layout_openings(world, obs, layout: SurfaceLayout, eid_of_plane: Dict[st
     """Window/door entities from the solved openings (geometry from pixel rays meeting the wall plane, in metres)."""
     from world_ir import Entity, EntityType, Geometry, GeometryType, Vector3
 
-    facts: Dict[str, object] = {"attempted": True, "method": "ADE20K window/door labels projected onto the solved wall plane",
+    facts: Dict[str, Any] = {"attempted": True, "method": "ADE20K window/door labels projected onto the solved wall plane",
                                 "candidates": 0, "skipped": []}
     up = np.asarray(layout.up)
-    cam_h = float(layout.camera_height_m)
+    cam_h = float(layout.camera_height_m or 0.0)
     cap = min(confidence_ceiling, OPENING_CONFIDENCE_CEILING)
     k = 0
     facts["by_opening"] = {}
@@ -244,7 +244,7 @@ def add_layout_room(world, layout: SurfaceLayout, eid_of_plane: Dict[str, str], 
     e2 = np.cross(e1, up)  # forward (+z) for a level camera
     height = layout.room_height_m or 0.0
     cap = min(confidence_ceiling, OPENING_CONFIDENCE_CEILING)
-    cam_h = float(layout.camera_height_m)
+    cam_h = float(layout.camera_height_m or 0.0)
 
     seg_pts: List[Tuple[float, float]] = [(0.0, 0.0)]
     walls_used = []
@@ -324,7 +324,7 @@ def add_layout_room(world, layout: SurfaceLayout, eid_of_plane: Dict[str, str], 
         eid = eid_of_plane.get(key)
         if eid in world.entities:
             world.entities[eid].custom_properties["room_id"] = room_id
-            boundary.append(eid)
+            boundary.append(str(eid))
     world.entities[room_id].custom_properties["boundary_element_ids"] = boundary
     # floor / ceiling polygons for Studio's solid shell (same hull as the footprint, at floor level and at ceiling height)
     for key, lift in (("layout-floor", 0.0), ("layout-ceiling", height or 2.4)):

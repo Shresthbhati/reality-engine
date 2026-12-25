@@ -98,7 +98,7 @@ def build_ceiling_fan(entity_id: str, *, axis_point: Vec, axis: Vec = (0.0, -1.0
     for name, p in (("rod", rod), ("motor", motor), ("hub", hub)):
         if p is None:
             continue
-        length = p.length_m if name == "rod" else p.height_m
+        length = getattr(p, "length_m" if name == "rod" else "height_m")
         e = part(name, f"{entity_id}_{name}", p, {("length" if name == "rod" else "height"): length, "radius": p.radius_m})
         if e is None:
             continue
@@ -127,7 +127,7 @@ def build_ceiling_fan(entity_id: str, *, axis_point: Vec, axis: Vec = (0.0, -1.0
         id=entity_id, type=EntityType.INFRASTRUCTURE, name="Ceiling fan", semantic_labels=["electrical.fan"],
         component_ids=[e.id for e in out.entities], transform={"position": dict(zip("xyz", spin["origin"]))},
         provenance=Provenance.RECONSTRUCTED,
-        confidence=min(e.confidence for e in out.entities),
+        confidence=min(e.confidence or 0.0 for e in out.entities),
         observations=list({o.id: o for o in seen}.values()), relationships=relations,
         custom_properties={"entity_class": "electrical.fan", "rotation_axis": spin, "blade_count": count,
                            "blade_count_state": "lower_bound" if count else "unknown"}))

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, cast
 
 from engine.pipeline.guidance import build_guidance, coverage_degrees
 from engine.pipeline.single_image import (
@@ -260,7 +260,7 @@ def run_progressive(
             )
         _t0 = _time.perf_counter()
         try:
-            vs = vertical_slice_fn([i.item for i in eligible], vs_options)
+            vs = cast("Callable", vertical_slice_fn)([i.item for i in eligible], vs_options)
             attempts.append({"level": 2, "name": LEVEL_NAMES[2], "outcome": "succeeded",
                              "elapsed_s": round(_time.perf_counter() - _t0, 3),
                              "detail": f"{vs.cameras_registered}/{vs.cameras_input} cameras registered"})

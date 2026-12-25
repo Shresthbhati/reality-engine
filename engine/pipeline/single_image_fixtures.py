@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -178,7 +178,8 @@ def place_wall_fixtures(
                                         plane_normal, plane_d)
             return None if pt is None else np.asarray(pt)
 
-        plates, modules = [], []
+        plates: list = []
+        modules: list = []
         for obs in crop_res.accepted_observations:
             if obs.bbox_px is None:
                 continue
@@ -232,7 +233,7 @@ def place_wall_fixtures(
                       and x0 <= (o.bbox_px[0] + o.bbox_px[2]) / 2 <= x1 and y0 <= (o.bbox_px[1] + o.bbox_px[3]) / 2 <= y1]
             used.update(inside)
             build = build_switchboard(
-                PlateObservation(p_center, tuple(map(float, normal)), tuple(map(float, up)), size_m=p_size,
+                PlateObservation(p_center, cast("tuple[float, float, float]", tuple(map(float, normal))), cast("tuple[float, float, float]", tuple(map(float, up))), size_m=p_size,
                                  confidence=float(p_obs.confidence), evidence_ids=(p_obs.image_id,),
                                  host_wall_id=host_eid),
                 [replace(module_obs(*modules[i]), attributes={"obs_index": i}) for i in inside], entity_id=new_id("switchboard"),
@@ -250,7 +251,7 @@ def place_wall_fixtures(
                 facts["rejected"].append({"class_path": obs.label, "reason": "no assembly for this fixture class",
                                           "host_wall": host_eid})
                 continue
-            add(build_module(module_obs(obs, leaf, center, size), tuple(map(float, normal)), up=tuple(map(float, up)),
+            add(build_module(module_obs(obs, leaf, center, size), cast("tuple[float, float, float]", tuple(map(float, normal))), up=cast("tuple[float, float, float]", tuple(map(float, up))),
                              entity_id=new_id(leaf)), [obs])
 
     return facts
@@ -274,8 +275,8 @@ def place_ceiling_fans(world, item, detections, *, ceiling_op, ceiling_eid, f: f
             continue
         normal = np.asarray(ceiling_op.normal, dtype=float)
         down = normal if float(normal @ pt) < 0 else -normal       # the side of the ceiling the camera is on
-        seen = dict(evidence_ids=(item.id,), confidence=float(d.score))
-        build = build_ceiling_fan(f"{item.id}_fan{i + 1}", axis_point=pt, axis=tuple(float(v) for v in down),
+        seen: Dict[str, Any] = dict(evidence_ids=(item.id,), confidence=float(d.score))
+        build = build_ceiling_fan(f"{item.id}_fan{i + 1}", axis_point=pt, axis=cast("tuple[float, float, float]", tuple(float(v) for v in down)),
                                   motor=CylinderPart(**seen), hub=CylinderPart(**seen), host_ceiling_id=ceiling_eid)
         build.entities[0].custom_properties["dimensions"] = {"footprint_diameter": dim(
             (x1 - x0) / f * pt[2], False,

@@ -25,6 +25,12 @@ WORLD_SAVE_FORMAT_VERSION = 1
 
 MANIFEST_FILENAME = "world.manifest"
 IR_FILENAME = "world.ir"
+# Cap on what an imported package may unpack to, so a small zip cannot fill the memory.
+MAX_PACKAGE_UNPACKED_BYTES = 1024**3
+# The JSON members need several times their size in memory to parse. An entity is a few KB of
+# indented JSON (meshes and textures are separate artifacts), so 64 MiB holds over 10,000 of them.
+MAX_WORLD_IR_BYTES = 64 * 1024**2
+MAX_MANIFEST_BYTES = 1024**2
 
 
 class WorldFormatVersionError(ValueError):
@@ -185,6 +191,24 @@ def import_world_package_zip(
         raise WorldPackageError(f"Invalid or corrupted zip package: {exc}") from exc
 
     with zf:
+        # Judged from the directory, before anything is unpacked. Only stored/deflate entries: zipfile
+        # does not bound the output of the other codecs by the declared size.
+        infos = zf.infolist()
+        if sum(i.file_size for i in infos) > MAX_PACKAGE_UNPACKED_BYTES:
+            raise WorldPackageError(f"Package unpacks to more than {MAX_PACKAGE_UNPACKED_BYTES} bytes")
+        if any(i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in infos):
+            raise WorldPackageError("Package uses an unsupported compression method")
+
+        def read(name: str) -> bytes:
+            # A bounded read: an entry that lies about its size is cut there and fails its CRC.
+            with zf.open(name) as fh:
+                return fh.read(zf.getinfo(name).file_size)
+
+        for i in infos:
+            cap = {IR_FILENAME: MAX_WORLD_IR_BYTES, MANIFEST_FILENAME: MAX_MANIFEST_BYTES}.get(i.filename)
+            if cap is not None and i.file_size > cap:
+                raise WorldPackageError(f"{i.filename} is larger than {cap} bytes")
+
         names = set(zf.namelist())
         if MANIFEST_FILENAME not in names:
             raise WorldPackageError(f"Package zip missing required {MANIFEST_FILENAME}")
@@ -192,7 +216,7 @@ def import_world_package_zip(
             raise WorldPackageError(f"Package zip missing required {IR_FILENAME}")
 
         try:
-            manifest_bytes = zf.read(MANIFEST_FILENAME)
+            manifest_bytes = read(MANIFEST_FILENAME)
             manifest = json.loads(manifest_bytes.decode("utf-8"))
         except Exception as exc:
             raise WorldPackageError(f"Failed to parse {MANIFEST_FILENAME}: {exc}") from exc
@@ -204,7 +228,7 @@ def import_world_package_zip(
             )
 
         try:
-            ir_bytes = zf.read(IR_FILENAME)
+            ir_bytes = read(IR_FILENAME)
             ir_dict = json.loads(ir_bytes.decode("utf-8"))
         except Exception as exc:
             raise WorldPackageError(f"Failed to parse {IR_FILENAME}: {exc}") from exc
@@ -223,13 +247,19 @@ def import_world_package_zip(
                 f"manifest world_id '{manifest['world_id']}' does not match world.ir id '{world.id}'"
             )
 
+        # Check every enclosed file before storing any of them.
+        blobs = []
+        for name in sorted(names):
+            if name.startswith("artifacts/") and len(name) > len("artifacts/"):
+                try:
+                    data = read(name)
+                except Exception as exc:
+                    raise WorldPackageError(f"Damaged file in package: {name}: {exc}") from exc
+                if hashlib.sha256(data).hexdigest() != name[len("artifacts/"):]:
+                    raise WorldPackageError(f"Damaged file in package: {name}: hash does not match")
+                blobs.append(data)
         if artifact_store is not None:
-            for name in names:
-                if name.startswith("artifacts/") and len(name) > len("artifacts/"):
-                    digest = name.split("artifacts/")[-1]
-                    blob_data = zf.read(name)
-                    blob_hash = hashlib.sha256(blob_data).hexdigest()
-                    if blob_hash == digest:
-                        artifact_store.put(blob_data)
+            for data in blobs:
+                artifact_store.put(data)
 
         return world

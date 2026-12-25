@@ -51,6 +51,8 @@ export interface PhotoDropZoneProps {
   onFiles?: (picked: File[]) => void;
   /** Smaller layout for use beside an existing model. */
   compact?: boolean;
+  /** Only the import-from-this-computer path (the page already has its own file picker). */
+  pathOnly?: boolean;
   className?: string;
 }
 
@@ -62,7 +64,7 @@ const EVIDENCE_CLASS_OPTIONS = [
   { value: "historical_photo", label: "Historical photographs" },
 ] as const;
 
-export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = false, className }: PhotoDropZoneProps) {
+export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = false, pathOnly = false, className }: PhotoDropZoneProps) {
   const photosRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -174,6 +176,8 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
 
   return (
     <div className={cn("w-full", className)}>
+      {pathOnly && busy && <p role="status" aria-live="polite">{busy}</p>}
+      {!pathOnly && (
       <div
         role="group"
         aria-label={refining ? "Add more evidence to this world" : "Create a reconstruction from photos"}
@@ -256,6 +260,7 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
           </>
         )}
       </div>
+      )}
 
       <input ref={photosRef} type="file" accept="image/*,video/*" multiple hidden onChange={onPick} data-testid="photo-input" />
       <input

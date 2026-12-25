@@ -492,11 +492,16 @@ def is_unchanged(prev: Optional[dict], cand: dict, delta: dict) -> bool:
 
 def decide(delta: dict, conflicts: Optional[List[dict]] = None) -> dict:
     """ACCEPT / ACCEPT_WITH_UNCERTAINTY / REJECT, each reason citing a measured fact."""
+    nothing: List[str] = []
+    # level 0 "registered" ids are an assumed anchor pose, not a registration
+    if not ((delta["level"]["after"] or 0) >= 1 and delta["evidence"]["registered"]):
+        n = len(delta["evidence"]["registered"]) + len(delta["evidence"].get("still_waiting") or [])
+        nothing = [f"0 of {n} photo(s) registered to each other: single-view hypotheses only"]
     if delta.get("first_version"):
-        return {"verdict": ACCEPT, "reasons": [], "uncertainties": []}
+        return {"verdict": ACCEPT_WITH_UNCERTAINTY if nothing else ACCEPT, "reasons": [], "uncertainties": nothing}
     ev, lvl = delta["evidence"], delta["level"]
     reject: List[str] = []
-    unc: List[str] = []
+    unc: List[str] = list(nothing)
     lost, gained = ev["lost"], ev["gained"]
     if lost and len(gained) <= len(lost):
         reject.append(f"{len(lost)} previously registered photo(s) are no longer placed and only "

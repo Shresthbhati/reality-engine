@@ -436,7 +436,7 @@ async def resumable_chunk(
         raise HTTPException(404, "Upload not found")
     if up.status != "pending":
         raise HTTPException(409, f"Upload {upload_id} is already {up.status}")
-    # The size stored at start is the limit; the client's total_size is accepted but not trusted.
+    # The size stored at start is the limit; the total_size sent here is not trusted.
     data = await _read_bounded_upload(file, max(0, up.size - offset), "chunk exceeds the size declared at start")
     new_offset = stage_chunk(upload_id, offset, data)
     return {"upload_id": upload_id, "offset": new_offset, "total_size": up.size}

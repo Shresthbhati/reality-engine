@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   readConfidence, meanConfidence, buildConfidenceFacets, TONE_TOKEN,
 } from "../../src/lib/inspector/confidence-model.ts";
@@ -72,4 +73,16 @@ test("openings join a room through the wall that hosts them", () => {
   const open = buildConfidenceFacets(room, ents).find((x) => x.key === "openings")!.reading;
   assert.equal(open.ratio, 0.6); // mean(1, 0.2)
   assert.equal(open.tone, "medium");
+});
+
+const src = (p: string) => readFileSync(new URL(`../../src/components/inspector/${p}`, import.meta.url), "utf8");
+const holds = (file: string, marks: string[]) => {
+  const s = src(file);
+  assert.ok(s.split("\n").length <= 600, `${file} is over 600 lines`);
+  for (const m of marks) assert.ok(s.includes(m), `${file} lost "${m}"`);
+};
+
+test("Issues tab owns uncertainty and conflicts; the header badge gets the conflict flag", () => {
+  holds("tabs/IssuesTab.tsx", ["Uncertainty Model", "Alternative Interpretations", "Not enough evidence to be sure"]);
+  assert.match(src("AdaptiveInspector.tsx"), /<EvidenceBadge [^>]*hasConflict=\{hasConflictingHypotheses\(evidence\)\}/);
 });

@@ -19,19 +19,25 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def _referenced_hashes(world) -> set[str]:
-    """sha256 digests the world's entities reference as appearance textures."""
+    """sha256 digests the world's entities reference as appearance textures, plus (TX06) a fitted furniture object's
+    face textures and the mesh they were made for, which the web viewer needs to draw them."""
     out: set[str] = set()
     for ent in (getattr(world, "entities", None) or {}).values():
         props = getattr(ent, "custom_properties", None) or {}
-        tex = (props.get("appearance") or {}).get("texture") if isinstance(props.get("appearance"), dict) else None
-        if not isinstance(tex, dict):
-            continue
-        uri = tex.get("uri")
-        if isinstance(uri, str) and uri.startswith("artifact://"):
-            out.add(uri[len("artifact://"):])
-        h = tex.get("hash")
-        if isinstance(h, str):
-            out.add(h)
+        texs = [(props.get("appearance") or {}).get("texture") if isinstance(props.get("appearance"), dict) else None]
+        uris: list = []
+        fit = props.get("furniture_appearance")
+        if isinstance(fit, dict):
+            faces = fit.get("faces")
+            texs += [f.get("texture") for f in faces.values() if isinstance(f, dict)] if isinstance(faces, dict) else []
+            geom = (getattr(world, "geometries", None) or {}).get(str(fit.get("geometry_id")))
+            uris.append(getattr(geom, "data_uri", None))
+        for tex in texs:
+            if isinstance(tex, dict):
+                uris.append(tex.get("uri"))
+                if isinstance(tex.get("hash"), str):
+                    out.add(tex["hash"])
+        out.update(u[len("artifact://"):] for u in uris if isinstance(u, str) and u.startswith("artifact://"))
     return out
 
 

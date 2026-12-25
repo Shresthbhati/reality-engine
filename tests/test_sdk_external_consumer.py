@@ -149,3 +149,26 @@ def test_sdk_compile_raises_typed_error_on_empty_evidence():
     empty = ReconstructionResult(points=[], camera_poses=[], registration_status="success")
     with pytest.raises(reality.CompileInputError):
         reality.compile_world_from_reconstruction(empty)
+
+
+def test_sdk_reconstruct_goes_through_the_production_entry(tmp_path, monkeypatch):
+    """FX05: one pipeline. The SDK calls engine.pipeline.progressive.run_progressive, once."""
+    from PIL import Image
+
+    from engine.pipeline import progressive
+
+    for i in range(2):
+        Image.new("RGB", (64, 48), (i * 40, 100, 100)).save(tmp_path / f"{i}.jpg")
+    calls = []
+
+    class _Called(Exception):
+        pass
+
+    def _entry(inputs, **kwargs):
+        calls.append((inputs, kwargs))
+        raise _Called
+
+    monkeypatch.setattr(progressive, "run_progressive", _entry)
+    with pytest.raises(_Called):
+        reality.reconstruct(tmp_path)
+    assert len(calls) == 1 and len(calls[0][0]) == 2

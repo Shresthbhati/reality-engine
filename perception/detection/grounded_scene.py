@@ -27,6 +27,7 @@ LICENSE = "Apache-2.0"
 SCENE_PROMPTS: Tuple[str, ...] = (
     "sofa", "armchair", "chair", "dining table", "coffee table", "side table", "desk", "bed", "wardrobe", "bookshelf",
     "dresser", "nightstand", "tv stand", "television", "floor lamp", "rug", "potted plant", "picture frame", "curtain",
+    "pc cabinet", "drawer unit",
 )
 #: Extra phrasings queried for a class; every hit is reported under the CANONICAL label. Grounding DINO is sensitive to the
 #: exact words: on a ten-photo living room the plain prompt "coffee table" found nothing above threshold in 0/6 views, while
@@ -37,6 +38,8 @@ PROMPT_VARIANTS: Dict[str, Tuple[str, ...]] = {
     "rug": ("area rug",),                 # 6/6 at 0.75 vs 5/6 at 0.65
     "bookshelf": ("shelving unit",),      # 6/6 vs 5/6
     "side table": ("end table",),         # 6/6 at 0.63 vs 3/6 at 0.44
+    "pc cabinet": ("computer tower",),     # unmeasured
+    "drawer unit": ("chest of drawers",),  # unmeasured
 }
 _CANONICAL_OF_VARIANT = {v: k for k, vs in PROMPT_VARIANTS.items() for v in vs}
 
@@ -68,7 +71,7 @@ MIN_SCENE_POINTS = 50
 ENTITY_TYPE_BY_LABEL: Dict[str, str] = {
     **{k: "furniture" for k in ("sofa", "armchair", "chair", "dining table", "coffee table", "side table", "desk", "bed",
                                 "wardrobe", "bookshelf", "dresser", "nightstand", "tv stand", "television", "floor lamp",
-                                "rug")},
+                                "rug", "pc cabinet", "drawer unit")},
     "potted plant": "vegetation",
 }
 #: keep pixels whose depth is within this fraction of the box's foreground depth. At 0.35 a sofa 4 m away kept a 2.8 m deep

@@ -110,7 +110,7 @@ class UniversalPipelineResult:
     """Container for the output of an autonomous reconstruction run."""
     world: WorldIR
     validation_report: WorldValidationReport
-    compile_diagnostics: CompileDiagnostics
+    compile_diagnostics: Optional[CompileDiagnostics]
     spatial_inference: Optional[SpatialInferenceResult] = None
     evidence_package: Optional[EvidencePackage] = None
     reconstruction_result: Optional[ReconstructionResult] = None
@@ -142,13 +142,14 @@ class UniversalPipelineResult:
         entities = len(self.world.entities)
         rooms = sum(1 for e in self.world.entities.values() if e.type == EntityType.ROOM)
         walls = sum(1 for e in self.world.entities.values() if e.type == EntityType.WALL)
-        edges = self.spatial_inference.total_edges_created if self.spatial_inference else 0
+        edges = (f"{self.spatial_inference.total_edges_created} spatial relationships inferred"
+                 if self.spatial_inference else "spatial relationships not inferred")
         runtime = self.telemetry.get("total_runtime_s", 0.0)
         device = self.telemetry.get("device", "cpu")
         valid = self.validation_report.is_valid
         return (
             f"UniversalPipelineResult: {entities} entities ({rooms} rooms, {walls} walls), "
-            f"{edges} spatial relationships inferred. Valid={valid}. "
+            f"{edges}. Valid={valid}. "
             f"Runtime={runtime:.2f}s on {device}."
         )
 

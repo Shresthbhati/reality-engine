@@ -195,7 +195,7 @@ def views_from_photos(poses: Sequence, items_by_id: Dict[str, object],
     return views, sources, skipped
 
 
-def choose_texel_m(surface_size_m: float, median_gsd_m: Optional[float], *, floor_m: float = 0.01,
+def choose_texel_m(surface_size_m: float, median_gsd_m: float | None, *, floor_m: float = 0.01,
                    max_texels: int = 2048) -> float:
     """Texel edge for one surface. ``surface_size_m`` is its longer side; ``median_gsd_m`` the size of one photo pixel
     on it (distance / focal length in pixels), None when no view saw it. Never finer than the photo or ``floor_m``;
@@ -205,7 +205,7 @@ def choose_texel_m(surface_size_m: float, median_gsd_m: Optional[float], *, floo
 
 
 def _median_gsd(surface: PlanarSurface, fr: dict, views: Sequence[SurfaceView],
-                images_lin: List[np.ndarray]) -> Optional[float]:
+                images_lin: List[np.ndarray]) -> float | None:
     """Median, over the views that see the surface, of each view's median distance / focal length (world units)."""
     probe = _texel_grid(fr, 0.0, 64)                  # coarse (<= 64 per side), independent of the world's unit
     per_view = []

@@ -106,6 +106,7 @@ class RoomLayout:
 
     def radial_sign(self, wall: LayoutWall) -> int:
         """For a curved wall: +1 when the wall's thickness grows away from the centre, -1 when towards it."""
+        assert wall.arc is not None
         return 1 if (wall.arc.sweep_rad > 0) != self.clockwise else -1
 
 
@@ -200,7 +201,7 @@ def curved_wall_mesh(center_xyz, e1_xyz, e2_xyz, up_xyz, radius: float, start: f
     return verts, faces
 
 
-def dominant_angle(poly: Sequence[Sequence[float]], skip: set = frozenset()) -> Tuple[float | None, float]:
+def dominant_angle(poly: Sequence[Sequence[float]], skip: set | frozenset = frozenset()) -> Tuple[float | None, float]:
     """(angle in radians in [-pi/4, pi/4), strength 0..1) of the length-weighted dominant orthogonal direction."""
     z, tot = 0j, 0.0
     for i in range(len(poly)):
@@ -321,6 +322,7 @@ def solve_room_layout(
     # a curve's points must not drag the straight wall next to it off its line
     line_pts = wall_points_ab
     for run in runs:
+        assert line_pts is not None  # the runs were found in these points
         s, off = arc_coords(line_pts, run)
         line_pts = line_pts[~((off < SUPPORT_BAND_M) & (s > 0) & (s < run.radius_m * abs(run.sweep_rad)))]
 
@@ -329,11 +331,11 @@ def solve_room_layout(
     for i in range(n):
         p, q = poly[i], poly[(i + 1) % n]
         length = math.hypot(q[0] - p[0], q[1] - p[1])
-        run = covered.get(i)
-        if run is not None:
-            if i == run.first_edge:
-                known = sorted(float(heights[e]) for e, r in covered.items() if r is run and heights[e] is not None)
-                edges.append({"arc": run, "start": p, "len": run.radius_m * abs(run.sweep_rad), "snapped": False,
+        arc = covered.get(i)
+        if arc is not None:
+            if i == arc.first_edge:
+                known = sorted(float(h) for e, r in covered.items() if r is arc and (h := heights[e]) is not None)
+                edges.append({"arc": arc, "start": p, "len": arc.radius_m * abs(arc.sweep_rad), "snapped": False,
                               "canted": False, "h": known[(len(known) - 1) // 2] if known else None})
             continue
         if length < 1e-6:

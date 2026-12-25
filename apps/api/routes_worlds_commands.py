@@ -357,6 +357,37 @@ def _replace_boxes(worldir: WorldIR, ent: Entity, old_position: dict | None, old
     return carried, warnings
 
 
+def _create_ceiling_fan(worldir: WorldIR, entity_id: str, params: dict) -> Entity:
+    """A user-placed ceiling fan (labelled user-specified). Only what the user gave is sized."""
+    from perception.entities.ceiling_fan import BladeObservation, CylinderPart, RodPart, build_ceiling_fan
+
+    def size(key):
+        if params.get(key) is None:
+            return None
+        value = _num(params[key])
+        if value <= 0:
+            raise HTTPException(422, f"'{key}' must be positive")
+        return value
+
+    at = _position(params.get("position"))
+    axis, sign = _up(worldir)
+    down = tuple(-float(sign) if i == axis else 0.0 for i in range(3))
+    count = params.get("blade_count", 0)
+    if not isinstance(count, int) or not 0 <= count <= 12:
+        raise HTTPException(422, "'blade_count' must be a whole number from 0 to 12")
+    build = build_ceiling_fan(
+        entity_id, axis_point=tuple(at[k] for k in "xyz"), axis=down, source="user",
+        rod=RodPart(size("rod_length"), size("rod_radius")) if params.get("rod_length") is not None else None,
+        motor=CylinderPart(size("motor_radius"), size("motor_height")),
+        hub=CylinderPart(size("hub_radius"), size("hub_height")),
+        blades=[BladeObservation(2 * math.pi * i / count, size("blade_length"), size("blade_width"))
+                for i in range(count)])
+    if any(e.id in worldir.entities for e in build.entities):
+        raise HTTPException(409, "a part of this fan already exists")
+    build.add_to(worldir)
+    return build.entities[0]
+
+
 def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict) -> dict:
     """Apply one edit to `worldir` in memory and return what undo needs. The only implementation of the edits:
     the command route, redo and the assistant's propose/confirm all call it."""
@@ -406,8 +437,14 @@ def apply_command(worldir: WorldIR, cmd_type: str, entity_id: str, params: dict)
         carried, warnings = _replace_boxes(worldir, ent, old_position, old_yaw)
 
     elif cmd_type == "delete":
+        if (ent.custom_properties or {}).get("entity_class") == "electrical.fan":   # its parts go with it
+            inverse["carried"] = {i: worldir.entities.pop(i).to_dict() for i in ent.component_ids if i in worldir.entities}
         del worldir.entities[entity_id]
         return inverse
+
+    elif cmd_type == "create" and params.get("assembly") == "ceiling_fan":
+        ent = _create_ceiling_fan(worldir, entity_id, params)
+        return {**inverse, "created_ids": list(ent.component_ids), "carried": {}, "warnings": warnings}
 
     elif cmd_type in ("replace", "create"):
         from engine.furniture.catalog import get_catalog_item
@@ -652,8 +689,8 @@ async def undo_world_command(
         worldir = before
         worldir.id = w.id
     elif inv.get("created"):
-        ent = worldir.entities.pop(cmd.entity_id, None)
-        if ent:
+        made = [worldir.entities.pop(i, None) for i in [*inv.get("created_ids", []), cmd.entity_id]]
+        for ent in filter(None, made):
             for gid in ent.geometry_ids:
                 worldir.geometries.pop(gid, None)
             for mid in ent.material_ids:

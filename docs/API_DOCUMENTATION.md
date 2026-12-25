@@ -114,6 +114,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/engines/evidence-matrix`**: List Evidence Matrix
 - **`GET /api/engines/ontology`**: Get Ontology Summary
 - **`GET /api/engines/quality-gates`**: Standard Quality Gates
+- **`GET /api/engines/recommendations`**: Get Engine Recommendations
 - **`POST /api/engines/reconstruct`**: Execute Reconstruction
 - **`GET /api/engines/stages`**: List Pipeline Stages
 - **`POST /api/engines/universal-reconstruct`**: Execute Universal Reconstruction
@@ -283,6 +284,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 ### query
 
+- **`GET /api/worlds/{world_id}/query/clearance`**: Query Clearance
 - **`GET /api/worlds/{world_id}/query/container/{entity_id}`**: Query Container
 - **`GET /api/worlds/{world_id}/query/contents/{entity_id}`**: Query Contents
 - **`GET /api/worlds/{world_id}/query/find`**: Query Find

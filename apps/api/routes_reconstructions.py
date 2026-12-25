@@ -1007,7 +1007,9 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
 
 
 @world_status.get("/{world_id}/capture-coverage")
-async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+async def get_capture_coverage(
+    world_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+) -> dict:
     """Which walls of the reconstructed room were seen / seen weakly / not seen, with "take N more photos" hints.
 
     Read-only: consumes the current WorldIR room footprint (``footprint_polygon_xyz_m``) and the registered camera
@@ -1030,7 +1032,7 @@ async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)
     if best is None:
         return {"available": False, "reason": "no measured room footprint in the current model", "walls": [],
                 "hints": []}
-    cams = (await world_cameras(world_id, None, db))["cameras"]
+    cams = (await world_cameras(world_id, None, db, auth))["cameras"]
     if not cams:
         return {"available": False, "reason": "no registered camera poses for the current model", "walls": [],
                 "hints": []}

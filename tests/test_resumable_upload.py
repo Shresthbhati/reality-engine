@@ -159,7 +159,7 @@ def test_resumable_chunk_is_limited_by_the_size_stored_at_start(client):
 
     r = client.post("/api/uploads/resumable/start", data={"filename": "a.jpg", "total_size": "1000"})
     upload_id = r.json()["upload_id"]
-    # The client now claims a larger total_size; the stored one still applies.
+    # The client now claims a larger total_size; the size stored at start still applies.
     r = client.post(
         "/api/uploads/resumable/chunk",
         data={"upload_id": upload_id, "offset": "0", "total_size": "999999"},

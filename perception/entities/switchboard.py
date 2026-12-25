@@ -6,7 +6,8 @@ module count and arrangement, orientation, host-wall relationship and per-entity
 
   * unknown stays unknown: no plate size => the dimension is ``None`` and state ``UNKNOWN`` (a typical size is never
     substituted); a module list that is not declared complete is a LOWER BOUND, not "the" count;
-  * a module outside the plate, or of an implausible size for its class, is reported, not silently kept;
+  * a module outside the plate, or of an implausible size for its class (metric scale only), is reported;
+  * ``source="user"`` marks a user-placed board: labelled user-specified, never passed off as observed;
   * dimensions are RECONSTRUCTED from photographs; they are in metres only when the world scale is metric.
 """
 
@@ -18,8 +19,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from perception.entities import taxonomy
+from perception.entities.parts import attach_box, dim, label_user
 from provenance import Provenance
-from world_ir.schema_v1 import Entity, EntityType, Observation, Relationship, RelationshipKind
+from world_ir.schema_v1 import Entity, EntityType, Geometry, Observation, Relationship, RelationshipKind
 
 Vec = Tuple[float, float, float]
 
@@ -51,6 +53,12 @@ class SwitchboardBuild:
     entities: List[Entity]
     rejected: List[dict] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    geometries: List[Geometry] = field(default_factory=list)   # only for parts whose size is known
+
+    def add_to(self, world):
+        world.entities.update({e.id: e for e in self.entities})
+        world.geometries.update({g.id: g for g in self.geometries})
+        return world
 
     @property
     def plate(self) -> Entity:
@@ -65,12 +73,6 @@ def _unit(v) -> np.ndarray:
     return a / n
 
 
-def _dim(value: Optional[float], metric: bool, basis: str) -> dict:
-    if value is None:
-        return {"value": None, "unit": "m" if metric else "model_units", "state": "UNKNOWN", "basis": "not measured"}
-    return {"value": float(value), "unit": "m" if metric else "model_units", "state": "RECONSTRUCTED", "basis": basis}
-
-
 def _observations(ids: Sequence[str], conf: float) -> List[Observation]:
     return [Observation(id=f"obs-{e}", sensor_type="camera", frame_id=e, confidence=float(conf)) for e in ids]
 
@@ -80,7 +82,8 @@ def _classes(class_id: str) -> List[str]:
 
 
 def build_switchboard(plate: PlateObservation, modules: Sequence[ModuleObservation], *, entity_id: str,
-                      metric: bool = False, complete: bool = False, tolerance_m: float = 0.01) -> SwitchboardBuild:
+                      metric: bool = False, complete: bool = False, tolerance_m: float = 0.01,
+                      source: str = "observed") -> SwitchboardBuild:
     """``complete`` = the caller verified every module on the plate was seen; otherwise the count is a lower bound."""
     n, u = _unit(plate.normal), _unit(plate.up)
     right = _unit(np.cross(u, n))
@@ -103,7 +106,7 @@ def build_switchboard(plate: PlateObservation, modules: Sequence[ModuleObservati
         if not m.class_id.startswith("electrical.switchboard.module"):
             out.rejected.append({"class_id": m.class_id, "reason": "not a switchboard module class"})
             continue
-        if m.size_m is not None and not taxonomy.size_plausible(m.class_id, max(m.size_m)):
+        if metric and m.size_m is not None and not taxonomy.size_plausible(m.class_id, max(m.size_m)):
             out.rejected.append({"class_id": m.class_id, "reason": f"size {m.size_m} m implausible for {mc.label}",
                                  "evidence_ids": list(m.evidence_ids)})
             continue
@@ -138,9 +141,9 @@ def build_switchboard(plate: PlateObservation, modules: Sequence[ModuleObservati
         custom_properties={
             "entity_class": cls.id, "kind": "switchboard", "geometry_strategy": "hybrid",
             "parametric": {"shape": "plate", "frame": frame},
-            "dimensions": {"width": _dim(plate.size_m[0] if plate.size_m else None, metric, "photo measurement"),
-                           "height": _dim(plate.size_m[1] if plate.size_m else None, metric, "photo measurement"),
-                           "protrusion": _dim(plate.depth_m, metric, "photo measurement")},
+            "dimensions": {"width": dim(plate.size_m[0] if plate.size_m else None, metric),
+                           "height": dim(plate.size_m[1] if plate.size_m else None, metric),
+                           "protrusion": dim(plate.depth_m, metric)},
             "module_count": len(placed), "module_count_state": "complete" if complete else "lower_bound",
             "arrangement": {"rows": rows, "n_rows": len(rows), "columns_per_row": [len(r) for r in rows]},
             "host_wall_id": plate.host_wall_id,
@@ -149,6 +152,9 @@ def build_switchboard(plate: PlateObservation, modules: Sequence[ModuleObservati
                                                   ("host_wall", plate.host_wall_id)) if v is None],
             "reconstruction_status": "partial" if not complete or plate.size_m is None else "reconstructed",
         }))
+    plate_front = 0.0
+    if plate.size_m is not None:
+        plate_front = attach_box(out, out.entities[0], origin, right, u, n, *plate.size_m, plate.depth_m)
     for mid, m, a, b in placed:
         mc = taxonomy.get(m.class_id)
         known = {"width": m.size_m[0] if m.size_m else None, "height": m.size_m[1] if m.size_m else None}
@@ -161,10 +167,36 @@ def build_switchboard(plate: PlateObservation, modules: Sequence[ModuleObservati
             custom_properties={
                 "entity_class": mc.id, "kind": mc.id.rsplit(".", 1)[-1], "geometry_strategy": mc.geometry,
                 "parametric": {"shape": "module", "frame": frame, "plate_uv": [a, b]},
-                "dimensions": {k: _dim(v, metric, "photo measurement") for k, v in known.items()},
+                "dimensions": {k: dim(v, metric) for k, v in known.items()},
                 "attributes": dict(m.attributes),
                 "evidence": {"source_images": list(m.evidence_ids), "classification_confidence": m.confidence},
                 "unknown_attributes": [k for k, v in known.items() if v is None],
                 "reconstruction_status": "reconstructed" if all(v is not None for v in known.values()) else "partial",
             }))
+        if m.size_m is not None:                       # module sits on the plate front
+            attach_box(out, out.entities[-1], origin + right * a + u * b + n * plate_front, right, u, n, *m.size_m, None)
+    if source == "user":
+        label_user(out)
+    return out
+
+
+def build_module(module: ModuleObservation, normal: Vec, *, entity_id: str, up: Vec = (0.0, 1.0, 0.0),
+                 metric: bool = False, source: str = "observed") -> SwitchboardBuild:
+    """One socket / switch seen with NO plate around it: the module alone on the wall, no plate is invented."""
+    cls = taxonomy.get(module.class_id)
+    n = _unit(normal)
+    right = _unit(np.cross(_unit(up), n))
+    u = np.cross(n, right)
+    known = {"width": module.size_m[0] if module.size_m else None, "height": module.size_m[1] if module.size_m else None}
+    out = SwitchboardBuild(entities=[Entity(
+        id=entity_id, type=EntityType.STRUCTURE, name=cls.label, semantic_labels=_classes(cls.id),
+        provenance=Provenance.RECONSTRUCTED, confidence=float(module.confidence),
+        observations=_observations(module.evidence_ids, module.confidence),
+        custom_properties={"entity_class": cls.id, "kind": cls.id.rsplit(".", 1)[-1],
+                           "dimensions": {k: dim(v, metric) for k, v in known.items()},
+                           "attributes": dict(module.attributes)})])
+    if module.size_m is not None:
+        attach_box(out, out.entities[0], np.asarray(module.center, dtype=float), right, u, n, *module.size_m, None)
+    if source == "user":
+        label_user(out)
     return out

@@ -32,10 +32,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
-from typing import Dict, Iterable, NamedTuple, Optional
+from typing import Dict, NamedTuple, Optional
 
 #: torch/torchvision's default checkpoint cache -- where a plain
 #: weights-API load lands (torch.hub.set_dir's default layout).
@@ -509,7 +510,7 @@ class Lifecycle(NamedTuple):
     missing: str  # the evidence that would advance it; "" once approved
 
 
-@lru_cache(maxsize=None)
+@cache
 def _hash_cached(path: str, sha256: str, size: int, mtime_ns: int) -> bool:
     return verify_checkpoint(Path(path), sha256)
 
@@ -531,7 +532,7 @@ def _record(path: Path, name: str, sha256: str) -> dict:
     return d if isinstance(d, dict) and d.get("model") == name and d.get("sha256") == sha256 else {}
 
 
-def lifecycle(name: str, records_dir: Optional[Path] = None) -> Lifecycle:
+def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
     """How far the evidence for `name` (a registry name, or its checkpoint's file stem) reaches. Stops at the first
     missing piece. Never loads a model or touches the network."""
     spec = get(name) or next((s for s in _REGISTRY.values() if s.checkpoint and s.checkpoint.stem == name), None)
@@ -543,10 +544,10 @@ def lifecycle(name: str, records_dir: Optional[Path] = None) -> Lifecycle:
         return Lifecycle("audited", "no sha256 recorded for the weights")
     if spec.checkpoint is None or not _hash_matches(spec.checkpoint, spec.sha256):
         return Lifecycle("audited", "weights file absent or not matching its sha256")
-    base = (records_dir or EVIDENCE_DIR) / spec.name
+    base, sha256 = (records_dir or EVIDENCE_DIR) / spec.name, spec.sha256
 
     def rec(kind: str) -> dict:
-        return _record(base / f"{kind}.json", spec.name, spec.sha256)
+        return _record(base / f"{kind}.json", spec.name, sha256)
 
     if rec("test_run").get("passed") is not True:
         return Lifecycle("installed", "no passing test_run.json")

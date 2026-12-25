@@ -35,6 +35,8 @@
 
 ## IG-3 — Cache keys hash all accumulated artifacts (defect #3)
 
+**Status: CLOSED** (verified 2026-12-25). `engine/pipeline/stages/runner.py:181-184` hashes `spec.inputs` only; a stage that declares no inputs (`None`) still hashes all artifacts. The text below is the original finding.
+
 **Module:** `engine/pipeline/stages/runner.py` `run_stages()` — `compute_inputs_hash(spec.version, ctx.artifacts, ctx.params)` hashes `ctx.artifacts` (everything accumulated so far) instead of declared `spec.inputs`.
 
 **Gap:** `StageSpec.inputs` (declared logical artifact names) is ignored by the hash; lineage tracked separately in `LineageGraph` but not used for cache keys. A change to an unrelated earlier artifact invalidates all downstream cache entries.
@@ -179,7 +181,7 @@
 |---|---|---|---|---|
 | IG-14a | `RE_EVIDENCE_WORLD` | OFF | Disables evidence_world_stage (Gemini bridge) | Mandate defect #5; RELEASE.md says video/SAM/object tracking "not on the live API path" |
 | IG-14b | `RE_SPATIAL_GLOBAL` | OFF | Omits `spatial_global` from default profile | Mandate defect #6; spatial intelligence off the canonical path |
-| IG-14c | `REALITY_DENSE_AUTO` | ON (but `dense_mvs_enabled=False`) | Evidence-gated dense escalation off by default | Level 3 dense not part of default product path |
+| IG-14c | `REALITY_DENSE_AUTO` | ON | CLOSED: the job runner passes it (`apps/api/jobs.py:1104`); dense runs when `dense_readiness` passes (`engine/pipeline/dense_gate.py:54`) | On the default job path, evidence-gated |
 | IG-14d | `REALITY_OPEN_VOCAB` | unset -> "grounded" | Grounding DINO vs Mask R-CNN | Open-vocab furniture — RELEASE.md: not on live API path |
 | IG-14e | `REALITY_TEST_BACKEND` | unset | Injects synthetic backend (tests only) | Test seam; refused outside REALITY_ENV=test |
 | IG-14f | `REALITY_LAYOUT_MODELS` / `REALITY_OPEN_VOCAB` = "0" | unset | Opt-out for learned layout / open-vocab | Learned single-image layout — implemented locally, opt-out |
@@ -204,8 +206,8 @@ Candidates requiring verification before removal:
 |---|---|---|---|
 | IG-16a | `perception/instances/association.py` `resolve_hypotheses` (Hungarian, per-image one-to-one, AMBIGUOUS kept apart) | `vertical_slice._perception_stage` | OK (same module family) |
 | IG-16b | `engine/multiengine/association.py` `associate` | `evidence_world_stage.run_for_job` | Different association semantics than production vertical_slice — results diverge |
-| IG-16c | `perception/engine_evidence.py` `ObservationRecord.confidence` default 0.5 | Contract says None = not measured | Default 0.5 fabricates confidence — violates contract rule |
-| IG-16d | `world_ir/observations.py` `Observation.confidence` default 0.5 | Same issue | Fabricatable default |
+| IG-16c | `perception/engine_evidence.py` `ObservationRecord.confidence` | Contract says None = not measured | CLOSED: default is None (`perception/engine_evidence.py:97`) |
+| IG-16d | `world_ir/observations.py` `Observation.confidence` | Same issue | CLOSED: default is None (`world_ir/observations.py:93`) |
 
 ---
 
@@ -240,7 +242,7 @@ Build a Python script (`scripts/reachability_report.py`) that:
 |---|---|---|
 | P0 | Declare one canonical orchestrator; remove/repoint `universal_pipeline.py` | IG-1 |
 | P0 | Route all stage execution through `run_stages` (remove `run_*` dual invocation) | IG-2 |
-| P0 | Fix `compute_inputs_hash` to hash declared `spec.inputs` only | IG-3 |
+| P0 | DONE (`engine/pipeline/stages/runner.py:181-184`): `compute_inputs_hash` hashes declared `spec.inputs` only | IG-3 |
 | P1 | Add post-timeout shared-state consistency check | IG-4 |
 | P1 | Wire `evidence_world_stage` into default path OR document as experimental | IG-5 |
 | P1 | Move `spatial_global` into default profile OR remove flag | IG-6 |
@@ -251,4 +253,4 @@ Build a Python script (`scripts/reachability_report.py`) that:
 | P2 | Converge camera/scale contracts | IG-9c |
 | P2 | Align API/CLI/benchmark pipeline subsets | IG-10 |
 | P3 | Remove dead modules after reachability verification | IG-11/IG-12/IG-15 |
-| P3 | Fix fabricatable confidence defaults (0.5) | IG-16c/d |
+| P3 | DONE (`perception/engine_evidence.py:97`, `world_ir/observations.py:93`): fabricatable confidence defaults (0.5) | IG-16c/d |

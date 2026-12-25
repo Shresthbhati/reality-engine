@@ -9,7 +9,6 @@ import {
   Network,
   RefreshCw,
   Sliders,
-  X,
   Zap,
 } from "lucide-react";
 import {
@@ -21,7 +20,6 @@ import {
   getMepSystemHex,
 } from "@/lib/studio/mep-topology-model";
 import { downloadMepGeoJson, downloadMepIfc } from "@/lib/api/mep";
-import PreliminaryBadge from "@/components/ui/PreliminaryBadge";
 
 export interface MepTopologyPanelProps {
   worldId: string;
@@ -29,7 +27,6 @@ export interface MepTopologyPanelProps {
   selectedSegmentId: string | null;
   onSelectSegment: (segment: MepSegment | null) => void;
   onRefresh?: () => void;
-  onClose: () => void;
   isOpen: boolean;
   isLoading?: boolean;
 }
@@ -40,7 +37,6 @@ export function MepTopologyPanel({
   selectedSegmentId,
   onSelectSegment,
   onRefresh,
-  onClose,
   isOpen,
   isLoading = false,
 }: MepTopologyPanelProps) {
@@ -82,9 +78,7 @@ export function MepTopologyPanel({
 
   return (
     <div
-      role="dialog"
-      aria-label="MEP & Conduit Routing Topology"
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-surface text-fg shadow-2xl transition-all duration-300 sm:w-96"
+      className="flex h-full w-full flex-col text-fg"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -95,7 +89,6 @@ export function MepTopologyPanel({
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-fg">
               MEP Facility Topology
-              <PreliminaryBadge />
             </h2>
             <p className="text-xs text-fg-muted">
               IFC4x3 Building Services & Routing
@@ -113,13 +106,6 @@ export function MepTopologyPanel({
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
             </button>
           )}
-          <button
-            onClick={onClose}
-            aria-label="Close MEP Panel"
-            className="flex h-7 w-7 items-center justify-center rounded border border-border bg-base text-fg-muted hover:text-fg"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
         </div>
       </div>
 

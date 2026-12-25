@@ -7,12 +7,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from perception.architecture.parametric import _confidence_from_residual, fit_parametric_object
+from perception.architecture.wall_slabs import _store_mesh
 from provenance import Provenance
 from world_ir import WorldIR
 from world_ir.geometry_data import PointCloudData, payload_is_observations
-
-from perception.architecture.parametric import _confidence_from_residual, fit_parametric_object
-from perception.architecture.wall_slabs import _store_mesh
 
 #: detector label (its last word) -> the class path the template dispatcher understands. Whole words only: "tablet" is no table.
 _CLASSES = {
@@ -85,7 +84,8 @@ def _fit_one(world, entity, box, class_path, artifact_store, max_rms_m, min_poin
     if rms > max_rms_m:
         return {"status": "refused", "reason": f"rms {rms:.3f} m from the {fit.template} shape, {max_rms_m} m allowed"}
 
-    vertices, faces = [], []
+    vertices: list = []
+    faces: list = []
     for k, part in enumerate(fit.components):
         corners = np.array([[(part.box_max if i >> axis & 1 else part.box_min)[axis] for axis in range(3)] for i in range(8)])
         vertices.extend(_turn(corners, angle) @ basis)
@@ -107,7 +107,7 @@ def attach_furniture_fits(world: WorldIR, *, artifact_store, max_rms_m: float = 
     if artifact_store is None or state != "metric":
         reason = "no artifact store" if artifact_store is None else (
             f"scale is {state or 'unknown'}, not metric: the size limits are in metres")
-        report = {"available": False, "reason": reason}
+        report: dict = {"available": False, "reason": reason}
     else:
         report = {"available": True, "fitted": 0, "refused": 0, "errors": 0}
         for entity in list(world.entities.values()):

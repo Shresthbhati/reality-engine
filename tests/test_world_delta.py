@@ -115,7 +115,7 @@ def test_single_view_anchor_is_not_a_registration_so_a_fused_candidate_is_not_a_
     """V1 = one photo (level 0, its own anchor listed as 'registered'). A candidate covering more
     photos as independent views registers nothing -- but nothing real was registered before."""
     d = wd.compute_delta(snap(["a"], level=0), snap([], inputs=["a", "b", "c"], level=0))
-    assert d["evidence"]["lost"] == [] and wd.decide(d)["verdict"] == wd.ACCEPT
+    assert d["evidence"]["lost"] == [] and wd.decide(d)["verdict"] == wd.ACCEPT_WITH_UNCERTAINTY   # adopted, but nothing placed
     # and level-1+ registration still counts
     d2 = wd.compute_delta(snap(["a", "b"], level=1), snap([], inputs=["a", "b", "c"], level=0))
     assert wd.decide(d2)["verdict"] == wd.REJECT

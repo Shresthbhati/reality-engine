@@ -227,6 +227,17 @@ def test_anchor_refuses_bad_accuracy_and_source(env, extra):
     assert env.c.get(url).json()["lat"] is None
 
 
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan")])
+def test_anchor_model_rejects_non_finite_accuracy(bad):
+    """A non-finite accuracy must fail validation at the model, not reach storage or the JSON reply."""
+    from pydantic import ValidationError
+
+    from apps.api.routes_sites import AnchorIn
+
+    with pytest.raises(ValidationError):
+        AnchorIn(lat=0, lon=0, accuracy_m=bad)
+
+
 def test_migration_0011_keeps_old_anchors(tmp_path):
     import sqlite3
     from pathlib import Path
@@ -248,3 +259,10 @@ def test_migration_0011_keeps_old_anchors(tmp_path):
     command.downgrade(cfg, "0010")
     assert con.execute("SELECT lat, lon FROM site_anchors").fetchall() == [(1.5, 2.5)]
     con.close()
+
+
+def test_anchor_from_an_address_search_keeps_its_source_and_has_no_accuracy(env):
+    url = f"/api/sites/{_site(env)}/anchor"
+    r = env.c.put(url, json={"lat": 12.5, "lon": 77.5, "source": "geocoder"})
+    assert r.status_code == 200
+    assert (r.json()["source"], r.json()["accuracy_m"]) == ("geocoder", None)

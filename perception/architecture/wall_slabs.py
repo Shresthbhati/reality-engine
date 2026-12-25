@@ -223,11 +223,14 @@ def promote_room_layout(world, result, up, *, wall_planes: Sequence[Tuple[str, n
     if not rooms:
         report["skipped"] = "no room with a measured footprint polygon"
         return report
+    from perception.architecture.room_solids import apply_room_net_measures
+
     P = np.array([p.position for p in result.points], float)
     for room in rooms:
         try:
             _promote_room(world, room, result, P, up, wall_planes, artifact_store, report,
                           layout_edges_ab=layout_edges_ab)
+            apply_room_net_measures(world, room.id, artifact_store=artifact_store)
         except Exception as exc:  # noqa: BLE001 -- the structural world stands; the failure is visible
             report["warnings"].append(f"{room.id}: {type(exc).__name__}: {exc}")
     return report
@@ -309,7 +312,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
             r = p["rect"]
             sx0, sx1 = int(r.offset_m / 0.25), max(int(r.offset_m / 0.25) + 1, int(np.ceil((r.offset_m + r.width_m) / 0.25)))
             sy0, sy1 = int(r.sill_m / 0.25), max(int(r.sill_m / 0.25) + 1, int(np.ceil((r.sill_m + r.height_m) / 0.25)))
-            if w.arc is None:
+            if grid is not None:
                 cells = grid[sy0:sy1, sx0:sx1]
             else:       # view the flat piece spanning the opening's two ends
                 p0, p1 = (_along(_outline(w), x / L) for x in (r.offset_m, r.offset_m + r.width_m))

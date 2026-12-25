@@ -181,3 +181,12 @@ def test_a_furniture_texture_failure_is_logged_and_recorded_and_the_job_still_su
         world = _run_job(client, tmp_path, monkeypatch, furniture)
     assert world["metadata"]["furniture_appearance"] == {"available": False, "reason": "RuntimeError: boom"}
     assert any("boom" in r.getMessage() for r in caplog.records)
+
+
+def test_the_viewer_can_read_the_fitted_mesh_and_every_face_photo():
+    from apps.api.routes_artifacts import _referenced_hashes
+
+    world, _ = _textured_world("z")
+    faces = world.entities["obj"].custom_properties["furniture_appearance"]["faces"].values()
+    want = {f["texture"]["uri"] for f in faces if f["texture"]} | {world.geometries["geom-obj-fit"].data_uri}
+    assert {u.removeprefix("artifact://") for u in want} <= _referenced_hashes(world)

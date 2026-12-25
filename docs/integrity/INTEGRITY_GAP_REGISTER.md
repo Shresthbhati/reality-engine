@@ -59,7 +59,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 
 | ID | Gap | Location | Impact | Priority | Status |
 |---|---|---|---|---|---|
-| IG-D1 | Cache keys hash all accumulated `ctx.artifacts` instead of declared `spec.inputs` | `engine/pipeline/stages/runner.py:76` | Unrelated artifact change invalidates all downstream cache entries | P0 | FIXED (hashes declared `spec.inputs` only) |
+| IG-D1 | Cache keys hash all accumulated `ctx.artifacts` instead of declared `spec.inputs` | `engine/pipeline/stages/runner.py:181-184` | Unrelated artifact change invalidates all downstream cache entries | P0 | FIXED (hashes declared `spec.inputs` only) |
 | IG-D2 | Timed-out stage threads abandoned; may mutate shared state | `engine/pipeline/stages/runner.py:_run_with_deadline` | Straggler thread mutates `ctx.state`/after timeout | P1 | OPEN (documented abandon contract) |
 | IG-D3 | `StageSpec.inputs=None` means "assume all earlier ones (lineage)" — ambiguous | `world_ir/stages/base.py:23` | Ambiguous cache inputs | P2 | OPEN |
 
@@ -71,7 +71,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 |---|---|---|---|---|---|
 | IG-E1 | Evidence-world integration opt-in (`RE_EVIDENCE_WORLD=1`) | `apps/api/evidence_world_stage.py:enabled()` | Gemini's detection/segmentation/spatial lift/association bridge not on canonical path | P0 | OPEN |
 | IG-E2 | Spatial intelligence (`s14_spatial_global`) not in default profile | `engine/pipeline/stages/registry.py` | Only in non-default profile; selected only when `RE_SPATIAL_GLOBAL` | P1 | OPEN |
-| IG-E3 | `REALITY_DENSE_AUTO` on but `dense_mvs_enabled=False` | `engine/pipeline/dense_gate.py` | Level 3 dense off default product path | P2 | OPEN |
+| IG-E3 | Dense (Level 3) was off the default product path | `engine/pipeline/dense_gate.py:44`, `apps/api/jobs.py:1104` | None on the job path: escalates on measured evidence; `dense_mvs_enabled` (forced dense) stays off | P2 | FIXED (`apps/api/jobs.py:1104` passes `dense_auto`) |
 | IG-E4 | `REALITY_OPEN_VOCAB` off by default | — | Open-vocab furniture not on live API path | P2 | OPEN |
 
 ---
@@ -108,7 +108,7 @@ These violate the mandate rule "Do not manufacture confidence" and "Convert unkn
 |---|---|---|---|---|---|
 | IG-I1 | `RE_EVIDENCE_WORLD` | OFF | evidence_world_stage disabled | P0 | OPEN (IG-E1) |
 | IG-I2 | `RE_SPATIAL_GLOBAL` | OFF | s14_spatial_global omitted from default profile | P1 | OPEN (IG-E2) |
-| IG-I3 | `REALITY_DENSE_AUTO` | ON | but `dense_mvs_enabled=False`; dense off default path | P2 | OPEN (IG-E3) |
+| IG-I3 | `REALITY_DENSE_AUTO` | ON | job runner attempts dense when the evidence gate passes (`apps/api/jobs.py:1104`) | P2 | FIXED (IG-E3) |
 | IG-I4 | `REALITY_TEST_BACKEND` | unset | refused unless `REALITY_ENV=test` (jobs.py:789) — enforced | — | OK (test seam) |
 
 ---

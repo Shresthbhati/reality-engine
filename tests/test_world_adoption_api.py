@@ -11,19 +11,37 @@ Verifies Decision 027 contracts through the API, with server-measured registrati
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from apps.api.routes_adoptions import _compute_change_set, _separate_reused_ids
-from tests.test_adoption_safety import SESSION_PTS, _propose, _s, _target, _wall, second_session
+from tests.test_adoption_safety import (
+    HEAD_PTS,
+    SESSION_PTS,
+    _commit,
+    _finished_job,
+    _head,
+    _propose,
+    _s,
+    _target,
+    _wall,
+    second_session,
+)
 from tests.test_reconstruction_lifecycle_semantics import client  # noqa: F401
+from world_ir.geometry_data import MeshData
 from world_ir.schema_v1 import (
     Entity,
     EntityType,
     Geometry,
     GeometryType,
+    Material,
+    Observation,
     Relationship,
     RelationshipKind,
+    Surface,
 )
 from world_ir.world_v1 import WorldIR
 
@@ -220,3 +238,97 @@ def test_references_to_a_renamed_object_matched_by_place_point_at_the_world_obje
     assert final["door-new"]["relationships"][0]["target_id"] == "wall-7"
     assert final["door-new"]["custom_properties"]["host_wall_id"] == "wall-7"
     assert f"s-{sid[:8]}-wall-1" not in final and final["wall-1"]["transform"]["position"]["x"] == 5.0
+
+
+def test_adoption_brings_what_the_entities_refer_to(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    import apps.api.worldstore_service as ws
+    from exporters.gltf.exporter import export_to_glb
+    from world_ir.artifact_store import FileArtifactStore
+
+    png = io.BytesIO()
+    Image.new("RGB", (4, 4), (200, 40, 40)).save(png, "PNG")
+    png = png.getvalue()
+    corners = [_s(p) for p in ((6.0, 0.0, 0.0), (8.0, 0.0, 0.0), (8.0, 0.0, 2.0), (6.0, 0.0, 2.0))]
+    mesh = MeshData(vertices=tuple(tuple(map(float, p)) for p in corners), faces=((0, 1, 2), (0, 2, 3))).to_bytes()
+    mesh_uri, mesh_hash = FileArtifactStore(tmp_path / "scratch").put(mesh)
+    png_uri, png_hash = FileArtifactStore(tmp_path / "scratch").put(png)
+
+    # the first visit already uses the material id, for something else
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("wall_a", (0.0, 0.0, 1.3))])
+    _commit(wid, lambda w: w.materials.__setitem__("mat-1", Material(id="mat-1", name="old paint")), points=HEAD_PTS)
+
+    wall = _wall("wall_new", _s((7.0, 0.0, 1.0)), geometry_ids=["geom-new"])
+    wall.surface_ids = ["surf-1"]
+    wall.custom_properties.update(observation_ids=["obs-1"], appearance={"texture": {
+        "uri": png_uri, "hash": png_hash,
+        "frame": {"origin": corners[0].tolist(), "u_axis": [1.0, 0.0, 0.0], "v_axis": [0.0, 0.0, 1.0],
+                  "u_range_m": [0.0, 2.0], "v_range_m": [0.0, 2.0]}}})
+
+    def extras(w: WorldIR) -> None:
+        w.materials["mat-1"] = Material(id="mat-1", name="brick")
+        w.materials["mat-unused"] = Material(id="mat-unused")
+        w.surfaces["surf-1"] = Surface(id="surf-1", geometry_id="geom-new", material_id="mat-1")
+        w.observations["obs-1"] = Observation(id="obs-1", sensor_type="camera")
+
+    sid, wb, _ = second_session(client, entities=[wall], pipeline_blobs=[mesh, png], geometries=[
+        Geometry(id="geom-new", type=GeometryType.MESH, data_uri=mesh_uri, data_hash=mesh_hash)])
+    vid = _commit(wb, extras, points=SESSION_PTS)
+    _finished_job(sid, vid, minutes=1)
+
+    _adopt(client, wid, sid)
+    world = ws.get_store().load_version(_head(client, wid))
+    surface = world.surfaces[world.entities["wall_new"].surface_ids[0]]
+    assert world.materials[surface.material_id].name == "brick"
+    assert world.materials["mat-1"].name == "old paint"  # never overwritten
+    assert "obs-1" in world.observations and "mat-unused" not in world.materials
+    glb = export_to_glb(world, artifact_store=FileArtifactStore(ws.worldstore_root() / "pipeline-artifacts"))
+    assert png in glb
+
+
+def _visit_with(client, entities, extras, **kw) -> str:  # noqa: F811
+    """A second session whose reconstruction also carries what ``extras`` writes into its world."""
+    sid, wb, _ = second_session(client, entities=entities, **kw)
+    _finished_job(sid, _commit(wb, extras, points=SESSION_PTS), minutes=1)
+    return sid
+
+
+def test_adoption_brings_what_points_at_the_adopted_entities(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    import apps.api.worldstore_service as ws
+
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("wall_a", (0.0, 0.0, 1.3))])
+
+    def extras(w: WorldIR) -> None:  # as perception/architecture/adapters.py writes them: the wall names neither
+        w.materials["mat-only"] = Material(id="mat-only")
+        w.surfaces["surf-wall_new"] = Surface(id="surf-wall_new", geometry_id="geom-new", material_id="mat-only",
+                                              custom_attributes={"entity_id": "wall_new"})
+
+    sid = _visit_with(client, [_wall("wall_new", _s((7.0, 0.0, 1.0)), geometry_ids=["geom-new"])], extras,
+                      geometries=[Geometry(id="geom-new", type=GeometryType.BOX)])
+    _adopt(client, wid, sid)
+    world = ws.get_store().load_version(_head(client, wid))
+    assert "surf-wall_new" in world.surfaces and "mat-only" in world.materials
+
+
+def test_a_malformed_artifact_uri_does_not_stop_the_commit(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("wall_a", (0.0, 0.0, 1.3))])
+    wall = _wall("wall_new", _s((7.0, 0.0, 1.0)))
+    wall.custom_properties["note"] = "artifact://abc"
+    sid, *_ = second_session(client, entities=[wall])
+    _adopt(client, wid, sid)
+
+
+def test_an_item_changed_by_place_matching_does_not_overwrite_head(client: TestClient, tmp_path, monkeypatch):  # noqa: F811
+    import apps.api.worldstore_service as ws
+
+    def surf(w: WorldIR) -> None:  # identical in both worlds until wall_x is recognised as wall_2
+        w.surfaces["surf-a"] = Surface(id="surf-a", custom_attributes={"entity_id": "wall_x"})
+
+    wid = _target(client, tmp_path, monkeypatch, entities=[_wall("wall_2", (0.0, 0.0, 1.3))])
+    _commit(wid, surf, points=HEAD_PTS)
+    door = _door()
+    door.relationships, door.surface_ids = [], ["surf-a"]
+    sid = _visit_with(client, [_wall("wall_x", _s((0.0, 0.0, 1.3))), door], surf)
+    _adopt(client, wid, sid)
+    world = ws.get_store().load_version(_head(client, wid))
+    assert world.surfaces["surf-a"].custom_attributes["entity_id"] == "wall_x"
+    assert world.surfaces[world.entities["door-new"].surface_ids[0]].custom_attributes["entity_id"] == "wall_2"

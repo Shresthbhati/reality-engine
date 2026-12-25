@@ -149,10 +149,10 @@ class TrackPoint:
 
     latitude_deg: float
     longitude_deg: float
-    altitude_m: Optional[float] = None
-    time_utc: Optional[float] = None  # epoch seconds
-    hdop: Optional[float] = None  # dilution of precision, a ratio: never metres
-    accuracy_m: Optional[float] = None  # neither GPX nor GGA/RMC carries one
+    altitude_m: float | None = None
+    time_utc: float | None = None  # epoch seconds
+    hdop: float | None = None  # dilution of precision, a ratio: never metres
+    accuracy_m: float | None = None  # neither GPX nor GGA/RMC carries one
 
 
 @dataclass(frozen=True)
@@ -170,20 +170,22 @@ def _count(skipped: Dict[str, int], reason: str) -> None:
     skipped[reason] = skipped.get(reason, 0) + 1
 
 
-def _finite(text: Optional[str]) -> Optional[float]:
+def _finite(text: str | None) -> float | None:
+    if text is None:
+        return None
     try:
         value = float(text)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     return value if math.isfinite(value) else None
 
 
-def _hdop(text: Optional[str]) -> Optional[float]:
+def _hdop(text: str | None) -> float | None:
     value = _finite(text)
     return value if value is not None and value >= 0 else None
 
 
-def _on_earth(lat: Optional[float], lon: Optional[float]) -> bool:
+def _on_earth(lat: float | None, lon: float | None) -> bool:
     return lat is not None and lon is not None and abs(lat) <= 90 and abs(lon) <= 180
 
 
@@ -211,7 +213,7 @@ def _read_gpx(data: bytes, path: str) -> GpsTrack:
         if element.tag.rsplit("}", 1)[-1] != "trkpt":
             continue
         lat, lon = _finite(element.get("lat")), _finite(element.get("lon"))
-        if not _on_earth(lat, lon):
+        if lat is None or lon is None or not _on_earth(lat, lon):
             _count(skipped, "bad_position")
             continue
         child = {c.tag.rsplit("}", 1)[-1]: (c.text or "").strip() for c in element}
@@ -230,7 +232,7 @@ def _read_gpx(data: bytes, path: str) -> GpsTrack:
     return GpsTrack(points, skipped)
 
 
-def _nmea_angle(value: str, hemisphere: str, positive: str, negative: str) -> Optional[float]:
+def _nmea_angle(value: str, hemisphere: str, positive: str, negative: str) -> float | None:
     """ddmm.mmmm / dddmm.mmmm plus hemisphere letter -> signed degrees."""
     number = _finite(value)
     if number is None or number < 0 or hemisphere not in (positive, negative):
@@ -241,7 +243,7 @@ def _nmea_angle(value: str, hemisphere: str, positive: str, negative: str) -> Op
     return (degrees + minutes / 60) * (1 if hemisphere == positive else -1)
 
 
-def _nmea_seconds(text: str) -> Optional[float]:
+def _nmea_seconds(text: str) -> float | None:
     """hhmmss(.sss) -> seconds after UTC midnight."""
     value = _finite(text)
     if value is None or len(text.split(".")[0]) != 6 or value < 0:
@@ -253,7 +255,7 @@ def _nmea_seconds(text: str) -> Optional[float]:
     return hours * 3600 + minutes * 60 + seconds
 
 
-def _nmea_midnight(text: str) -> Optional[float]:
+def _nmea_midnight(text: str) -> float | None:
     """ddmmyy -> epoch seconds at that UTC midnight (80..99 are the 1900s)."""
     if len(text) != 6 or not text.isdigit():
         return None
@@ -292,7 +294,7 @@ def _read_nmea(data: bytes, path: str) -> GpsTrack:
                 _count(skipped, "no_fix")
                 continue
             lat, lon = _nmea_angle(f[2], f[3], "N", "S"), _nmea_angle(f[4], f[5], "E", "W")
-            fix = (True, _nmea_seconds(f[1]), None, lat, lon,
+            fix: tuple = (True, _nmea_seconds(f[1]), None, lat, lon,
                    _finite(f[9]) if f[10] == "M" else None, _hdop(f[8]))
         elif kind == "RMC" and len(f) >= 10:
             if f[2] != "A":
@@ -311,7 +313,9 @@ def _read_nmea(data: bytes, path: str) -> GpsTrack:
 
     # Only RMC has a date. A GGA borrows it from the RMC before or after it, whichever is closer in time of day.
     dated = [f if f[1] is not None and f[2] is not None else None for f in fixes]
-    before, after, last = [], [None] * len(fixes), None
+    before: list = []
+    after: list = [None] * len(fixes)
+    last = None
     for anchor in dated:
         last = anchor or last
         before.append(last)

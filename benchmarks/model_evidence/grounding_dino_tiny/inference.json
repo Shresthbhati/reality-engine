@@ -1,0 +1,6 @@
+{
+ "model": "grounding_dino_tiny",
+ "identity": "huggingface:IDEA-Research/grounding-dino-tiny",
+ "artifact": "datasets/south_building/runs/multi_engine_real/report.json",
+ "cites": "IDEA-Research/grounding-dino-tiny"
+}

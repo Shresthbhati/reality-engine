@@ -1,0 +1,17 @@
+{
+ "model": "dinov2_vits14",
+ "run_at": "2026-12-25T21:54:42+00:00",
+ "device": "cpu",
+ "image": "datasets/south_building/images/P1180141.JPG",
+ "image_sha256": "b3cb3cbf0fee642112b6140809ff2172f8307bc1f6990f7ef408ad1f11be4560",
+ "weights_file": "dinov2_vits14_pretrain.pth",
+ "weights_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+ "embedding_dim": 384,
+ "embedding_norm": 47.1426,
+ "embedding_head": [
+  1.89395,
+  1.30137,
+  5.45714,
+  -0.75348
+ ]
+}

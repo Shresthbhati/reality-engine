@@ -1,0 +1,6 @@
+{
+ "model": "midas_dpt_hybrid",
+ "identity": "torch.hub:intel-isl/MiDaS",
+ "artifact": "docs/benchmarks/depth_midas_vs_metric.json",
+ "cites": "midas_dpt_hybrid"
+}

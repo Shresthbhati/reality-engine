@@ -1494,6 +1494,8 @@ These cards are outlines. Before one starts, whoever takes it reads the named co
 **Level** B · **Needs** QA01
 **Files:** `perception/model_registry.py`, `engine/multiengine/catalogue.py`, `engine/technologies/catalog.py`, `reconstruction/backend/registry.py`
 
+Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTIVE` needs a recorded inference (`benchmarks/model_evidence/`).
+
 - [ ] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`.
 - [ ] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
 - [ ] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`.

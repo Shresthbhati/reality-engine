@@ -1,0 +1,6 @@
+{
+ "model": "sam2_1_hiera_small_hf",
+ "identity": "huggingface:facebook/sam2.1-hiera-small@ee5bba1d82bb8749febdf90f45e84b687142ba03",
+ "artifact": "datasets/south_building/runs/multi_engine_real/report.json",
+ "cites": "facebook/sam2.1-hiera-small"
+}

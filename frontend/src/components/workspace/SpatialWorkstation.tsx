@@ -56,7 +56,11 @@ import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspac
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
 import { Loader2, Box, Columns2, LayoutGrid, Map as MapIcon, ImagePlus, X, PanelLeft, PanelRight, Undo2, Redo2, AlertTriangle } from "lucide-react";
 import { getStudioHistory } from "@/lib/viewport/history-stack";
+import { createStudioStore } from "@/lib/workspace/studio-store";
 import { cn } from "@/lib/utils";
+
+/** One Studio store decides what is open (UI02). */
+const useStudioStore = createStudioStore({ hasPendingReview: false });
 
 /**
  * The viewport agent is adding optional props to World3DViewport. Until they land in its own
@@ -91,6 +95,7 @@ interface SpatialWorkstationProps {
 
 export default function SpatialWorkstation({ worldId: propWorldId, initialEntityId = null }: SpatialWorkstationProps) {
   const router = useRouter();
+  const { sheet, timelineOpen, dispatch } = useStudioStore((s) => s);
   
   // Workspace UI State
   const layout = useLayout();
@@ -102,7 +107,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [browseOpen, setBrowseOpen] = useState(false);
   // null = follow the default (insights strip open only when there is something in it)
   // Timeline / telemetry bar: off by default so the viewport keeps the space.
-  const [bottomOpen, setBottomOpen] = useState(false);
   const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
   // Entities hidden from the viewport through the Scene tree eye toggles.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
@@ -119,7 +123,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [constructionProgressModalOpen, setConstructionProgressModalOpen] = useState(false);
   const [buildModalOpen, setBuildModalOpen] = useState(false);
   const [queryPanelOpen, setQueryPanelOpen] = useState(false);
-  const [exportPanelOpen, setExportPanelOpen] = useState(false);
   const [evidencePanelOpen, setEvidencePanelOpen] = useState(false);
   // a persisted evidence-run WorldIR shown in the viewport; a CANDIDATE, never the committed world (DESIGN_DECISIONS section 7)
   const [evidenceView, setEvidenceView] = useState<{ runId: string; world: WorldIR } | null>(null);
@@ -541,7 +544,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     };
 
     const handleOpenExportPanelEvent = () => {
-      setExportPanelOpen(true);
+      dispatch({ type: "openSheet", sheet: "export" });
     };
 
     const handleTriggerExportEvent = (e: Event) => {
@@ -801,13 +804,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             onConstructionProgress={() => setConstructionProgressModalOpen(true)}
             onQuality={() => setQualityModalOpen(true)}
             onQuery={() => setQueryPanelOpen(true)}
-            onExport={() => setExportPanelOpen(true)}
+            onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
             onBrowse={() => setBrowseOpen(true)}
             onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
             onToggleScene={toggleScene}
             onToggleInspector={toggleInspector}
             onToggleInsights={() => setInsightsPref(!insightsOpen)}
-            onToggleTimeline={() => setBottomOpen((v) => !v)}
+            onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
           />
           {/* Dialog hosts: opened from the Actions menu */}
           <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
@@ -944,7 +947,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             />
           )}
 
-          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => setExportPanelOpen(false)} />}
+          {sheet === "export" && <ExportPanel worldId={worldId} onClose={() => dispatch({ type: "closeSheet" })} />}
           {evidencePanelOpen && (
             <EvidenceRunPanel worldId={worldId} onClose={() => setEvidencePanelOpen(false)} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
           )}
@@ -1129,7 +1132,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       )}
 
       {/* Bottom context bar (selection, measurement, version) */}
-      {layout !== "mobile" && bottomOpen && (
+      {layout !== "mobile" && timelineOpen && (
         <div className="z-30 h-auto max-h-[30vh] shrink-0 overflow-y-auto border-t border-[var(--border)]">
           <BottomContextBar
             world={worldIR}

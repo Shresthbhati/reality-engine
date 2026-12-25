@@ -3,18 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-maplibre-worker.mjs",
+    "prebuild": "node scripts/copy-maplibre-worker.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
-    "test:contract":"node --experimental-strip-types --test \"tests/contract/*.test.mts\" && node tests/contract/sessions-proxy.contract.mjs"
+    "test:e2e:upload-stress": "node e2e/run-upload-stress.mjs",
+    "test:e2e:upload-stress:realistic": "node e2e/run-upload-stress.mjs --realistic",
+    "test:contract": "node --experimental-strip-types --test \"tests/contract/*.test.mts\" && node tests/contract/sessions-proxy.contract.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",
     "maplibre-gl": "^6.10.0",
-    "next": "16.3.5",
+    "next": "16.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tailwind-merge": "^3.7.0",
@@ -22,6 +26,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4.1.16",

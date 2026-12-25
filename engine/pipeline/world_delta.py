@@ -77,7 +77,7 @@ def entity_records(world, artifact_store=None) -> List[dict]:
     inlier points. Anything that is not available is simply absent -- never filled in."""
     import struct
 
-    from world_ir.geometry_data import PointCloudData
+    from world_ir.geometry_data import PointCloudData, payload_is_observations
 
     from engine.pipeline.spatial_continuity import sample_points
 
@@ -96,7 +96,7 @@ def entity_records(world, artifact_store=None) -> List[dict]:
                           [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z]]
                 c = [(g.bounds_min.x + g.bounds_max.x) / 2, (g.bounds_min.y + g.bounds_max.y) / 2,
                      (g.bounds_min.z + g.bounds_max.z) / 2]
-            if artifact_store is not None and g.data_uri and pts is None and budget > 0:
+            if artifact_store is not None and g.data_uri and not payload_is_observations(g) and pts is None and budget > 0:
                 try:
                     pts = sample_points(PointCloudData.from_bytes(artifact_store.get(g.data_uri)).points)
                 except (KeyError, ValueError, OSError, struct.error):
@@ -285,16 +285,17 @@ def compute_delta(prev: Optional[dict], cand: dict) -> dict:
     alignment = None
     if cc:
         al = _align(prev["cameras"], cand["cameras"])
-        # kept so conflict hypotheses can be carried from the previous frame into the candidate's frame
-        alignment = {"R": al["R"].tolist(), "s": al["s"], "ma": al["ma"].tolist(), "mb": al["mb"].tolist()}
-        for i, k in enumerate(al["common"]):
-            rel = cc["per_camera"][k]
-            if rel > CAMERA_CONFLICT_REL:
-                # both hypotheses expressed in the PREVIOUS frame so they are comparable
-                cand_in_prev = (al["R"].T @ (al["b"][i] - al["mb"]) / al["s"] + al["ma"]).tolist()
-                moved.append({"evidence_id": k, "displacement_rel": rel,
-                              "previous_position": [round(float(v), 5) for v in al["a"][i]],
-                              "candidate_position": [round(float(v), 5) for v in cand_in_prev]})
+        if al is not None:
+            # kept so conflict hypotheses can be carried from the previous frame into the candidate's frame
+            alignment = {"R": al["R"].tolist(), "s": al["s"], "ma": al["ma"].tolist(), "mb": al["mb"].tolist()}
+            for i, k in enumerate(al["common"]):
+                rel = cc["per_camera"][k]
+                if rel > CAMERA_CONFLICT_REL:
+                    # both hypotheses expressed in the PREVIOUS frame so they are comparable
+                    cand_in_prev = (al["R"].T @ (al["b"][i] - al["mb"]) / al["s"] + al["ma"]).tolist()
+                    moved.append({"evidence_id": k, "displacement_rel": rel,
+                                  "previous_position": [round(float(v), 5) for v in al["a"][i]],
+                                  "candidate_position": [round(float(v), 5) for v in cand_in_prev]})
     return {
         "first_version": False,
         "evidence": {
@@ -491,11 +492,16 @@ def is_unchanged(prev: Optional[dict], cand: dict, delta: dict) -> bool:
 
 def decide(delta: dict, conflicts: Optional[List[dict]] = None) -> dict:
     """ACCEPT / ACCEPT_WITH_UNCERTAINTY / REJECT, each reason citing a measured fact."""
+    nothing: List[str] = []
+    # level 0 "registered" ids are an assumed anchor pose, not a registration
+    if not ((delta["level"]["after"] or 0) >= 1 and delta["evidence"]["registered"]):
+        n = len(delta["evidence"]["registered"]) + len(delta["evidence"].get("still_waiting") or [])
+        nothing = [f"0 of {n} photo(s) registered to each other: single-view hypotheses only"]
     if delta.get("first_version"):
-        return {"verdict": ACCEPT, "reasons": [], "uncertainties": []}
+        return {"verdict": ACCEPT_WITH_UNCERTAINTY if nothing else ACCEPT, "reasons": [], "uncertainties": nothing}
     ev, lvl = delta["evidence"], delta["level"]
     reject: List[str] = []
-    unc: List[str] = []
+    unc: List[str] = list(nothing)
     lost, gained = ev["lost"], ev["gained"]
     if lost and len(gained) <= len(lost):
         reject.append(f"{len(lost)} previously registered photo(s) are no longer placed and only "
@@ -627,7 +633,7 @@ def describe_changes(delta: dict, structure: bool = True, conflicts: Optional[Li
             out.append(f"{len(ev['kept'])} photo{s(len(ev['kept']))} stayed placed.")
         if ev["lost"]:
             out.append(f"{len(ev['lost'])} photo{s(len(ev['lost']))} could no longer be placed.")
-        phys = physical_changes(delta, conflicts) if structure else {"available": False}
+        phys: dict = physical_changes(delta, conflicts) if structure else {"available": False}
         if phys["available"]:
             if phys["preserved"]:
                 out.append(f"Preserved: {phys['preserved']} surface{s(phys['preserved'])} unchanged.")

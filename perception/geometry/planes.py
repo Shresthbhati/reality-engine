@@ -185,7 +185,7 @@ def _plane_from_three_points(
 
 
 def _jacobi_smallest_eigenvector(
-    cov: Tuple[Tuple[float, float, float], Tuple[Tuple[float, float, float], Tuple[Tuple[float, float, float], Tuple[float, float, float], float], float], Tuple[float, float, float]],
+    cov: Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]],
 ) -> Tuple[float, float, float]:
     """Eigenvector for the smallest eigenvalue of a symmetric 3x3 matrix,
     by cyclic Jacobi rotations (deterministic, dependency-free).

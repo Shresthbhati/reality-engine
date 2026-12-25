@@ -230,3 +230,36 @@ test("insights: photographs without stored evidence are dropped, never shown as 
   assert.deepEqual(none.photoIds, []);
   assert.equal(none.hasInsights, false, "no cards and no real photos -> nothing to show");
 });
+
+test("multiple building entities are all represented and linked rooms/levels stay under their building", () => {
+  const tree = buildSceneTree(
+    world([
+      { id: "b1", type: "building", name: "North Wing" },
+      { id: "b2", type: "building", name: "South Wing" },
+      { id: "s1", type: "storey", name: "Ground", parent_id: "b1" },
+      { id: "s2", type: "storey", name: "First", parent_id: "b2" },
+      { id: "r1", type: "room", name: "Lobby", parent_id: "s1" },
+      { id: "r2", type: "room", name: "Lab", parent_id: "s2" },
+    ]),
+  );
+  assert.equal(tree.length, 2);
+  assert.equal(tree[0].label, "North Wing");
+  assert.equal(tree[0].children[0].children[0].label, "Lobby");
+  assert.equal(tree[1].label, "South Wing");
+  assert.equal(tree[1].children[0].children[0].label, "Lab");
+});
+
+test("scene nodes honestly flag low confidence and missing geometry without inventing values", () => {
+  const tree = buildSceneTree(
+    world([
+      { id: "w-low", type: "wall", name: "Uncertain Wall", confidence: 0.32, geometry_ids: [] },
+      { id: "w-ok", type: "wall", name: "Solid Wall", confidence: 0.9, geometry_ids: ["g-1"] },
+    ]),
+  );
+  const lowNode = find(tree, (n) => n.entityId === "w-low");
+  const okNode = find(tree, (n) => n.entityId === "w-ok");
+  assert.equal(lowNode?.uncertain, true);
+  assert.equal(lowNode?.missingGeometry, true);
+  assert.equal(okNode?.uncertain, undefined);
+  assert.equal(okNode?.missingGeometry, undefined);
+});

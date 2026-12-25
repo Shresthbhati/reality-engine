@@ -32,11 +32,13 @@ class PlacedBox:
 
     @property
     def min(self) -> Tuple[float, float, float]:
-        return tuple(c - s / 2.0 for c, s in zip(self.center, self.size))
+        c, s = self.center, self.size
+        return (c[0] - s[0] / 2.0, c[1] - s[1] / 2.0, c[2] - s[2] / 2.0)
 
     @property
     def max(self) -> Tuple[float, float, float]:
-        return tuple(c + s / 2.0 for c, s in zip(self.center, self.size))
+        c, s = self.center, self.size
+        return (c[0] + s[0] / 2.0, c[1] + s[1] / 2.0, c[2] + s[2] / 2.0)
 
 
 def with_explicit_placement(world):
@@ -45,7 +47,7 @@ def with_explicit_placement(world):
 
     Procedural grammars author their bounds directly in world space and attach no transform, so the exporters that
     require ``transform.position`` skipped every procedural entity (measured: 11 of 14 exporters exported 0 of 35
-    entities of a generated building). Identity is the TRUE offset for such entities, not a guess. Entities of any
+    entities of a generated building). The identity position only lets them through that requirement; no exporter adds it to the bounds. Entities of any
     other provenance (e.g. reconstructed) that lack a transform are left alone and still skipped: their bounds may
     be in a local frame and placing them at the origin would be an invention. The input world is not modified."""
     import copy
@@ -72,7 +74,7 @@ def collect_boxes(world, require_position: bool = True) -> Tuple[List[PlacedBox]
     """(boxes, skipped ids, skip reasons) in the world's entity order -- deterministic.
 
     ``require_position=False`` accepts transform-less entities whose bounds are already world-space (every
-    procedural-grammar entity): the bounds are real, so the placement offset is the identity, not a guess."""
+    procedural-grammar entity)."""
     boxes: List[PlacedBox] = []
     skipped: List[str] = []
     reasons: List[str] = []
@@ -82,7 +84,6 @@ def collect_boxes(world, require_position: bool = True) -> Tuple[List[PlacedBox]
             skipped.append(entity.id)
             reasons.append("no transform position")
             continue
-        pos = pos or {"x": 0.0, "y": 0.0, "z": 0.0}
         geom = next((world.geometries[g] for g in entity.geometry_ids
                      if g in world.geometries and world.geometries[g].type in _EXPORTABLE), None)
         if geom is None:
@@ -93,12 +94,14 @@ def collect_boxes(world, require_position: bool = True) -> Tuple[List[PlacedBox]
             skipped.append(entity.id)
             reasons.append("geometry has no real bounds_min/bounds_max")
             continue
-        size = tuple(max(MIN_DIMENSION_M, hi - lo) for lo, hi in (
-            (geom.bounds_min.x, geom.bounds_max.x), (geom.bounds_min.y, geom.bounds_max.y),
-            (geom.bounds_min.z, geom.bounds_max.z)))
-        center = (pos["x"] + (geom.bounds_min.x + geom.bounds_max.x) / 2.0,
-                  pos["y"] + (geom.bounds_min.y + geom.bounds_max.y) / 2.0,
-                  pos["z"] + (geom.bounds_min.z + geom.bounds_max.z) / 2.0)
+        size = (
+            max(MIN_DIMENSION_M, geom.bounds_max.x - geom.bounds_min.x),
+            max(MIN_DIMENSION_M, geom.bounds_max.y - geom.bounds_min.y),
+            max(MIN_DIMENSION_M, geom.bounds_max.z - geom.bounds_min.z),
+        )
+        center = ((geom.bounds_min.x + geom.bounds_max.x) / 2.0,   # bounds are world space: never add pos
+                  (geom.bounds_min.y + geom.bounds_max.y) / 2.0,
+                  (geom.bounds_min.z + geom.bounds_max.z) / 2.0)
         boxes.append(PlacedBox(
             id=entity.id, name=entity.name or entity.id, type=getattr(entity.type, "value", str(entity.type)),
             provenance=entity.provenance.value, confidence=entity.confidence, center=center, size=size))

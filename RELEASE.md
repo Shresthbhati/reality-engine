@@ -36,7 +36,7 @@ Three kinds of evidence are never mixed, and each box says which it rests on:
 - **Physical ground truth** — photos plus laser/tape measurements under `benchmarks/measured_rooms/PROTOCOL.md`. **None exists yet**, so no dimensional-accuracy claim is made.
 
 ### Must pass
-- [ ] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Not yet shown: the earlier 3.10/3.11 failures were fixed in #323/#324, but the CI run on `main` at `19d62795` had not completed when this was written. Tick this only against a completed green run, with its link.
+- [x] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Push run on `main` at `3fabafe0`, checked 2026-12-25: https://github.com/Shresthbhati/reality-engine/actions/runs/51313229270 (Core Tests 3.10/3.11/3.12, shards 1-8, Lint, Frontend, CI Integrity, Security and Room Fidelity passed; the nightly slow tests are not part of a push run and passed in scheduled run https://github.com/Shresthbhati/reality-engine/actions/runs/51558943159). It says nothing about commits not yet on `main`.
 - [x] The six failing tests are fixed or their capability is removed from the release:
   - `tests/test_capture_quality.py::test_api_frame_picker_keeps_contract_and_falls_back` [Verified]
   - `tests/test_colmap_session.py::test_a_workspace_path_too_long_for_native_colmap_fails_early_with_the_real_cause` [Verified]
@@ -70,7 +70,7 @@ Three kinds of evidence are never mixed, and each box says which it rests on:
 | How to build it: data structures, algorithms, work packages B01–B20 | `docs/BUILD_SPEC.md` |
 | Capability by capability, with test counts | `docs/engineering/capability_matrix.md` |
 | Status ledger | `docs/STATUS.md` (generated from `docs/status.yaml`) |
-| What CI actually runs | `docs/CI_TEST_REGISTRY.md` |
+| What CI actually runs | `docs/engineering/CI_TEST_REGISTRY.md` (generated) |
 | Limits | `docs/KNOWN_LIMITATIONS.md` |
 | Architecture and contracts | `ARCHITECTURE.md`, `docs/blueprint/00`–`18`, `docs/engineering/` |
 | UI target | `docs/blueprint/36_UI_SPEC.md` |

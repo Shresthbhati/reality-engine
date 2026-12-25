@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
+from perception.architecture.furniture_fit import attach_furniture_fits  # noqa: F401 -- for apps.api, which may not import perception
 from perception.instances.furniture_from_detections import FurnitureDetection, _canon
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
@@ -21,6 +22,7 @@ MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 PROMPTS: Tuple[str, ...] = (
     "sofa", "armchair", "chair", "dining table", "coffee table", "desk", "bed", "wardrobe", "bookshelf", "dresser",
     "nightstand", "tv stand", "television", "floor lamp",
+    "ceiling fan",   # not furniture: the single-image path hangs it on the ceiling
 )
 BOX_THRESHOLD = 0.35
 TEXT_THRESHOLD = 0.25
@@ -50,7 +52,7 @@ def clean_detections(raw: Sequence[Tuple[str, float, Tuple[float, float, float, 
     gw, gh = grid_size
     kept: List[Tuple[str, float, Tuple[float, float, float, float]]] = []
     for label, score, box in sorted(raw, key=lambda r: -r[1]):
-        if _canon(label) is None:
+        if _canon(label) is None and label != "ceiling fan":
             continue
         share = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1]) / float(sw * sh)
         if not (MIN_BOX_FRAME_SHARE <= share <= MAX_BOX_FRAME_SHARE):
@@ -112,7 +114,8 @@ def _grounded_raw(path: Path, prompts: Sequence[str] = PROMPTS):
             out, inp.input_ids, threshold=BOX_THRESHOLD, text_threshold=TEXT_THRESHOLD, target_sizes=[img.size[::-1]] * len(chunk))
         for prompt, r in zip(chunk, res):
             for score, box in zip(r["scores"].tolist(), r["boxes"].tolist()):
-                raw.append((prompt, float(score), tuple(float(c) for c in box)))
+                x0, y0, x1, y1 = (float(c) for c in box)
+                raw.append((prompt, float(score), (x0, y0, x1, y1)))
     return raw, img.size
 
 

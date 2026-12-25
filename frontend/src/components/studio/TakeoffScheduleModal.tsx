@@ -9,7 +9,6 @@ import {
   Layers,
   RefreshCw,
   Sliders,
-  X,
   Home,
 } from "lucide-react";
 import {
@@ -23,13 +22,11 @@ import {
   downloadTakeoffCsv,
   downloadTakeoffPdf,
 } from "@/lib/api/takeoff";
-import PreliminaryBadge from "@/components/ui/PreliminaryBadge";
 
 export interface TakeoffScheduleModalProps {
   worldId: string;
   projectName?: string;
   isOpen: boolean;
-  onClose: () => void;
   className?: string;
 }
 
@@ -39,7 +36,6 @@ export function TakeoffScheduleModal({
   worldId,
   projectName = "Architectural Reality Model",
   isOpen,
-  onClose,
   className = "",
 }: TakeoffScheduleModalProps) {
   const [report, setReport] = useState<TakeoffReport | null>(null);
@@ -144,8 +140,7 @@ export function TakeoffScheduleModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-50 bg-base/80 backdrop-blur-sm flex items-center justify-center p-4 ${className}`}>
-      <div className="bg-panel border border-border rounded-xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className={`flex h-full flex-col overflow-hidden ${className}`}>
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-surface/50">
           <div className="flex items-center gap-3">
@@ -155,7 +150,6 @@ export function TakeoffScheduleModal({
             <div>
               <h2 className="text-base font-bold text-fg tracking-tight">
                 Bill of Quantities & Material Takeoff
-                <PreliminaryBadge />
               </h2>
               <p className="text-xs text-muted-fg">
                 Conforming to CSI MasterFormat 2020 · Net surface deductions & waste analysis
@@ -188,14 +182,6 @@ export function TakeoffScheduleModal({
             >
               <Download className="w-3.5 h-3.5" />
               Export PDF
-            </button>
-
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-surface text-muted-fg hover:text-fg transition-colors ml-2"
-              title="Close Takeoff Schedule"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -552,6 +538,5 @@ export function TakeoffScheduleModal({
           )}
         </div>
       </div>
-    </div>
   );
 }

@@ -6,9 +6,13 @@ import SpatialWorkstation from "@/components/workspace/SpatialWorkstation";
  */
 export default async function WorldWorkspacePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ entity?: string | string[] }>;
 }) {
   const { id } = await params;
-  return <SpatialWorkstation worldId={id} />;
+  const { entity } = await searchParams;
+  const initialEntityId = Array.isArray(entity) ? entity[0] : (entity ?? null);
+  return <SpatialWorkstation worldId={id} initialEntityId={initialEntityId} />;
 }

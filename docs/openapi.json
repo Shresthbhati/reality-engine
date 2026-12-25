@@ -1047,6 +1047,50 @@
         }
       }
     },
+    "/api/reconstructions/from-path": {
+      "post": {
+        "tags": [
+          "reconstructions"
+        ],
+        "summary": "Import From Path",
+        "description": "Import photos/video from a local directory or file into a reconstruction.\n\nThe API reads the disk itself. Remote callers are refused (403) before any\npath is touched. Returns the world/session/job identifiers plus the\nimported evidence details.",
+        "operationId": "import_from_path_api_reconstructions_from_path_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFromPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Import From Path Api Reconstructions From Path Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/status": {
       "get": {
         "tags": [
@@ -2470,6 +2514,51 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/derived-artifacts": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "List Derived Artifacts",
+        "description": "List world exports and identify those built from a version older than HEAD.",
+        "operationId": "list_derived_artifacts_api_worlds__world_id__derived_artifacts_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Derived Artifacts Api Worlds  World Id  Derived Artifacts Get"
+                }
               }
             }
           },
@@ -4009,7 +4098,7 @@
           "worlds"
         ],
         "summary": "Render World View",
-        "description": "Render still PNG from saved camera view for client decks (T-4b.6).",
+        "description": "Render a still PNG from a saved camera view or a fixed camera (T-4b.6).",
         "operationId": "render_world_view_api_worlds__world_id__render_get",
         "parameters": [
           {
@@ -4071,6 +4160,54 @@
               "type": "integer",
               "default": 720,
               "title": "Height"
+            }
+          },
+          {
+            "name": "eye",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eye"
+            }
+          },
+          {
+            "name": "look_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Look At"
+            }
+          },
+          {
+            "name": "fov",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fov"
             }
           }
         ],
@@ -4213,6 +4350,16 @@
             "schema": {
               "type": "string",
               "title": "World Id"
+            }
+          },
+          {
+            "name": "agent_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Agent Only"
             }
           }
         ],
@@ -4442,7 +4589,7 @@
           "adoptions"
         ],
         "summary": "Propose Adoption",
-        "description": "Propose adopting an evidence capture session into an existing world model.\n\nEvaluates relative Sim(3) registration, scores alignment confidence C_align,\nrefuses alignment if C_align < min_confidence, and derives the 5-state ChangeSet.",
+        "description": "Propose adopting a session's finished reconstruction into the world's HEAD.\n\nThe server measures the registration (overlap, Sim(3) scale, inliers, transform) between the session's persisted\nreconstruction and the target HEAD, stores that evidence, and builds the candidate from the session's own\nreconstruction re-framed by the measured transform. Missing evidence is a refusal; a confidence that cannot be\ncomputed is UNKNOWN and the proposal is non-automatic.",
         "operationId": "propose_adoption_api_worlds__world_id__adoptions_post",
         "parameters": [
           {
@@ -4495,7 +4642,7 @@
           "adoptions"
         ],
         "summary": "Get Adoption Proposal",
-        "description": "Retrieve an existing adoption proposal and its current change set.",
+        "description": "Retrieve an existing adoption proposal, its change set and the registration evidence behind it.",
         "operationId": "get_adoption_proposal_api_worlds__world_id__adoptions__adoption_id__get",
         "parameters": [
           {
@@ -4547,7 +4694,7 @@
           "adoptions"
         ],
         "summary": "Commit Adoption",
-        "description": "Approve and commit an adoption proposal into the world's version history.\n\nMerges matched, new, and updated entities. Strictly protects existing manual user edits\nagainst overwrite (Rule 18). Performs atomic version increment via worldstore_service.",
+        "description": "Approve and commit an adoption proposal into the world's version history.\n\nMerges matched, new, and updated entities (with their geometry). Strictly protects existing manual user edits\nagainst overwrite (Rule 18). Refused (409, proposal left PROPOSED) when HEAD or the source reconstruction has moved\nsince the proposal, or when the alignment is UNKNOWN and was not explicitly accepted.",
         "operationId": "commit_adoption_api_worlds__world_id__adoptions__adoption_id__commit_post",
         "parameters": [
           {
@@ -5672,6 +5819,61 @@
         }
       }
     },
+    "/api/sites/{site_id}/anchor/suggest": {
+      "post": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "Suggest Anchor",
+        "description": "Where the given photos suggest the site is. Writes nothing: the user saves it with PUT .../anchor.",
+        "operationId": "suggest_anchor_api_sites__site_id__anchor_suggest_post",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Site Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Suggest Anchor Api Sites  Site Id  Anchor Suggest Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sites/{site_id}/compose": {
       "post": {
         "tags": [
@@ -5709,6 +5911,368 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Compose Site Api Sites  Site Id  Compose Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/places/resolve": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Resolve Position",
+        "operationId": "resolve_position_api_places_resolve_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "accuracy_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accuracy M"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Resolve Position Api Places Resolve Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/places/{place_id}": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Get Place",
+        "operationId": "get_place_api_places__place_id__get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Place Api Places  Place Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/places/{place_id}/children": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Get Children",
+        "operationId": "get_children_api_places__place_id__children_get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Place Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Children Api Places  Place Id  Children Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/places/{place_id}/geometry": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Get Geometry",
+        "operationId": "get_geometry_api_places__place_id__geometry_get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Place Id"
+            }
+          },
+          {
+            "name": "tolerance_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 100000.0,
+              "minimum": 0,
+              "default": 0.0,
+              "title": "Tolerance M"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Geometry Api Places  Place Id  Geometry Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/places/{place_id}/worlds": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Get Place Worlds",
+        "operationId": "get_place_worlds_api_places__place_id__worlds_get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Place Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Place Worlds Api Places  Place Id  Worlds Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/place": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Get World Place",
+        "operationId": "get_world_place_api_worlds__world_id__place_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get World Place Api Worlds  World Id  Place Get"
                 }
               }
             }
@@ -7440,6 +8004,111 @@
         }
       }
     },
+    "/api/worlds/{world_id}/query/clearance": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Query Clearance",
+        "description": "\"How far is A from B\": surface gap and centre distance per object pair; unit \"relative\" without a metric scale.",
+        "operationId": "query_clearance_api_worlds__world_id__query_clearance_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "A"
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "B"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Query Clearance Api Worlds  World Id  Query Clearance Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/query/container/{entity_id}": {
       "get": {
         "tags": [
@@ -7632,7 +8301,7 @@
           "export"
         ],
         "summary": "Download Export",
-        "description": "Stream back a previously exported artifact by its content hash.",
+        "description": "Stream back a previously exported artifact by its content hash,\nverifying that the export belongs to the authorized world and tenant.",
         "operationId": "download_export_api_worlds__world_id__export__content_hash__download_get",
         "parameters": [
           {
@@ -8257,6 +8926,122 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Get Verification Api System Verification Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/workers": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Worker Health",
+        "description": "Aggregate queue depth and worker liveness.\n\nTenant-scoped for ordinary callers; system administrators receive the\nfleet-wide view. Only counts are returned -- never job payloads, errors,\nidentifiers or other tenants' data.",
+        "operationId": "get_worker_health_api_system_workers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Worker Health Api System Workers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Tools",
+        "description": "Probe reconstruction tools on THIS machine: COLMAP discovery + video support.",
+        "operationId": "get_tools_api_system_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Tools Api System Tools Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/tools/colmap": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Set Colmap Path",
+        "description": "Point the reconstruction pipeline at a local COLMAP (file or folder);\nan empty path clears the saved setting. A non-empty invalid path is refused.",
+        "operationId": "set_colmap_path_api_system_tools_colmap_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColmapPathIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Colmap Path Api System Tools Colmap Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/process-metrics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Process Metrics",
+        "description": "Peak/current process RSS and (where available) VRAM for this backend process.\n\nLocal-machine only. Returns nulls when psutil/torch are unavailable rather\nthan fabricating values.",
+        "operationId": "get_process_metrics_api_system_process_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Process Metrics Api System Process Metrics Get"
                 }
               }
             }
@@ -9254,6 +10039,68 @@
         }
       }
     },
+    "/api/engines/recommendations": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Get Engine Recommendations",
+        "description": "What this server's GPU (or a stated ``vram_mb``) can run. Downloading is a CLI action: see engine.multiengine.recommend.",
+        "operationId": "get_engine_recommendations_api_engines_recommendations_get",
+        "parameters": [
+          {
+            "name": "vram_mb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vram Mb"
+            }
+          },
+          {
+            "name": "commercial_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Commercial Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Engine Recommendations Api Engines Recommendations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/engines/catalogue/{slot_id}": {
       "get": {
         "tags": [
@@ -9590,6 +10437,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs": {
+      "get": {
+        "tags": [
+          "evidence-world"
+        ],
+        "summary": "Get Spatial Inputs",
+        "description": "Return the persisted, versioned spatial inputs for an authorized evidence-world run.",
+        "operationId": "get_spatial_inputs_api_worlds__world_id__evidence_world__run_id__spatial_inputs_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Spatial Inputs Api Worlds  World Id  Evidence World  Run Id  Spatial Inputs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/evidence-world/{run_id}": {
       "get": {
         "tags": [
@@ -9849,6 +10750,70 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/evidence-world/{run_id}/calibrate": {
+      "post": {
+        "tags": [
+          "evidence-world"
+        ],
+        "summary": "Calibrate Run World",
+        "description": "Physically anchor the run's world from independent measurements. The anchors are fitted and tested on held-out anchors\n(``scale_anchors``); only a calibration that is ``validated`` or ``unvalidated`` (>= 2 consistent anchors, none held out) is applied, and\nit is applied as a NEW immutable version whose parent is the gauge version (``world_scale``). Anything else is refused (409) with the\nfull calibration record -- insufficient or failed anchors never change the world. A world that is already calibrated is refused (409):\nscaling it again would multiply the scale twice.",
+        "operationId": "calibrate_run_world_api_worlds__world_id__evidence_world__run_id__calibrate_post",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Calibrate Run World Api Worlds  World Id  Evidence World  Run Id  Calibrate Post"
+                }
               }
             }
           },
@@ -10794,6 +11759,426 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "List Versions",
+        "operationId": "list_versions_api_worlds__world_id__spatial_global_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Versions Api Worlds  World Id  Spatial Global Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/latest": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Latest",
+        "operationId": "latest_api_worlds__world_id__spatial_global_latest_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Latest Api Worlds  World Id  Spatial Global Latest Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/versions/{version_id}": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Version",
+        "operationId": "version_api_worlds__world_id__spatial_global_versions__version_id__get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Version Api Worlds  World Id  Spatial Global Versions  Version Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/entities/{entity_id}": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Entity",
+        "operationId": "entity_api_worlds__world_id__spatial_global_entities__entity_id__get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Entity Api Worlds  World Id  Spatial Global Entities  Entity Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/changes/{version_id}": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Changes",
+        "operationId": "changes_api_worlds__world_id__spatial_global_changes__version_id__get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Changes Api Worlds  World Id  Spatial Global Changes  Version Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/export": {
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Export",
+        "operationId": "export_api_worlds__world_id__spatial_global_export_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Export Api Worlds  World Id  Spatial Global Export Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/spatial-global/corrections": {
+      "post": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "Add Correction",
+        "description": "Records the judgment as a NEW child version of the latest spatial version (history is never rewritten). Dimension and class\ncorrections reuse world_ir.corrections and are replayed onto every later run; an exclusion removes the observation(s) from the\nnext optimisation (the originals stay in the world's record) and changes the input hash, so the next job reprocesses.",
+        "operationId": "add_correction_api_worlds__world_id__spatial_global_corrections_post",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Add Correction Api Worlds  World Id  Spatial Global Corrections Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "spatial-global"
+        ],
+        "summary": "List Corrections",
+        "operationId": "list_corrections_api_worlds__world_id__spatial_global_corrections_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Corrections Api Worlds  World Id  Spatial Global Corrections Get"
+                }
               }
             }
           },
@@ -15244,57 +16629,15 @@
             "minimum": 0.0,
             "title": "Min Confidence",
             "default": 0.6
-          },
-          "candidate_world": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Candidate World"
-          },
-          "scale_factor": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Scale Factor",
-            "default": 1.0
-          },
-          "overlap_ratio": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Overlap Ratio"
-          },
-          "feature_inlier_ratio": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feature Inlier Ratio"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "session_id"
         ],
-        "title": "AdoptionProposalIn"
+        "title": "AdoptionProposalIn",
+        "description": "Only the session and the acceptance floor come from the caller. The candidate world is the session's persisted\nreconstruction and the alignment evidence is measured by the server from persisted data; any other field (a\nclaimed overlap / inlier ratio / scale / candidate) is rejected, so a client cannot assert registration quality."
       },
       "AdoptionProposalOut": {
         "properties": {
@@ -15321,13 +16664,58 @@
             ],
             "title": "Parent Version Id"
           },
+          "source_world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source World Id"
+          },
+          "source_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version Id"
+          },
+          "registration_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Record Id"
+          },
           "alignment_confidence": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Alignment Confidence"
           },
           "alignment_tier": {
             "type": "string",
             "title": "Alignment Tier"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "default": false
           },
           "change_set": {
             "$ref": "#/components/schemas/ChangeSetModel"
@@ -15344,6 +16732,28 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Summary"
+          },
+          "registration": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Registration"
+          },
+          "applied_similarity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Similarity"
+          },
+          "transform_report": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Transform Report"
           }
         },
         "type": "object",
@@ -15411,6 +16821,30 @@
             "type": "number",
             "title": "Rotation Deg",
             "default": 0.0
+          },
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "exif_gps",
+              "gnss",
+              "survey",
+              "geocoder"
+            ],
+            "title": "Source",
+            "default": "manual"
           }
         },
         "type": "object",
@@ -16607,6 +18041,40 @@
         "type": "object",
         "title": "BuildingPatch"
       },
+      "CalibrateBody": {
+        "properties": {
+          "distance_anchors": {
+            "items": {
+              "$ref": "#/components/schemas/DistanceAnchorBody"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Distance Anchors"
+          },
+          "point_anchors": {
+            "items": {
+              "$ref": "#/components/schemas/PointAnchorBody"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Point Anchors"
+          },
+          "expected_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version Id"
+          }
+        },
+        "type": "object",
+        "title": "CalibrateBody"
+      },
       "CallIn": {
         "properties": {
           "tool": {
@@ -17021,6 +18489,19 @@
         "type": "object",
         "title": "ClashDetectRequest"
       },
+      "ColmapPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ColmapPathIn"
+      },
       "CommitAdoptionIn": {
         "properties": {
           "resolutions": {
@@ -17029,6 +18510,11 @@
             },
             "type": "object",
             "title": "Resolutions"
+          },
+          "accept_unverified_alignment": {
+            "type": "boolean",
+            "title": "Accept Unverified Alignment",
+            "default": false
           }
         },
         "type": "object",
@@ -17073,6 +18559,17 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "registration_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Record Id"
           }
         },
         "type": "object",
@@ -17247,6 +18744,81 @@
           "to_placement_id"
         ],
         "title": "ConnectorIn"
+      },
+      "CorrectionBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^(dimension|reclassify|exclude)$",
+            "title": "Kind"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "property": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Property"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "new_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Class"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "CorrectionBody",
+        "description": "One user judgment on the latest spatial version. kind: `dimension` (a stated real length/area, needs the world's metric scale),\n`reclassify` (entity class), `exclude` (this observation, or all evidence of this entity, is wrong)."
       },
       "CorridorIn": {
         "properties": {
@@ -17721,6 +19293,85 @@
           "label"
         ],
         "title": "DesignOptionIn"
+      },
+      "DistanceAnchorBody": {
+        "properties": {
+          "anchor_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Anchor Id"
+          },
+          "point_a": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Point A"
+          },
+          "point_b": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Point B"
+          },
+          "measured": {
+            "type": "number",
+            "title": "Measured"
+          },
+          "sigma": {
+            "type": "number",
+            "title": "Sigma"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 4,
+            "title": "Unit"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Source"
+          },
+          "measured_at": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Measured At"
+          },
+          "provenance": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Provenance"
+          },
+          "endpoint_sigma_gauge": {
+            "type": "number",
+            "title": "Endpoint Sigma Gauge",
+            "default": 0.0
+          },
+          "held_out": {
+            "type": "boolean",
+            "title": "Held Out",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "anchor_id",
+          "point_a",
+          "point_b",
+          "measured",
+          "sigma",
+          "unit",
+          "source",
+          "measured_at",
+          "provenance"
+        ],
+        "title": "DistanceAnchorBody"
       },
       "DistrictDetailIn": {
         "properties": {
@@ -18668,6 +20319,135 @@
         ],
         "title": "HeartbeatRequest"
       },
+      "ImportFromPathIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "evidence_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Class"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "dense_cpu": {
+            "type": "boolean",
+            "title": "Dense Cpu",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ImportFromPathIn",
+        "description": "Request body for POST /api/reconstructions/from-path.\n\n``path`` is a local directory or media file on this machine. The API reads\nthe disk itself -- remote callers are refused (403) before any path is\ntouched."
+      },
       "IntentIn": {
         "properties": {
           "scale": {
@@ -19387,6 +21167,69 @@
         "type": "object",
         "title": "PlacementPatch"
       },
+      "PointAnchorBody": {
+        "properties": {
+          "anchor_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Anchor Id"
+          },
+          "recon_xyz": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Recon Xyz"
+          },
+          "physical_xyz": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Physical Xyz"
+          },
+          "sigma_m": {
+            "type": "number",
+            "title": "Sigma M"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Source"
+          },
+          "measured_at": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Measured At"
+          },
+          "provenance": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Provenance"
+          },
+          "held_out": {
+            "type": "boolean",
+            "title": "Held Out",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "anchor_id",
+          "recon_xyz",
+          "physical_xyz",
+          "sigma_m",
+          "source",
+          "measured_at",
+          "provenance"
+        ],
+        "title": "PointAnchorBody"
+      },
       "PortalRequest": {
         "properties": {
           "return_url": {
@@ -19611,6 +21454,19 @@
             "exclusiveMinimum": 0.0,
             "title": "Time Budget S",
             "default": 30.0
+          },
+          "vram_budget_mb": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 24576.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vram Budget Mb"
           }
         },
         "type": "object",
@@ -20288,6 +22144,47 @@
           "entity_id"
         ],
         "title": "SplitCorrectionIn"
+      },
+      "SuggestIn": {
+        "properties": {
+          "photo_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Photo Ids"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "clock_offset_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 31622400.0,
+                "minimum": -31622400.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Offset S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photo_ids"
+        ],
+        "title": "SuggestIn"
       },
       "SurfaceQualityAnalyzeRequest": {
         "properties": {

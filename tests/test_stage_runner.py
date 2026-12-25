@@ -92,7 +92,9 @@ def test_cancel_before_second_stage_raises(tmp_path):
 
 def test_checkpoint_hit_skips_run(tmp_path):
     t = _now()
-    cached = StageResult(name="a", status="succeeded", inputs_hash="cached", outputs={"x": "d" * 64},
+    stage = FakeStage("a")
+    inputs_hash = compute_inputs_hash(stage.spec.version, {}, {})
+    cached = StageResult(name="a", status="succeeded", inputs_hash=inputs_hash, outputs={"x": "d" * 64},
                          metrics={}, warnings=[], error=None, started_at=t, ended_at=t, peak_rss_mb=None)
 
     class Store:
@@ -102,7 +104,6 @@ def test_checkpoint_hit_skips_run(tmp_path):
         def record(self, job_id, result):
             raise AssertionError("must not re-record a hit")
 
-    stage = FakeStage("a")
     m = run_stages([stage], _ctx(tmp_path), checkpoints=Store())
     assert stage.calls == 0
     assert m.stages == [cached]
@@ -173,3 +174,51 @@ def test_inputs_hash_is_64_lowercase_hex():
     import re
 
     assert re.fullmatch(r"[0-9a-f]{64}", compute_inputs_hash("1", {}, {}))
+
+
+def test_timeout_marks_context_cancelled_without_spec_cleanup(tmp_path):
+    from engine.pipeline.stages.runner import StageTimeout, _run_with_deadline
+
+    class SlowStage(FakeStage):
+        def run(self, ctx):
+            import time
+
+            time.sleep(0.05)
+            return super().run(ctx)
+
+    stage = SlowStage("slow")
+    ctx = _ctx(tmp_path)
+    with pytest.raises(StageTimeout):
+        _run_with_deadline(stage, ctx, 0.001)
+    assert ctx.state["cancellation_requested"] is True
+    assert ctx.state["stage_abandoned"] == "slow"
+
+
+def test_running_stage_observes_timeout_cancellation_event(tmp_path):
+    from engine.pipeline.stages.runner import StageTimeout, _run_with_deadline
+
+    observed = []
+
+    class CooperativeStage(FakeStage):
+        def run(self, ctx):
+            import time
+
+            while not ctx.cancelled:
+                time.sleep(0.001)
+            observed.append(True)
+            return super().run(ctx)
+
+    ctx = _ctx(tmp_path)
+    with pytest.raises(StageTimeout):
+        _run_with_deadline(CooperativeStage("cooperative"), ctx, 0.02)
+    deadline = __import__("time").monotonic() + 0.2
+    while not observed and __import__("time").monotonic() < deadline:
+        __import__("time").sleep(0.001)
+    assert observed == [True]
+
+
+def test_successive_stage_verdicts_do_not_block_later_stages(tmp_path):
+    stages = [FakeStage("first"), FakeStage("second")]
+    manifest = run_stages(stages, _ctx(tmp_path))
+    assert [result.status for result in manifest.stages] == ["succeeded", "succeeded"]
+    assert [stage.calls for stage in stages] == [1, 1]

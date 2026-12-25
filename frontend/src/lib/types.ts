@@ -42,6 +42,7 @@ export interface WorldRow {
   timeRangeStart: string | null;
   timeRangeEnd: string | null;
   currentVersionId?: string | null;
+  thumbnailUrl?: string | null;
   updatedAt: string | null;
 }
 

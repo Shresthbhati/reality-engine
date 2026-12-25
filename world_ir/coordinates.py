@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from collections.abc import Sequence
 from typing import Optional
 
 from provenance import Uncertainty
@@ -45,11 +46,28 @@ class Frame(str, Enum):
     STOREY_LOCAL = "storey-local"
 
 
-def _mat_mul(a: Mat4, b: Mat4) -> Mat4:
-    return tuple(
-        tuple(sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4))
-        for i in range(4)
+def _row_mul(a: Mat4, b: Mat4, i: int) -> tuple[float, float, float, float]:
+    return (
+        sum(a[i][k] * b[k][0] for k in range(4)),
+        sum(a[i][k] * b[k][1] for k in range(4)),
+        sum(a[i][k] * b[k][2] for k in range(4)),
+        sum(a[i][k] * b[k][3] for k in range(4)),
     )
+
+
+def _mat_mul(a: Mat4, b: Mat4) -> Mat4:
+    return (
+        _row_mul(a, b, 0),
+        _row_mul(a, b, 1),
+        _row_mul(a, b, 2),
+        _row_mul(a, b, 3),
+    )
+
+
+def _row4(row, index: int) -> tuple[float, float, float, float]:
+    if not isinstance(row, (list, tuple)) or len(row) != 4:
+        raise ValueError(f"transform matrix row {index} must have 4 numbers")
+    return (float(row[0]), float(row[1]), float(row[2]), float(row[3]))
 
 
 def _mat_inverse_rigid(m: Mat4) -> Mat4:
@@ -146,7 +164,15 @@ class Transform:
 
     @staticmethod
     def from_dict(data: dict) -> "Transform":
-        matrix = tuple(tuple(float(v) for v in row) for row in data["matrix"])
+        raw_matrix = data["matrix"]
+        if not isinstance(raw_matrix, (list, tuple)) or len(raw_matrix) != 4:
+            raise ValueError("transform matrix must be a 4x4 sequence")
+        matrix: Mat4 = (
+            _row4(raw_matrix[0], 0),
+            _row4(raw_matrix[1], 1),
+            _row4(raw_matrix[2], 2),
+            _row4(raw_matrix[3], 3),
+        )
         return Transform(
             source_frame=Frame(data["source_frame"]),
             target_frame=Frame(data["target_frame"]),
@@ -215,5 +241,5 @@ def make_rigid_transform(
         source_frame=source_frame,
         target_frame=target_frame,
         matrix=matrix,
-        uncertainty=uncertainty or Uncertainty(confidence=1.0),
+        uncertainty=uncertainty if uncertainty is not None else Uncertainty(),
     )

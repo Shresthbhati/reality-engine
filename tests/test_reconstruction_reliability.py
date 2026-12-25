@@ -549,7 +549,7 @@ def test_golden_restart_correction_diff(client, tmp_path, monkeypatch):
         # Correction -> V2 through the validated commit path.
         ent_id = sorted(after["entities"])[0]
         r = fresh.post(f"/api/worlds/{wid}/commit", json={
-            "entity_id": ent_id, "changes": {"name": "Corrected"},
+            "entity_id": ent_id, "changes": {"name": "Corrected"}, "parent_version_id": v1,
         })
         assert r.status_code == 200, r.text
         v2 = r.json()["version_id"]
@@ -817,7 +817,7 @@ def test_a_correction_does_not_blind_the_next_rebuild_or_the_status(client, tmp_
     assert status_v1["model"]["images_registered"] >= 2
 
     eid = next(iter(client.get(f"/api/worlds/{wid}/worldir").json()["entities"]))
-    r = client.post(f"/api/worlds/{wid}/commit", json={"entity_id": eid, "changes": {"name": "Corrected"}})
+    r = client.post(f"/api/worlds/{wid}/commit", json={"entity_id": eid, "changes": {"name": "Corrected"}, "parent_version_id": v1})
     assert r.status_code == 200, r.text
     v2 = r.json()["version_id"]
     assert v2 != v1
@@ -840,3 +840,51 @@ def test_a_correction_does_not_blind_the_next_rebuild_or_the_status(client, tmp_
 
     rep = asyncio.run(head_report())
     assert (rep.get("evidence") or {}).get("all_ids"), "corrected HEAD has no evidence record: arbitration is blind"
+
+# --- restored concurrent-execution regression (deleted by PR #470 file replace) ---
+
+def test_concurrent_distinct_worlds_succeed(client, tmp_path, monkeypatch):
+    """Two sessions reconstructing at once: both succeed with distinct
+    worlds and versions -- no cross-talk, no shared HEAD."""
+    import threading
+
+    monkeypatch.setenv("REALITY_TEST_BACKEND", "tests.test_cli_compile:_TwoViewBackend")
+    monkeypatch.setenv("WORLDSTORE_ROOT", str(tmp_path / "ws"))
+    import apps.api.worldstore_service as ws_svc
+
+    ws_svc._store = None
+    setups = []
+    for n in ("A", "B"):
+        sid = client.post("/api/sessions", json={"name": f"Conc {n}"}).json()["id"]
+        wid = client.post("/api/worlds", json={"name": f"Conc world {n}"}).json()["id"]
+        assert client.post(f"/api/worlds/{wid}/attach/{sid}").status_code == 200
+        for i in range(2):
+            client.post(
+                f"/api/uploads?session_id={sid}",
+                files={"file": (f"f{i}.jpg", b"jpeg-bytes-here-%d" % i, "image/jpeg")},
+            )
+        setups.append((sid, wid))
+
+    barrier = threading.Barrier(2)
+    outcomes = []
+
+    def worker(sid):
+        try:
+            barrier.wait(timeout=10)
+            job_id = client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"]
+            outcomes.append(_wait_job(client, job_id, timeout=120.0))
+        except Exception as exc:  # noqa: BLE001
+            outcomes.append({"status": f"ERROR {type(exc).__name__}: {exc}"})
+
+    threads = [threading.Thread(target=worker, args=(sid,)) for sid, _ in setups]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=180)
+
+    assert [o["status"] for o in outcomes] == ["succeeded", "succeeded"], outcomes
+    worlds = [o["payload"]["world_id"] for o in outcomes]
+    assert worlds[0] != worlds[1]
+    assert outcomes[0]["payload"]["version_id"] != outcomes[1]["payload"]["version_id"]
+    for _, wid in setups:
+        assert client.get(f"/api/worlds/{wid}/worldir").status_code == 200

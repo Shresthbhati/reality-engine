@@ -97,12 +97,12 @@ export default function BottomContextBar({
 
   return (
     <footer
-      className="border-t shrink-0 flex flex-col bg-[var(--bg-surface)] transition-all duration-150 select-none"
+      className="shrink-0 flex flex-col bg-[var(--bg-surface)] transition-all duration-150 select-none"
       style={{ borderColor: "var(--border)" }}
     >
       {/* Control Bar Header */}
       <div
-        className="flex items-center justify-between px-3 h-9 border-b shrink-0 text-xs bg-[var(--bg-surface)]"
+        className="flex items-center justify-between px-3 h-10 border-b shrink-0 text-xs bg-[var(--bg-surface)]"
         style={{ borderColor: "var(--border-subtle)" }}
       >
         {/* Left: Tab selectors */}
@@ -222,7 +222,7 @@ export default function BottomContextBar({
 
       {/* Expandable Context Bar Body */}
       {!collapsed && (
-        <div className="p-3 h-28 overflow-y-auto text-xs bg-[var(--bg-surface)]">
+        <div className="p-3 h-[180px] overflow-y-auto text-xs bg-[var(--bg-surface)]">
           {activeTab === "context" && (
             <div className="grid grid-cols-4 gap-4 h-full">
               {/* Telemetry 1: Active World & Coordinate Frame */}

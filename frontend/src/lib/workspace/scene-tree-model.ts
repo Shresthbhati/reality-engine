@@ -39,6 +39,10 @@ export interface SceneNode {
   children: SceneNode[];
   /** Set only when the entity is map-imported or generated (not captured); absent otherwise. */
   badge?: OriginBadge;
+  /** True when the entity has a recorded confidence below 0.5. */
+  uncertain?: boolean;
+  /** True when a non-container entity has no recorded geometry_ids. */
+  missingGeometry?: boolean;
 }
 
 export type EntityOrigin = "captured" | "imported" | "generated";
@@ -156,7 +160,9 @@ export function buildSceneTreeDetailed(world: WorldIR | null | undefined): Build
   const roomIds = new Set(rooms.map((r) => r.id));
   const levels = ofKind("level");
   const levelIds = new Set(levels.map((l) => l.id));
-  const building = ofKind("building")[0] ?? null;
+  const buildings = ofKind("building");
+  const buildingIds = new Set(buildings.map((b) => b.id));
+  const defaultBuildingId = buildings[0]?.id ?? null;
 
   // ids a room lists as its own (walls, doors, ...), and reverse "attached_to" evidence links
   const listedIn = new Map<string, string>();
@@ -296,23 +302,32 @@ export function buildSceneTreeDetailed(world: WorldIR | null | undefined): Build
   };
   const levelNodes = levels.map(levelNode);
 
-  // Top level: [building > (levels, loose rooms)] or just (levels, loose rooms)
-  const looseRooms = rooms.filter((r) => !levelOfRoom.has(r.id)).map((r) => roomNodes.get(r.id)!);
-  const topChildren = [...levelNodes, ...looseRooms];
+  // Top level: [buildings > (levels, loose rooms)] or just (levels, loose rooms)
+  const buildingOf = (e: Entity): string | null => {
+    if (e.parent_id && buildingIds.has(e.parent_id)) return e.parent_id;
+    for (const t of relTargets(e, MEMBER_KINDS)) if (buildingIds.has(t)) return t;
+    return defaultBuildingId;
+  };
+
+  const looseRooms = rooms.filter((r) => !levelOfRoom.has(r.id));
 
   let tree: SceneNode[];
-  if (building) {
-    const { label, hint } = entityLabel(building, "building", 0, 1);
-    const bn: SceneNode = { key: `e:${building.id}`, kind: "building", label, hint, entityId: building.id, leafIds: [], children: topChildren };
-    byEntity.set(building.id, bn);
-    tree = [withLeafIds(bn)];
+  if (buildings.length > 0) {
+    tree = buildings.map((b, i) => {
+      const { label, hint } = entityLabel(b, "building", i, buildings.length);
+      const bLevels = levels.filter((l) => buildingOf(l) === b.id).map((l) => levelNode(l, levels.indexOf(l)));
+      const bLooseRooms = looseRooms.filter((r) => buildingOf(r) === b.id).map((r) => roomNodes.get(r.id)!);
+      const bn: SceneNode = { key: `e:${b.id}`, kind: "building", label, hint, entityId: b.id, leafIds: [], children: [...bLevels, ...bLooseRooms] };
+      byEntity.set(b.id, bn);
+      return withLeafIds(bn);
+    });
   } else {
-    tree = topChildren;
+    tree = [...levelNodes, ...looseRooms.map((r) => roomNodes.get(r.id)!)];
   }
 
   if (unassigned.length > 0) {
     const nodes = contentNodes(unassigned, "unassigned");
-    if (rooms.length === 0 && levels.length === 0 && !building) {
+    if (rooms.length === 0 && levels.length === 0 && buildings.length === 0) {
       tree = [...tree, ...nodes];
     } else {
       tree = [...tree, withLeafIds({ key: "unassigned", kind: "unassigned", label: "Unassigned", entityId: null, leafIds: [], children: nodes })];
@@ -338,6 +353,19 @@ export function buildSceneTreeDetailed(world: WorldIR | null | undefined): Build
     const e = n.entityId ? originOf.get(n.entityId) : undefined;
     const o = e ? entityOrigin(e) : "captured";
     if (o !== "captured") n.badge = ORIGIN_BADGE[o];
+    if (e) {
+      if (typeof e.confidence === "number" && Number.isFinite(e.confidence) && e.confidence < 0.5) {
+        n.uncertain = true;
+      }
+      if (
+        n.kind !== "building" &&
+        n.kind !== "level" &&
+        n.kind !== "room" &&
+        (!e.geometry_ids || e.geometry_ids.length === 0)
+      ) {
+        n.missingGeometry = true;
+      }
+    }
     n.children.forEach(stamp);
   };
   tree.forEach(stamp);

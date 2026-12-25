@@ -114,6 +114,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/engines/evidence-matrix`**: List Evidence Matrix
 - **`GET /api/engines/ontology`**: Get Ontology Summary
 - **`GET /api/engines/quality-gates`**: Standard Quality Gates
+- **`GET /api/engines/recommendations`**: Get Engine Recommendations
 - **`POST /api/engines/reconstruct`**: Execute Reconstruction
 - **`GET /api/engines/stages`**: List Pipeline Stages
 - **`POST /api/engines/universal-reconstruct`**: Execute Universal Reconstruction
@@ -138,6 +139,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}`**: Get Run
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/artifacts/{digest}`**: Get Artifact
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/associations`**: Handler
+- **`POST /api/worlds/{world_id}/evidence-world/{run_id}/calibrate`**: Calibrate Run World
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/capture-requests`**: Handler
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/conflicts`**: Handler
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/entities`**: List Entities
@@ -154,6 +156,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/rejected`**: List Rejected
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/rows`**: List Rows
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/runs`**: List Engine Runs
+- **`GET /api/worlds/{world_id}/evidence-world/{run_id}/spatial-inputs`**: Get Spatial Inputs
 - **`GET /api/worlds/{world_id}/evidence-world/{run_id}/world`**: Get Persisted World
 
 ### export
@@ -230,6 +233,15 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 - **`GET /api/notifications`**: List Notifications
 
+### places
+
+- **`GET /api/places/resolve`**: Resolve Position
+- **`GET /api/places/{place_id}`**: Get Place
+- **`GET /api/places/{place_id}/children`**: Get Children
+- **`GET /api/places/{place_id}/geometry`**: Get Geometry
+- **`GET /api/places/{place_id}/worlds`**: Get Place Worlds
+- **`GET /api/worlds/{world_id}/place`**: Get World Place
+
 ### procedural
 
 - **`GET /api/procedural/templates`**: List Room Templates
@@ -272,6 +284,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 ### query
 
+- **`GET /api/worlds/{world_id}/query/clearance`**: Query Clearance
 - **`GET /api/worlds/{world_id}/query/container/{entity_id}`**: Query Container
 - **`GET /api/worlds/{world_id}/query/contents/{entity_id}`**: Query Contents
 - **`GET /api/worlds/{world_id}/query/find`**: Query Find
@@ -281,6 +294,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 ### reconstructions
 
 - **`POST /api/reconstructions`**: Create Reconstruction
+- **`POST /api/reconstructions/from-path`**: Import From Path
 - **`GET /api/worlds/{world_id}/capture-coverage`**: Get Capture Coverage
 - **`GET /api/worlds/{world_id}/status`**: Get World Status
 
@@ -309,10 +323,22 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/sites/{site_id}`**: Get Site
 - **`GET /api/sites/{site_id}/anchor`**: Get Anchor
 - **`PUT /api/sites/{site_id}/anchor`**: Put Anchor
+- **`POST /api/sites/{site_id}/anchor/suggest`**: Suggest Anchor
 - **`POST /api/sites/{site_id}/compose`**: Compose Site
 - **`POST /api/sites/{site_id}/placements`**: Add Placement
 - **`DELETE /api/sites/{site_id}/placements/{placement_id}`**: Delete Placement
 - **`PATCH /api/sites/{site_id}/placements/{placement_id}`**: Patch Placement
+
+### spatial-global
+
+- **`GET /api/worlds/{world_id}/spatial-global`**: List Versions
+- **`GET /api/worlds/{world_id}/spatial-global/changes/{version_id}`**: Changes
+- **`GET /api/worlds/{world_id}/spatial-global/corrections`**: List Corrections
+- **`POST /api/worlds/{world_id}/spatial-global/corrections`**: Add Correction
+- **`GET /api/worlds/{world_id}/spatial-global/entities/{entity_id}`**: Entity
+- **`GET /api/worlds/{world_id}/spatial-global/export`**: Export
+- **`GET /api/worlds/{world_id}/spatial-global/latest`**: Latest
+- **`GET /api/worlds/{world_id}/spatial-global/versions/{version_id}`**: Version
 
 ### splats
 
@@ -330,7 +356,11 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 
 ### system
 
+- **`GET /api/system/process-metrics`**: Get Process Metrics
+- **`GET /api/system/tools`**: Get Tools
+- **`PUT /api/system/tools/colmap`**: Set Colmap Path
 - **`GET /api/system/verification`**: Get Verification
+- **`GET /api/system/workers`**: Get Worker Health
 
 ### takeoff
 
@@ -393,6 +423,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`POST /api/worlds/{world_id}/corrections/reclassify`**: Api Reclassify Entity
 - **`POST /api/worlds/{world_id}/corrections/split`**: Api Split Entity
 - **`GET /api/worlds/{world_id}/coverage`**: World Coverage
+- **`GET /api/worlds/{world_id}/derived-artifacts`**: List Derived Artifacts
 - **`GET /api/worlds/{world_id}/diff`**: Get World Diff
 - **`POST /api/worlds/{world_id}/duplicate`**: Duplicate World
 - **`GET /api/worlds/{world_id}/entities/{entity_id}/confidence`**: Entity Confidence

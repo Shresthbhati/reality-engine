@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,21 @@ log = logging.getLogger("reality.multi_engine_stage")
 
 #: Engine statuses that mean "this engine did what it set out to do".
 _OK_STATUSES = frozenset({"succeeded", "partial"})
+
+
+def _dedupe_unavailable(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per (engine_id, reason): discovery and the orchestrator both
+    report an engine whose availability probe failed, and listing it twice
+    would overstate how many engines were unavailable."""
+    seen: set[tuple[Any, Any]] = set()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        key = (item.get("engine_id"), item.get("reason"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
 
 
 def _overall_status(engines_run: dict[str, str]) -> str:
@@ -54,6 +70,8 @@ def run_multi_engine_for_job(
     cameras: dict | None = None,
     pairs: Sequence[tuple] | None = None,
     matrix_root: Path | str | None = None,
+    detection: dict[str, Any] | None = None,
+    should_cancel: Any = None,
 ) -> dict[str, Any]:
     """Run all registered engines on the job's evidence and return facts.
 
@@ -86,8 +104,47 @@ def run_multi_engine_for_job(
             context["pairs"] = list(pairs)
         if cameras:
             context["cameras"] = cameras
+        if should_cancel is not None:
+            # The orchestrator checks this before every engine start, so a
+            # cancelled job stops between engines (a running call is abandoned
+            # only through its timeout contract, never silently).
+            context["should_cancel"] = should_cancel
+        # Detection tuning (domain, query budget, tiling, threshold) is threaded
+        # through the shared engine context. Engines never read a key they own
+        # no meaning for, so this stays additive and cannot change another
+        # engine's behaviour. Accepted keys mirror
+        # ``perception.detection_adapter._grounding_dino_run``.
+        if detection:
+            for key in ("domain", "threshold", "query_budget", "small_share",
+                        "tile_scale", "tile_overlap", "queries", "model_name"):
+                if key in detection and detection[key] is not None:
+                    context[key] = detection[key]
         report = orch.run_all(list(sources), context=context)
 
+        # Persist segmentation masks (SAM 2 and any mask-emitting engine) into
+        # the run's MaskStore and stamp each observation with its persisted
+        # mask_ref. This is the connection the A4 run was missing: SAM 2
+        # computed masks but the adapter stored only mask_area_px in metadata,
+        # so mask pixels were discarded before reaching MaskStore, the
+        # ObservationTable, or any downstream consumer.
+        #
+        # The store is serialized to the run's content-addressed blob store
+        # (sha256:// URI) — durable across workers/restarts — not an ephemeral
+        # temp dir. mask_store_uri is consumed by the Evidence Matrix bridge,
+        # which stamps it into each observation's provenance.
+        mask_store_uri: str | None = None
+        if report.observations:
+            from engine.pipeline.stages.content_store import store_bytes
+            from world_ir.mask_store import MaskStore
+
+            from perception.mask_persistence import mask_store_bytes, persist_masks
+
+            mask_store = MaskStore()
+            stamped = persist_masks(list(report.observations), mask_store)
+            report = replace(report, observations=tuple(stamped))
+            if len(mask_store) > 0:  # only persist when a mask was actually produced
+                digest, _ = store_bytes(mask_store_bytes(mask_store))
+                mask_store_uri = f"sha256://{digest}"
         facts: dict[str, Any] = {
             "status": _overall_status(dict(report.engines_run)),
             "available": available,
@@ -96,12 +153,23 @@ def run_multi_engine_for_job(
             "n_contradictions": len(report.contradictions),
             "n_duplicate_observations": report.duplicate_observations,
             "contradictions": report.contradictions[:200],
-            "unavailable": list(unavailable) + list(report.unavailable),
+            # Discovery and the orchestrator both name an engine that failed its
+            # availability probe; report each (engine, reason) once.
+            "unavailable": _dedupe_unavailable(list(unavailable) + list(report.unavailable)),
             "engine_executions": [e.to_dict() for e in report.engine_executions],
+            #: Pre-flight PC-aware plan: why each engine ran, was deferred for
+            #: VRAM, skipped for an unmet dependency, or was unavailable.
+            "execution_plan": report.execution_plan,
             "total_wall_s": round(report.total_wall_s, 3),
             "vram_peak_mb": report.vram_peak_mb,
             "cross_engine_summary": report.cross_engine_summary,
+            #: Content-addressed URI of the persisted MaskStore (RLE masks).
+            #: None when no observation carried a mask.
+            "mask_store_uri": mask_store_uri,
         }
+        # Carry the mask artifact URI on the report so the Evidence Matrix
+        # bridge can stamp it into the run's persisted lineage.
+        report.mask_store_uri = mask_store_uri
 
         # Multi-engine detection fusion & cross-view identity over detection observations
         det_by_img_eng: dict[str, dict[str, list[Any]]] = {}

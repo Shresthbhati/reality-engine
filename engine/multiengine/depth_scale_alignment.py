@@ -376,6 +376,26 @@ def align_relative_depth_to_metric(
     arr_u = np.array(u_pts, dtype=np.float64)
     arr_v = np.array(v_pts, dtype=np.float64)
 
+    # A hole is not a measurement: a keypoint that lands on a NaN / non-positive depth
+    # sample cannot be a correspondence. Dropping it is honest; feeding it to the fit
+    # raised LinAlgError on a real run (measured on the 25-camera workspace, where the
+    # Depth Anything maps carry NaN holes).
+    measured = np.isfinite(arr_d) & (arr_d > 0) & np.isfinite(arr_z) & (arr_z > 0)
+    dropped_holes = int((~measured).sum())
+    if dropped_holes:
+        arr_d, arr_z, arr_u, arr_v = arr_d[measured], arr_z[measured], arr_u[measured], arr_v[measured]
+        if len(arr_d) < min_inliers:
+            return ScaleAlignmentResult(
+                is_aligned=False,
+                scale_state="RELATIVE_UNSCALED",
+                units="RELATIVE_DISPARITY",
+                is_physically_metric=False,
+                point_count=len(arr_d),
+                metric_anchor=metric_anchor,
+                rejection_reason=(f"INSUFFICIENT_CORRESPONDENCES: {len(arr_d)} usable points after dropping "
+                                  f"{dropped_holes} depth holes (minimum {min_inliers} required)"),
+            )
+
     # Deterministic train/test split for held-out evaluation
     n_total = len(arr_d)
     rng = np.random.RandomState(42)

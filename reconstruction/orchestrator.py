@@ -319,6 +319,9 @@ class ReconstructionOrchestrator:
                     backend_name=name, outcome="declined", available=False,
                     detail=f"unavailable: {detail}",
                 ))
+                # Carry WHY it was refused: "no attempts made" would hide a
+                # missing backend dependency behind a generic aggregate error.
+                last_failure = f"{name}: declined: unavailable: {detail}"
                 continue
 
             accepts, why = self._accepts(backend, evidence)
@@ -327,6 +330,7 @@ class ReconstructionOrchestrator:
                     backend_name=name, outcome="declined", available=True,
                     detail=why,
                 ))
+                last_failure = f"{name}: declined: {why}"
                 continue
 
             t0 = time.perf_counter()
@@ -461,4 +465,5 @@ class ReconstructionOrchestrator:
             merge_report=result.merge_report,
             dense_points=result.dense_points,
             dense_report=result.dense_report,
+            registration_stats=result.registration_stats,
         )

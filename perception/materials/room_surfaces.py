@@ -8,7 +8,8 @@ pipeline built those polygons or loaded the photos. This module is that bridge:
 * ``views_from_photos`` builds ``SurfaceView``s from the job's camera poses and the stored photos. Intrinsics come from
   the photograph's own metadata when the capture wrote it; otherwise the same 60-degree horizontal field of view the
   viewer documents is used, and that assumption is recorded on every appearance.
-* ``measure_world_appearance`` runs the measurement, attaches the appearance reference (and the measured colour) to
+* ``measure_world_appearance`` picks each surface's texel size from how finely the photos saw it
+  (``choose_texel_m``), runs the measurement, attaches the appearance reference (and the measured colour) to
   each entity, and records a summary on the world.
 
 Never invents appearance: a surface no photo saw gets ``color_state="not_measured"`` and no colour; texels no camera saw
@@ -24,10 +25,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from world_ir import EntityType
+from world_ir.measure import scale_state_of, unit_for
 
 from perception.materials.material_hypotheses import attach_material_hypotheses
 from perception.materials.surface_appearance import (
-    LIGHTING_NOTE, PlanarSurface, SurfaceView, attach_appearance, measure_surface_appearance,
+    LIGHTING_NOTE, AppearanceReport, PlanarSurface, SurfaceView, _cam_arrays, _finish_surface, _fit_gains,
+    _observe_surface, _plane_frame, _texel_grid, attach_appearance, srgb_to_linear,
 )
 
 #: documented assumption when a photo carries no intrinsics (the viewer's NoGeometryExplanation uses the same one)
@@ -173,20 +176,79 @@ def views_from_photos(poses: Sequence, items_by_id: Dict[str, object],
         if image is None:
             skipped.append(f"{eid}: photo is not locally readable")
             continue
+        depth = (depth_by_id or {}).get(eid)
+        if depth is not None:
+            depth, (h, w) = np.asarray(depth), image.shape[:2]
+            # a map shaped unlike the photo (rotated, cropped) cannot be lined up; one with no measurement tests nothing
+            if (depth.ndim == 2 and abs(depth.shape[1] * h - depth.shape[0] * w) <= 0.02 * depth.shape[0] * w
+                    and (np.isfinite(depth) & (depth > 0)).any()):
+                if depth.shape != (h, w):      # nearest only: linear would invent depth at object edges
+                    import cv2
+                    depth = cv2.resize(depth, (w, h), interpolation=cv2.INTER_NEAREST)
+            else:
+                skipped.append(f"{eid}: depth map unusable for this photo, occlusion not tested")
+                depth = None
         intrinsics, source = _intrinsics_for(item, image)
         shim = type("_Pose", (), {"evidence_id": eid, "position": tuple(position), "rotation": tuple(rotation)})()
-        views.append(SurfaceView(eid, camera_from_pose(intrinsics, shim), image,
-                                 (depth_by_id or {}).get(eid)))
+        views.append(SurfaceView(eid, camera_from_pose(intrinsics, shim), image, depth))
         sources.append(source)
     return views, sources, skipped
 
 
-def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_store=None,
-                             texel_m: float = 0.05, max_texels: int = 256,
+def choose_texel_m(surface_size_m: float, median_gsd_m: float | None, *, floor_m: float = 0.01,
+                   max_texels: int = 2048) -> float:
+    """Texel edge for one surface. ``surface_size_m`` is its longer side; ``median_gsd_m`` the size of one photo pixel
+    on it (distance / focal length in pixels), None when no view saw it. Never finer than the photo or ``floor_m``;
+    unknown GSD keeps the old 0.05; the longer side never exceeds ``max_texels`` texels. All lengths share one unit."""
+    texel = 0.05 if median_gsd_m is None else max(floor_m, median_gsd_m)
+    return max(texel, surface_size_m / max_texels)
+
+
+def _median_gsd(surface: PlanarSurface, fr: dict, views: Sequence[SurfaceView],
+                images_lin: List[np.ndarray]) -> float | None:
+    """Median, over the views that see the surface, of each view's median distance / focal length (world units)."""
+    probe = _texel_grid(fr, 0.0, 64)                  # coarse (<= 64 per side), independent of the world's unit
+    per_view = []
+    for ob in _observe_surface(surface, fr, probe, views, images_lin, cos_min=0.2):
+        cam = views[ob.view_idx].camera
+        dist = np.linalg.norm(probe["world"][ob.texel] - _cam_arrays(cam)[1], axis=1)
+        per_view.append(float(np.median(dist)) / math.sqrt(cam.intrinsics.fx * cam.intrinsics.fy))
+    return float(np.median(per_view)) if per_view else None
+
+
+def _measure_per_surface(surfaces: Sequence[PlanarSurface], views: Sequence[SurfaceView], artifact_store,
+                         max_texels: int, floor: float) -> Tuple[AppearanceReport, Dict[str, dict]]:
+    """``measure_surface_appearance`` with one texel size per surface. It takes a single size, and calling it once per
+    surface would fit a separate exposure gain for every wall, so its steps are run here with one shared gain fit."""
+    images_lin = [srgb_to_linear(v.image_rgb[..., :3]) for v in views]
+    frames = [_plane_frame(s) for s in surfaces]
+    gsds = [_median_gsd(s, f, views, images_lin) for s, f in zip(surfaces, frames)]
+    grids = [_texel_grid(f, choose_texel_m(float(np.ptp(f["uv"], axis=0).max()), g,
+                                           floor_m=floor, max_texels=max_texels), max_texels)
+             for f, g in zip(frames, gsds)]
+    observed = [_observe_surface(s, f, g, views, images_lin, cos_min=0.2) for s, f, g in zip(surfaces, frames, grids)]
+    log_g, estimated = _fit_gains(observed, len(views))
+    appearances = {s.surface_id: _finish_surface(s, f, g, o, views, log_g, artifact_store, outlier_delta_e=12.0)
+                   for s, f, g, o in zip(surfaces, frames, grids, observed)}
+    notes = () if estimated.any() else (
+        "no surface point was seen by two or more photos: exposure/white balance could not be normalised",)
+    report = AppearanceReport(
+        appearances,
+        {v.view_id: tuple(round(float(x), 5) for x in np.exp(log_g[i])) for i, v in enumerate(views)},
+        {v.view_id: bool(estimated[i]) for i, v in enumerate(views)}, notes)
+    per_surface = {s.surface_id: {"texel_m": (appearances[s.surface_id].texel_m if g is not None else None),
+                                    "median_gsd_m": g}
+                   for s, g in zip(surfaces, gsds)}
+    return report, per_surface
+
+
+def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_store=None, max_texels: int = 2048,
                              intrinsics_sources: Sequence[str] = (), skipped: Sequence[str] = ()) -> dict:
     """Measure + attach appearance for every solid room surface. Mutates the world; returns the summary."""
     surfaces, by_id, warnings = surfaces_from_world(world)
-    summary: dict = {"available": False, "surfaces": len(surfaces), "measured": 0, "textured": 0,
+    with_depth = sum(v.depth_z is not None for v in views)
+    summary: dict = {"occlusion": "not_tested" if not with_depth else "tested" if with_depth == len(views) else "partly",
+                     "available": False, "surfaces": len(surfaces), "measured": 0, "textured": 0,
                      "lighting": LIGHTING_NOTE, "warnings": list(warnings) + list(skipped),
                      "intrinsics": sorted(set(intrinsics_sources))}
     if not surfaces:
@@ -197,8 +259,13 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
         summary["reason"] = "no posed photo could be loaded"
         world.metadata["surface_appearance"] = summary
         return summary
-    report = measure_surface_appearance(surfaces, views, artifact_store=artifact_store,
-                                        texel_m=texel_m, max_texels=max_texels)
+    scale_state = scale_state_of(world.metadata)
+    # the 1 cm floor is a metre figure: in a world without a metric scale only the photo and the cap limit the texel
+    report, per_surface = _measure_per_surface(surfaces, views, artifact_store, max_texels,
+                                               floor=0.01 if scale_state == "metric" else 0.0)
+    #: unit of every ``texel_m`` / ``median_gsd_m`` below ("m", or "model_units" without a metric scale)
+    summary["length_unit"] = unit_for("length", scale_state)
+    summary["per_surface"] = per_surface
     for sid, appearance in report.appearances.items():
         ent = by_id.get(sid)
         if ent is None:

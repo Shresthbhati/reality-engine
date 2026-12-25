@@ -208,6 +208,7 @@ def _rotate_result(result: ReconstructionResult, R: np.ndarray) -> Reconstructio
         points=rotated_points,
         camera_poses=rotated_poses,
         registration_status=result.registration_status,
+        registration_stats=result.registration_stats,
     )
 
 

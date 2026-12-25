@@ -30,7 +30,7 @@ SLEEPER = [sys.executable, "-c", "import time; time.sleep(120)"]
 @pytest.fixture(autouse=True)
 def _clean_registry():
     yield
-    for job in ("j-basic", "j-kill", "j-tree", "j-order", "j-timeout", "j-plain"):
+    for job in ("j-basic", "j-kill", "j-tree", "j-order", "j-timeout", "j-plain", "j-isolated"):
         discard_job(job)
     set_current_job(None)
 
@@ -184,6 +184,73 @@ def test_timeout_kills_and_reaps():
     assert outcome == ["timeout"]
     assert owned_pids("j-timeout") == []
     assert not _alive(pids[0]), "timed-out child still alive"
+
+
+def _child_identity_script(pid_file: str, pgid_file: str) -> str:
+    return (
+        "import os, sys, time\n"
+        "open(sys.argv[1], 'w').write(str(os.getpid()))\n"
+        "pgid = os.getpgid(0) if hasattr(os, 'getpgid') else -1\n"
+        "open(sys.argv[2], 'w').write(str(pgid))\n"
+        "time.sleep(60)\n"
+    )
+
+
+def _wait_dead(pid: int, timeout: float = 15.0) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not _alive(pid):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.parametrize("owner", [None, "j-isolated"])
+def test_timeout_isolates_child_and_never_signals_own_group(tmp_path, owner):
+    """Timeout cleanup must terminate the child, raise TimeoutExpired, and
+    leave the caller (pytest) alive -- with or without a job owner.
+
+    Regression: when no job owned the child it inherited pytest's process
+    group, so _kill_tree's killpg() SIGKILLed pytest itself (shard 8 was
+    killed during the trajectory tests).
+    """
+    pid_file = tmp_path / "pid"
+    pgid_file = tmp_path / "pgid"
+    cmd = [sys.executable, "-c", _child_identity_script(str(pid_file), str(pgid_file)),
+           str(pid_file), str(pgid_file)]
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_owned(cmd, capture_output=True, text=True, timeout=2, job_id=owner)
+
+    # If killpg had signalled our group, this process would be gone and the
+    # assertions below would never run; reaching them is part of the proof.
+    pid = int(pid_file.read_text())
+    assert _wait_dead(pid), "timed-out child still alive"
+    if os.name != "nt":
+        assert int(pgid_file.read_text()) != os.getpgid(0), (
+            "child was not isolated in its own process group"
+        )
+
+
+def test_kill_tree_refuses_to_signal_own_group(monkeypatch):
+    """Defence in depth: if a child somehow shares our group, _kill_tree
+    must not killpg() it -- it falls back to killing that pid only."""
+    if os.name == "nt":
+        pytest.skip("POSIX process groups")
+    import reconstruction.proc as proc_mod
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        monkeypatch.setattr(proc_mod.os, "getpgid", lambda _pid: 4242)
+        calls: list = []
+        monkeypatch.setattr(proc_mod.os, "killpg", lambda *args: calls.append(args))
+        proc_mod._kill_tree(proc)
+        assert calls == [], "killpg was called on our own group"
+        assert proc.wait(timeout=15) is not None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=15)
 
 
 def test_large_captured_output_does_not_deadlock():

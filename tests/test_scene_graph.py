@@ -101,3 +101,18 @@ def test_all_edges_returns_every_relationship_in_the_world():
     graph = SceneGraph(_world())
     edges = graph.all_edges()
     assert len(edges) == 4  # room->chair, wall->foundation, window->wall, mystery->wall
+
+
+def test_edge_confidence_preserves_unmeasured_none():
+    world = WorldIR(id="w2")
+    world.entities = {
+        "a": Entity(id="a", name="A", relationships=[
+            Relationship(kind=RelationshipKind.PART_OF, target_id="b"),
+        ]),
+        "b": Entity(id="b", name="B"),
+    }
+    graph = SceneGraph(world)
+    assert graph.edges_from("a")[0].confidence is None
+    assert graph.edges_to("b")[0].confidence is None
+    assert graph.all_edges()[0].confidence is None
+    assert graph.query_by_kind(RelationshipKind.PART_OF)[0].confidence is None

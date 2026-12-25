@@ -26,6 +26,53 @@ rules:
   do_not_reimplement_without_reason: true
   disaster_is_not_core: true
 
+# --- Antigravity session 2026-12-11 (Reality Studio & Spatial UX) ---
+# Branch: agent/antigravity-studio-ux (from origin/main @ a70c1490)
+# Completed:
+#   - Fixed AdaptiveInspector.tsx TS errors (activeVersion guard on splitEntity/mergeEntities) + stale-version (409/428) recovery + split/merge confirmation
+#   - Wired SpatialWorkstation.tsx historical read-only guard, activeVersion, onVersionMutated, header save/read-only status, and VersionDiffModal versions list
+#   - Extended scene-tree-model.ts + SceneTree.tsx for multi-building hierarchy & uncertain/no-geom indicators (+2 contract tests)
+#   - Added camera inspection pill & Az/El readout in World3DViewport.tsx
+#   - Fixed tests/contract/user-corrections.test.mts for mandatory parentVersionId
+#   - Fixed Next.js route typecheck in frontend/src/app/api/worlds/route.ts + tests/contract/worlds-route.test.mts
+#   - Added ReconstructionQualityModal, FloorPlanView, geometry-integrity.ts, sfm_gauge unit honesty, and VersionDiffModal geometry_diffs
+# Verification: tsc --noEmit (0 errors), npm run test:contract (515/515 pass), npm run lint (0 errors), next build --webpack (30/30 pages, 0 errors)
+# Blocker: uvicorn apps.api.main:app fails on origin/main (a70c1490) with ImportError: cannot import name 'JobLog' from 'apps.api.models' (OpenCode handoff)
+# -----------------------------------------------------------------------------
+
+# --- KiloCode session 2026-11-26 (independent production engineering + verification) ---
+# Branch: feat/day4-real-geometry-measurements @ 2e15cd44 (PR #395 MERGED per gh; branch ref confirms)
+# Completed (committed):
+#   - 5a51204a refactor(multiengine): real Unit/Provenance imports in evidence_fusion.py (+ test sync); 811->765 lines
+#   - 36050335 feat(spatial): KiloCode object occlusion reasoning module perception/spatial_intelligence/occlusion.py (407 lines)
+#   - 55f78109 test(spatial): tests/test_spatial_occlusion.py (262 lines, 13 tests)
+#   - 59ca5a39 / 8aa06d06 docs(recovery): KILOCODE_200K_ENGINEERING_REPORT.md + KILOCODE_DELIVERY_LEDGER.yaml
+#   - 2e15cd44 feat(api): upload dedup in create_upload (stash@{6} port) + test_upload_deduplicates_byte_identical_content
+# Comparison verdicts (this session): BA consolidation §4.3 — untracked bundle_adjustment.py is superior algorithm
+#   (true sparse-LM BA) vs committed BundleAdjustmentOptimizer (point refiner); NOT committed, decision deferred Option A/B/C.
+#   Ops stash §4.1 — CONFLICTING; _run_reconstruct_session rewrite NOT ported; upload dedup ported; do NOT drop stash.
+# Verification (this session): fusion 19/19 (8 previously failing now fixed); occlusion 13/13; upload dedup 1/1;
+# focused regression suite 138 passed, 0 failed.
+# Defects found+fixed (independent verification): duplicate Provenance/Unit stub; write_fused_back link-before-store;
+# _fuse_bboxes cross-source drop; _fuse_scalar_quantity None confidence.
+# No new external dependencies. Docs/engineering plan/backlog/state docs NOT recreated (AGENTS.md §51).
+# Persistent memory: .agent/EXECUTION_STATE.md + .agent/TASKS.yaml.
+# -----------------------------------------------------------------------------
+#
+# --- Session 2026-12-14 (S5-25 bundle adjustment; branch feat/camera-geometry-bundle-adjustment) ---
+# Completed (committed): 9803fe6e rotations+sparse-LM -> engine.core (verbatim);
+#   1d9b6447 canonical BA engine/core/bundle_adjustment.py + perception adapter (Jacobian fixes);
+#   e7004898 BundleAdjustmentOptimizer consolidated + python_backend wired;
+#   e3b0169a harness BA stage + pose-graph extreme-scale ambiguity + P-shadowing fix.
+# BA consolidation verdict enacted: Option A (rigorous BA canonical in engine.core;
+#   BundleAdjustmentOptimizer contract preserved, now true BA).
+# Verification: BA suite 11 passed; sweep 53 passed; South Building harness
+#   --skip-production: BA optimised pass2 median 0.105px, rotation vs ref 4.99->1.80deg,
+#   centre 1.135->0.265 model units; second sequence unobservable (disconnected).
+# S5-25 stays IMPL-UNVERIFIED (no ground truth; harness skips production stages).
+# Next: second-sequence verifiable link; production-path BA end-to-end on real capture.
+# -----------------------------------------------------------------------------
+
 tasks:
 
   # ================= 52-WEEK MASTER ENGINEERING PROGRAMME =================
@@ -1964,3 +2011,36 @@ tasks:
     remaining:
       - "Phase 1 reopens if the user supplies the original geometries symptom"
       - "Phases 2-6: output validation, contract baseline, test_release_gate.py (x2), integration, Studio walkthrough"
+
+  - id: ADOPT-507
+    name: multi-session scale adoption (issue #507) - Sim(3) adoption of relative-gauge sessions
+    status: PARTIAL
+    basis: "2026-12-21 branch feat/worldir-sim3-scale-adoption. SYNTHETICALLY VERIFIED: regression tests/test_adoption_sim3_scale.py was RED (422 incompatible gauges, measured 1.1491 for true 1.15), now green; tests/test_world_ir_similarity.py unit coverage; independent sonnet review findings fixed."
+    verification:
+      - "see PR for exact commands/exit codes"
+    open: >-
+      EXTERNAL VERIFICATION PENDING: real-photo two-session journey (.github/workflows/adoption-real-session.yml) and registration repeatability across several real runs are NOT run. Known limits: 180-degree symmetric rooms are ambiguous to geometric registration; Entity/Geometry observation metadata and TemporalEvents are not re-expressed; confidence tier cannot reach HIGH after a scale correction (Decision 027 scale term).
+
+# 1M wave-1 recorded; see docs/engineering/OPENCODE_DELIVERY_LEDGER.yaml wave_1m_backend_infra
+
+
+# 2026-12-11 PR recovery:
+#   DONE: baseline doc, 15 D-category PRs closed, P0 #467/#471 repaired, PR #479 (main P0 regressions)
+#   ACTIVE: remaining open PRs (#443/#444/#445/#448/#451/#452/#453/#462)
+#   BLOCKED: full 11-phase mandate (P2-P6) not completed; see final report
+
+# 2026-12-21 OpenCode infrastructure session (all merged):
+#   DONE #579: COLMAP locator -> engine/core/tool_locate.py (import boundary), 4 dead shutil imports, registry.
+#   DONE #580: refused optional fine stages publish honest state (adoption journey KeyError: 'depth').
+#   DONE #581: reproducible torch.hub acquisition (pinned MiDaS commit, cache-first, bounded retries, no 403 retry).
+#   FOLLOW-UP: registry refresh after the squash merges (main registry was stale again).
+#   OPEN FINDING: kornia DISK weights fail under torch>=2.6 weights_only=True (not reproducible on local torch 2.14).
+
+# 2026-12-21 adoption journey after #584 (E2E run 50789829163): levels 2/2, measured proposal,
+# refused fail-closed for Sim(3) scale 1.2778 vs 0.02 tolerance (independent COLMAP gauges).
+# Remaining blocker: gauge/scale adoption policy (geometry owner), not infrastructure.
+
+# 2026-12-22 OpenCode Mandate 6 audit: state verified (main be468fe5; #584 open, #583/#585 merged).
+# #586 fixes: exporters off the event loop; journey asserts the applied Sim(3); adoption_id path
+# validation. Adoption journey chain: 409 gone after #584; now fails on a 2x CONFLICTING change set
+# (adoption classification, not infrastructure). See EXECUTION_STATE.md.

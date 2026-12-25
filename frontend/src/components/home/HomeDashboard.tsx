@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Box, CheckCircle2, CircleAlert, Globe, Loader2, Play } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, CircleAlert, Globe, Loader2, Play } from "lucide-react";
 import { useWorlds, useApi, listJobs } from "@/lib/api";
 import { attentionItems, type AttentionItem, type AttentionKind } from "@/lib/dashboard/attention-model";
 import { relativeTime } from "@/lib/shell/shell-logic";
 import type { WorldRow } from "@/lib/types";
+import StateBlock from "@/components/ui/StateBlock";
+import WorldPreview from "@/components/ui/WorldPreview";
 
 /**
  * Home (plan U.4): one primary action, one secondary, what needs attention, and the worlds you were last in.
@@ -50,7 +52,7 @@ function Header() {
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:shrink-0">
         <Link
-          href="/reconstruct"
+          href="/capture"
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
         >
           <Play className="h-4 w-4" aria-hidden="true" /> New session
@@ -86,28 +88,6 @@ function Panel({
   );
 }
 
-/** An API failure: shown as an error (never as an empty list) with a retry. */
-function ErrorBlock({ what, message, onRetry }: { what: string; message: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="rounded-lg bg-error-subtle p-3 text-sm text-error">
-      <p>
-        {what} could not be loaded. {message}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-2 h-8 rounded border border-error px-3 text-xs font-semibold text-error"
-      >
-        Retry
-      </button>
-    </div>
-  );
-}
-
-function Muted({ children }: { children: React.ReactNode }) {
-  return <p className="text-sm text-fg-muted">{children}</p>;
-}
-
 const KIND_STYLE: Record<AttentionKind, { icon: typeof AlertTriangle; color: string; spin?: boolean }> = {
   failed: { icon: AlertTriangle, color: "text-error" },
   partial: { icon: CircleAlert, color: "text-warning" },
@@ -128,9 +108,14 @@ function NeedsAttention({
   return (
     <Panel title="Needs attention">
       {error ? (
-        <ErrorBlock what="Jobs" message={error} onRetry={onRetry} />
+        <StateBlock
+          kind="error"
+          title="Couldn't load jobs."
+          reason={error}
+          action={{ label: "Retry", onClick: onRetry }}
+        />
       ) : loading || items === null ? (
-        <Muted>Checking…</Muted>
+        <StateBlock kind="loading" title="Loading jobs…" />
       ) : items.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-fg-muted">
           <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" /> Nothing needs your attention.
@@ -192,19 +177,20 @@ function RecentWorlds({
       }
     >
       {error ? (
-        <ErrorBlock what="Worlds" message={error} onRetry={onRetry} />
+        <StateBlock
+          kind="error"
+          title="Couldn't load worlds."
+          reason={error}
+          action={{ label: "Retry", onClick: onRetry }}
+        />
       ) : loading || worlds === null ? (
-        <Muted>Loading worlds…</Muted>
+        <StateBlock kind="loading" title="Loading worlds…" />
       ) : worlds.length === 0 ? (
-        <div className="flex flex-col items-start gap-3">
-          <Muted>No worlds yet. Start a session to create your first one.</Muted>
-          <Link
-            href="/reconstruct"
-            className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-on-primary hover:bg-primary-hover"
-          >
-            New session
-          </Link>
-        </div>
+        <StateBlock
+          kind="empty"
+          title="No worlds yet."
+          action={{ label: "New capture", href: "/capture" }}
+        />
       ) : (
         <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-3">
           {worlds.map((w) => {
@@ -213,12 +199,9 @@ function RecentWorlds({
               <li key={w.id} className="min-w-0">
                 <Link
                   href={`/worlds/${encodeURIComponent(w.id)}`}
-                  className="block overflow-hidden rounded-lg border border-line bg-elevated transition-colors hover:border-accent"
+                  className="block overflow-hidden rounded-lg border border-line bg-elevated transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <div className="flex h-20 flex-col items-center justify-center gap-1 bg-base text-fg-subtle">
-                    <Box className="h-5 w-5" aria-hidden="true" />
-                    <span className="text-[11px]">No preview yet</span>
-                  </div>
+                  <WorldPreview src={w.thumbnailUrl} className="h-20" />
                   <div className="p-2.5">
                     <p className="truncate text-sm font-semibold text-fg">{w.name}</p>
                     <p className="truncate text-xs text-fg-muted">{when ? `Updated ${when}` : "Update time unknown"}</p>

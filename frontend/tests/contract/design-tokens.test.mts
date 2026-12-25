@@ -123,6 +123,23 @@ test("confidence ramp stays distinguishable from the surface in both themes", ()
   assert.deepEqual(fails, []);
 });
 
+test("evidence tokens (--ev-*) exist and meet 4.5:1 on base and surface in both themes", () => {
+  const EV_TOKENS = ["--ev-strong", "--ev-muted", "--ev-accent", "--ev-neutral", "--ev-warn"];
+  const fails: string[] = [];
+  for (const [name, t] of THEMES)
+    for (const fg of EV_TOKENS) {
+      if (!t[fg]) {
+        fails.push(`${name}: missing ${fg}`);
+        continue;
+      }
+      for (const bg of ["--bg-base", "--bg-surface"]) {
+        const c = contrast(t[fg], t[bg]);
+        if (c < 4.5) fails.push(`${name}: ${fg} on ${bg} = ${c.toFixed(2)}`);
+      }
+    }
+  assert.deepEqual(fails, []);
+});
+
 // --- source guard: components must use the tokens, not raw palette colours ------------------------------------------
 
 import { readdirSync, statSync } from "node:fs";
@@ -145,4 +162,25 @@ test("no raw Tailwind palette colours in src (use bg-surface / text-fg / text-su
     for (const m of text.matchAll(raw)) if (!allowed.test(m[0])) bad.push(`${f.slice(root.length + 1)}: ${m[0]}`);
   }
   assert.deepEqual(bad, [], `raw palette colours found:\n${bad.slice(0, 20).join("\n")}`);
+});
+
+test("every theme colour a component names exists (an unknown one paints nothing, or a black border)", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const src = fileURLToPath(new URL("../../src/", import.meta.url));
+  const have = new Set([...readFileSync(`${src}app/globals.css`, "utf8").matchAll(/--color-([a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  const named = /(?<![\w-])(?:bg|text|border)-(panel|border|surface|elevated|base|hover|line|line-subtle|fg|fg-muted|fg-subtle)(?![\w-])/g;
+  const missing = new Set<string>();
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".tsx")) continue;
+    for (const m of readFileSync(src + file, "utf8").matchAll(named)) if (!have.has(m[1])) missing.add(m[1]);
+  }
+  assert.deepEqual([...missing], []);
+});
+
+test("the map's worker is copied where the map looks for it (without it the map draws nothing)", async () => {
+  const map = readFileSync(new URL("../../src/components/map/WorldMap.tsx", import.meta.url), "utf8");
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.match(map, /setWorkerUrl\("\/maplibre\/maplibre-gl-worker\.mjs"\)/);
+  for (const hook of ["predev", "prebuild"]) assert.match(pkg.scripts[hook], /copy-maplibre-worker/);
 });

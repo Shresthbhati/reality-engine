@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 from perception.architecture.classify import (
     ArchitecturalElement,
@@ -275,30 +275,41 @@ def _enclosed_bounds(elements: Sequence[ArchitecturalElement], up, ceiling_cap: 
     None when any participating element lacks bounds. With multiple
     floors (rare; a room is normally one floor), the floors' union
     measures the horizontal extent."""
-    if any(el.bounds_min is None or el.bounds_max is None for el in elements):
-        return None
-    lo = [math.inf, math.inf, math.inf]
-    hi = [-math.inf, -math.inf, -math.inf]
+    validated: List[
+        Tuple[ArchitecturalElement, Tuple[float, float, float], Tuple[float, float, float]]
+    ] = []
     for el in elements:
+        if el.bounds_min is None or el.bounds_max is None:
+            return None
+        validated.append((el, el.bounds_min, el.bounds_max))
+    lo: List[float] = [math.inf, math.inf, math.inf]
+    hi: List[float] = [-math.inf, -math.inf, -math.inf]
+    for _, bmin, bmax in validated:
         for i in range(3):
-            lo[i] = min(lo[i], el.bounds_min[i])
-            hi[i] = max(hi[i], el.bounds_max[i])
+            lo[i] = min(lo[i], bmin[i])
+            hi[i] = max(hi[i], bmax[i])
     if any(not math.isfinite(v) for v in lo + hi):
         return None
-    floors = [el for el in elements if el.element_type == "floor"]
+    floors = [
+        (bmin, bmax) for el, bmin, bmax in validated
+        if el.element_type == "floor"
+    ]
     if floors:
         up_idx = _up_axis(up)
         plan = [i for i in range(3) if i != up_idx]
         for ax in plan:
-            lo[ax] = min(el.bounds_min[ax] for el in floors)
-            hi[ax] = max(el.bounds_max[ax] for el in floors)
-        lo[up_idx] = min(el.bounds_min[up_idx] for el in floors)
-        ceilings = [el for el in elements if el.element_type == "ceiling"]
+            lo[ax] = min(bmin[ax] for bmin, _ in floors)
+            hi[ax] = max(bmax[ax] for _, bmax in floors)
+        lo[up_idx] = min(bmin[up_idx] for bmin, _ in floors)
+        ceilings = [
+            (bmin, bmax) for el, bmin, bmax in validated
+            if el.element_type == "ceiling"
+        ]
         if ceilings:
-            hi[up_idx] = max(el.bounds_max[up_idx] for el in ceilings)
+            hi[up_idx] = max(bmax[up_idx] for _, bmax in ceilings)
         elif ceiling_cap is not None:
             hi[up_idx] = max(lo[up_idx], min(hi[up_idx], ceiling_cap))
-    return tuple(lo), tuple(hi)
+    return (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
 
 
 def _wall_encloses_floor(
@@ -326,7 +337,8 @@ def _wall_encloses_floor(
     (expanded by the measurement's own granularity, the wall's run
     extent), and overlap on its run axis.
     """
-    if w.bounds_min is None or w.bounds_max is None:
+    if (w.bounds_min is None or w.bounds_max is None
+            or floor.bounds_min is None or floor.bounds_max is None):
         return False
     up_idx = _up_axis(up)
     plan = [i for i in range(3) if i != up_idx]
@@ -390,6 +402,9 @@ def _plan_overlap_area(
 ) -> float:
     """Positive plan-intersection area of two elements' AABBs on the
     two plan axes (0.0 when disjoint)."""
+    if (a.bounds_min is None or a.bounds_max is None
+            or b.bounds_min is None or b.bounds_max is None):
+        return 0.0
     dx = min(a.bounds_max[ax0], b.bounds_max[ax0]) \
         - max(a.bounds_min[ax0], b.bounds_min[ax0])
     dy = min(a.bounds_max[ax1], b.bounds_max[ax1]) \
@@ -508,7 +523,7 @@ def plan_support_coverage(
     bounds_max: Optional[Sequence[float]],
     up: Sequence[float] = (0.0, 0.0, 1.0),
     cell: float = PLAN_COVERAGE_CELL_M,
-) -> float:
+) -> Tuple[float, float, float]:
     """Measured plan-support facts for a horizontal plane's inliers:
     (area_occupancy, interior_cell_share, density_pts_per_m2).
 
@@ -601,11 +616,16 @@ def _group_enclosures(
 
     groups: List[List[ArchitecturalElement]] = []
     for floor in floors:
+        if floor.bounds_min is None or floor.bounds_max is None:
+            continue
         fh = _floor_height(floor, up)
         if fh is None:
             continue
 
         def _plan_overlap(a: ArchitecturalElement, b: ArchitecturalElement) -> bool:
+            if (a.bounds_min is None or a.bounds_max is None
+                    or b.bounds_min is None or b.bounds_max is None):
+                return False
             return (
                 a.bounds_min[ax0] <= b.bounds_max[ax0]
                 and b.bounds_min[ax0] <= a.bounds_max[ax0]
@@ -624,7 +644,7 @@ def _group_enclosures(
         # keeps seeding: the floor below it is a full storey down.
         seeded = True
         for g in floors:
-            if g is floor or g.bounds_min is None:
+            if g is floor or g.bounds_min is None or g.bounds_max is None:
                 continue
             gh = _floor_height(g, up)
             if gh is None or gh >= fh:
@@ -643,11 +663,12 @@ def _group_enclosures(
         if not seeded:
             continue  # slab within a taller storey: no room, no guess
 
-        room_ceilings = [
-            c for c in ceilings
-            if c.bounds_min is not None and _plan_overlap(floor, c)
-            and c.bounds_min[up_idx] > fh
-        ]
+        room_ceilings: List[Tuple[float, ArchitecturalElement]] = []
+        for c in ceilings:
+            if c.bounds_min is None or c.bounds_max is None:
+                continue
+            if _plan_overlap(floor, c) and c.bounds_min[up_idx] > fh:
+                room_ceilings.append((c.bounds_min[up_idx], c))
         # Ceiling absence is recorded, never fatal: real captures
         # routinely miss the ceiling (tall rooms, scan budget, dark
         # upper finish), while the floor + enclosing walls still close
@@ -657,29 +678,27 @@ def _group_enclosures(
         # 0.75 m and shed every wall above it -- the room would
         # collapse exactly when furniture is present.
         ceiling = None
-        for c in sorted(
-            room_ceilings, key=lambda c: c.bounds_min[up_idx]
-        ):
-            if (c.bounds_min[up_idx] - fh
-                    >= MIN_WALKABLE_CLEAR_HEIGHT_M):
+        ceiling_height: float | None = None
+        for c_height, c in sorted(room_ceilings, key=lambda item: item[0]):
+            if (c_height - fh >= MIN_WALKABLE_CLEAR_HEIGHT_M):
                 ceiling = c
+                ceiling_height = c_height
                 break
         ceiling_val = (
-            ceiling.bounds_min[up_idx] if ceiling is not None
+            ceiling_height if ceiling_height is not None
             else math.inf
         )
-        room_walls = [
-            w for w in walls
-            if w.bounds_min is not None
-            and _wall_encloses_floor(w, floor, up)
-            and w.bounds_min[up_idx] < ceiling_val
-            and w.bounds_max[up_idx] > fh
-        ]
         # Furniture/clutter filter: vertical span >= 0.8m
-        room_walls = [
-            w for w in room_walls
-            if (w.bounds_max[up_idx] - w.bounds_min[up_idx]) >= 0.8
-        ]
+        room_walls: List[ArchitecturalElement] = []
+        for w in walls:
+            if w.bounds_min is None or w.bounds_max is None:
+                continue
+            if not _wall_encloses_floor(w, floor, up):
+                continue
+            if w.bounds_min[up_idx] >= ceiling_val or w.bounds_max[up_idx] <= fh:
+                continue
+            if (w.bounds_max[up_idx] - w.bounds_min[up_idx]) >= 0.8:
+                room_walls.append(w)
         members: List[ArchitecturalElement] = (
             ([floor, ceiling] if ceiling is not None else [floor])
             + room_walls
@@ -703,11 +722,12 @@ def _openings_for(
         return []
 
     openings: List[RoomOpening] = []
+    up_vec: Tuple[float, float, float] = (up[0], up[1], up[2])
 
     # 1. Doorway detection at floor height
-    opening = detect_wall_opening(plane, tuple(up), floor_height)
+    opening = detect_wall_opening(plane, up_vec, floor_height)
     if opening is not None:
-        lat = _gap_extent_m(plane, tuple(up), floor_height)
+        lat = _gap_extent_m(plane, up_vec, floor_height)
         if lat is not None:
             width, height = lat
             openings.append(RoomOpening(
@@ -719,21 +739,21 @@ def _openings_for(
             ))
 
     # 2. Window detection above floor height
+    from perception.architecture.windows import WindowRefused, detect_window
     try:
-        from perception.architecture.windows import detect_window
-        win = detect_window(plane, floor_height, tuple(up))
-        if win is not None:
-            openings.append(RoomOpening(
-                wall_element_id=wall.element_id,
-                kind="window",
-                width_m=win.width_m,
-                height_m=win.height_m,
-                sill_height_m=win.sill_height_m,
-                confidence=win.confidence,
-                evidence_ids=win.evidence_ids,
-            ))
-    except Exception:
-        pass
+        win = detect_window(plane, up=up_vec, floor_height=floor_height)
+    except WindowRefused:
+        win = None
+    if win is not None:
+        openings.append(RoomOpening(
+            wall_element_id=wall.element_id,
+            kind="window",
+            width_m=win.width_m,
+            height_m=win.height_m,
+            sill_height_m=win.sill_height_m,
+            confidence=win.confidence,
+            evidence_ids=win.evidence_ids,
+        ))
 
     return openings
 
@@ -876,13 +896,22 @@ def build_room_graph(
         own = next(e for e in members if e.element_type == "floor")
         own_h = _floor_height(own, up)
         plan_ax = [i for i in range(3) if i != up_axis]
-        above = [
-            _floor_height(g, up) for g in floors
-            if g is not own and g.bounds_min is not None and own_h is not None
-            and (_floor_height(g, up) or -math.inf) - own_h >= MIN_WALKABLE_CLEAR_HEIGHT_M
-            and own.bounds_min[plan_ax[0]] <= g.bounds_max[plan_ax[0]] and g.bounds_min[plan_ax[0]] <= own.bounds_max[plan_ax[0]]
-            and own.bounds_min[plan_ax[1]] <= g.bounds_max[plan_ax[1]] and g.bounds_min[plan_ax[1]] <= own.bounds_max[plan_ax[1]]
-        ]
+        above: List[float] = []
+        if (own.bounds_min is not None and own.bounds_max is not None
+                and own_h is not None):
+            for g in floors:
+                if g is own or g.bounds_min is None or g.bounds_max is None:
+                    continue
+                g_h = _floor_height(g, up)
+                if g_h is None:
+                    continue
+                if (g_h or -math.inf) - own_h < MIN_WALKABLE_CLEAR_HEIGHT_M:
+                    continue
+                if (own.bounds_min[plan_ax[0]] <= g.bounds_max[plan_ax[0]]
+                        and g.bounds_min[plan_ax[0]] <= own.bounds_max[plan_ax[0]]
+                        and own.bounds_min[plan_ax[1]] <= g.bounds_max[plan_ax[1]]
+                        and g.bounds_min[plan_ax[1]] <= own.bounds_max[plan_ax[1]]):
+                    above.append(g_h)
         bounds = _enclosed_bounds(members, up, ceiling_cap=min(above) if above else None)
         if bounds is None:
             continue
@@ -913,6 +942,8 @@ def build_room_graph(
             "z": bmax[2] - bmin[2],
         }
         floor = next(e for e in members if e.element_type == "floor")
+        if floor.bounds_min is None or floor.bounds_max is None:
+            continue
         fh = enc["floor_height"]
         openings: List[RoomOpening] = []
         for w in members:
@@ -935,7 +966,7 @@ def build_room_graph(
         )
         covered = 0
         for axis, edge in edge_specs:
-            other = ax1 if axis == ax0 else ax0
+            other_axis = ax1 if axis == ax0 else ax0
             for w in walls_m:
                 if w.bounds_min is None or w.bounds_max is None:
                     continue
@@ -949,11 +980,11 @@ def build_room_graph(
                     j: w.bounds_max[j] - w.bounds_min[j]
                     for j in (ax0, ax1)
                 }
-                if min(w_extents, key=w_extents.get) != axis:
+                if min(w_extents, key=lambda j: w_extents[j]) != axis:
                     continue  # wall runs along this edge, not into it
                 spans_other = (
-                    w.bounds_min[other] <= floor.bounds_max[other]
-                    and w.bounds_max[other] >= floor.bounds_min[other]
+                    w.bounds_min[other_axis] <= floor.bounds_max[other_axis]
+                    and w.bounds_max[other_axis] >= floor.bounds_min[other_axis]
                 )
                 reaches_edge = (
                     w.bounds_min[axis] - FLOOR_WALL_GAP_TOLERANCE_M
@@ -1137,7 +1168,9 @@ def build_building_graph(
     for c in corridors_sorted:
         cid = getattr(c, "corridor_id", "")
         if cid in corridor_to_storey and dataclasses.is_dataclass(c):
-            c = dataclasses.replace(c, level_id=corridor_to_storey[cid])
+            c = dataclasses.replace(
+                cast(Any, c), level_id=corridor_to_storey[cid]
+            )
         updated_corridors.append(c)
 
     # Compute overall building envelope
@@ -1158,8 +1191,8 @@ def build_building_graph(
     return BuildingGraph(
         building_id="building-001",
         storeys=storeys,
-        envelope_bounds_min=tuple(lo),
-        envelope_bounds_max=tuple(hi),
+        envelope_bounds_min=(lo[0], lo[1], lo[2]),
+        envelope_bounds_max=(hi[0], hi[1], hi[2]),
         corridors=tuple(updated_corridors),
         stairs=tuple(stairs_list),
     )

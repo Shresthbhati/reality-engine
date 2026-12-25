@@ -21,6 +21,11 @@ import {
   type MeasureKind,
   type Vec3,
 } from "@/lib/viewport/measure-model";
+import EvidenceBadge from "@/components/ui/EvidenceBadge";
+import {
+  formatMeasurementsCsv,
+  formatMeasurementsJson,
+} from "@/lib/viewport/measurement-export";
 import { setKnownLengthScale } from "@/lib/api/scale";
 import {
   createMeasurement,
@@ -46,22 +51,22 @@ function label(m: SavedMeasurement): string {
   return `${KIND_LABEL[m.kind]} ${formatValue(m.value, unitLabelFromRow(m.unit), 2)}`;
 }
 
-const STATE_STYLE: Record<DimensionState, string> = {
-  MEASURED: "bg-success-subtle border-success/40 text-success",
-  RECONSTRUCTED: "bg-info-subtle border-info/40 text-info",
-  ESTIMATED: "bg-warning-subtle border-warning/40 text-warning",
-  VERIFIED: "bg-purple-subtle border-purple/40 text-purple",
+const STATE_TO_PROVENANCE: Record<DimensionState, string> = {
+  MEASURED: "OBSERVED",
+  VERIFIED: "OBSERVED",
+  RECONSTRUCTED: "RECONSTRUCTED",
+  ESTIMATED: "ESTIMATED",
 };
 
 function StateBadge({ state }: { state: DimensionState }) {
   return (
-    <span
+    <EvidenceBadge
+      provenance={STATE_TO_PROVENANCE[state]}
       data-testid="state-badge"
-      title={STATE_HELP[state]}
-      className={`px-1.5 py-0.5 rounded border text-[9px] font-mono ${STATE_STYLE[state]}`}
-    >
-      {state}
-    </span>
+      label={state === "VERIFIED" ? "Verified" : undefined}
+      hint={STATE_HELP[state]}
+      className="text-[9px]"
+    />
   );
 }
 
@@ -403,6 +408,45 @@ export default function MeasurementPanel({ worldId, world, getController, onClos
               <div key={i} className="flex-1 bg-[var(--accent)]/60" style={{ height: `${(b.count / maxCount) * 100}%` }} title={`${b.lo.toFixed(2)}–${b.hi.toFixed(2)}: ${b.count}`} />
             ))}
           </div>
+        </div>
+      )}
+
+      {saved.length > 0 && (
+        <div className="flex items-center justify-end gap-2 px-3 py-2 border-t border-[var(--border)] text-[11px]">
+          <button
+            type="button"
+            onClick={() => {
+              const csv = formatMeasurementsCsv(saved);
+              const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `measurements-${worldId || "world"}.csv`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+            className="rounded border border-[var(--border)] px-2 py-1 text-fg-muted hover:text-fg cursor-pointer"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const json = formatMeasurementsJson(saved, {
+                worldId: worldId || "world",
+                scaleState: ctx.scaleCalibrationState,
+                coordinateFrame: world?.coordinate_frame ?? world?.coordinate_system ?? null,
+              });
+              const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `measurements-${worldId || "world"}.json`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+            className="rounded border border-[var(--border)] px-2 py-1 text-fg-muted hover:text-fg cursor-pointer"
+          >
+            Export JSON
+          </button>
         </div>
       )}
     </div>

@@ -296,3 +296,82 @@ def test_api_world_package_export_and_import(client):
     get_res = client.get(f"/api/worlds/{import_data['id']}")
     assert get_res.status_code == 200
     assert get_res.json()["name"] == orig.name
+
+
+def _repack(zip_bytes: bytes, replace: dict, compression: int = zipfile.ZIP_DEFLATED) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as src, zipfile.ZipFile(out, "w", compression) as dst:
+        for name in src.namelist():
+            dst.writestr(name, replace.get(name, src.read(name)))
+    return out.getvalue()
+
+
+def _package_with_artifact() -> tuple[bytes, str]:
+    world = _create_rich_test_world()
+    store = MemoryArtifactStore()
+    uri, digest = store.put(b"mesh-bytes" * 100)
+    world.geometries["geom-floor"].data_uri = uri
+    return export_world_package_zip(world, artifact_store=store), f"artifacts/{digest}"
+
+
+def test_package_over_unpacked_limit_is_refused_before_unpacking(monkeypatch):
+    import world_ir.serialization as ser
+
+    zip_bytes, _ = _package_with_artifact()
+    monkeypatch.setattr(ser, "MAX_PACKAGE_UNPACKED_BYTES", 500, raising=False)
+
+    def boom(*a, **k):
+        raise AssertionError("an entry was unpacked")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", boom)
+    with pytest.raises(WorldPackageError, match="unpacks to more than"):
+        import_world_package_zip(zip_bytes)
+
+
+def test_package_with_unbounded_compression_is_refused():
+    zip_bytes = _repack(export_world_package_zip(_create_rich_test_world()), {}, zipfile.ZIP_BZIP2)
+    with pytest.raises(WorldPackageError, match="compression"):
+        import_world_package_zip(zip_bytes)
+
+
+def test_one_damaged_enclosed_file_refuses_the_whole_package_and_names_it():
+    zip_bytes, name = _package_with_artifact()
+    dst = MemoryArtifactStore()
+    with pytest.raises(WorldPackageError, match=name):
+        import_world_package_zip(_repack(zip_bytes, {name: b"damaged"}), artifact_store=dst)
+    assert len(dst) == 0
+
+
+def test_api_refused_package_leaves_world_list_unchanged(client, monkeypatch):
+    zip_bytes, name = _package_with_artifact()
+    before = client.get("/api/worlds").json()
+
+    res = client.post("/api/worlds/import/package",
+                      files={"file": ("p.zip", _repack(zip_bytes, {name: b"damaged"}), "application/zip")})
+    assert res.status_code == 422 and name in res.text
+    assert client.get("/api/worlds").json() == before
+
+    from apps.api import worldstore_service
+
+    async def fail(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(worldstore_service, "commit_version", fail)
+    with pytest.raises(RuntimeError):
+        client.post("/api/worlds/import/package", files={"file": ("p.zip", zip_bytes, "application/zip")})
+    assert client.get("/api/worlds").json() == before
+
+
+@pytest.mark.parametrize("cap,name", [("MAX_WORLD_IR_BYTES", IR_FILENAME), ("MAX_MANIFEST_BYTES", MANIFEST_FILENAME)])
+def test_oversized_json_member_is_refused_before_unpacking(monkeypatch, cap, name):
+    import world_ir.serialization as ser
+
+    zip_bytes = export_world_package_zip(_create_rich_test_world())
+    monkeypatch.setattr(ser, cap, 10, raising=False)
+
+    def boom(*a, **k):
+        raise AssertionError("an entry was unpacked")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", boom)
+    with pytest.raises(WorldPackageError, match=f"{name} is larger than"):
+        import_world_package_zip(zip_bytes)

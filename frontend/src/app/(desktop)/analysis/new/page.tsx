@@ -41,7 +41,7 @@ export default function CreateAnalysisPage() {
             sessions.length === 0 ? (
               <>
                 Create a Session first to run Analysis against it.{" "}
-                <Link href="/sessions/new" className="underline" style={{ color: "var(--accent)" }}>
+                <Link href="/capture" className="underline" style={{ color: "var(--accent)" }}>
                   Create Session
                 </Link>
               </>

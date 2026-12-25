@@ -57,7 +57,7 @@ _FURNITURE_PROMPTS: tuple[str, ...] = (
     "console table", "desk", "writing desk", "standing desk",
     "bed", "bunk bed", "twin bed", "queen bed", "king bed", "cot",
     "headboard", "footboard", "bed frame", "mattress",
-    "cabinet", "wardrobe", "closet", "dresser", "chest of drawers",
+    "cabinet", "wardrobe", "closet", "dresser", "chest of drawers", "drawer unit", "pc cabinet", "computer tower",
     "bookshelf", "bookcase", "shelving unit", "storage shelf",
     "nightstand", "bedside table", "storage cabinet", "filing cabinet",
     "tv stand", "entertainment center", "media console",

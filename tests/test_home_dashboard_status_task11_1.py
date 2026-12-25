@@ -93,3 +93,13 @@ def test_api_status_endpoint_returns_storage_and_job_counts(client: TestClient):
     assert storage["artifacts_count"] >= 1
     assert storage["worldstore_bytes"] >= len(b'{"version": 1}')
     assert storage["total_bytes"] == storage["artifacts_bytes"] + storage["worldstore_bytes"] + storage["database_bytes"]
+
+    resources = data["resources"]
+    assert isinstance(resources["measured_at"], str) and resources["measured_at"]
+    assert set(resources["ram"].keys()) == {"available_mb", "total_mb", "process_rss_mb"}
+    assert set(resources["vram"].keys()) == {"free_mb", "total_mb", "source", "scope"}
+    assert resources["vram"]["scope"] in ("whole_device", "unavailable")
+    if resources["vram"]["scope"] == "unavailable":
+        assert resources["vram"]["free_mb"] is None
+        assert resources["vram"]["total_mb"] is None
+

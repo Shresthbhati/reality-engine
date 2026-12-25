@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   entityKind, displayName, kindLabel, primaryDimensionRows, dimensionTooltip, roomFacts, hostedOpeningIds,
   openingHostId, materialSwatches, colourName, countWorld, describeWorldCounts, scaleSentence, unitText, fmtValue,
@@ -110,4 +111,37 @@ test("uncertaintyText shows the stated +/- inline, in the row's own unit, and sa
   assert.equal(uncertaintyText(row(0.51, "model_units")), "±0.51 units");
   assert.equal(uncertaintyText(row(null, "m")), "");
   assert.equal(uncertaintyText(row(0, "m")), "");
+});
+
+test("geometryUnitContext respects length_units=sfm_gauge and is_physically_metric=false (never prints metres)", async () => {
+  const { geometryUnitContext } = await import("../../src/lib/inspector/entity-facts.ts");
+  assert.equal(unitText("sfm_gauge"), "gauge units");
+  const gauge = geometryUnitContext({ length_units: "sfm_gauge", is_physically_metric: false }, { metadata: { scale: { state: "relative" } } });
+  assert.equal(gauge.isMetric, false);
+  assert.equal(gauge.unitLabel, "gauge units");
+  assert.equal(gauge.volumeLabel, "gauge units³");
+  assert.equal(gauge.lengthUnits, "sfm_gauge");
+
+  const metric = geometryUnitContext({ length_units: "meter", is_physically_metric: true }, { metadata: { scale: { state: "metric" } } });
+  assert.equal(metric.isMetric, true);
+  assert.equal(metric.unitLabel, "m");
+  assert.equal(metric.volumeLabel, "m³");
+});
+
+const src = (p: string) => readFileSync(new URL(`../../src/components/inspector/${p}`, import.meta.url), "utf8");
+const holds = (file: string, marks: string[]) => {
+  const s = src(file);
+  assert.ok(s.split("\n").length <= 600, `${file} is over 600 lines`);
+  for (const m of marks) assert.ok(s.includes(m), `${file} lost "${m}"`);
+};
+
+test("Properties and Measurements tabs own their sections", () => {
+  holds("tabs/PropertiesTab.tsx", ["extract-asset-card", "InspectorAttributes", "InspectorContainerInterior", "ChipGroup", "MaterialCards", "Spatial Topology Graph", "inspector-details", "Coordinate frame"]);
+  holds("tabs/MeasurementsTab.tsx", ["DimensionRows", "Every recorded dimension", "Geometry & Bounds", "Representations", "Its 3D box measures"]);
+});
+
+test("four real tabs with arrow keys, and a header that shows size and photo count", () => {
+  const s = src("AdaptiveInspector.tsx");
+  for (const m of ['role="tablist"', 'role="tab"', "ArrowRight", "ArrowLeft", "tabIndex={tab === t.id ? 0 : -1}", "inspector-main-size", "inspector-photo-count",
+    'label: "Properties"', 'label: "Evidence"', 'label: "Measurements"', 'label: "Issues"']) assert.ok(s.includes(m), `missing ${m}`);
 });

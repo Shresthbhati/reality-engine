@@ -11,6 +11,7 @@ import {
   HardHat,
   ImagePlus,
   Layers,
+  MapPin,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -27,7 +28,9 @@ export interface ActionsMenuHandlers {
   onCompleteInterior: () => void;
   onConstruction: () => void;
   onConstructionProgress?: () => void;
+  onQuality?: () => void;
   onQuery: () => void;
+  onEvidencePlot: () => void;
   onExport: () => void;
   onBrowse: () => void;
   onCommands: () => void;
@@ -86,6 +89,8 @@ export default function ActionsMenu(h: ActionsMenuHandlers) {
     {
       title: "Explore",
       items: [
+        { id: "quality", label: "Reconstruction quality", hint: "metrics", icon: Activity, run: () => h.onQuality?.(), testId: "open-quality" },
+        { id: "evidence-plot", label: "Evidence plot", hint: "map", icon: MapPin, run: h.onEvidencePlot, testId: "open-evidence-plot" },
         { id: "query", label: "Spatial query", icon: Search, run: h.onQuery },
         { id: "construction-progress", label: "BIM compliance & progress", hint: "Track A", icon: HardHat, run: () => h.onConstructionProgress?.(), testId: "open-construction-progress" },
         { id: "export", label: "Export", icon: Download, run: h.onExport, testId: "open-export" },

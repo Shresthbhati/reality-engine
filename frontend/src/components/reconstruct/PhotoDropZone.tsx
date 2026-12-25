@@ -4,6 +4,7 @@ import React, { useCallback, useRef, useState } from "react";
 import { Camera, FolderUp, ImagePlus, Loader2, UploadCloud } from "lucide-react";
 import {
   createReconstruction,
+  createReconstructionFromPath,
   isApiError,
   type CreateReconstructionResult,
 } from "@/lib/api";
@@ -50,6 +51,8 @@ export interface PhotoDropZoneProps {
   onFiles?: (picked: File[]) => void;
   /** Smaller layout for use beside an existing model. */
   compact?: boolean;
+  /** Only the import-from-this-computer path (the page already has its own file picker). */
+  pathOnly?: boolean;
   className?: string;
 }
 
@@ -61,7 +64,7 @@ const EVIDENCE_CLASS_OPTIONS = [
   { value: "historical_photo", label: "Historical photographs" },
 ] as const;
 
-export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = false, className }: PhotoDropZoneProps) {
+export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = false, pathOnly = false, className }: PhotoDropZoneProps) {
   const photosRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -70,6 +73,7 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [evidenceClass, setEvidenceClass] = useState<string>("");
+  const [localPath, setLocalPath] = useState<string>("");
 
   const submit = useCallback(
     async (picked: File[]) => {
@@ -117,6 +121,34 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
     [worldId, evidenceClass, onCreated, onFiles],
   );
 
+  const submitFromPath = useCallback(async () => {
+    const trimmed = localPath.trim();
+    if (!trimmed || busy) return;
+    setError(null);
+    setNotes([]);
+    setBusy("Importing media from local path…");
+    try {
+      const result = await createReconstructionFromPath(trimmed, {
+        worldId: worldId ?? null,
+        evidenceClass: evidenceClass || null,
+      });
+      if (result.rejected.length > 0) {
+        setNotes(result.rejected.map((r) => `${r.name}: ${r.reason}`));
+      }
+      onCreated(result);
+    } catch (err) {
+      if (isApiError(err) && err.details && typeof err.details === "object") {
+        const d = err.details as { message?: string; detail?: string; rejected?: { name: string; reason: string }[] };
+        setError(d.message ?? d.detail ?? err.message);
+        if (d.rejected?.length) setNotes(d.rejected.map((r) => `${r.name}: ${r.reason}`));
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, evidenceClass, localPath, onCreated, worldId]);
+
   const onDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault();
@@ -144,6 +176,8 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
 
   return (
     <div className={cn("w-full", className)}>
+      {pathOnly && busy && <p role="status" aria-live="polite">{busy}</p>}
+      {!pathOnly && (
       <div
         role="group"
         aria-label={refining ? "Add more evidence to this world" : "Create a reconstruction from photos"}
@@ -226,6 +260,7 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
           </>
         )}
       </div>
+      )}
 
       <input ref={photosRef} type="file" accept="image/*,video/*" multiple hidden onChange={onPick} data-testid="photo-input" />
       <input
@@ -247,6 +282,44 @@ export default function PhotoDropZone({ worldId, onCreated, onFiles, compact = f
         onChange={onPick}
         data-testid="camera-input"
       />
+
+      {!compact && (
+        <details className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-fg-muted">
+          <summary className="cursor-pointer select-none font-medium text-fg">
+            Import a folder or video from this computer
+          </summary>
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              value={localPath}
+              onChange={(e) => setLocalPath(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void submitFromPath();
+                }
+              }}
+              placeholder="C:\captures\room or /path/to/folder"
+              aria-label="Local folder or media file path"
+              data-testid="local-path-input"
+              disabled={Boolean(busy)}
+              className="flex-1 rounded border border-[var(--border)] bg-[var(--bg-base)] px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            />
+            <button
+              type="button"
+              onClick={() => void submitFromPath()}
+              disabled={Boolean(busy) || !localPath.trim()}
+              data-testid="local-path-submit"
+              className="shrink-0 rounded-md bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              Import path
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-fg-muted">
+            The local API reads the folder or video directly from disk without browser upload overhead.
+          </p>
+        </details>
+      )}
 
       {error && (
         <div role="alert" className="mt-3 rounded-md border border-error/40 bg-error-subtle px-3 py-2 text-xs text-error">

@@ -10,7 +10,7 @@ import {
   getEvidenceEntity,
   getEvidenceReadiness,
   getEvidenceWorld,
-  getSpatialInputsV1,
+  getSpatialInputs,
   listEvidenceEntities,
   listEvidenceRuns,
   listRejectedPredictions,
@@ -24,8 +24,8 @@ import {
   type EvidenceReadiness,
   type EvidenceRunSummary,
   type RejectedPrediction,
-  type SpatialInputsV1Payload,
 } from "@/lib/api/evidence-world";
+import { describeSpatialInputs } from "@/lib/api/spatial-inputs-model";
 
 const err = (e: unknown, fallback: string) => (isApiError(e) ? e.describe() : e instanceof Error ? e.message : fallback);
 
@@ -45,14 +45,13 @@ export default function EvidenceRunPanel({
   const [runId, setRunId] = useState<string | null>(null);
   // everything below is keyed by the run it was loaded for, so switching runs never shows the previous run's data and no effect
   // has to reset state synchronously
-  const [loaded, setLoaded] = useState<{ runId: string; readiness: EvidenceReadiness; entities: EvidenceEntityRow[]; rejected: RejectedPrediction[]; spatialInputs: SpatialInputsV1Payload | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ runId: string; readiness: EvidenceReadiness; entities: EvidenceEntityRow[]; rejected: RejectedPrediction[]; spatialInputs: string | null } | null>(null);
   const [detailFor, setDetailFor] = useState<{ runId: string; detail: EvidenceEntityDetail } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = loaded && loaded.runId === runId ? loaded : null;
   const readiness = current?.readiness ?? null;
   const entities = current?.entities ?? [];
   const rejected = current?.rejected ?? [];
-  const spatialInputs = current?.spatialInputs ?? null;
   const detail = detailFor && detailFor.runId === runId ? detailFor.detail : null;
   const busy = !!runId && !current && !error;
 
@@ -77,7 +76,10 @@ export default function EvidenceRunPanel({
       getEvidenceReadiness(worldId, runId),
       listEvidenceEntities(worldId, runId),
       listRejectedPredictions(worldId, runId),
-      getSpatialInputsV1(worldId, runId).catch(() => null),
+      // a run without the file (404) shows no row; any other failure is shown, and never hides the rest of the run
+      getSpatialInputs(worldId, runId)
+        .then(describeSpatialInputs)
+        .catch((e) => (isApiError(e) && e.status === 404 ? null : `unavailable: ${err(e, "could not load")}`)),
     ])
       .then(([rd, en, rj, si]) => {
         if (off) return;
@@ -213,12 +215,10 @@ export default function EvidenceRunPanel({
             <dt>Physical accuracy</dt><dd>{readiness.physical_accuracy}</dd>
             <dt>Export</dt>
             <dd>{readiness.export_ready ? (readiness.metric_export_ready ? "ready (metric)" : "ready (NOT metres)") : "not ready"}</dd>
-            {spatialInputs && (
+            {current?.spatialInputs && (
               <>
                 <dt>Spatial inputs</dt>
-                <dd data-testid="evidence-spatial-inputs">
-                  {`${spatialInputs.observations.length} obs (${spatialInputs.observations.filter((o) => o.has_mask).length} masked), ${spatialInputs.cross_view_associations.length} matches, scale ${spatialInputs.scale_state.basis}`}
-                </dd>
+                <dd data-testid="evidence-spatial-inputs">{current.spatialInputs}</dd>
               </>
             )}
           </dl>
@@ -327,7 +327,9 @@ export default function EvidenceRunPanel({
                   e.preventDefault();
                   const cls = corrected.trim();
                   if (!cls || !runId || !selectedId) return;
-                  reclassifyEvidenceEntity(worldId, runId, selectedId.replace(/^ent-/, ""), cls, "", headVersion?.runId === runId ? headVersion.version : w?.version_id)
+                  const baseVersion = headVersion?.runId === runId ? headVersion.version : w?.version_id;
+                  if (!baseVersion) { setNotice("Reload the world first: a correction must name the version it was made against."); return; }
+                  reclassifyEvidenceEntity(worldId, runId, selectedId.replace(/^ent-/, ""), cls, "", baseVersion)
                     .then((r) => {
                       setHeadVersion({ runId, version: r.version_id });
                       setNotice(`Saved as version ${r.version_id}. The original evidence is unchanged${r.original_evidence_preserved ? " (verified)" : ""}.`);
@@ -350,10 +352,12 @@ export default function EvidenceRunPanel({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!runId || !selectedId || !mergeWith) return;
+                  const baseVersion = headVersion?.runId === runId ? headVersion.version : w?.version_id;
+                  if (!baseVersion) { setNotice("Reload the world first: a correction must name the version it was made against."); return; }
                   const me = selectedId.replace(/^ent-/, "");
                   const other = mergeWith.replace(/^ent-/, "");
                   const send = (ack: boolean) =>
-                    mergeEvidenceEntities(worldId, runId, me, other, ack, "", headVersion?.runId === runId ? headVersion.version : w?.version_id).then((r) => {
+                    mergeEvidenceEntities(worldId, runId, me, other, ack, "", baseVersion).then((r) => {
                       setHeadVersion({ runId, version: r.version_id });
                       setNotice(`Merged into one entity from ${r.members} observations (position ${r.position_status}, dimensions ${r.dimensions_status}); saved as version ${r.version_id}. Original evidence unchanged.`);
                     });
@@ -383,7 +387,9 @@ Merge anyway (duplicate detections of one object)?`)) {
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!runId || !selectedId || splitIds.length === 0) return;
-                    splitEvidenceEntity(worldId, runId, selectedId.replace(/^ent-/, ""), splitIds, "", headVersion?.runId === runId ? headVersion.version : w?.version_id)
+                    const baseVersion = headVersion?.runId === runId ? headVersion.version : w?.version_id;
+                    if (!baseVersion) { setNotice("Reload the world first: a correction must name the version it was made against."); return; }
+                    splitEvidenceEntity(worldId, runId, selectedId.replace(/^ent-/, ""), splitIds, "", baseVersion)
                       .then((r) => {
                         setHeadVersion({ runId, version: r.version_id });
                         setSplitIds([]);

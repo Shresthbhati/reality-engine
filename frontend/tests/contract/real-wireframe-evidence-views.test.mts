@@ -30,10 +30,10 @@ const makePart = (over: Partial<ShellPart>): ShellPart => ({
   ...over,
 });
 
-test("VIEW_MODES exposes Real, Wireframe, Evidence modes with Blueprint 14 labels", () => {
-  assert.equal(VIEW_MODES.length, 3);
-  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "wireframe", "confidence"]);
-  assert.deepEqual(VIEW_MODES.map((m) => m.label), ["Real", "Wireframe", "Evidence"]);
+test("VIEW_MODES exposes the five view styles with their labels", () => {
+  assert.equal(VIEW_MODES.length, 5);
+  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "clay", "xray", "wireframe", "confidence"]);
+  assert.deepEqual(VIEW_MODES.map((m) => m.label), ["Real", "Clay", "X-ray", "Wireframe", "Evidence"]);
 });
 
 test("viewModeToRender and renderToViewMode support realistic, wireframe, confidence and evidence alias", () => {

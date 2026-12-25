@@ -56,6 +56,35 @@ class TestSfMPipelineRule4:
         # Check that translation is aligned with +X
         assert np.dot(t_est, np.array([1.0, 0.0, 0.0])) > 0.85
 
+    def test_essential_matrix_robust_to_outlier_matches(self, standard_camera: CameraModel):
+        """Regression: plain least-squares 8-point over ratio-test matches
+        (with their outlier fraction) measured 46-92 deg rotation errors on
+        real South Building pairs. With 40% gross outliers the estimator
+        must still recover the known rotation/translation."""
+        from perception.camera_pose_graph import rotation_angle_deg, rotation_exp
+
+        rng = np.random.default_rng(7)
+        R_true = rotation_exp(np.array([0.05, -0.2, 0.03]))
+        t_true = np.array([1.0, 0.2, -0.1])
+        t_true = t_true / np.linalg.norm(t_true)
+        X_world = rng.uniform([-2, -1.5, 3], [2, 1.5, 6], size=(200, 3))
+
+        def project(R, t):
+            Xc = X_world @ R.T + t
+            return np.stack([standard_camera.fx * Xc[:, 0] / Xc[:, 2] + standard_camera.cx,
+                             standard_camera.fy * Xc[:, 1] / Xc[:, 2] + standard_camera.cy], axis=1)
+
+        pts1 = project(np.eye(3), np.zeros(3)) + rng.normal(scale=0.3, size=(200, 2))
+        pts2 = project(R_true, t_true) + rng.normal(scale=0.3, size=(200, 2))
+        outlier_idx = rng.random(200) < 0.4
+        pts2[outlier_idx] += rng.normal(scale=60, size=(int(outlier_idx.sum()), 2))
+
+        R_est, t_est, mask = EssentialMatrixEstimator.estimate_relative_pose(
+            pts1, pts2, standard_camera, standard_camera)
+        assert rotation_angle_deg(R_est @ R_true.T) < 2.0
+        assert float(np.dot(t_est, t_true)) > 0.98
+        assert int(mask.sum()) <= int((~outlier_idx).sum()) + 10
+
     def test_triangulation_dlt_and_parallax(self, standard_camera: CameraModel):
         """Test DLT triangulation and parallax angle measurement."""
         P1 = np.hstack([np.eye(3), np.zeros((3, 1))])

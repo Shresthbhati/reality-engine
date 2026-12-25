@@ -108,7 +108,7 @@ export interface WorldStatus {
   state: ReconstructionState;
   state_label: string;
   in_progress: boolean;
-  job: { id: string; status: string; stage: string | null; session_id: string; created_at: string | null } | null;
+  job: { id: string; status: string; stage: string | null; session_id: string; admission?: import("./types").JobAdmissionDto | null; created_at: string | null } | null;
   has_model: boolean;
   model: {
     version_id: string;
@@ -233,6 +233,18 @@ export function createReconstruction(
   if (opts.planeSweepStride !== undefined) fields.plane_sweep_stride = String(opts.planeSweepStride);
   if (opts.planeSweepPlanes !== undefined) fields.plane_sweep_planes = String(opts.planeSweepPlanes);
   return apiPostFiles<CreateReconstructionResult>("/api/reconstructions", "files", files, fields);
+}
+
+/** Import photos or video from a local folder or file path on this machine. */
+export function createReconstructionFromPath(
+  localPath: string,
+  opts: { worldId?: string | null; name?: string | null; evidenceClass?: string | null } = {},
+): Promise<CreateReconstructionResult> {
+  const body: Record<string, string> = { path: localPath };
+  if (opts.worldId) body.world_id = opts.worldId;
+  if (opts.name) body.name = opts.name;
+  if (opts.evidenceClass) body.evidence_class = opts.evidenceClass;
+  return apiPost<CreateReconstructionResult>("/api/reconstructions/from-path", body, { timeoutMs: 120_000 });
 }
 
 /** Ask the engine to stop a running reconstruction (takes effect at the next stage boundary). */

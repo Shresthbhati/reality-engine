@@ -14,13 +14,13 @@ import {
   provenanceSummary,
   resolveUnitContext,
   stateFor,
-  STATE_HELP,
   type DimensionState,
   unitFor,
   unitLabelFromRow,
   type MeasureKind,
   type Vec3,
 } from "@/lib/viewport/measure-model";
+import EvidenceBadge from "@/components/ui/EvidenceBadge";
 import {
   formatMeasurementsCsv,
   formatMeasurementsJson,
@@ -50,22 +50,20 @@ function label(m: SavedMeasurement): string {
   return `${KIND_LABEL[m.kind]} ${formatValue(m.value, unitLabelFromRow(m.unit), 2)}`;
 }
 
-const STATE_STYLE: Record<DimensionState, string> = {
-  MEASURED: "bg-success-subtle border-success/40 text-success",
-  RECONSTRUCTED: "bg-info-subtle border-info/40 text-info",
-  ESTIMATED: "bg-warning-subtle border-warning/40 text-warning",
-  VERIFIED: "bg-purple-subtle border-purple/40 text-purple",
+const STATE_TO_PROVENANCE: Record<DimensionState, string> = {
+  MEASURED: "OBSERVED",
+  VERIFIED: "OBSERVED",
+  RECONSTRUCTED: "RECONSTRUCTED",
+  ESTIMATED: "ESTIMATED",
 };
 
 function StateBadge({ state }: { state: DimensionState }) {
   return (
-    <span
+    <EvidenceBadge
+      provenance={STATE_TO_PROVENANCE[state]}
       data-testid="state-badge"
-      title={STATE_HELP[state]}
-      className={`px-1.5 py-0.5 rounded border text-[9px] font-mono ${STATE_STYLE[state]}`}
-    >
-      {state}
-    </span>
+      className="text-[9px]"
+    />
   );
 }
 

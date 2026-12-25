@@ -35,3 +35,52 @@ test("unreachable API shows an error state, not an empty state (/worlds and Home
   await expect(page.getByText(/No worlds yet/i)).toHaveCount(0);
   await expect(page.locator("footer").getByRole("status")).toHaveText("Offline");
 });
+
+test("HTTP 500 on Home worlds shows role=alert with Retry and recovers when API returns 200", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/worlds*", (route) => {
+    if (fail) {
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Injected server error" }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            id: "w-ui07",
+            name: "Recovered World",
+            description: null,
+            status: "active",
+            latitude: null,
+            longitude: null,
+            session_count: 1,
+            current_version_id: null,
+            thumbnail_url: null,
+            created_at: "2026-12-23T12:00:00Z",
+          },
+        ],
+        total: 1,
+      }),
+    });
+  });
+
+  await page.goto("/");
+  const recent = page.getByRole("region", { name: "Recent Worlds" });
+  const alert = recent.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/Couldn't load worlds\./);
+  await expect(recent.getByText(/No worlds yet/i)).toHaveCount(0);
+
+  const retryButton = alert.getByRole("button", { name: "Retry" });
+  await expect(retryButton).toBeVisible();
+
+  fail = false;
+  await retryButton.click();
+  await expect(recent.getByText("Recovered World")).toBeVisible();
+  await expect(recent.getByRole("alert")).toHaveCount(0);
+});

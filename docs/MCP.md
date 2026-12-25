@@ -55,6 +55,7 @@ Claude Desktop / any MCP client that reads a JSON config:
 | `get_entity` | `world_id`, `entity_id` | full record: provenance, confidence, evidence, bounds, spec |
 | `find` | `world_id`, `name` | exact/partial name matches (cut at 50) |
 | `measure` | `world_id`, `kind`, `points` | value, unit, `scale_state` (metres only when the world's scale is metric) |
+| `clearance` | `world_id`, `a?`, `b?` | surface gap and centre distance per object pair; unit `relative` without a metric scale, `null` = unknown |
 | `explain` | `world_id`, `entity_id` | plain-text provenance account |
 | `check` | `world_id` | automated clash, life-safety and recorded-validation results in one list (cut at 50), and `unknown` |
 | `snapshot` | `world_id`, `view="iso"` (`iso`, `top`, `front`, `side`, `custom`), `eye?`, `look_at?`, `version?` | a 1280x720 PNG |

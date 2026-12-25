@@ -6,10 +6,8 @@ import { usePathname } from "next/navigation";
 import {
   Home,
   CloudUpload,
-  ShieldCheck,
   Box,
   Map as MapIcon,
-  Camera,
   FileText,
   Settings,
   MoreHorizontal,
@@ -24,10 +22,8 @@ const RAIL_ITEMS = visibleNav(ALL_RAIL_ITEMS, SHOW_UNFINISHED);
 const ICONS: Record<string, LucideIcon> = {
   home: Home,
   ingest: CloudUpload,
-  evidence: ShieldCheck,
   worlds: Box,
   sites: MapIcon,
-  sessions: Camera,
   reports: FileText,
   settings: Settings,
 };

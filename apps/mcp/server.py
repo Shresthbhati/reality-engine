@@ -18,6 +18,7 @@ again. Only confirm_edit (with a plan the API stored) and the create_* generator
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -122,6 +123,116 @@ def _preset_camera(world: dict, view: str) -> dict:
     return {"eye": ",".join(map(str, eye)), "look_at": ",".join(map(str, middle))}
 
 
+#: Standing eye height in metres; used only when the world's scale is metric (render_service's default too).
+ANCHOR_EYE_HEIGHT_M = 1.6
+#: Without a metric scale the eye sits this fraction of the room's height above its floor.
+ANCHOR_EYE_FRACTION = 0.5
+#: Vertical fov limits the render route accepts; the widest lens is also the cap for "framed".
+FOV_MIN_DEG, FOV_MAX_DEG = 10.0, 120.0
+#: Horizontal coverage is checked at the renderer's default 1280x720 aspect.
+RENDER_ASPECT = 1280 / 720
+#: A room corner this close to the camera's plane (metres) is behind the camera.
+_BEHIND_EPS_M = 1e-3
+
+
+def _sub(a: list[float], b: list[float]) -> list[float]:
+    return [x - y for x, y in zip(a, b)]
+
+
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _cross(a: list[float], b: list[float]) -> list[float]:
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _unit(a: list[float]) -> list[float]:
+    n = math.sqrt(_dot(a, a))
+    return [x / n for x in a]
+
+
+def _room_box(world: dict) -> tuple[list[float], list[float]]:
+    """Bounds of the world's room entities; all geometry when there is no room. Raises when nothing has bounds."""
+    geometries = world.get("geometries") or {}
+    entities = list((world.get("entities") or {}).values())
+
+    def boxes(items: list) -> list[tuple[list[float], list[float]]]:
+        found = []
+        for entity in items:
+            for gid in entity.get("geometry_ids") or []:
+                g = geometries.get(gid)
+                if g and g.get("bounds_min") and g.get("bounds_max"):
+                    found.append((_vec(g["bounds_min"]), _vec(g["bounds_max"])))
+        return found
+
+    found = boxes([e for e in entities if e.get("type") == "room"]) or boxes(entities)
+    if not found:
+        raise ValueError("this world has no bounds to frame a room from")
+    low = [min(b[0][i] for b in found) for i in range(3)]
+    high = [max(b[1][i] for b in found) for i in range(3)]
+    return low, high
+
+
+def _anchor_position(world: dict, anchor_id: str) -> list[float]:
+    """Where the anchor entity stands; never a guess: a missing entity or position is an error."""
+    entity = (world.get("entities") or {}).get(anchor_id)
+    if entity is None:
+        raise ValueError(f"this world has no entity '{anchor_id}' to stand at")
+    position = (entity.get("transform") or {}).get("position")
+    if position:
+        return _vec(position)
+    geometries = world.get("geometries") or {}
+    for gid in entity.get("geometry_ids") or []:
+        g = geometries.get(gid)
+        if g and g.get("bounds_min") and g.get("bounds_max"):
+            lo, hi = _vec(g["bounds_min"]), _vec(g["bounds_max"])
+            return [(a + b) / 2 for a, b in zip(lo, hi)]
+    raise ValueError(f"anchor '{anchor_id}' has no position: no camera can be placed at it")
+
+
+def anchored_view(world: dict, anchor_id: str) -> dict:
+    """A camera standing at an anchor entity and looking at the room's centre.
+
+    Eye: the anchor's x and z; y is 1.6 m above the floor for a metric world, else half the room height above the
+    floor (no metres are claimed). Target: the room's centre. fov: the vertical angle that takes in every room corner
+    in front of the camera, capped at 120 degrees. Corners behind the camera cannot be seen from there and are only
+    counted. ``framed`` is False when the in-front corners need more than 120 degrees, and the fov is then 120.
+    """
+    anchor = _anchor_position(world, anchor_id)
+    low, high = _room_box(world)
+    metric = ((world.get("metadata") or {}).get("scale") or {}).get("state") == "metric"
+    if metric:
+        eye_y, basis = low[1] + ANCHOR_EYE_HEIGHT_M, f"metric: {ANCHOR_EYE_HEIGHT_M} m above the floor"
+    else:
+        eye_y = low[1] + ANCHOR_EYE_FRACTION * (high[1] - low[1])
+        basis = "model units: half the room height above the floor"
+    eye = [anchor[0], eye_y, anchor[2]]
+    look = [(a + b) / 2 for a, b in zip(low, high)]
+    forward = _unit(_sub(look, eye))
+    right_raw = _cross(forward, [0.0, 1.0, 0.0])
+    if math.hypot(*right_raw) < 1e-9:
+        raise ValueError(f"anchor '{anchor_id}' stands over the room centre, so it would look straight up or down; "
+                         "move the anchor off the centre line")
+    right = _unit(right_raw)
+    up = _cross(right, forward)
+    need_tan, in_view, behind = 0.0, 0, 0
+    for corner in itertools.product(*zip(low, high)):
+        d = _sub(list(corner), eye)
+        depth = _dot(d, forward)
+        if depth <= _BEHIND_EPS_M:
+            behind += 1
+            continue
+        in_view += 1
+        need_tan = max(need_tan, abs(_dot(d, up)) / depth, abs(_dot(d, right)) / depth / RENDER_ASPECT)
+    if in_view == 0:
+        raise ValueError(f"no part of the room is in front of anchor '{anchor_id}'")
+    required = 2 * math.degrees(math.atan(need_tan))
+    return {"eye": eye, "look_at": look, "fov_deg": min(FOV_MAX_DEG, max(FOV_MIN_DEG, required)),
+            "framed": required <= FOV_MAX_DEG, "corners_in_view": in_view, "corners_behind": behind,
+            "eye_height_basis": basis}
+
+
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     """The MCP server. ``client`` is injected by tests (an ASGI transport over the app)."""
     http = client if client is not None else default_client()
@@ -200,26 +311,48 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
         return await _assistant(world_id, "measure", {"kind": kind, "points": points})
 
     @mcp.tool()
+    async def clearance(world_id: str, a: str | None = None, b: str | None = None) -> dict:
+        """How far is A from B (bed/wardrobe, door/window...): surface gap and centre distance per pair.
+        a and b are ids, names or types; omit for all objects. unit "relative" means the world has no metric
+        scale: do not call those metres. null means unknown."""
+        args = {k: v for k, v in (("a", a), ("b", b)) if v is not None}
+        return await _assistant(world_id, "clearance", args)
+
+    @mcp.tool()
     async def explain(world_id: str, entity_id: str) -> dict:
         """Plain-text account of where an entity's facts came from (unrecorded facts stay unknown)."""
         return await _assistant(world_id, "explain_provenance", {"entity_id": entity_id})
 
     @mcp.tool()
-    async def snapshot(world_id: str, view: Literal["iso", "top", "front", "side", "custom"] = "iso",
+    async def snapshot(world_id: str, view: Literal["iso", "top", "front", "side", "custom", "anchor"] = "iso",
                        eye: list[float] | None = None, look_at: list[float] | None = None,
-                       version: str | None = None):
+                       version: str | None = None, anchor_id: str | None = None):
         """A PNG picture of a world: simplified shapes; textures and curves are not shown, so do not judge colour from it.
 
-        view is a preset framed on the world's bounds, or "custom" with eye and look_at as [x, y, z] (Y is up).
+        view is a preset framed on the world's bounds, "custom" with eye and look_at as [x, y, z] (Y is up), or
+        "anchor": standing at the entity anchor_id (a chair, curtain, door or bed) and looking at the room's centre.
+        An anchor view says in its text whether the whole room fits, and how many corners are behind the camera.
         """
         if view == "custom":
             if eye is None or look_at is None:
                 raise RuntimeError("view='custom' needs eye and look_at, each [x, y, z]")
         elif eye is not None or look_at is not None:
             raise RuntimeError("eye and look_at are only used with view='custom'")
+        if view == "anchor" and not anchor_id:
+            raise RuntimeError("view='anchor' needs anchor_id, the id of the entity to stand at")
+        if view != "anchor" and anchor_id is not None:
+            raise RuntimeError("anchor_id is only used with view='anchor'")
         params: dict = {} if version is None else {"version": version}
         if view == "custom":
             params.update(eye=",".join(map(str, eye)), look_at=",".join(map(str, look_at)))
+        elif view == "anchor":
+            world = await _api("GET", _world_path(world_id, "/worldir"), params=params)
+            try:
+                placed = anchored_view(world, anchor_id)
+            except ValueError as exc:
+                raise RuntimeError(str(exc)) from None
+            params.update(eye=",".join(map(str, placed["eye"])), look_at=",".join(map(str, placed["look_at"])),
+                          fov=f"{placed['fov_deg']:.4f}")
         else:
             world = await _api("GET", _world_path(world_id, "/worldir"), params=params)
             params.update(_preset_camera(world, view))

@@ -69,7 +69,7 @@ class CropPassResult:
 class HighResCropPass:
     """Executes high-resolution crop inspection for small architectural fixtures."""
 
-    DEFAULT_TARGET_CLASSES = ("fixtures/electrical/socket", "fixtures/electrical/switch")
+    DEFAULT_TARGET_CLASSES = ("fixtures/electrical/socket", "fixtures/electrical/switch", "electrical.switchboard")
 
     def __init__(
         self,

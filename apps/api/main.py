@@ -15,8 +15,11 @@ import re
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api import jobs as jobrunner
 from apps.api.auth import auth_middleware
@@ -80,7 +83,32 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     log.exception("Unhandled server exception request_id=%s on %s %s: %s", rid, request.method, request.url.path, exc)
     return JSONResponse(
         status_code=500,
-        content={"detail": "An internal server error occurred. Request ID logged."},
+        content={"detail": "An internal server error occurred. Request ID logged.", "code": "internal", "request_id": rid},
+        headers={"X-Request-ID": rid},
+    )
+
+
+# CT03: every error reply carries a fixed `code` (from its status) and the request ID,
+# beside the unchanged `detail`. Headers the raiser set (e.g. Retry-After) are kept.
+_ERROR_CODES = {404: "not_found", 409: "conflict", 413: "too_large", 422: "invalid_input", 500: "internal"}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    rid = getattr(request.state, "request_id", "-")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": _ERROR_CODES.get(exc.status_code, "error"), "request_id": rid},
+        headers={**(exc.headers or {}), "X-Request-ID": rid},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    rid = getattr(request.state, "request_id", "-")
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors()), "code": _ERROR_CODES[422], "request_id": rid},
         headers={"X-Request-ID": rid},
     )
 

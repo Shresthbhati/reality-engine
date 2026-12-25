@@ -241,7 +241,7 @@ class AnchorIn(BaseModel):
     lon: float = Field(ge=-180, le=180, **_F)
     rotation_deg: float = Field(default=0.0, **_F)
     accuracy_m: float | None = Field(default=None, ge=0, **_F)  # radius the position is good to
-    source: Literal["manual", "exif_gps", "gnss", "survey"] = "manual"
+    source: Literal["manual", "exif_gps", "gnss", "survey", "geocoder"] = "manual"
 
     @model_validator(mode="before")
     @classmethod

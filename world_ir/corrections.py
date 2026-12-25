@@ -210,7 +210,7 @@ def reclassify_entity(
         "anchor": _anchor_of(ent),
         "old_class": old_class,
         "new_class": clean_class,
-        "note": note.strip() or None,
+        "note": (note or "").strip() or None,
         "user_id": user_id or "user",
         "timestamp": time.time(),
     }
@@ -383,7 +383,7 @@ def split_entity(
         "created_entity_ids": [id1, id2],
         "split_axis": axis,
         "split_ratio": float(split_ratio),
-        "note": note.strip() or None,
+        "note": (note or "").strip() or None,
         "user_id": user_id or "user",
         "timestamp": time.time(),
     }
@@ -501,7 +501,7 @@ def merge_entities(
         "entity_type": getattr(primary.type, "value", str(primary.type)),
         "anchor": _anchor_of(primary),
         "merged_entity_ids": list(sec_ids),
-        "note": note.strip() or None,
+        "note": (note or "").strip() or None,
         "user_id": user_id or "user",
         "timestamp": time.time(),
     }

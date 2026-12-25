@@ -147,7 +147,14 @@ async def import_world_package(
     await db.commit()
     await db.refresh(w)
 
-    version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    try:
+        version = await commit_version(db, world_id=w.id, world=imported_world, parent=None)
+    except Exception:
+        # No version, no world: a failed import must not leave an empty row behind.
+        await db.rollback()
+        await db.execute(delete(World).where(World.id == target_id))
+        await db.commit()
+        raise
 
     db.add(
         ActivityEvent(

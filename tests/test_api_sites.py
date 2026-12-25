@@ -259,3 +259,10 @@ def test_migration_0011_keeps_old_anchors(tmp_path):
     command.downgrade(cfg, "0010")
     assert con.execute("SELECT lat, lon FROM site_anchors").fetchall() == [(1.5, 2.5)]
     con.close()
+
+
+def test_anchor_from_an_address_search_keeps_its_source_and_has_no_accuracy(env):
+    url = f"/api/sites/{_site(env)}/anchor"
+    r = env.c.put(url, json={"lat": 12.5, "lon": 77.5, "source": "geocoder"})
+    assert r.status_code == 200
+    assert (r.json()["source"], r.json()["accuracy_m"]) == ("geocoder", None)

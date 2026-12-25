@@ -1,7 +1,7 @@
 "use client";
 
 import { evidenceHeadline, orderedElements, stateLabel, type EvidenceSummary, type ExportElement } from "@/lib/export/evidence-model";
-import { useEffect, useState, useMemo, type ComponentType } from "react";
+import { useEffect, useRef, useState, useMemo, type ComponentType } from "react";
 import {
   X,
   Loader2,
@@ -95,6 +95,12 @@ export default function ExportPanel({
     scaleNote: { metric: boolean; text: string } | null;
   } | null>(null);
 
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    return () => document.querySelector<HTMLElement>('button[aria-label="Export"]')?.focus();
+  }, []);
+
   const [formatsTick, setFormatsTick] = useState(0);
   const fetchFormats = () => {
     setLoadError(null);
@@ -172,6 +178,11 @@ export default function ExportPanel({
     <div
       role="dialog"
       aria-labelledby="export-panel-title"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation(); // the Studio's own Escape would also clear the selection
+        onClose();
+      }}
       className="absolute top-4 right-4 z-20 w-96 max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
       style={{
         background: "var(--bg-surface)",
@@ -188,6 +199,7 @@ export default function ExportPanel({
           </h3>
         </div>
         <button
+          ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label="Close export dialog"

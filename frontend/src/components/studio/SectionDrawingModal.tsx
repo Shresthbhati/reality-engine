@@ -7,7 +7,6 @@ import {
   Layers,
   Moon,
   Sun,
-  X,
   Compass,
 } from "lucide-react";
 import {
@@ -27,7 +26,6 @@ export interface SectionDrawingModalProps {
   worldId: string;
   projectName?: string;
   isOpen: boolean;
-  onClose: () => void;
   className?: string;
 }
 
@@ -35,7 +33,6 @@ export function SectionDrawingModal({
   worldId,
   projectName = "Reality Engine Architecture",
   isOpen,
-  onClose,
   className = "",
 }: SectionDrawingModalProps) {
   const [presets, setPresets] = useState<DrawingPreset[]>([]);
@@ -108,10 +105,7 @@ export function SectionDrawingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
-        className={`relative w-full max-w-6xl h-[88vh] bg-panel border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden ${className}`}
-      >
+    <div className={`flex h-full flex-col overflow-hidden ${className}`}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-border bg-surface/50">
           <div className="flex items-center gap-3">
@@ -166,13 +160,6 @@ export function SectionDrawingModal({
             >
               <Download className="w-3.5 h-3.5" />
               Export DXF (AutoCAD)
-            </button>
-
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-surface text-muted-fg hover:text-fg transition-colors ml-2"
-            >
-              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -291,6 +278,5 @@ export function SectionDrawingModal({
           </div>
         </div>
       </div>
-    </div>
   );
 }

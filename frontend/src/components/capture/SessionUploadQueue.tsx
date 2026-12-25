@@ -414,7 +414,7 @@ export default function SessionUploadQueue({
                 {summary.cancelled > 0 && ` · ${summary.cancelled} cancelled`}
               </div>
               <div className="text-[11px] text-fg-muted">
-                {formatBytes(summary.acceptedBytes)} / {formatBytes(summary.uploadableBytes)} uploaded ({summary.percent}%)
+                {summary.accepted} of {summary.total} files uploaded · {formatBytes(summary.acceptedBytes)} / {formatBytes(summary.uploadableBytes)}
                 {sessionId && (
                   <span className="ml-2 font-mono text-fg-subtle">Session: {sessionId}</span>
                 )}
@@ -467,21 +467,6 @@ export default function SessionUploadQueue({
                 </>
               )}
             </div>
-          </div>
-
-          {/* Progress Bar */}
-          <div
-            role="progressbar"
-            aria-label="Aggregate upload progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={summary.percent}
-            className="h-2 w-full overflow-hidden rounded-full bg-elevated"
-          >
-            <div
-              className="h-full bg-accent transition-all duration-150"
-              style={{ width: `${summary.percent}%` }}
-            />
           </div>
 
           {reconStatus && (

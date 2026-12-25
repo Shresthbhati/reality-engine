@@ -132,6 +132,25 @@ export function dollyForFov(distance: number, fromFov: number, toFov: number): n
   return (distance * t(fromFov)) / t(toFov);
 }
 
+/** Orthographic frustum that just covers `bounds` (m × m) with `margin`,
+ *  scaled to the viewport `aspect`. Returns symmetric left/right/top/bottom. */
+export function orthoFrustum(
+  bounds: { w: number; h: number },
+  aspect: number,
+  margin = 1.1,
+): { left: number; right: number; top: number; bottom: number } {
+  const planAspect = bounds.w / bounds.h;
+  let right: number, top: number;
+  if (aspect >= planAspect) {
+    top = (bounds.h * margin) / 2;
+    right = top * aspect;
+  } else {
+    right = (bounds.w * margin) / 2;
+    top = right / aspect;
+  }
+  return { left: -right, right, top, bottom: -top };
+}
+
 // ---- CSS token colours -----------------------------------------------------------------------------------------
 
 /** "#rrggbb" / "#rgb" (as read from a CSS custom property) -> sRGB 0-255, or null when not a hex colour. */

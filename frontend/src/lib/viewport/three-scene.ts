@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type {
   CamerasPayload,
   WorldIR,
@@ -23,7 +24,8 @@ import { isOversizedEntity } from "./oversized";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, partMaterial, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { installLighting, presetFor, type LightingPreset } from "./lighting";
 import { surfaceParams } from "./surface-materials";
-import { centroid, cutawayHides, dollyForFov, nearestCenter, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
+import { entityDisplay } from "./entity-display";
+import { centroid, cutawayHides, dollyForFov, nearestCenter, orthoFrustum, parseHexColor, upAxisOf, ORTHO_FOV, PERSPECTIVE_FOV } from "./view-model";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
 import type { MeasureKind, Vec3 } from "./measure-model";
@@ -199,7 +201,10 @@ export interface CameraInfo {
 export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
+  private camera!: THREE.PerspectiveCamera;
+  private orthoCamera!: THREE.OrthographicCamera;
+  private activeCamera!: THREE.Camera;
+  private orthoActive = false;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private raycaster: THREE.Raycaster;
@@ -385,8 +390,14 @@ export class WorldSceneController {
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
 
-    this.camera = new THREE.PerspectiveCamera(50, w / Math.max(1, h), 0.05, 5000);
-    this.camera.position.set(4, 3, 6);
+    this.activeCamera = new THREE.PerspectiveCamera(PERSPECTIVE_FOV, w / Math.max(1, h), 0.05, 5000);
+    this.activeCamera.position.set(4, 3, 6);
+
+    this.orthoCamera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.05, 5000);
+    this.orthoCamera.position.set(4, 3, 6);
+    this.orthoCamera.lookAt(0, 0, 0);
+
+    this.activeCamera = this.activeCamera;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -396,7 +407,7 @@ export class WorldSceneController {
     // Lighting (VW01) — after the renderer exists
     this.lighting = installLighting(this.renderer, this.scene);
 
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls = new OrbitControls(this.activeCamera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.screenSpacePanning = true;
@@ -431,7 +442,7 @@ export class WorldSceneController {
     try {
       this.transformGizmo = new TransformGizmoController({
         scene: this.scene,
-        camera: this.camera,
+        camera: this.activeCamera,
         domElement: this.renderer.domElement,
         orbitControls: this.controls,
         snapConfig: this.gizmoSnapConfig,
@@ -629,7 +640,7 @@ export class WorldSceneController {
 
   /** Snap a picked point to the nearest corner, else edge, of a visible entity's axis-aligned bounding box. */
   private snapToEntityBoxes(hit: THREE.Vector3): THREE.Vector3 {
-    const thresh = Math.max(0.05, this.camera.position.distanceTo(hit) * 0.03);
+    const thresh = Math.max(0.05, this.activeCamera.position.distanceTo(hit) * 0.03);
     let best: THREE.Vector3 | null = null;
     let bestD = thresh;
     let bestIsCorner = false;
@@ -834,7 +845,7 @@ export class WorldSceneController {
       } else if (total > MAX_RENDER_POINTS) {
         positions = buildLodPointSubset(
           src,
-          [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+          [this.activeCamera.position.x, this.activeCamera.position.y, this.activeCamera.position.z],
           MAX_RENDER_POINTS,
         ).positions;
       } else {
@@ -843,7 +854,7 @@ export class WorldSceneController {
       colors = computePointCloudColors(
         positions,
         this.pointColorMode,
-        [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+        [this.activeCamera.position.x, this.activeCamera.position.y, this.activeCamera.position.z],
       );
       const defaultSize = this.pointMode === "decimated" ? 0.07 : 0.045;
       material = new THREE.PointsMaterial({
@@ -865,7 +876,7 @@ export class WorldSceneController {
     if (frame) {
       // Frame on the structure when there is one, else on the robust bounds of the canonical cloud
       const rb = robustPointsBounds(this.pointMode === "structure" ? positions : (this.pointsData as Float32Array));
-      this.camera.position.set(rb.center[0] + rb.extent * 1.3, rb.center[1] + rb.extent * 0.8, rb.center[2] + rb.extent * 1.3);
+      this.activeCamera.position.set(rb.center[0] + rb.extent * 1.3, rb.center[1] + rb.extent * 0.8, rb.center[2] + rb.extent * 1.3);
       this.controls.target.set(rb.center[0], rb.center[1], rb.center[2]);
     }
   }
@@ -1009,65 +1020,77 @@ export class WorldSceneController {
         ];
         if (size.some((s) => !isFinite(s))) continue;
 
-        const extent = Math.max(size[0], size[1], size[2]);
-        // The oversized filter targets depth-noise outliers relative to a
-        // point cloud; with no cloud (procedural worlds) there is no scale
-        // to judge against, so nothing is "oversized" (a 20 m city block is real).
-        const hasCloud = Boolean(this.pointsData && this.pointsData.length > 0);
-        const isOversized = isOversizedEntity(extent, hasCloud, this.robustExtent);
-        const outlierScale = isOversized ? 0.25 : 1.0;
+        const coveredByShell = this.isCoveredByShell(e);
+        // A real mesh exists only when geometry carries more than bounds.
+        const hasMesh = Boolean(g && (g as { mesh?: boolean }).mesh);
+        const display = entityDisplay(
+          { type: e.type, hasMesh, coveredByShell },
+          this.renderMode,
+          this.selectedEntityId === e.id,
+        );
+        if (display === "hidden") continue;
 
-        const baseColor = TYPE_COLORS[e.type.toLowerCase()] || TYPE_COLORS.default;
-        const conf = typeof e.confidence === "number" && Number.isFinite(e.confidence) ? e.confidence : null;
+        const cx = (mn[0] + mx[0]) / 2;
+        const cy = (mn[1] + mx[1]) / 2;
+        const cz = (mn[2] + mx[2]) / 2;
 
-        // In uncertainty mode, color shifts from green (1.0) to amber/red (0.0) if confidence is recorded
-        let renderColor = baseColor;
-        if (this.layerVisibility.uncertainty && conf !== null) {
-          const hue = conf * 0.33; // 0.33 is green, 0 is red
-          const hslColor = new THREE.Color().setHSL(hue, 0.9, 0.5);
-          renderColor = hslColor.getHex();
+        const isOpaque = this.renderMode !== "confidence";
+        const baseOpacity = isOpaque ? 1 : 0.18;
+        const isRoom = e.type.toLowerCase() === "room";
+        const neutral = new THREE.Color(0xcccccc);
+
+        let mesh: THREE.Mesh;
+        if (display === "mesh") {
+          // Real mesh: draw it with its measured colour.
+          const baseColor = TYPE_COLORS[e.type.toLowerCase()] || TYPE_COLORS.default;
+          const conf = typeof e.confidence === "number" && Number.isFinite(e.confidence) ? e.confidence : null;
+          let renderColor = baseColor;
+          if (this.layerVisibility.uncertainty && conf !== null) {
+            const hue = conf * 0.33;
+            const hslColor = new THREE.Color().setHSL(hue, 0.9, 0.5);
+            renderColor = hslColor.getHex();
+          }
+          mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(size[0], size[1], size[2]),
+            new THREE.MeshStandardMaterial({
+              color: renderColor,
+              transparent: !isOpaque,
+              opacity: baseOpacity,
+              depthWrite: isOpaque,
+            })
+          );
+        } else {
+          // Bounds: neutral block with 1 cm rounded edges, never claimed as measured.
+          const boundsMat = new THREE.MeshStandardMaterial({
+            color: neutral,
+            transparent: !isOpaque,
+            opacity: baseOpacity,
+            depthWrite: isOpaque,
+          });
+          // "Not measured" stripes: diagonal dark stripes in world space (0.25 m period).
+          boundsMat.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+              .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHatchPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+            shader.fragmentShader = shader.fragmentShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vHatchPos;")
+              .replace("#include <dithering_fragment>",
+                "#include <dithering_fragment>\nif (fract((vHatchPos.x + vHatchPos.y + vHatchPos.z) / 0.25) < 0.4) gl_FragColor.rgb *= 0.45;");
+          };
+          boundsMat.customProgramCacheKey = () => "bounds-hatch";
+          mesh = new THREE.Mesh(
+            new RoundedBoxGeometry(size[0], size[1], size[2], 4, 0.01),
+            boundsMat
+          );
         }
 
-        const isSpaceVolume = e.type === "room" || e.type === "corridor" || e.type === "space";
-        const isOpenOpening = e.type === "door" || e.type === "window";
-        const baseOpacity = isSpaceVolume
-          ? 0.05
-          : Math.max(0.12, (0.15 + 0.35 * renderWeightFor(conf)) * outlierScale);
-
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(size[0], size[1], size[2]),
-          new THREE.MeshStandardMaterial({
-            color: renderColor,
-            transparent: true,
-            opacity: baseOpacity,
-            depthWrite: false,
-          })
-        );
-
-        mesh.position.set(
-          (mn[0] + mx[0]) / 2,
-          (mn[1] + mx[1]) / 2,
-          (mn[2] + mx[2]) / 2
-        );
+        mesh.position.set(cx, cy, cz);
         mesh.userData = {
-          coveredByShell: this.isCoveredByShell(e),
+          coveredByShell,
           entityId: e.id,
           entityType: e.type.toLowerCase(),
-          confidence: conf,
-          isOversized,
-          baseColor,
+          display,
         };
-
-        // Add bounding wireframe for structure clarity (openings have higher accent opacity)
-        const wireGeo = new THREE.EdgesGeometry(mesh.geometry);
-        const wireMat = new THREE.LineBasicMaterial({
-          color: renderColor,
-          transparent: true,
-          opacity: isOpenOpening ? 0.85 : isSpaceVolume ? 0.6 : 0.35 * outlierScale,
-        });
-        const wireframe = new THREE.LineSegments(wireGeo, wireMat);
-        mesh.add(wireframe);
-
         this.layers.entities.add(mesh);
         this.entityMeshes.set(e.id, mesh);
       }
@@ -1481,7 +1504,7 @@ export class WorldSceneController {
 
   /** Keep the depth range proportional to the viewing distance so a 600 m neighbourhood does not z-fight at the far end. */
   private fitDepthRange() {
-    const d = this.camera.position.distanceTo(this.controls.target);
+    const d = this.activeCamera.position.distanceTo(this.controls.target);
     const near = Math.max(0.05, d * 0.004);
     const far = Math.max(5000 * this.fovScale(), d * 40);
     if (Math.abs(near - this.camera.near) > this.camera.near * 0.02 || far !== this.camera.far) {
@@ -1590,7 +1613,7 @@ export class WorldSceneController {
 
   /** Mode visibility x explicit hides x cutaway (a selected entity is always revealed, even a cut-away wall). */
   public refreshShellVisibility() {
-    const camPos: RGB = [this.camera.position.x, this.camera.position.y, this.camera.position.z];
+    const camPos: RGB = [this.activeCamera.position.x, this.activeCamera.position.y, this.activeCamera.position.z];
     const total = new Map<string, number>();
     const hidden = new Map<string, number>();
     this.shellParts.forEach((part, i) => {
@@ -1644,8 +1667,8 @@ export class WorldSceneController {
       if (prevTool === "walk") {
         this.controls.enabled = true;
         const dir = new THREE.Vector3();
-        this.camera.getWorldDirection(dir);
-        this.controls.target.copy(this.camera.position).addScaledVector(dir, 3.0);
+        this.activeCamera.getWorldDirection(dir);
+        this.controls.target.copy(this.activeCamera.position).addScaledVector(dir, 3.0);
         this.controls.update();
       }
       this.controls.mouseButtons.LEFT = tool === "pan" ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
@@ -1678,17 +1701,17 @@ export class WorldSceneController {
 
   public initWalkMode() {
     const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
+    this.activeCamera.getWorldDirection(dir);
     this.walkYaw = Math.atan2(-dir.x, -dir.z);
     this.walkPitch = clampPitch(Math.asin(Math.max(-1, Math.min(1, dir.y))));
 
     const floorY = this.getFloorY();
-    this.camera.position.y = floorY + DEFAULT_EYE_HEIGHT;
+    this.activeCamera.position.y = floorY + DEFAULT_EYE_HEIGHT;
     this.updateWalkCameraLook();
   }
 
   public setWalkPose(x: number, y: number, z: number, yawRad?: number, pitchRad?: number) {
-    this.camera.position.set(x, y, z);
+    this.activeCamera.position.set(x, y, z);
     if (yawRad !== undefined) this.walkYaw = yawRad;
     if (pitchRad !== undefined) this.walkPitch = clampPitch(pitchRad);
     this.updateWalkCameraLook();
@@ -1696,7 +1719,7 @@ export class WorldSceneController {
 
   public getWalkPose(): { position: [number, number, number]; yawRad: number; pitchRad: number } {
     return {
-      position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      position: [this.activeCamera.position.x, this.activeCamera.position.y, this.activeCamera.position.z],
       yawRad: this.walkYaw,
       pitchRad: this.walkPitch,
     };
@@ -1707,11 +1730,11 @@ export class WorldSceneController {
     const dirY = Math.sin(this.walkPitch);
     const dirZ = -Math.cos(this.walkYaw) * Math.cos(this.walkPitch);
     const target = new THREE.Vector3(
-      this.camera.position.x + dirX,
-      this.camera.position.y + dirY,
-      this.camera.position.z + dirZ
+      this.activeCamera.position.x + dirX,
+      this.activeCamera.position.y + dirY,
+      this.activeCamera.position.z + dirZ
     );
-    this.camera.lookAt(target);
+    this.activeCamera.lookAt(target);
   }
 
   public getObstacles(): Obstacle[] {
@@ -1749,19 +1772,19 @@ export class WorldSceneController {
 
   public applyWalkStep(forward: number, strafe: number, deltaSec: number = 0.016): { x: number; z: number; collided: boolean } {
     if (Math.hypot(forward, strafe) < 0.0001) {
-      return { x: this.camera.position.x, z: this.camera.position.z, collided: false };
+      return { x: this.activeCamera.position.x, z: this.activeCamera.position.z, collided: false };
     }
     const [dx, dz] = computeWalkDelta(forward, strafe, this.walkYaw, DEFAULT_WALK_SPEED, deltaSec);
-    const currX = this.camera.position.x;
-    const currZ = this.camera.position.z;
+    const currX = this.activeCamera.position.x;
+    const currZ = this.activeCamera.position.z;
     const desiredX = currX + dx;
     const desiredZ = currZ + dz;
     const obstacles = this.getObstacles();
     const resolved = resolveWallCollision(currX, currZ, desiredX, desiredZ, obstacles, DEFAULT_BODY_RADIUS);
-    this.camera.position.x = resolved.x;
-    this.camera.position.z = resolved.z;
+    this.activeCamera.position.x = resolved.x;
+    this.activeCamera.position.z = resolved.z;
     const floorY = this.getFloorY();
-    this.camera.position.y = floorY + DEFAULT_EYE_HEIGHT;
+    this.activeCamera.position.y = floorY + DEFAULT_EYE_HEIGHT;
     this.updateWalkCameraLook();
     return resolved;
   }
@@ -1850,25 +1873,46 @@ export class WorldSceneController {
 
   /** ponytail: orthographic = narrow-FOV perspective at the same framing (see view-model ORTHO_FOV). */
   public setOrthographic(on: boolean) {
-    const to = on ? ORTHO_FOV : PERSPECTIVE_FOV;
-    if (this.camera.fov === to) return;
-    const target = this.controls.target;
-    const dir = this.camera.position.clone().sub(target);
-    const d = dir.length() || 5;
-    dir.normalize().multiplyScalar(dollyForFov(d, this.camera.fov, to));
-    this.cameraAnimation = null;
-    const k = dollyForFov(1, PERSPECTIVE_FOV, to);
-    this.camera.fov = to;
-    this.camera.far = 5000 * k;
-    this.controls.minDistance = 0.2 * k;
-    this.controls.maxDistance = this.distanceCap * k;
-    this.camera.position.copy(target).add(dir);
-    this.camera.updateProjectionMatrix();
+    if (on === this.orthoActive) return;
+    this.orthoActive = on;
+    this.activeCamera = on ? this.orthoCamera : this.camera;
+    this.controls.object = this.activeCamera;
+    this.controls.target.copy(
+      on ? this.orthoCamera.position.clone().sub(this.orthoCamera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5)) : this.camera.position,
+    );
+    this.controls.update();
+    if (on) {
+      // Frame the current world bounds in the ortho camera.
+      const box = new THREE.Box3().setFromObject(this.root);
+      if (!box.isEmpty()) {
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const extent = Math.max(size.x, size.y, size.z) * 1.1;
+        const w = this.container.clientWidth || 800;
+        const h = this.container.clientHeight || 600;
+        const aspect = w / Math.max(1, h);
+        const f = orthoFrustum({ w: extent, h: extent }, aspect);
+        this.orthoCamera.left = f.left;
+        this.orthoCamera.right = f.right;
+        this.orthoCamera.top = f.top;
+        this.orthoCamera.bottom = f.bottom;
+        this.orthoCamera.near = 0.05;
+        this.orthoCamera.far = extent * 4;
+        this.orthoCamera.updateProjectionMatrix();
+      }
+      // Match the ortho camera position to the perspective camera's look-at.
+      this.orthoCamera.position.copy(this.camera.position);
+      this.orthoCamera.lookAt(this.controls.target);
+    } else {
+      this.camera.position.copy(this.orthoCamera.position);
+      this.camera.lookAt(this.controls.target);
+      this.camera.updateProjectionMatrix();
+    }
     this.controls.update();
   }
 
   public isOrthographic(): boolean {
-    return this.camera.fov < PERSPECTIVE_FOV;
+    return this.orthoActive;
   }
 
   /** Distance multiplier that keeps perspective-calibrated framing valid at the current FOV. */
@@ -1880,21 +1924,31 @@ export class WorldSceneController {
     if (this.isContextLost) return;
     this.cameraAnimation = null;
     const target = this.controls.target;
-    const off = this.camera.position.clone().sub(target);
+    const off = this.activeCamera.position.clone().sub(target);
     const d = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, off.length() * factor));
-    this.camera.position.copy(target).add(off.setLength(d));
+    this.activeCamera.position.copy(target).add(off.setLength(d));
     this.controls.update();
   }
 
   public captureImage(): string | null {
     if (this.isContextLost) return null;
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.activeCamera);
     return this.renderer.domElement.toDataURL("image/png");
   }
 
   public getMetersPerPixel(): number {
     const h = this.container.clientHeight || 600;
-    return (2 * this.camera.position.distanceTo(this.controls.target) * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
+    if (this.orthoActive) {
+      const box = new THREE.Box3().setFromObject(this.root);
+      if (!box.isEmpty()) {
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const extent = Math.max(size.x, size.y, size.z);
+        return extent / h;
+      }
+      return 1 / h;
+    }
+    return (2 * this.activeCamera.position.distanceTo(this.controls.target) * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
   }
 
   public setRenderMode(mode: RenderMode) {
@@ -3028,7 +3082,7 @@ export class WorldSceneController {
     const k = scale ? this.fovScale() : 1;
     if (k !== 1) endPos = endTarget.clone().add(endPos.clone().sub(endTarget).multiplyScalar(k));
     this.cameraAnimation = {
-      startPos: this.camera.position.clone(),
+      startPos: this.activeCamera.position.clone(),
       endPos: endPos.clone(),
       startTarget: this.controls.target.clone(),
       endTarget: endTarget.clone(),
@@ -3056,7 +3110,7 @@ export class WorldSceneController {
       this.animateCameraTo(endPos, endTarget, 350);
     } else {
       if (!Number.isFinite(endPos.x) || !Number.isFinite(endTarget.x)) return;
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(endTarget);
       this.controls.update();
     }
@@ -3084,7 +3138,7 @@ export class WorldSceneController {
       this.animateCameraTo(endPos, endTarget, 380);
     } else {
       if (!Number.isFinite(endPos.x) || !Number.isFinite(endTarget.x)) return;
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(endTarget);
       this.controls.update();
     }
@@ -3098,7 +3152,7 @@ export class WorldSceneController {
     if (animate) {
       this.animateCameraTo(endPos, endTarget, 350);
     } else {
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(endTarget);
       this.controls.update();
     }
@@ -3106,7 +3160,7 @@ export class WorldSceneController {
 
   public getCameraPose(): { position: [number, number, number]; target: [number, number, number] } {
     return {
-      position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      position: [this.activeCamera.position.x, this.activeCamera.position.y, this.activeCamera.position.z],
       target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
     };
   }
@@ -3119,7 +3173,7 @@ export class WorldSceneController {
     if (animate) {
       this.animateCameraTo(endPos, endTarget, 400, false);
     } else {
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(endTarget);
       this.controls.update();
     }
@@ -3158,7 +3212,7 @@ export class WorldSceneController {
       this.animateCameraTo(endPos, endTarget, 400);
     } else {
       if (!Number.isFinite(endPos.x) || !Number.isFinite(endTarget.x)) return;
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(endTarget);
       this.controls.update();
     }
@@ -3167,7 +3221,7 @@ export class WorldSceneController {
   public setViewPreset(preset: ViewPreset, animate = true) {
     if (this.isContextLost) return;
     const target = this.controls.target.clone();
-    const d = (this.camera.position.distanceTo(target) || 5) / this.fovScale();
+    const d = (this.activeCamera.position.distanceTo(target) || 5) / this.fovScale();
     let endPos: THREE.Vector3;
 
     switch (preset) {
@@ -3194,7 +3248,7 @@ export class WorldSceneController {
       this.animateCameraTo(endPos, target, 350);
     } else {
       if (!Number.isFinite(endPos.x) || !Number.isFinite(target.x)) return;
-      this.camera.position.copy(endPos);
+      this.activeCamera.position.copy(endPos);
       this.controls.target.copy(target);
       this.controls.update();
     }
@@ -3391,7 +3445,7 @@ export class WorldSceneController {
       this.mouse.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouse.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
 
-      this.raycaster.setFromCamera(this.mouse, this.camera);
+      this.raycaster.setFromCamera(this.mouse, this.activeCamera);
 
       // Interactive Measurement Mode
       if (this.isMeasurementMode) {
@@ -3477,6 +3531,20 @@ export class WorldSceneController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    const ar = w / Math.max(1, h);
+    // Recompute ortho frustum for the new aspect.
+    const box = new THREE.Box3().setFromObject(this.root);
+    if (!box.isEmpty()) {
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const extent = Math.max(size.x, size.y, size.z) * 1.1;
+      const f = orthoFrustum({ w: extent, h: extent }, ar);
+      this.orthoCamera.left = f.left;
+      this.orthoCamera.right = f.right;
+      this.orthoCamera.top = f.top;
+      this.orthoCamera.bottom = f.bottom;
+    }
+    this.orthoCamera.updateProjectionMatrix();
   }
 
   private startLoop() {
@@ -3487,14 +3555,14 @@ export class WorldSceneController {
         const now = performance.now();
         const elapsed = (now - this.cameraAnimation.startTime) / this.cameraAnimation.duration;
         if (elapsed >= 1) {
-          this.camera.position.copy(this.cameraAnimation.endPos);
+          this.activeCamera.position.copy(this.cameraAnimation.endPos);
           this.controls.target.copy(this.cameraAnimation.endTarget);
           this.cameraAnimation = null;
           this.refreshShellVisibility();
         } else {
           // Smooth cubic ease-in-out curve
           const t = elapsed < 0.5 ? 4 * elapsed * elapsed * elapsed : 1 - Math.pow(-2 * elapsed + 2, 3) / 2;
-          this.camera.position.lerpVectors(this.cameraAnimation.startPos, this.cameraAnimation.endPos, t);
+          this.activeCamera.position.lerpVectors(this.cameraAnimation.startPos, this.cameraAnimation.endPos, t);
           this.controls.target.lerpVectors(this.cameraAnimation.startTarget, this.cameraAnimation.endTarget, t);
         }
       }
@@ -3523,7 +3591,7 @@ export class WorldSceneController {
       // Emit camera azimuth & elevation for Orientation Compass
       if (this.onCameraChangeCallback) {
         const dir = new THREE.Vector3();
-        this.camera.getWorldDirection(dir);
+        this.activeCamera.getWorldDirection(dir);
         const azimuthRad = Math.atan2(dir.x, dir.z);
         const azimuthDeg = Math.round(((azimuthRad * 180) / Math.PI + 360) % 360);
         const elevationRad = Math.asin(Math.max(-1, Math.min(1, dir.y)));
@@ -3534,7 +3602,7 @@ export class WorldSceneController {
           this.lastAzimuthDeg = azimuthDeg;
           this.lastElevationDeg = elevationDeg;
           this.lastMppKey = mppKey;
-          const e = this.camera.matrixWorld.elements;
+          const e = this.activeCamera.matrixWorld.elements;
           this.onCameraChangeCallback({
             azimuthDeg, elevationDeg, metersPerPx: mpp,
             right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]],
@@ -3542,7 +3610,7 @@ export class WorldSceneController {
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.activeCamera);
       this.animationFrameId = requestAnimationFrame(animate);
     };
     this.animationFrameId = requestAnimationFrame(animate);

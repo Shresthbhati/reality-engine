@@ -13,13 +13,17 @@ const part = (over: Partial<ShellPart>): ShellPart => ({
   colorMeasured: true, confidence: null, provenance: null, confidenceState: "unknown", ...over,
 });
 
-test("exactly three prominent modes; 'both' folds into realistic", () => {
-  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "wireframe", "confidence"]);
+test("five prominent modes: realistic, wireframe, clay, xray, confidence", () => {
+  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "wireframe", "clay", "xray", "confidence"]);
   assert.equal(viewModeToRender("realistic"), "solid");
   assert.equal(viewModeToRender("wireframe"), "wireframe");
+  assert.equal(viewModeToRender("clay"), "clay");
+  assert.equal(viewModeToRender("xray"), "xray");
   assert.equal(viewModeToRender("confidence"), "confidence");
   assert.equal(renderToViewMode("both"), "realistic");
   assert.equal(renderToViewMode("confidence"), "confidence");
+  assert.equal(renderToViewMode("clay"), "clay");
+  assert.equal(renderToViewMode("xray"), "xray");
 });
 
 test("realistic keeps the measured colour untouched; confidence replaces it", () => {

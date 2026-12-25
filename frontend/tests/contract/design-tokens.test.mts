@@ -163,3 +163,24 @@ test("no raw Tailwind palette colours in src (use bg-surface / text-fg / text-su
   }
   assert.deepEqual(bad, [], `raw palette colours found:\n${bad.slice(0, 20).join("\n")}`);
 });
+
+test("every theme colour a component names exists (an unknown one paints nothing, or a black border)", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const src = fileURLToPath(new URL("../../src/", import.meta.url));
+  const have = new Set([...readFileSync(`${src}app/globals.css`, "utf8").matchAll(/--color-([a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  const named = /(?<![\w-])(?:bg|text|border)-(panel|border|surface|elevated|base|hover|line|line-subtle|fg|fg-muted|fg-subtle)(?![\w-])/g;
+  const missing = new Set<string>();
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".tsx")) continue;
+    for (const m of readFileSync(src + file, "utf8").matchAll(named)) if (!have.has(m[1])) missing.add(m[1]);
+  }
+  assert.deepEqual([...missing], []);
+});
+
+test("the map's worker is copied where the map looks for it (without it the map draws nothing)", async () => {
+  const map = readFileSync(new URL("../../src/components/map/WorldMap.tsx", import.meta.url), "utf8");
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.match(map, /setWorkerUrl\("\/maplibre\/maplibre-gl-worker\.mjs"\)/);
+  for (const hook of ["predev", "prebuild"]) assert.match(pkg.scripts[hook], /copy-maplibre-worker/);
+});

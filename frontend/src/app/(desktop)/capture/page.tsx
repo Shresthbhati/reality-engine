@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import SessionUploadQueue from "@/components/capture/SessionUploadQueue";
+import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
+import { stageLabel } from "@/lib/reconstruct/flow-model";
 import { CaptureRequestCard } from "@/components/capture/CaptureRequestCard";
 import {
   listCaptureRequests,
@@ -50,7 +52,7 @@ function CapturePageInner() {
 
   const [worldId, setWorldId] = useState<string>(worldIdParam);
   const [statusFilter, setStatusFilter] = useState<"open" | "satisfied" | "dismissed">("open");
-  const [activeTab, setActiveTab] = useState<"requests" | "upload" | "sessions">("requests");
+  const [activeTab, setActiveTab] = useState<"requests" | "upload" | "sessions">(worldIdParam ? "requests" : "upload");
   const requestsRead = useApi(
     async () => (worldId ? ((await listCaptureRequests(worldId)).items ?? []) : []),
     [worldId],
@@ -162,7 +164,7 @@ function CapturePageInner() {
         <section key={job.id} data-testid="running-job" aria-label={`Processing ${session.name || session.id}`} className="mt-4 rounded-xl border border-line-subtle bg-surface/60 p-4 text-xs">
           <p className="font-semibold text-fg">
             Processing {session.name || session.id} · {job.status}
-            {job.stage ? ` · ${job.stage}` : ""}
+            {job.stage ? ` · ${stageLabel(job.stage)}` : ""}
           </p>
           <p className="font-mono text-fg-muted">{job.id}</p>
           <JobStages jobId={job.id} active />
@@ -309,6 +311,8 @@ function CapturePageInner() {
                 if (worldId) router.push(`/worlds/${worldId}`);
               }}
             />
+
+            <PhotoDropZone pathOnly className="mt-3" worldId={worldId || null} onCreated={(res) => router.push(`/worlds/${res.world_id}`)} />
 
             {qualityRead.error && <StateBlock className="mt-4" kind="error" title="Could not load photo checks" reason={say(qualityRead.error)} action={{ label: "Retry", onClick: qualityRead.refetch }} />}
             {problems.length > 0 && (

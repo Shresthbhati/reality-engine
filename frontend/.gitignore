@@ -9,3 +9,6 @@ next-env.d.ts
 tsconfig.tsbuildinfo
 test-results/
 playwright-report/
+
+# copied from maplibre-gl by scripts/copy-maplibre-worker.mjs
+/public/maplibre/

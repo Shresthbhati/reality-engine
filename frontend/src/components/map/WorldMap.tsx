@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Map as MapLibreMap, NavigationControl } from "maplibre-gl";
+import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import RetryButton from "@/components/mobile/RetryButton";
+import StateBlock from "@/components/ui/StateBlock";
 import AddressSearch from "@/components/map/AddressSearch";
 import type { GeoJSONPolygonFeature } from "@/lib/api/geo-anchor-model";
 import {
@@ -14,6 +14,9 @@ import {
   tilesUnavailable,
   type MapConfig,
 } from "@/lib/map/map-style";
+
+// Copied from the package by scripts/copy-maplibre-worker.mjs before dev and build.
+setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
 // Resolved once, so a configuration warning is not repeated for every map.
 let cachedConfig: MapConfig | undefined;
@@ -152,25 +155,15 @@ export default function WorldMap({ center = [0, 20], zoom = 1.4, pitch = 0, bear
           Satellite
         </button>
       )}
-      {/* Switch to StateBlock kind="error" once UI07 is merged. */}
       {problem && (
-        <div
-          role="alert"
-          className="absolute top-2 left-2 z-20 max-w-[min(18rem,80%)] rounded-md px-3 py-2 text-xs"
-          style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)", border: "1px solid var(--border)" }}
-        >
-          <p style={{ color: "var(--text-primary)" }}>Couldn&apos;t load the map.</p>
-          <p className="break-words">{problem}</p>
-          {/* A refused address is fixed by configuration, not by retrying. */}
-          {!styleProblem && (
-            <RetryButton
-              label="Retry"
-              onRetry={() => {
-                setFailure(null);
-                setAttempt((n) => n + 1);
-              }}
-            />
-          )}
+        // A refused address is fixed by configuration, not by retrying.
+        <div className="absolute top-2 left-2 z-20 max-w-[min(18rem,80%)] rounded-lg bg-elevated">
+          <StateBlock
+            kind="error"
+            title="Couldn't load the map."
+            reason={problem}
+            action={styleProblem ? undefined : { label: "Retry", onClick: () => { setFailure(null); setAttempt((n) => n + 1); } }}
+          />
         </div>
       )}
     </div>

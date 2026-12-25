@@ -428,11 +428,20 @@ export default function World3DViewport({
     dispatch(current === tool ? { type: "closeDrawer" } : { type: "openDrawer", tool });
     return current !== tool;
   }, []);
-  // Leaving the 3D view drops these tools' data, so their drawer closes with it.
-  useEffect(() => () => {
-    const { drawer: current, dispatch } = useStudioStore.getState();
-    const mine: DrawerTool[] = ["drawings", "quantities", "clash", "life-safety", "thermal", "surface-quality", "services"];
-    if (mine.includes(current)) dispatch({ type: "closeDrawer" });
+  // Leaving the 3D view drops these tools' data, so their drawer closes with it. The microtask skips React's
+  // development-mode unmount-and-remount, which would otherwise close a drawer opened by ?panel=.
+  const stillHere = useRef(false);
+  useEffect(() => {
+    stillHere.current = true;
+    return () => {
+      stillHere.current = false;
+      queueMicrotask(() => {
+        if (stillHere.current) return;
+        const { drawer: current, dispatch } = useStudioStore.getState();
+        const mine: DrawerTool[] = ["drawings", "quantities", "clash", "life-safety", "thermal", "surface-quality", "services"];
+        if (mine.includes(current)) dispatch({ type: "closeDrawer" });
+      });
+    };
   }, []);
 
   // MEP Facility Topology state and handlers

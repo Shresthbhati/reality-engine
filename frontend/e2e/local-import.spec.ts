@@ -27,7 +27,7 @@ test("a bad local path is refused with the exact reason", async ({ page }) => {
   await page.getByTestId("local-path-submit").click();
   const alert = page.getByRole("alert").filter({ hasText: "does not exist on this machine" });
   await expect(alert).toBeVisible();
-  await expect(page).toHaveURL(/\/reconstruct/);
+  await expect(page).toHaveURL(/\/capture/); // UI01: /reconstruct redirects here
 });
 
 test("a folder on this PC becomes a world and the UI never goes silent", async ({ page }) => {

@@ -64,6 +64,10 @@ import {
   listHostWallOptions,
   validateOpeningHost,
 } from "@/lib/studio/wall-opening-editor-model";
+import { PropertiesTab } from "./tabs/PropertiesTab";
+import { EvidenceTab } from "./tabs/EvidenceTab";
+import { MeasurementsTab } from "./tabs/MeasurementsTab";
+import { IssuesTab } from "./tabs/IssuesTab";
 
 interface AdaptiveInspectorProps {
   world: WorldIR | null;
@@ -103,12 +107,12 @@ function isStaleVersionError(err: unknown): boolean {
   return msg.includes("stale") || msg.includes("409") || msg.includes("precondition") || msg.includes("parent_version");
 }
 
-type InspectorTab = "overview" | "dimensions" | "materials" | "evidence";
+type InspectorTab = "properties" | "evidence" | "measurements" | "issues";
 const TABS: ReadonlyArray<{ id: InspectorTab; label: string }> = [
-  { id: "overview", label: "Overview" },
-  { id: "dimensions", label: "Dimensions" },
-  { id: "materials", label: "Materials" },
+  { id: "properties", label: "Properties" },
   { id: "evidence", label: "Evidence" },
+  { id: "measurements", label: "Measurements" },
+  { id: "issues", label: "Issues" },
 ];
 
 const PROVENANCE_WORDS: Record<string, string> = {
@@ -139,7 +143,7 @@ export default function AdaptiveInspector({
   loadError,
   onRetryLoad,
 }: AdaptiveInspectorProps) {
-  const [tab, setTab] = useState<InspectorTab>("overview");
+  const [tab, setTab] = useState<InspectorTab>("properties");
   const [isEditing, setIsEditing] = useState(false);
   const [previewImageId, setPreviewImageId] = useState<string | null>(null);
 
@@ -1611,329 +1615,42 @@ function EntityDetails({
         </div>
       )}
 
-        {tab === "overview" && (
-          <div className="space-y-5">
-            {/* Standalone Asset Extraction Card (T-2.6) */}
-            <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-3 space-y-2.5" data-testid="extract-asset-card">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 font-medium text-[12px] text-[var(--text-primary)]">
-                  <Box className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  <span>Reusable Asset</span>
-                </span>
-                {extractedAsset ? (
-                  <span className="text-[11px] font-mono text-[var(--success)] flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Extracted
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleExtractAsset}
-                    disabled={extracting}
-                    className="px-2.5 py-1 rounded bg-[var(--accent)] text-on-accent hover:bg-[var(--accent-hover)] font-medium text-[11px] transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {extracting ? "Extracting..." : "Extract as asset"}
-                  </button>
-                )}
-              </div>
-              {extractedAsset && (
-                <div className="space-y-1.5 pt-1 border-t border-[var(--border)] text-[11px]">
-                  <div className="flex justify-between text-[var(--text-secondary)]">
-                    <span>Asset ID:</span>
-                    <span className="font-mono text-[var(--text-primary)]">{extractedAsset.id}</span>
-                  </div>
-                  <div className="flex justify-between text-[var(--text-secondary)]">
-                    <span>Dimensions:</span>
-                    <span className="font-mono text-[var(--text-primary)]">
-                      {extractedAsset.dimensions.width_m}m × {extractedAsset.dimensions.depth_m}m × {extractedAsset.dimensions.height_m}m
-                    </span>
-                  </div>
-                  <a
-                    href={extractedAsset.download_url}
-                    download
-                    className="mt-2 w-full py-1.5 rounded font-medium text-[11px] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border)] text-[var(--accent)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Download GLB (.glb)</span>
-                  </a>
-                </div>
-              )}
-              {extractError && (
-                <p className="text-[11px] text-[var(--error)] font-mono">{extractError}</p>
-              )}
-            </div>
-            <div className="flex items-start gap-3">
-              {photos[0] && <PhotoThumb worldId={worldId} evidenceId={photos[0].evidence_id} name={photos[0].evidence_name} className="h-24 w-24 shrink-0" />}
-              <div className="min-w-0 flex-1">
-                {overviewFacts.length > 0 ? <FactList facts={overviewFacts} /> : <Muted>No measurements are recorded for this item.</Muted>}
-              </div>
-            </div>
-
-            {(kind === "window" || kind === "door") && conf !== null && conf < 0.5 && (
-              <p className="flex items-start gap-1.5 text-[12px] text-[var(--warning)]">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span>Not enough evidence to be sure this is a {kind} (the depth fit was weak or the frame was hidden).</span>
-              </p>
-            )}
-
-            <InspectorAttributes
-              attributes={
-                ((entity.custom_properties?.attributes as Record<string, unknown>) ||
-                  (entity.custom_properties?.attribute_hypotheses as Record<string, unknown>)) ??
-                null
-              }
-            />
-
-            {isContainerEntity(entity) && (
-              <InspectorContainerInterior
-                entity={entity}
-                entities={entities}
-                onCommitCorrection={onCommitCorrection}
-                onSelectEntity={(id) => focusEntity(id)}
-              />
-            )}
-
-            {shownLinked.map((l) => (
-              <ChipGroup key={l.title} title={l.title}>
-                {l.ids.map((id) => (
-                  <EntityChip key={id} label={displayName(entities[id])} hint={`Show ${displayName(entities[id])}`} onClick={() => focusEntity(id)} />
-                ))}
-              </ChipGroup>
-            ))}
-
-            <section aria-label="Confidence">
-              <SectionTitle>Confidence</SectionTitle>
-              <ConfidenceBars facets={facets} />
-              <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">Grey means no confidence was recorded. It is not a score.</p>
-            </section>
-          </div>
-        )}
-
-        {tab === "dimensions" && (
-          <section aria-label="Dimensions">
-            {dimRows.length > 0 ? (
-              <>
-                <DimensionRows rows={dimRows} onCorrect={onCommitCorrection ? correctDimension : undefined} />
-                {dimRows.some((r) => r.unit?.startsWith("model_units")) && (
-                  <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-tertiary)]">
-                    These sizes are in model units: the world has no metric scale yet, so they are not metres.
-                  </p>
-                )}
-              </>
-            ) : extentDimensions ? (
-              <div className="space-y-2">
-                <Muted>No dimensions are recorded for this item. Its 3D box measures:</Muted>
-                <FactList
-                  facts={[
-                    { label: "Box width", value: `${extentDimensions.x.toFixed(2)}` },
-                    { label: "Box depth", value: `${extentDimensions.y.toFixed(2)}` },
-                    { label: "Box height", value: `${extentDimensions.z.toFixed(2)}` },
-                  ]}
-                />
-                <Muted>Taken from the model geometry, not from a recorded measurement.</Muted>
-              </div>
-            ) : (
-              <Muted>No dimensions are recorded for this item.</Muted>
-            )}
-          </section>
-        )}
-
-        {tab === "materials" && (
-          <section aria-label="Materials">
-            {swatches.length > 0 ? (
-              <MaterialCards swatches={swatches} confidenceLabel={materialReading.label} confidenceToken={TONE_TOKEN[materialReading.tone]} />
-            ) : (
-              <Muted>No colour or material is recorded for this item.</Muted>
-            )}
-          </section>
+        {tab === "properties" && (
+          <PropertiesTab
+            world={world}
+            cameras={cameras ?? null}
+            worldId={worldId}
+            entity={entity}
+            onSelectEntity={onSelectEntity}
+            onFrameEntity={(id) => onFrameEntity?.(id)}
+          />
         )}
 
         {tab === "evidence" && (
-          <div className="space-y-5">
-            <IdentityLine cp={entity.custom_properties} />
-            <HypothesesSection hypotheses={evidence.hypotheses} />
-            {(() => {
-              const gallery = buildEntityEvidenceGallery(entity, cameras);
-              return (
-                <section aria-label="WorldIR observations and camera links" data-testid="entity-evidence-gallery">
-                  <SectionTitle>WorldIR Observations &amp; Camera Links</SectionTitle>
-                  {gallery.length === 0 ? (
-                    <Muted>No observation or camera associations recorded on this entity.</Muted>
-                  ) : (
-                    <ul className="space-y-1.5 text-[11px]">
-                      {gallery.map((g) => (
-                        <li
-                          key={g.evidenceId}
-                          className="flex items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate font-mono text-[var(--text-primary)]">{g.evidenceId}</span>
-                              <span className="rounded border border-[var(--border)] px-1 text-[9px] text-[var(--text-tertiary)]">
-                                {g.association.replace("_", " ")}
-                              </span>
-                            </div>
-                            <p className="font-mono text-[10px] text-[var(--text-tertiary)]">
-                              {g.hasCameraPose && g.cameraPositionM
-                                ? `Cam (${g.cameraPositionM.map((n) => n.toFixed(2)).join(", ")})`
-                                : "No registered camera pose"}
-                              {g.confidence !== null ? ` · ${Math.round(g.confidence * 100)}%` : ""}
-                            </p>
-                          </div>
-                          {g.hasCameraPose && onTraceEvidence && (
-                            <button
-                              type="button"
-                              onClick={() => onTraceEvidence(g.evidenceId)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--accent)]/40 px-2 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)]/10 cursor-pointer"
-                            >
-                              <Camera className="h-3 w-3" />
-                              Frame
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })()}
-            <section aria-label="Supporting photographs">
-              <SectionTitle>Supporting photographs</SectionTitle>
-              {provenanceLoading ? (
-                <Muted>Looking for supporting photographs&hellip;</Muted>
-              ) : photos.length === 0 ? (
-                <Muted>{provenance?.reason || "No photographs are linked to this item."}</Muted>
-              ) : (
-                <>
-                  {provenance?.trace_level === "session" && (
-                    <p className="mb-2 text-[11px] text-[var(--text-tertiary)]">
-                      Linked to the capture session this came from, not to a specific frame.
-                    </p>
-                  )}
-                  <ul className="grid grid-cols-2 gap-3">
-                    {photos.map((ev) => {
-                      const big = previewImageId === ev.evidence_id;
-                      return (
-                        <li key={ev.evidence_id} className={`space-y-1 ${big ? "col-span-2" : ""}`}>
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImageId(big ? null : ev.evidence_id)}
-                            aria-label={big ? "Shrink photo" : "Enlarge photo"}
-                            className="block w-full cursor-pointer"
-                          >
-                            <PhotoThumb worldId={worldId} evidenceId={ev.evidence_id} name={ev.evidence_name} className={`w-full ${big ? "h-44" : "h-20"}`} />
-                          </button>
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="truncate font-mono text-[var(--text-secondary)]" title={ev.evidence_name}>{ev.evidence_name}</span>
-                            <div className="flex items-center gap-2">
-                              {ev.mask_uri && (
-                                <span className="rounded bg-[var(--accent)]/15 px-1 py-0.5 text-[9px] font-mono text-[var(--accent)]" title="Instance mask recorded">
-                                  mask
-                                </span>
-                              )}
-                              {onTraceEvidence && (
-                                <button
-                                  type="button"
-                                  onClick={() => onTraceEvidence(ev.evidence_id)}
-                                  title="Frame this camera in 3D"
-                                  className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"
-                                >
-                                  <Camera className="h-3 w-3" />
-                                  <span>Frame</span>
-                                </button>
-                              )}
-                              <a
-                                href={`/evidence/${ev.evidence_id}`}
-                                onClick={() => onTraceEvidence?.(ev.evidence_id)}
-                                className="shrink-0 text-[var(--accent)] hover:underline"
-                              >
-                                Open
-                              </a>
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </>
-              )}
-              {otherEvidence.length > 0 && (
-                <ul className="mt-3 space-y-1 text-[12px]">
-                  {otherEvidence.map((ev) => (
-                    <li key={ev.evidence_id} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[var(--text-primary)]">{ev.evidence_name}</span>
-                      <a href={`/evidence/${ev.evidence_id}`} onClick={() => onTraceEvidence?.(ev.evidence_id)} className="shrink-0 text-[var(--accent)] hover:underline">
-                        Open {ev.evidence_type}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {provenance?.association_decisions && provenance.association_decisions.length > 0 && (
-              <section aria-label="Why is this one object?" data-testid="association-decisions" className="space-y-2">
-                <SectionTitle>Why is this one object?</SectionTitle>
-                <p className="text-[11px] text-[var(--text-tertiary)]">
-                  Multi-view identity decisions linking 2D observations to this physical entity:
-                </p>
-                <div className="space-y-2">
-                  {provenance.association_decisions.map((dec, i) => {
-                    const hasConflict = Boolean(dec.candidates && dec.candidates.length > 1) || /conflict|ambig/i.test(dec.state);
-                    return (
-                    <div
-                      key={dec.observation_id || i}
-                      className="rounded border bg-[var(--bg-canvas)] p-2.5 text-[11px] space-y-1"
-                      style={{ borderColor: hasConflict ? "var(--warning)" : "var(--border-subtle)" }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 font-mono font-medium" style={{ color: hasConflict ? "var(--warning)" : "var(--accent)" }}>
-                          {hasConflict && <AlertTriangle className="h-3 w-3" />}
-                          {dec.state}
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {(dec.probability * 100).toFixed(1)}% match
-                        </span>
-                      </div>
-                      <p className="text-[var(--text-primary)]">{dec.reason}</p>
-                      {dec.candidates && dec.candidates.length > 1 && (
-                        <div className="pt-1 text-[10px] text-[var(--text-secondary)]">
-                          Competing candidates:{" "}
-                          {dec.candidates.map(([cid, prob]) => `${cid} (${(prob * 100).toFixed(0)}%)`).join(", ")}
-                        </div>
-                      )}
-                      {(dec.dist_m !== undefined && dec.dist_m !== null) && (
-                        <div className="text-[10px] text-[var(--text-tertiary)] flex gap-3">
-                          <span>Dist: {dec.dist_m.toFixed(3)}m</span>
-                          {dec.iou3d !== undefined && dec.iou3d !== null && (
-                            <span>3D IoU: {(dec.iou3d * 100).toFixed(1)}%</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );})}
-                </div>
-              </section>
-            )}
-
-      {evidence.isTarget && (
-        <section className="space-y-2" aria-label={`Evidence for ${title}`} data-testid="entity-evidence">
-          <SectionTitle>Evidence summary</SectionTitle>
-          <FactList
-            facts={[
-              { label: "Confidence", value: fmtConfidence(evidence.confidence), muted: evidence.confidence === null },
-              { label: "How it was derived", value: evidence.provenance ? PROVENANCE_WORDS[evidence.provenance] ?? evidence.provenance : NOT_RECORDED, muted: !evidence.provenance },
-              { label: "Colour", value: evidence.colour.state === "measured" ? "Measured from photos" : "Not measured", muted: evidence.colour.state !== "measured" },
-              { label: "Photos used", value: evidence.supportingViews.length ? evidence.supportingViews.join(", ") : NOT_RECORDED, muted: evidence.supportingViews.length === 0 },
-            ]}
+          <EvidenceTab
+            world={world}
+            cameras={cameras ?? null}
+            worldId={worldId}
+            entity={entity}
+            setPreviewImageId={setPreviewImageId}
+            previewImageId={previewImageId}
+            onTraceEvidence={onTraceEvidence}
           />
-          <p className="text-[11px] text-[var(--text-tertiary)]">
-            {evidence.colour.basis}
-            {evidence.colour.coverage !== null ? ` · ${Math.round(evidence.colour.coverage * 100)}% of the surface observed` : ""}
-            {evidence.colour.hasTexture ? " · textured" : ""}
-          </p>
-        </section>
-      )}
-          </div>
+        )}
+
+        {tab === "measurements" && (
+          <MeasurementsTab
+            world={world}
+            cameras={cameras ?? null}
+            worldId={worldId}
+            entity={entity}
+            onCommitCorrection={onCommitCorrection}
+            onSelectEntity={onSelectEntity}
+          />
+        )}
+
+        {tab === "issues" && (
+          <IssuesTab world={world} cameras={cameras ?? null} worldId={worldId} entity={entity} />
         )}
 
         <Disclosure title="Details" testId="inspector-details">

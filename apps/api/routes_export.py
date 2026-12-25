@@ -259,6 +259,7 @@ async def export_world(
         "entities_exported": list(report.entities_exported),
         "entities_skipped": list(report.entities_skipped),
         "skip_reasons": list(report.skip_reasons),
+        "fidelity": report.fidelity,  # units / frame / evidence class, and which of them the file itself states
         "elements": elements,
         "evidence_summary": {"total": len(elements), "by_state": by_state},
         "scale": scale_block(world),  # model units vs metres, and on what evidence: the UI banner and API clients read this, not a guess
@@ -410,6 +411,9 @@ async def export_options_compare(
             "download_url": f"/api/worlds/{world_id}/export/{digest_a}/download?format={body.format}",
             "content_hash": rep_a.content_hash,
             "entities_exported": list(rep_a.entities_exported),
+            "entities_skipped": list(rep_a.entities_skipped),
+            "skip_reasons": list(rep_a.skip_reasons),
+            "fidelity": rep_a.fidelity,
             "evidence_summary": {"total": len(elem_a)},
         },
         "option_b": {
@@ -419,6 +423,9 @@ async def export_options_compare(
             "download_url": f"/api/worlds/{world_id}/export/{digest_b}/download?format={body.format}",
             "content_hash": rep_b.content_hash,
             "entities_exported": list(rep_b.entities_exported),
+            "entities_skipped": list(rep_b.entities_skipped),
+            "skip_reasons": list(rep_b.skip_reasons),
+            "fidelity": rep_b.fidelity,
             "evidence_summary": {"total": len(elem_b)},
         },
         "side_by_side": True,

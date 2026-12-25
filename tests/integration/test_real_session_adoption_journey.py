@@ -275,18 +275,20 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
             summary["registration"].update({"applied_transform": M.tolist(), "applied_similarity": applied})
             source_world = _worldir(c, b["world_id"], prop["source_version_id"])
             cand = stored["candidate_world"]
-            assert set(cand["entities"]) == set(source_world["entities"]) and cand["entities"]
+            # an id that only repeats a target id is rekeyed for the target world: read the candidate back under source ids
+            by_source = {(e.get("custom_properties") or {}).get("source_entity_id", eid): e for eid, e in cand["entities"].items()}
+            assert set(by_source) == set(source_world["entities"]) and len(by_source) == len(cand["entities"]) > 0
             checked = 0
             for eid, se in source_world["entities"].items():
                 sp = (se.get("transform") or {}).get("position")
                 if isinstance(sp, dict):
                     exp = (M @ np.array([sp["x"], sp["y"], sp["z"], 1.0]))[:3]
-                    cp = cand["entities"][eid]["transform"]["position"]
+                    cp = by_source[eid]["transform"]["position"]
                     assert np.array([cp["x"], cp["y"], cp["z"]]) == pytest.approx(exp, abs=1e-6), eid
                     checked += 1
             n_geo = reframed = 0
             for gid, cg in cand["geometries"].items():
-                sg = source_world["geometries"][gid]
+                sg = source_world["geometries"][gid.removeprefix(f"s-{sid[:8]}-")]
                 if cg.get("data_uri") and not np.allclose(M, np.eye(4), atol=1e-9):
                     assert cg["data_hash"] != sg["data_hash"], f"geometry {gid} was not re-framed"
                     reframed += 1

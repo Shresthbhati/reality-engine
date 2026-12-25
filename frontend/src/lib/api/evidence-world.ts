@@ -1,4 +1,5 @@
 import type { WorldIR } from "@/types/worldir";
+import type { SpatialInputsSummaryDto } from "@/lib/api/spatial-inputs-model";
 import { apiGet, apiPost } from "./client";
 
 /** Client for the read-only evidence-run routes (/api/worlds/{id}/evidence-world). Everything shown comes from what the server
@@ -202,6 +203,10 @@ export async function getEvidenceWorld(worldId: string, runId: string): Promise<
 export async function listRejectedPredictions(worldId: string, runId: string): Promise<RejectedPrediction[]> {
   return (await apiGet<{ rejected: RejectedPrediction[] }>(`${base(worldId)}/${encodeURIComponent(runId)}/rejected`)).rejected;
 }
+
+/** The run's validated ``spatial_inputs.v1`` payload from perception (404 when the run has none). */
+export const getSpatialInputs = (worldId: string, runId: string) =>
+  apiGet<SpatialInputsSummaryDto>(`${base(worldId)}/${encodeURIComponent(runId)}/spatial-inputs`);
 
 /** The one sentence a reader may be told about a run. A partial or empty world is never worded as a finished reconstruction. */
 export function evidenceHeadline(r: EvidenceReadiness): string {

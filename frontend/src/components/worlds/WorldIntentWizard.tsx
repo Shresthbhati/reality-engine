@@ -306,7 +306,7 @@ export default function WorldIntentWizard() {
                   </p>
                   <PhotoDropZone worldId={created.id} onCreated={(res) => router.push(`/worlds/${res.world_id}`)} />
                   <div className="flex gap-4 text-xs">
-                    <Link href={`/reconstruct?world=${encodeURIComponent(created.id)}`} className="underline" style={{ color: "var(--accent)" }}>
+                    <Link href={`/capture?world=${encodeURIComponent(created.id)}`} className="underline" style={{ color: "var(--accent)" }}>
                       Open the ingest page for this world
                     </Link>
                     <Link href={`/worlds/${created.id}`} className="underline" style={{ color: "var(--text-secondary)" }}>

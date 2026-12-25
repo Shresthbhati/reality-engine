@@ -77,7 +77,7 @@ def entity_records(world, artifact_store=None) -> List[dict]:
     inlier points. Anything that is not available is simply absent -- never filled in."""
     import struct
 
-    from world_ir.geometry_data import PointCloudData
+    from world_ir.geometry_data import PointCloudData, payload_is_observations
 
     from engine.pipeline.spatial_continuity import sample_points
 
@@ -96,7 +96,7 @@ def entity_records(world, artifact_store=None) -> List[dict]:
                           [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z]]
                 c = [(g.bounds_min.x + g.bounds_max.x) / 2, (g.bounds_min.y + g.bounds_max.y) / 2,
                      (g.bounds_min.z + g.bounds_max.z) / 2]
-            if artifact_store is not None and g.data_uri and pts is None and budget > 0:
+            if artifact_store is not None and g.data_uri and not payload_is_observations(g) and pts is None and budget > 0:
                 try:
                     pts = sample_points(PointCloudData.from_bytes(artifact_store.get(g.data_uri)).points)
                 except (KeyError, ValueError, OSError, struct.error):
@@ -492,11 +492,16 @@ def is_unchanged(prev: Optional[dict], cand: dict, delta: dict) -> bool:
 
 def decide(delta: dict, conflicts: Optional[List[dict]] = None) -> dict:
     """ACCEPT / ACCEPT_WITH_UNCERTAINTY / REJECT, each reason citing a measured fact."""
+    nothing: List[str] = []
+    # level 0 "registered" ids are an assumed anchor pose, not a registration
+    if not ((delta["level"]["after"] or 0) >= 1 and delta["evidence"]["registered"]):
+        n = len(delta["evidence"]["registered"]) + len(delta["evidence"].get("still_waiting") or [])
+        nothing = [f"0 of {n} photo(s) registered to each other: single-view hypotheses only"]
     if delta.get("first_version"):
-        return {"verdict": ACCEPT, "reasons": [], "uncertainties": []}
+        return {"verdict": ACCEPT_WITH_UNCERTAINTY if nothing else ACCEPT, "reasons": [], "uncertainties": nothing}
     ev, lvl = delta["evidence"], delta["level"]
     reject: List[str] = []
-    unc: List[str] = []
+    unc: List[str] = list(nothing)
     lost, gained = ev["lost"], ev["gained"]
     if lost and len(gained) <= len(lost):
         reject.append(f"{len(lost)} previously registered photo(s) are no longer placed and only "

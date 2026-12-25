@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  viewModeToRender, renderToViewMode, loadStoredMode, storeMode, cutawayHides, niceScale, axisGizmo, dollyForFov,
-  parseHexColor, formatMeters, upAxisOf, PERSPECTIVE_FOV, ORTHO_FOV, VIEW_MODES,
+  baseToCentre, viewModeToRender, renderToViewMode, loadStoredMode, storeMode, cutawayHides, niceScale, axisGizmo, dollyForFov,
+  parseHexColor, formatMeters, upAxisOf, PERSPECTIVE_FOV, ORTHO_FOV, VIEW_MODES, orthoFrustum,
 } from "../../src/lib/viewport/view-model.ts";
 import {
   partMaterial, confidenceRamp, DEFAULT_CONF_PALETTE, type ShellPart,
@@ -13,8 +13,17 @@ const part = (over: Partial<ShellPart>): ShellPart => ({
   colorMeasured: true, confidence: null, provenance: null, confidenceState: "unknown", ...over,
 });
 
-test("exactly three prominent modes; 'both' folds into realistic", () => {
-  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "wireframe", "confidence"]);
+test("five view styles; 'both' folds into realistic", () => {
+  assert.deepEqual(VIEW_MODES.map((m) => m.id), ["realistic", "clay", "xray", "wireframe", "confidence"]);
+  for (const { id } of VIEW_MODES) assert.equal(renderToViewMode(viewModeToRender(id)), id);
+  const stored = (v: string) => loadStoredMode({ getItem: () => v, setItem: () => {} });
+  assert.equal(stored("clay"), "clay");
+  assert.equal(stored("rubbish"), "realistic");
+  const textured = part({ texture: { uri: "a.png", hash: null, uvs: [] } });
+  assert.equal(partMaterial(textured, "clay", DEFAULT_CONF_PALETTE).textured, false);
+  assert.deepEqual(partMaterial(textured, "clay").color, [201, 197, 189]);
+  assert.equal(partMaterial(textured, "clay").hatch, false);
+  assert.equal(partMaterial(textured, "xray").opacity, 0.18);
   assert.equal(viewModeToRender("realistic"), "solid");
   assert.equal(viewModeToRender("wireframe"), "wireframe");
   assert.equal(viewModeToRender("confidence"), "confidence");
@@ -112,4 +121,25 @@ test("up axis comes from the world's compiled_from.up; anything else is Y-up", (
   assert.equal(upAxisOf(w(undefined)), "y");
   assert.equal(upAxisOf(w(["a", 0, 1])), "y");
   assert.equal(upAxisOf(null), "y");
+});
+
+test("orthoFrustum fits the whole plan at any aspect", () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  const wide = orthoFrustum({ w: 4, h: 3 }, 2);
+  near(wide.top, 1.65); near(wide.right, 3.3); near(wide.left, -3.3); near(wide.bottom, -1.65);
+  const square = orthoFrustum({ w: 4, h: 3 }, 1);
+  near(square.right, 2.2); near(square.top, 2.2);
+});
+
+test("a catalogue item is positioned by its base centre, half its height below the box centre (y-up and z-up)", () => {
+  const world = (gid: string, up?: number[]) => ({
+    metadata: up ? { compiled_from: { up } } : {},
+    entities: { e: { geometry_ids: [gid] } },
+    geometries: { [gid]: { bounds_min: { x: 0, y: 0, z: 0 }, bounds_max: { x: 1, y: 2, z: 3 } } },
+  });
+  assert.deepEqual(baseToCentre(world("geom-cat-a"), "e"), [0, 1, 0]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a~123", [0, 0, 1]), "e"), [0, 0, 1.5]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a", [0, -1, 0]), "e"), [0, -1, 0]);
+  assert.deepEqual(baseToCentre(world("geom-wall", [0, 0, 1]), "e"), [0, 0, 0]);
+  assert.deepEqual(baseToCentre(world("geom-cat-a"), "missing"), [0, 0, 0]);
 });

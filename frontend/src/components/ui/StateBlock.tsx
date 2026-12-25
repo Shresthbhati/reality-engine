@@ -1,5 +1,6 @@
 "use client";
 
+import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CircleAlert, Inbox, Loader2 } from "lucide-react";
@@ -115,19 +116,24 @@ export default function StateBlock({ kind, title, reason, action, className = ""
 export function RefreshRetryBlock({
   title,
   reason,
+  loadingTitle,
   className,
 }: {
   title: string;
+  loadingTitle: string;
   reason?: string;
   className?: string;
 }) {
   const router = useRouter();
+  // router.refresh() reports nothing by itself; the transition shows that Retry is really asking again.
+  const [pending, startTransition] = useTransition();
+  if (pending) return <StateBlock kind="loading" title={loadingTitle} className={className} />;
   return (
     <StateBlock
       kind="error"
       title={title}
       reason={reason}
-      action={{ label: "Retry", onClick: () => router.refresh() }}
+      action={{ label: "Retry", onClick: () => startTransition(() => router.refresh()) }}
       className={className}
     />
   );

@@ -7,8 +7,8 @@ const { worldId } = seed();
 const WORLD = `/worlds/${worldId}`;
 
 test("PhotoDropZone accepts video/* and rejects unsupported files with honest error", async ({ page }) => {
-  await page.goto("/reconstruct");
-  const input = page.getByTestId("photo-input");
+  await page.goto("/capture");
+  const input = page.getByTestId("capture-photo-input");
   await expect(input).toHaveAttribute("accept", "image/*,video/*");
 
   // Upload an unsupported .txt file: client rejects with honest error and never navigates
@@ -18,7 +18,7 @@ test("PhotoDropZone accepts video/* and rejects unsupported files with honest er
     buffer: Buffer.from("not a video or photo"),
   });
   await expect(page.getByRole("alert").first()).toContainText(/supported photos or videos/i);
-  await expect(page).toHaveURL(/\/reconstruct$/);
+  await expect(page).toHaveURL(/\/capture$/);
 });
 
 test("Viewport supports Bounds [B], Reset camera [0], and Uncertainty [U] legend", async ({ page }) => {
@@ -63,7 +63,7 @@ test("Split and Merge corrections persist via real backend and VersionDiffModal 
   expect(targetId).toBeTruthy();
 
   // Open the world and select the entity via ?entity= deep-link
-  await page.goto(`/worlds/${wid}?entity=${encodeURIComponent(targetId!)}`);
+  await page.goto(`/worlds/${wid}?mode=edit&entity=${encodeURIComponent(targetId!)}`);
   await expect(page.locator("canvas").first()).toBeVisible();
 
   // Open edit form and split along X
@@ -124,7 +124,7 @@ test("Backend failure on split shows error alert and never reports success", asy
     }),
   );
 
-  await page.goto(`/worlds/${wid}?entity=${encodeURIComponent(targetId!)}`);
+  await page.goto(`/worlds/${wid}?mode=edit&entity=${encodeURIComponent(targetId!)}`);
   await expect(page.locator("canvas").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Correct this item" }).click();
@@ -142,4 +142,37 @@ test("Backend failure on split shows error alert and never reports success", asy
     current_version_id: string | null;
   };
   expect(worldAfter.current_version_id).toBe(worldBefore.current_version_id);
+});
+
+test("top bar: nothing clipped, Review needs a proposal, undo and redo only in Edit", async ({ page }) => {
+  await page.goto(WORLD);
+  const bar = page.getByTestId("studio-top-bar");
+  await expect(bar).toBeVisible();
+  for (const width of [1100, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const clipped = await bar.locator("button").evaluateAll((all) =>
+      all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    );
+    expect(clipped, `clipped at ${width}px`).toEqual([]);
+  }
+  // the seeded world has no pending proposal
+  await expect(bar.getByRole("button", { name: "Review", exact: true })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Inspect", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await bar.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(bar.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Redo", exact: true })).toBeVisible();
+});
+
+test("edit actions need Edit mode; ?mode and ?panel open the Studio there", async ({ page, request }) => {
+  const wir = (await (await request.get(`${API_URL}/api/worlds/${worldId}/worldir`)).json()) as { entities: Record<string, unknown> };
+  const entity = encodeURIComponent(Object.keys(wir.entities)[0]!);
+  await page.goto(`${WORLD}?entity=${entity}`);
+  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct this item" })).toHaveCount(0);
+
+  await page.goto(`${WORLD}?entity=${entity}&mode=edit&panel=quantities`);
+  await expect(page.getByTestId("analyze-drawer")).toHaveAccessibleName("Quantities");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Correct this item" })).toBeVisible();
 });

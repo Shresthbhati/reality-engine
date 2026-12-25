@@ -30,7 +30,7 @@ export default async function SessionDetailPage({
       <div className="flex flex-col h-full">
         <PageHeader title="Session" />
         <div className="mx-6 mt-4">
-          <RefreshRetryBlock title="Couldn't load session." reason={sessionError ?? undefined} />
+          <RefreshRetryBlock title="Couldn't load session." loadingTitle="Loading session…" reason={sessionError ?? undefined} />
         </div>
       </div>
     );
@@ -109,7 +109,7 @@ export default async function SessionDetailPage({
           </InfoSection>
 
           <InfoSection title="Evidence">
-            <InfoRow label="Items" value={String(evidenceList.length)} />
+            <InfoRow label="Items" value={evidenceError ? "Unavailable" : String(evidenceList.length)} />
           </InfoSection>
         </aside>
       </div>
@@ -129,7 +129,7 @@ export default async function SessionDetailPage({
           Evidence
         </h3>
         {evidenceError ? (
-          <RefreshRetryBlock title="Couldn't load evidence." reason={evidenceError} />
+          <RefreshRetryBlock title="Couldn't load evidence." loadingTitle="Loading evidence…" reason={evidenceError} />
         ) : evidenceList.length === 0 ? (
           <StateBlock kind="empty" title="No evidence yet." />
         ) : (
@@ -205,7 +205,12 @@ export default async function SessionDetailPage({
         <h3 className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: "var(--text-tertiary)" }}>
           Provenance
         </h3>
-        <ProvenanceChain evidenceCount={evidenceList.length} analysisCount={analysis.length} resultCount={results.length} />
+        {evidenceError ? (
+          // A chain without its Evidence step would read as "there is none".
+          <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>Unavailable</p>
+        ) : (
+          <ProvenanceChain evidenceCount={evidenceList.length} analysisCount={analysis.length} resultCount={results.length} />
+        )}
       </div>
     </div>
   );

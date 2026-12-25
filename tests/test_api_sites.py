@@ -186,3 +186,83 @@ def test_extent_is_none_without_a_footprint():
     from apps.api.routes_sites import _extent
     assert _extent(_fake_world([])) is None
     assert _extent(_fake_world([[0, 0, 0], [1, 0, 0]])) is None
+
+
+# ---- anchor accuracy and source (PL08) ----------------------------------------------------------------------------
+
+
+def test_anchor_without_accuracy_is_null_and_resolves_uncertain(env):
+    from shapely.geometry import box
+
+    from geo.place_resolver import PlaceIndex, resolve
+    from world_ir.places import Place
+
+    url = f"/api/sites/{_site(env)}/anchor"
+    empty = env.c.get(url).json()
+    assert empty["accuracy_m"] is None and empty["source"] is None
+    saved = env.c.put(url, json={"lat": 28.5, "lon": 77.5}).json()
+    assert saved["accuracy_m"] is None and saved["source"] == "manual"
+    assert env.c.get(url).json() == saved
+    district = Place("s:d", "d", "administrative", 2, "IND", "s")
+    index = PlaceIndex(((district, box(77.0, 28.0, 78.0, 29.0)),))
+    assert resolve(saved["lat"], saved["lon"], saved["accuracy_m"], index, [2])[0].status == "uncertain"
+
+
+def test_anchor_accuracy_and_source_are_stored_and_not_carried_over(env):
+    url = f"/api/sites/{_site(env)}/anchor"
+    r = env.c.put(url, json={"lat": 1, "lon": 2, "accuracy_m": 4.5, "source": "gnss"})
+    assert r.status_code == 200
+    assert (r.json()["accuracy_m"], r.json()["source"]) == (4.5, "gnss")
+    assert env.c.get(url).json() == r.json()
+    moved = env.c.put(url, json={"lat": 3, "lon": 4}).json()  # a new position does not keep the old accuracy
+    assert (moved["accuracy_m"], moved["source"]) == (None, "manual")
+
+
+@pytest.mark.parametrize("extra", ['"accuracy_m": -1', '"accuracy_m": 1e999', '"accuracy_m": NaN',
+                                   '"source": "colmap"', '"source": null'])
+def test_anchor_refuses_bad_accuracy_and_source(env, extra):
+    url = f"/api/sites/{_site(env)}/anchor"
+    r = env.c.put(url, content='{"lat": 1, "lon": 2, %s}' % extra, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert env.c.get(url).json()["lat"] is None
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan")])
+def test_anchor_model_rejects_non_finite_accuracy(bad):
+    """A non-finite accuracy must fail validation at the model, not reach storage or the JSON reply."""
+    from pydantic import ValidationError
+
+    from apps.api.routes_sites import AnchorIn
+
+    with pytest.raises(ValidationError):
+        AnchorIn(lat=0, lon=0, accuracy_m=bad)
+
+
+def test_migration_0011_keeps_old_anchors(tmp_path):
+    import sqlite3
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+
+    db = tmp_path / "m.db"
+    cfg = Config(str(Path(__file__).resolve().parents[1] / "apps" / "api" / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db.as_posix()}")
+    command.upgrade(cfg, "0010")
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO site_anchors (site_id, lat, lon, rotation_deg, updated_at) "
+                "VALUES ('s1', 1.5, 2.5, 90, '2026-01-01')")
+    con.commit()
+    command.upgrade(cfg, "head")
+    query = "SELECT lat, lon, accuracy_m, source FROM site_anchors"
+    assert con.execute(query).fetchall() == [(1.5, 2.5, None, "manual")]
+    command.downgrade(cfg, "0010")
+    assert con.execute("SELECT lat, lon FROM site_anchors").fetchall() == [(1.5, 2.5)]
+    con.close()
+
+
+def test_anchor_from_an_address_search_keeps_its_source_and_has_no_accuracy(env):
+    url = f"/api/sites/{_site(env)}/anchor"
+    r = env.c.put(url, json={"lat": 12.5, "lon": 77.5, "source": "geocoder"})
+    assert r.status_code == 200
+    assert (r.json()["source"], r.json()["accuracy_m"]) == ("geocoder", None)

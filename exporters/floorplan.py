@@ -82,6 +82,45 @@ def _poly_area(poly: Sequence[Sequence[float]]) -> float:
     return abs(s) / 2.0
 
 
+def _arc_pieces(arc: dict) -> List[List[float]]:
+    """World points along a curved wall's room face, 5 mm chord error: the same points perception builds the mesh and the
+    floor outline from (exporters may not import perception)."""
+    r, start, sweep = float(arc["radius_m"]), float(arc["start_angle_rad"]), float(arc["sweep_rad"])
+    n = max(1, math.ceil(abs(sweep) / (2.0 * math.acos(1.0 - min(0.005 / r, 1.0)))))
+    return [[c + r * (math.cos(t) * a + math.sin(t) * b) for c, a, b in zip(arc["center_xyz_m"], arc["e1"], arc["e2"])]
+            for t in (start + sweep * k / n for k in range(n + 1))]
+
+
+def _between(wall: dict, s0: float, s1: float) -> List[Tuple[float, float]]:
+    """Plan points along the wall from offset ``s0`` to ``s1``: two for a straight wall, the short pieces for a curve."""
+    pts = wall["path"]
+    length = max(1e-9, wall["length_m"])
+    if len(pts) == 2:
+        a, b = pts
+        d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        return [(a[0] + d[0] * s, a[1] + d[1] * s) for s in (s0, s1)]
+    n = len(pts) - 1
+
+    def at(s):
+        k = min(max(s / length, 0.0), 1.0) * n
+        i = min(int(k), n - 1)
+        return tuple(p + (q - p) * (k - i) for p, q in zip(pts[i], pts[i + 1]))
+
+    return [at(s0), *(pts[i] for i in range(1, n) if s0 < length * i / n < s1), at(s1)]
+
+
+def _outline(path: Sequence[Sequence[float]], half: float) -> List[Tuple[float, float]]:
+    """Closed outline of a wall band of half width ``half`` around ``path``."""
+    normals = []
+    for i in range(len(path)):
+        (x0, y0), (x1, y1) = path[max(i - 1, 0)], path[min(i + 1, len(path) - 1)]
+        n = math.hypot(x1 - x0, y1 - y0) or 1.0
+        normals.append((-(y1 - y0) / n, (x1 - x0) / n))
+    left = [(p[0] + n[0] * half, p[1] + n[1] * half) for p, n in zip(path, normals)]
+    right = [(p[0] - n[0] * half, p[1] - n[1] * half) for p, n in zip(path, normals)]
+    return left + right[::-1]
+
+
 def _room_walls(world, room) -> List[dict]:
     e1, e2 = _basis(room)
     out: List[dict] = []
@@ -92,8 +131,9 @@ def _room_walls(world, room) -> List[dict]:
         s = cp["wall_slab"]
         a = _project(s.get("start_xyz_m"), e1, e2)
         b = _project(s.get("end_xyz_m"), e1, e2)
+        path = [_project(p, e1, e2) for p in _arc_pieces(s["arc"])] if s.get("arc") else [a, b]
         out.append({
-            "id": ent.id, "a": a, "b": b, "length_m": float(cp.get("length_m") or math.dist(a, b)),
+            "id": ent.id, "a": a, "b": b, "path": path, "length_m": float(cp.get("length_m") or math.dist(a, b)),
             "height_m": float(cp.get("height_m") or 0.0), "thickness_m": float(cp.get("thickness_m") or 0.1),
             "confidence": ent.confidence, "observed_fraction": cp.get("observed_fraction"),
             "inferred": "inferred_wall_segment" in (ent.semantic_labels or []) or str(ent.provenance.value) == "INFERRED",
@@ -154,27 +194,29 @@ def _wall_line_with_gaps(wall: dict, unit_scale: float) -> str:
                     min(length, float(o.get("offset_m", 0.0)) + float(o.get("width_m", 0.0))))
                    for o in wall["openings"])
     cursor = 0.0
+    def stroke(s0: float, s1: float, style: str) -> None:
+        pts = _between(wall, s0, s1)
+        for p0, p1 in zip(pts, pts[1:]):
+            parts.append(f'<line x1="{_svg_num(p0[0])}" y1="{_svg_num(p0[1])}" x2="{_svg_num(p1[0])}" '
+                         f'y2="{_svg_num(p1[1])}" {style}/>')
+
+    band = f'stroke="#2b2b2b" stroke-width="{_svg_num(thick)}" stroke-linecap="butt"'
     for start, end in edges:
         if start > cursor:
-            p0 = (a[0] + d[0] * cursor, a[1] + d[1] * cursor)
-            p1 = (a[0] + d[0] * start, a[1] + d[1] * start)
-            parts.append(f'<line x1="{_svg_num(p0[0])}" y1="{_svg_num(p0[1])}" x2="{_svg_num(p1[0])}" '
-                         f'y2="{_svg_num(p1[1])}" stroke="#2b2b2b" stroke-width="{_svg_num(thick)}" '
-                         f'stroke-linecap="butt"/>')
+            stroke(cursor, start, band)
         cursor = max(cursor, end)
     if cursor < length:
-        p0 = (a[0] + d[0] * cursor, a[1] + d[1] * cursor)
-        parts.append(f'<line x1="{_svg_num(p0[0])}" y1="{_svg_num(p0[1])}" x2="{_svg_num(b[0])}" '
-                     f'y2="{_svg_num(b[1])}" stroke="#2b2b2b" stroke-width="{_svg_num(thick)}" '
-                     f'stroke-linecap="butt"/>')
+        stroke(cursor, length, band)
     for o in wall["openings"]:
         off, width = float(o.get("offset_m", 0.0)), float(o.get("width_m", 0.0))
         kind = str(o.get("kind", "door")).lower()
-        p0 = (a[0] + d[0] * off, a[1] + d[1] * off)
-        p1 = (a[0] + d[0] * (off + width), a[1] + d[1] * (off + width))
+        pts = _between(wall, off, off + width)
+        p0, p1 = pts[0], pts[-1]
+        if len(wall["path"]) > 2:                    # the door symbol hangs on the opening's own chord
+            chord = math.dist(p0, p1) or 1.0
+            d, width = ((p1[0] - p0[0]) / chord, (p1[1] - p0[1]) / chord), chord
         if "window" in kind:
-            parts.append(f'<line x1="{_svg_num(p0[0])}" y1="{_svg_num(p0[1])}" x2="{_svg_num(p1[0])}" '
-                         f'y2="{_svg_num(p1[1])}" stroke="#2f6fb0" stroke-width="{_svg_num(thick * 0.35)}"/>')
+            stroke(off, off + float(o.get("width_m", 0.0)), f'stroke="#2f6fb0" stroke-width="{_svg_num(thick * 0.35)}"')
         else:
             # a door swing arc, drawn from the opening's start
             r = width
@@ -186,9 +228,7 @@ def _wall_line_with_gaps(wall: dict, unit_scale: float) -> str:
                          f'A {_svg_num(r)} {_svg_num(r)} 0 0 {sweep} {_svg_num(end[0])} {_svg_num(end[1])}" '
                          f'fill="none" stroke="#8a6d3b" stroke-width="0.015"/>')
     if wall.get("inferred"):
-        parts.append(f'<line x1="{_svg_num(a[0])}" y1="{_svg_num(a[1])}" x2="{_svg_num(b[0])}" '
-                     f'y2="{_svg_num(b[1])}" stroke="#d97706" stroke-width="{_svg_num(thick)}" '
-                     f'stroke-dasharray="0.12 0.08" opacity="0.75"/>')
+        stroke(0.0, length, f'stroke="#d97706" stroke-width="{_svg_num(thick)}" stroke-dasharray="0.12 0.08" opacity="0.75"')
     return "".join(parts)
 
 
@@ -219,7 +259,7 @@ def export_to_floorplan_svg_with_report(world, artifact_store=None) -> Tuple[str
     for wall in walls:
         parts.append(_wall_line_with_gaps(wall, 1.0))
         if wall["dimension"]:
-            mid = ((wall["a"][0] + wall["b"][0]) / 2, (wall["a"][1] + wall["b"][1]) / 2)
+            mid = _between(wall, 0.0, wall["length_m"] / 2)[-1]
             parts.append(_svg_text(mid[0], mid[1] - 0.10, _dim_label(wall["dimension"], unit), 0.10,
                                    fill="#334155"))
     # overall dimension lines per room
@@ -389,19 +429,23 @@ def export_to_floorplan_dxf_with_report(world, artifact_store=None) -> Tuple[str
         a, b = wall["a"], wall["b"]
         length = max(1e-9, wall["length_m"])
         d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
-        n = (-d[1], d[0])
         half = max(0.03, wall["thickness_m"] / 2)
-        corners = [(a[0] + n[0] * half, a[1] + n[1] * half), (b[0] + n[0] * half, b[1] + n[1] * half),
-                   (b[0] - n[0] * half, b[1] - n[1] * half), (a[0] - n[0] * half, a[1] - n[1] * half)]
+        corners = _outline(wall["path"], half)
         layer = "UNOBSERVED" if wall.get("inferred") or (wall.get("observed_fraction") or 1.0) < 0.5 else "WALL"
         for i, p in enumerate(corners):
             lines += _dxf_line(layer, p, corners[(i + 1) % len(corners)])
         for o in wall["openings"]:
             off, width = float(o.get("offset_m", 0.0)), float(o.get("width_m", 0.0))
             kind = str(o.get("kind", "opening")).lower()
-            p0 = (a[0] + d[0] * off, a[1] + d[1] * off)
-            p1 = (a[0] + d[0] * (off + width), a[1] + d[1] * (off + width))
-            lines += _dxf_line("OPENING", p0, p1)
+            pts = _between(wall, off, off + width)
+            p0, p1 = pts[0], pts[-1]
+            for q0, q1 in zip(pts, pts[1:]):
+                lines += _dxf_line("OPENING", q0, q1)
+            if len(wall["path"]) > 2:
+                width = math.dist(p0, p1) or 1.0
+                d = ((p1[0] - p0[0]) / width, (p1[1] - p0[1]) / width)
+            else:
+                d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
             if "door" in kind or kind == "opening":
                 r = width
                 n_dir = (-d[1], d[0])
@@ -413,7 +457,7 @@ def export_to_floorplan_dxf_with_report(world, artifact_store=None) -> Tuple[str
                     ang_start, ang_end = ang_end, ang_start
                 lines += _dxf_arc("DOOR_SWING", p0, r, ang_start, ang_end)
         if wall["dimension"]:
-            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            mid = _between(wall, 0.0, wall["length_m"] / 2)[-1]
             lines += _dxf_text(mid[0], mid[1], _dim_label(wall["dimension"], unit), 0.10)
     # room dimensions
     for room in rooms:
@@ -786,7 +830,7 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
     for r in report.get("rooms", []):
         area = float(r.get("area_m2", 0.0))
         perim = float(r.get("perimeter_m", 0.0))
-        h = float(r.get("height_m") or 2.6)
+        h = r.get("height_m")
         gross = float(r.get("wall_area_gross_m2", 0.0))
         op_area = float(r.get("opening_area_m2", 0.0))
         net = float(r.get("wall_area_net_m2", 0.0))
@@ -801,7 +845,7 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
             r.get("name", "")[:18],
             f"{area:.2f}",
             f"{perim:.2f}",
-            f"{h:.2f}",
+            f"{float(h):.2f}" if h else "—",
             f"{gross:.2f}",
             f"{op_area:.2f}",
             f"{net:.2f}",
@@ -884,35 +928,30 @@ def _sheet2_scaled_floorplan(world, rooms, walls, unit: str) -> List[str]:
             poly_ops.append("h b")
             ops.extend(poly_ops)
 
-    # 2. Draw solid wall bands
+    # 2. Draw solid wall bands (a curved wall is its short pieces, as in the SVG and DXF)
+    def stroke(points) -> str:
+        page = [to_page(x, y) for x, y in points]
+        return " ".join(f"{x:.2f} {y:.2f} {'l' if i else 'm'}" for i, (x, y) in enumerate(page)) + " S"
+
     for wall in walls:
-        a, b = wall["a"], wall["b"]
-        pa = to_page(a[0], a[1])
-        pb = to_page(b[0], b[1])
         thick = max(1.5, wall.get("thickness_m", 0.2) * scale)
-        ops.append(f"{thick:.2f} w 0.15 G {pa[0]:.2f} {pa[1]:.2f} m {pb[0]:.2f} {pb[1]:.2f} l S")
+        ops.append(f"{thick:.2f} w 0.15 G {stroke(wall['path'])}")
 
         # Draw door and window openings on wall
-        length = max(1e-9, wall["length_m"])
-        dx = (b[0] - a[0]) / length
-        dy = (b[1] - a[1]) / length
-
         for o in wall.get("openings", []):
             off = float(o.get("offset_m", 0.0))
             w = float(o.get("width_m", 0.9))
             kind = str(o.get("kind", "door")).lower()
-
-            p_start = to_page(a[0] + dx * off, a[1] + dy * off)
-            p_end = to_page(a[0] + dx * (off + w), a[1] + dy * (off + w))
+            line = stroke(_between(wall, off, off + w))
 
             if "window" in kind:
                 # Glazing double line in blue
-                ops.append(f"1.0 w 0.2 0.45 0.75 RG {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"1.0 w 0.2 0.45 0.75 RG {line}")
             else:
                 # Door opening gap in white
-                ops.append(f"{thick + 0.5:.2f} w 1.0 G {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"{thick + 0.5:.2f} w 1.0 G {line}")
                 # Door swing arc in thin gold line
-                ops.append(f"0.6 w 0.55 0.45 0.25 RG {p_start[0]:.2f} {p_start[1]:.2f} m {p_end[0]:.2f} {p_end[1]:.2f} l S")
+                ops.append(f"0.6 w 0.55 0.45 0.25 RG {line}")
 
     # 3. Room labels & area tags
     for room in rooms:
@@ -978,32 +1017,32 @@ def _sheet3_opening_schedules(world, report: dict, unit: str) -> List[str]:
         for w in walls:
             for o in w.get("openings", []):
                 kind = str(o.get("kind", "door")).lower()
-                width = float(o.get("width_m", 0.9))
-                height = float(o.get("height_m", 2.1))
-                area = width * height
+                width, height = o.get("width_m"), o.get("height_m")
+                w_s, h_s = (f"{float(v):.2f}" if v is not None else "—" for v in (width, height))
+                a_s = f"{float(width) * float(height):.2f}" if width is not None and height is not None else "—"
                 host = f"{r.name} ({w['id'][:8]})"
 
                 if "window" in kind:
                     window_rows.append([
                         f"W-{w_idx:02d}",
                         host,
-                        f"{width:.2f}",
-                        f"{height:.2f}",
-                        f"{float(o.get('sill_m', 0.9)):.2f}",
-                        f"{area:.2f}",
-                        "FIXED / GLAZED",
-                        str(o.get("fire_rating", "UNRATED")),
+                        w_s,
+                        h_s,
+                        f"{float(o['sill_m']):.2f}" if o.get("sill_m") is not None else "—",
+                        a_s,
+                        str(o.get("glazing") or "—"),
+                        str(o.get("fire_rating") or "—"),
                     ])
                     w_idx += 1
                 else:
                     door_rows.append([
                         f"D-{d_idx:02d}",
                         host,
-                        f"{width:.2f}",
-                        f"{height:.2f}",
-                        f"{area:.2f}",
-                        "SINGLE SWING",
-                        str(o.get("fire_rating", "FR-30")),
+                        w_s,
+                        h_s,
+                        a_s,
+                        str(o.get("operation") or "—"),
+                        str(o.get("fire_rating") or "—"),
                     ])
                     d_idx += 1
 
@@ -1032,19 +1071,19 @@ def _sheet3_opening_schedules(world, report: dict, unit: str) -> List[str]:
         r_walls = _room_walls(world, world.entities[r["id"]]) if r["id"] in world.entities else []
         for w in r_walls:
             l_m = float(w.get("length_m", 0.0))
-            h_m = float(r.get("height_m") or 2.6)
+            h_m = float(r.get("height_m") or 0.0)
             g_area = l_m * h_m
             op_area = sum(float(o.get("width_m", 0.0)) * float(o.get("height_m", 0.0)) for o in w.get("openings", []))
             n_area = max(0.0, g_area - op_area)
-            state = (w.get("dimension") or {}).get("state", "MEASURED")
+            state = (w.get("dimension") or {}).get("state", "UNKNOWN")
             wall_rows.append([
                 w["id"][:12],
                 r.get("name", "")[:15],
                 f"{l_m:.2f}",
-                f"{h_m:.2f}",
-                f"{g_area:.2f}",
+                f"{h_m:.2f}" if h_m else "—",
+                f"{g_area:.2f}" if h_m else "—",
                 f"{op_area:.2f}",
-                f"{n_area:.2f}",
+                f"{n_area:.2f}" if h_m else "—",
                 state,
             ])
 

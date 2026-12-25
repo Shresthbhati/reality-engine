@@ -34,8 +34,8 @@ def _build_test_world(store: MemoryArtifactStore) -> WorldIR:
     g_box = Geometry(
         id="geom_box",
         type=GeometryType.BOX,
-        bounds_min=Vector3(0, 0, 0),
-        bounds_max=Vector3(1, 2, 3),
+        bounds_min=Vector3(5, 0, 0),
+        bounds_max=Vector3(6, 2, 3),
     )
     mat_wood = Material(
         id="mat_wood",

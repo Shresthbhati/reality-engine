@@ -711,3 +711,265 @@ listed_entries:
   code: null
   weights: null
   note: image-quality or processing technique; no official repository, so no licence applies
+- name: Rolling shutter
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor readout effect and its correction; no repository
+- name: Resolution
+  group: 2
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: property of an image, not software
+- name: Compression artifacts
+  group: 2
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: property of an image, not software
+- name: Duplicate detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Near-duplicate detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Image overlap
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Coverage assessment
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Occlusion analysis
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Texture richness
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image statistic; no repository
+- name: Reflective and transparent surface detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Scene complexity
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: measure; no repository
+- name: Capture-path analysis
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: OpenCV calibration
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/opencv/opencv
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/opencv/opencv/blob/5.x/LICENSE
+    archived: false
+  weights: null
+  note: calibration module of OpenCV
+- name: COLMAP camera models
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/colmap/colmap
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/colmap/colmap/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: camera model code in COLMAP; COLMAP text says the library is new BSD; its dependencies are licensed separately
+- name: Ceres Solver
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ceres-solver/ceres-solver
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/ceres-solver/ceres-solver/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: non-linear least squares solver
+- name: GTSAM
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/borglab/gtsam
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/borglab/gtsam/blob/develop/LICENSE.BSD
+    archived: false
+  weights: null
+  note: factor graph library; README says simplified BSD; bundled Eigen is MPL-2.0 and CCOLAMD is BSD-3
+- name: g2o
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/RainerKuemmerle/g2o
+    exists: true
+    licence: BSD (per README; no LICENSE file in the repository)
+    use_terms: permissive (core); csparse_extension LGPL-2.1+, g2o_viewer and g2o_incremental GPL-3.0+
+    licence_source: https://github.com/RainerKuemmerle/g2o/blob/master/README.md
+    archived: false
+  weights: null
+  note: graph optimisation framework; licence stated in the README section, not in a LICENSE file; read before shipping
+- name: Bundle adjustment
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Intrinsic estimation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Extrinsic estimation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Distortion models
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Rolling-shutter calibration
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Epipolar geometry
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Essential and fundamental matrices
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Triangulation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: PnP
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: perspective-n-point problem; no repository
+- name: RANSAC
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Factor graphs
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: model class; implemented by GTSAM and others
+- name: Pose graphs
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: model class; implemented by g2o and others

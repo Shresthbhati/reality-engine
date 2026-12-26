@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
 from perception.intelligence.data_model import (
     NormalizedPerceptionObservation,
     SegmentationObservation,
@@ -280,6 +281,7 @@ def attach_masks_to_observations(
         torch.cuda.reset_peak_memory_stats()
 
     try:
+        default_pool().make_room(ckpt)
         if selected == "sam2":
             processor = transformers.Sam2Processor.from_pretrained(ckpt, local_files_only=local_files_only)
             model = transformers.Sam2Model.from_pretrained(ckpt, local_files_only=local_files_only)

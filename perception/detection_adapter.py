@@ -32,6 +32,7 @@ try:  # torch is the optional ``perception`` extra: importing this module must w
 except ImportError:  # pragma: no cover - exercised in the torch-free CI image
     torch = None  # type: ignore[assignment]
 
+from engine.hardware.model_pool import default_pool
 from perception.detection.ontology_grounding import (
     FALLBACK_QUERIES,
     ground_label,
@@ -91,6 +92,7 @@ def _load_detector(model_name: str = DEFAULT_MODEL) -> tuple[Any, Any, str]:
     """
     from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
+    default_pool().make_room(model_name)
     processor = AutoProcessor.from_pretrained(model_name, local_files_only=True)
     model = AutoModelForZeroShotObjectDetection.from_pretrained(model_name, local_files_only=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"

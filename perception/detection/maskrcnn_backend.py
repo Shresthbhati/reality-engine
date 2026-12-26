@@ -48,6 +48,7 @@ from perception.segmentation.interface import (
     SegmentedRegion,
     SegmentationResult,
 )
+from engine.hardware.model_pool import default_pool
 
 MODEL_NAME = "maskrcnn_resnet50_fpn"
 MODEL_VERSION = "coco_v1"
@@ -98,6 +99,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
             weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
             from engine.hardware.model_gate import require_allowed
             require_allowed(MODEL_NAME)
+            if str(device) != "cpu":
+                default_pool().make_room("mask_rcnn")
             if weights_download_root:
                 import torchvision.models.detection as _det
                 # Route the download through an explicit root so operators

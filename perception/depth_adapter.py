@@ -10,6 +10,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
+from engine.hardware.model_pool import default_pool
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -44,6 +45,7 @@ def _depth_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     model_name = ctx.get("depth_model", "depth-anything/Depth-Anything-V2-Small-hf")
 
     try:
+        default_pool().make_room(model_name)
         processor = AutoImageProcessor.from_pretrained(model_name, local_files_only=True)
         model = AutoModelForDepthEstimation.from_pretrained(model_name, local_files_only=True)
         device = "cuda" if torch.cuda.is_available() else "cpu"

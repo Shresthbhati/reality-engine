@@ -29,6 +29,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
+
 log = logging.getLogger(__name__)
 
 #: ADE20K class names that occur only (or overwhelmingly) outdoors.
@@ -205,6 +207,7 @@ def _load_upernet(device: Optional[str]):
     from perception.layout.learned_models import SEG_MODEL
 
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    default_pool().make_room(SEG_MODEL)
     proc = AutoImageProcessor.from_pretrained(SEG_MODEL, local_files_only=True)
     raw_model: Any = UperNetForSemanticSegmentation.from_pretrained(SEG_MODEL, local_files_only=True)
     model = raw_model.to(dev).eval()

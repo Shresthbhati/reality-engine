@@ -26,6 +26,7 @@ from engine.core.device import drop_models
 from perception.device import select_device
 
 from .interface import IDepthBackend, DepthMap
+from engine.hardware.model_pool import pooled
 
 
 class DepthBackendUnavailableError(RuntimeError):
@@ -132,6 +133,7 @@ class MiDaSDepthBackend(IDepthBackend):
         except Exception:
             return False
 
+    @pooled(lambda self: "dpt_hybrid" if self._model_type == "DPT_Hybrid" else self._model_type)
     def _load_model(self) -> None:
         """Load the MiDaS model and transform. Called lazily on first use."""
         _ensure_perception_deps()

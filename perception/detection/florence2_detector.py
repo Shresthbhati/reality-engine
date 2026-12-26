@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from engine.hardware.model_pool import pooled
+
 MODEL_ID = "florence-community/Florence-2-base"
 TASK = "<OD>"
 Box = Tuple[float, float, float, float]
@@ -22,6 +24,7 @@ class Florence2Detector:
     def __init__(self, model_id: str = MODEL_ID, device: Optional[str] = None) -> None:
         self.model_id, self._device, self._model, self._processor = model_id, device, None, None
 
+    @pooled("florence2")
     def _load(self):
         if self._model is not None:
             return self._model, self._processor

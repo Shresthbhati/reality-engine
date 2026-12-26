@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
 from world_ir.observations import Observation
 
 DINOV2_LICENCE = "Apache-2.0"
@@ -122,6 +123,7 @@ class DINOv2ReID:
         except ImportError:
             self.device = "cpu"
 
+    @pooled(lambda self: self.model_name)
     def _get_model(self):
         """Lazy load DINOv2 PyTorch model if available."""
         if self._model is not None:
@@ -141,6 +143,9 @@ class DINOv2ReID:
         except Exception:
             # Fallback to local / stub representation
             return None
+
+    def unload(self) -> None:
+        self._model = None
 
     def extract_embedding(
         self,

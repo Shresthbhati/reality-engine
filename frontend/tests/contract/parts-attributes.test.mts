@@ -138,3 +138,22 @@ test("Attributes Parser: handles empty and null entities safely", () => {
   assert.deepEqual(parseAttributes(undefined), []);
   assert.deepEqual(parseAttributes({ id: "e1" } as Entity), []);
 });
+
+test("Attributes Parser: backend bases kept, a value without a basis is never called observed", () => {
+  const rows = parseAttributes({
+    id: "e",
+    type: "object",
+    custom_properties: {
+      attributes: {
+        a_ocr: { value: "type g", basis: "ocr" },
+        b_conflict: { value: null, basis: "conflict" },
+        c_flat: "steel",
+        d_nobasis: { value: "bar" },
+        e_bag: { nested: 1 },
+      },
+    },
+  } as unknown as Entity);
+  assert.deepEqual(rows.map((r) => [r.name, r.basis]), [
+    ["a_ocr", "ocr"], ["b_conflict", "conflict"], ["c_flat", "not_recorded"], ["d_nobasis", "not_recorded"],
+  ]);
+});

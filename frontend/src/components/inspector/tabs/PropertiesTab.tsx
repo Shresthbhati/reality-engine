@@ -4,7 +4,7 @@ import type { ExtractedAssetDto } from "@/lib/api/worlds";
 import type { EntityEvidenceRef } from "@/lib/api/provenance";
 import { readConfidence, TONE_TOKEN } from "@/lib/inspector/confidence-model";
 import { displayName, type Fact, type materialSwatches } from "@/lib/inspector/entity-facts";
-import { ChipGroup, Disclosure, EntityChip, FactList, KV, MaterialCards, Muted } from "../InspectorParts";
+import { ChipGroup, Disclosure, EntityChip, FactList, KV, MaterialCards, Muted, PartsTree } from "../InspectorParts";
 import { InspectorAttributes } from "../InspectorAttributes";
 import { InspectorContainerInterior, isContainerEntity } from "../InspectorContainerInterior";
 import { PhotoThumb } from "./EvidenceTab";
@@ -107,13 +107,9 @@ export function PropertiesTab({
           </div>
         </div>
 
-        <InspectorAttributes
-          attributes={
-            ((entity.custom_properties?.attributes as Record<string, unknown>) ||
-              (entity.custom_properties?.attribute_hypotheses as Record<string, unknown>)) ??
-            null
-          }
-        />
+        <InspectorAttributes entity={entity} />
+
+        <PartsTree rootId={entity.id} entities={entities} onSelect={onFocusEntity} />
 
         {isContainerEntity(entity) && (
           <InspectorContainerInterior

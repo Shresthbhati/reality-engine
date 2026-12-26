@@ -2859,3 +2859,332 @@ listed_entries:
     archived: false
   weights: null
   note: W3C web standard; repository holds the specification; the repository states this licence in LICENSE.md; the W3C page was not fetched
+- name: Blender Cycles
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (licence of the Blender repository; COPYING read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: renderer inside Blender; licence follows the Blender repository
+- name: Blender Eevee
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (licence of the Blender repository; COPYING read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: real-time renderer inside Blender; licence follows the Blender repository
+- name: NVIDIA Omniverse
+  group: 21
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: NVIDIA platform; its licence terms were not read
+- name: MaterialX
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/AcademySoftwareFoundation/MaterialX
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: material description library
+- name: glTF
+  group: 21
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/KhronosGroup/glTF
+    exists: true
+    licence: Apache-2.0 (tooling); CC-BY-4.0 (specification source); Khronos specification copyright (LicenseRef-KhronosSpecCopyright)
+    use_terms: permissive for tooling; specification under CC-BY-4.0 and the Khronos copyright
+    licence_source: https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc
+    archived: false
+  weights: null
+  note: Khronos 3D asset format specification; LICENSE.adoc read
+- name: PBR
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Cook-Torrance BRDF
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: GGX
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Subsurface scattering
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Screen-space reflections
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Ray tracing
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Path tracing
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Global illumination
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Volumetric rendering
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Displacement
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Parallax
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Triplanar mapping
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Procedural materials
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Water shaders
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Foliage shaders
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: MuJoCo
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google-deepmind/mujoco
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google-deepmind/mujoco/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: physics simulator
+- name: Bullet
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/bulletphysics/bullet3
+    exists: true
+    licence: zlib (except Extras and examples/ThirdPartyLibs)
+    use_terms: permissive
+    licence_source: https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: physics engine; licence text read; GitHub detector returned NOASSERTION
+- name: NVIDIA PhysX
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA-Omniverse/PhysX
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA-Omniverse/PhysX/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: physics SDK
+- name: Jolt
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jrouwe/JoltPhysics
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jrouwe/JoltPhysics/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: physics engine
+- name: Project Chrono
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/projectchrono/chrono
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/projectchrono/chrono/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: multibody and FSI simulation
+- name: SOFA
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/sofa-framework/sofa
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/sofa-framework/sofa/blob/master/LICENSE-LGPL.md
+    archived: false
+  weights: null
+  note: soft-tissue and deformable simulation framework
+- name: NVIDIA Warp
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA/warp
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA/warp/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: Python simulation kernels
+- name: Taichi
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/taichi-dev/taichi
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/taichi-dev/taichi/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: parallel programming language for simulation
+- name: Mitsuba 3
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mitsuba-renderer/mitsuba3
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/mitsuba-renderer/mitsuba3/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: research renderer; BSD text read; GitHub detector returned NOASSERTION
+- name: PBRT
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mmp/pbrt-v4
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/mmp/pbrt-v4/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: physically based renderer, version 4 repository

@@ -277,6 +277,11 @@ def _add_triangles(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, tri
     return {"attributes": attributes, "indices": indices, "mode": 4}
 
 
+def _unmeasured(*names: str) -> dict:
+    """Material extras naming the PBR factors that are exporter defaults, not measurements (viewers still need a value)."""
+    return {"unmeasured": list(names or ("metallicFactor", "roughnessFactor"))}
+
+
 def _resolve_material(
     world: "WorldIR",
     entity,
@@ -307,6 +312,9 @@ def _resolve_material(
                 "roughnessFactor": roughness,
             },
         }
+        missing = [f"{k}Factor" for k in ("metallic", "roughness") if k not in props]
+        if missing:
+            mat_def["extras"] = _unmeasured(*missing)
         # Embed texture if available
         if tail_buffer is not None:
             img_bytes: Optional[bytes] = None
@@ -343,6 +351,7 @@ def _resolve_material(
                 "name": f"photo_{uri.rsplit('/', 1)[-1][:12]}",
                 "pbrMetallicRoughness": {"baseColorTexture": {"index": tex_idx}, "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
                                          "metallicFactor": 0.0, "roughnessFactor": 0.7},
+                "extras": _unmeasured(),
                 "alphaMode": "MASK",  # alpha=0 texels were seen by no photo
             })
             material_map[key] = len(gltf["materials"]) - 1
@@ -368,6 +377,7 @@ def _resolve_material(
                         "metallicFactor": 0.0,
                         "roughnessFactor": 0.7,
                     },
+                    "extras": _unmeasured(),
                 }
                 gltf.setdefault("materials", []).append(mat_def)
                 mat_idx = len(gltf["materials"]) - 1
@@ -386,6 +396,7 @@ def _resolve_material(
         mat_def = {
             "name": f"surface_{kind}",
             "pbrMetallicRoughness": {"baseColorFactor": [surf_rgb[0], surf_rgb[1], surf_rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
+            "extras": _unmeasured(),
         }
         if alpha < 1.0:
             mat_def["alphaMode"] = "BLEND"

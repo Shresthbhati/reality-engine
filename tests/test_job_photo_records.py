@@ -1,4 +1,5 @@
 """The reconstruct job writes the lighting record (and, when asked, the water record) into the world."""
+# ruff: noqa: F811 -- `client` is the pytest fixture imported below
 
 from __future__ import annotations
 

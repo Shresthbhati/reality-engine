@@ -431,7 +431,7 @@ def run_pose(evidence_items, options, lap=lambda name: None, lap_validation=lamb
                 result = corr_res
                 run = _dc_replace(run, result=result)
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("reconstruction correction pass failed; the uncorrected result is used", exc_info=True)
     if result.registration_status == "failed" or not result.points:
         raise VerticalSliceError(
             f"reconstruction produced nothing usable "
@@ -622,6 +622,8 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
     _cancel_checkpoint("dense: before fusion")
     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
     fusion_facts = _fusion_stage(result, world, options, scale_state)
+    _persist_sparse_cloud(result, world, options, scale_state)   # without it a sparse-only world has no points to show
+    _own_point_clouds(world)   # dense/fused clouds are added as bare geometry; an unowned one grades the job partial
 
     lap("plane_sweep_and_fusion")
     return DenseOutcome(world=world, diagnostics=diagnostics, dense_mvs_facts=dense_mvs_facts,
@@ -1981,6 +1983,49 @@ def _fusion_stage(result, world, options, scale_state: str):
     }
 
 
+def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
+    """Keep the triangulated points themselves: they are the evidence, and what the viewer and exporters read."""
+    from provenance import Provenance as _Provenance
+    from world_ir import Geometry as _Geometry
+    from world_ir import GeometryType as _GeometryType
+    from world_ir import Vector3 as _Vector3
+    from world_ir.geometry_data import PointCloudData
+
+    sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:", "plane_sweep:"))]
+    if options.artifact_store is None or not sparse:
+        return
+    positions = [tuple(float(c) for c in p.position) for p in sparse]
+    data_uri, data_hash = options.artifact_store.put(PointCloudData.from_positions(positions).to_bytes())
+    low, high = (tuple(pick(axis) for axis in zip(*positions)) for pick in (min, max))
+    metric = scale_state == "metric"
+    world.geometries["geom-sparse-pointcloud"] = _Geometry(
+        id="geom-sparse-pointcloud", type=_GeometryType.POINTCLOUD, vertex_count=len(positions),
+        data_uri=data_uri, data_hash=data_hash, bounds_min=_Vector3(*low), bounds_max=_Vector3(*high),
+        provenance=_Provenance.RECONSTRUCTED, units="m" if metric else "sfm_units",
+        metric_status="metric" if metric else "relative",
+        evidence_ids=sorted({e for p in sparse for e in p.source_evidence_ids}),
+    )
+
+
+def _own_point_clouds(world) -> None:
+    """Give every point cloud that no entity or surface references its own holder entity.
+
+    One each: clouds sharing an entity are read as alternative representations of one object, and they are not.
+    """
+    from provenance import Provenance as _Provenance
+    from world_ir import Entity as _Entity
+    from world_ir import EntityType as _EntityType
+    from world_ir import GeometryType as _GeometryType
+
+    owned = {g for e in world.entities.values() for g in e.geometry_ids} | {s.geometry_id for s in world.surfaces.values()}
+    for gid in sorted(g for g, o in world.geometries.items() if o.type == _GeometryType.POINTCLOUD and g not in owned):
+        world.entities[f"entity-{gid}"] = _Entity(
+            id=f"entity-{gid}", type=_EntityType.UNKNOWN,   # STRUCTURE would be drawn as a wall
+            name="Reconstructed point cloud", semantic_labels=["pointcloud"], geometry_ids=[gid],
+            provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
+        )
+
+
 def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
                      frame_rotation=None, judge: bool = False, unit_k: float = 1.0):
     """Stage 3.65 (P6-01): COLMAP dense MVS as a first-class stage.
@@ -2131,6 +2176,7 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
 
     # Parse fused.ply into ReconstructedPoint objects for cross-source fusion
     # Track IDs are prefixed with "dense_mvs:" to distinguish from sparse/depth points
+    fusion_note = ""
     try:
         from reconstruction.backend.dense_output import parse_fused_ply
         dense_points = parse_fused_ply(
@@ -2140,9 +2186,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         # Prefix track_ids to identify dense MVS points in fusion
         dense_points = _place_points(dense_points, scale_factor, frame_rotation, track_prefix="dense_mvs:")
         result.points.extend(dense_points)
-    except Exception:
-        # Parsing failure is logged but doesn't fail the stage - geometry is still ingested
-        pass
+    except Exception as exc:  # noqa: BLE001 -- the geometry is still ingested; the gap is logged and reported
+        logging.getLogger(__name__).warning("dense points not added to fusion", exc_info=True)
+        fusion_note = f"dense points not used in fusion: {type(exc).__name__}: {exc}"
 
     # The run's own facts (timings, filters, device) are recorded on the
     # geometry's observation so the dense claim stays auditable next to
@@ -2174,6 +2220,7 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         "artifact_sha256": geometry.data_hash,
         "geometry_id": geometry.id,
         "dense_points_added": len(dense_points) if 'dense_points' in locals() else 0,
+        "fusion_note": fusion_note,
         "judge": judged,
     }
 

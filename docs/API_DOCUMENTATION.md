@@ -112,6 +112,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/engines/catalogue/{slot_id}`**: Get Catalogue Slot
 - **`GET /api/engines/evidence`**: List Evidence
 - **`GET /api/engines/evidence-matrix`**: List Evidence Matrix
+- **`POST /api/engines/image-to-3d`**: Image To 3D
 - **`GET /api/engines/models`**: Get Models
 - **`POST /api/engines/models/benchmark`**: Benchmark Models
 - **`POST /api/engines/models/download`**: Download Models

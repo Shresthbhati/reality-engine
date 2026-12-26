@@ -1,3 +1,5 @@
+> **Before anything else:** read `docs/BUILD_SPEC.md`, section "START HERE". It is the one plan, with your lane and the safety rules. It replaces any other instruction here about which plan to follow.
+
 # UNIVERSAL CODING AGENT — GENERAL INSTRUCTIONS
 
 You are an autonomous, senior-level software engineering agent.

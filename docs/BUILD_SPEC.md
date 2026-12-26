@@ -1849,3 +1849,1674 @@ Industry uses (surveying, insurance, mining and the rest) get no cards: each is 
 | Geometry kernel (VS09) | Open CASCADE; own curve types only; commercial kernel | Open CASCADE, after licence review |
 | Hosting (VS23) | stay local-first; hosted workers | local-first until P6 |
 | Capture hardware (VS15) | phone only; phone with LiDAR; add drone | phone with LiDAR first |
+
+## 21. Master Engine & Adapter Blueprint (target architecture)
+
+This section is the master implementation specification for the modular Reality Engine ecosystem. It defines the target architecture in which every engine group independently manages its models, every model has its own adapter, and every group publishes standardized evidence and results to the global Reality Engine assembly line.
+
+Where this section and the earlier sections (0–20) disagree on target structure, this section states the target architecture and earlier sections state the committed December 1.0 scope. Implementation work proceeds against section 21 from P0 upward; sections 0–20 remain the release contract.
+
+---
+
+### PART 0 — Non-negotiable architectural rules
+
+#### 0.1 Engine hierarchy
+
+Every integration must follow:
+
+```text
+REALITY ENGINE
+    |
+    +-- GLOBAL ASSEMBLY LINE
+            |
+            +-- ENGINE GROUP
+                    |
+                    +-- GROUP ADAPTER
+                    |
+                    +-- GROUP PORT REGISTRY
+                            |
+                            +-- MODEL PORT 001
+                            |       |
+                            |       +-- MODEL ADAPTER
+                            |       +-- MODEL RUNTIME
+                            |       +-- MODEL CONFIGURATION
+                            |       +-- MODEL VALIDATION
+                            |
+                            +-- MODEL PORT 002
+                            |       |
+                            |       +-- MODEL ADAPTER
+                            |       +-- MODEL RUNTIME
+                            |       +-- MODEL CONFIGURATION
+                            |       +-- MODEL VALIDATION
+                            |
+                            +-- MODEL PORT N
+                    |
+                    +-- GROUP ORCHESTRATOR
+                    +-- GROUP EVIDENCE COMPARATOR
+                    +-- GROUP AMALGAMATION ENGINE
+                    +-- GROUP VALIDATOR
+                    +-- GROUP OUTPUT CONTRACT
+```
+
+#### 0.2 Adapter rules
+
+1. Every engine group has exactly one primary group adapter.
+2. Every independently integrated model has its own model adapter.
+3. Every model adapter connects through a typed group port.
+4. Every adapter has a unique ID and version.
+5. Adapters declare their input and output contracts.
+6. Adapters declare supported hardware backends.
+7. Adapters declare dependencies and model checkpoint requirements.
+8. Adapters expose their configurable parameters.
+9. Adapters report execution status, errors and resource consumption.
+10. Adapters preserve source provenance.
+11. Adapters must not silently replace another model.
+12. Adapters must not silently change model versions.
+13. Adapters must not silently alter precision, resolution or configuration.
+14. Adapters must not invent confidence scores.
+15. Adapters must not convert failed inference into apparently successful output.
+16. Adapters must support capability discovery.
+17. Adapters must support independent qualification and deactivation.
+18. Adapters may expose additional typed ports for preprocessing, postprocessing or specialized components.
+19. Adapter graphs must have cycle detection and bounded execution.
+20. A new model must be addable without rewriting the group orchestrator if it satisfies the existing group contract.
+
+#### 0.3 Evidence rules
+
+Every output must distinguish:
+
+- Observed evidence.
+- Direct measurements.
+- Reconstructed geometry.
+- Model predictions.
+- Semantic inference.
+- Generated geometry.
+- Unknown or unobserved regions.
+
+Never treat model agreement as ground truth.
+
+Never average incompatible outputs.
+
+Never destroy independent model hypotheses after fusion.
+
+Never claim metric accuracy without a suitable measurement reference.
+
+Never use visual plausibility as a substitute for geometric correctness.
+
+#### 0.4 Model lifecycle
+
+Every model must pass:
+
+```text
+DISCOVERED
+    |
+SOURCE_VERIFIED
+    |
+LICENSE_VERIFIED
+    |
+CHECKPOINT_VERIFIED
+    |
+INSTALLED
+    |
+DEPENDENCIES_VERIFIED
+    |
+LOAD_VERIFIED
+    |
+INFERENCE_VERIFIED
+    |
+OUTPUT_VALIDATED
+    |
+ADAPTER_IMPLEMENTED
+    |
+PIPELINE_INTEGRATED
+    |
+BENCHMARKED
+    |
+PRODUCTION_APPROVED
+```
+
+Each stage must have a recorded status, evidence and timestamp.
+
+A downloaded model is not an integrated model.
+
+An integrated model is not necessarily production-approved.
+
+---
+
+### PART 1 — Global project directory
+
+Create or map the following target structure under the repository root:
+
+```text
+reality-engine/
+|
++-- engine_registry/
++-- engine_contracts/
++-- adapter_system/
++-- port_system/
++-- hardware_intelligence/
++-- model_management/
++-- runtime_management/
++-- dependency_management/
++-- license_management/
++-- execution_orchestration/
++-- evidence_fabric/
++-- ensemble_intelligence/
++-- world_ir/
++-- world_assembly/
++-- world_store/
++-- geometry_services/
++-- measurement_services/
++-- coordinate_authority/
++-- validation/
++-- benchmarking/
++-- monitoring/
++-- security/
++-- configuration/
++-- datasets/
++-- engine_groups/
++-- assembly_line/
++-- integrations/
++-- tests/
++-- documentation/
+```
+
+The following sections specify what belongs in these directories.
+
+---
+
+### PART 2 — Engine registry
+
+Directory: `engine_registry/`
+
+| File | Responsibility |
+|---|---|
+| `__init__.py` | Registry package initialization. |
+| `registry_service.py` | Central registry API for engine and model registration, lookup and status. |
+| `engine_catalog.py` | Complete list of engine groups and their responsibilities. |
+| `model_catalog.py` | Individual record for every model and external engine. |
+| `adapter_catalog.py` | Records all group adapters and model adapters. |
+| `port_catalog.py` | Records group ports, model ports and connection contracts. |
+| `capability_catalog.py` | Records each model's supported tasks and output capabilities. |
+| `feature_catalog.py` | Records the specific features each model detects, estimates, reconstructs or measures. |
+| `parameter_catalog.py` | Records every verified model configuration and parameter. |
+| `input_catalog.py` | Defines accepted input formats and requirements. |
+| `output_catalog.py` | Defines output formats and semantic meaning. |
+| `dependency_catalog.py` | Records software and hardware dependencies. |
+| `checkpoint_catalog.py` | Records model weight files, variants, hashes and locations. |
+| `license_registry.py` | Records code and weight licenses separately. |
+| `model_version_registry.py` | Tracks upstream versions and installed versions. |
+| `compatibility_registry.py` | Records model, adapter, runtime and contract compatibility. |
+| `model_status_service.py` | Reports the actual lifecycle status of every model. |
+| `registry_migrations.py` | Versioned registry schema migrations. |
+| `registry_integrity.py` | Detects missing fields, duplicate IDs and inconsistent references. |
+| `registry_export.py` | Exports the complete engine inventory. |
+| `registry_import.py` | Imports verified engine and model manifests. |
+
+#### Registry data files
+
+```text
+engine_registry/manifests/
+    engine_groups.yaml
+    master_engine_inventory.yaml
+    master_model_inventory.yaml
+    adapter_inventory.yaml
+    port_inventory.yaml
+    capability_inventory.yaml
+    parameter_inventory.yaml
+    runtime_inventory.yaml
+    license_inventory.yaml
+    hardware_profiles.yaml
+```
+
+Every model record must include:
+
+```yaml
+model_id:
+model_name:
+group_id:
+upstream_repository:
+upstream_version:
+model_type:
+technical_discipline:
+capabilities:
+features_detected:
+features_reconstructed:
+features_measured:
+input_contract:
+output_contract:
+parameters:
+parameter_defaults:
+parameter_ranges:
+checkpoint_files:
+checkpoint_hashes:
+dependencies:
+supported_backends:
+minimum_hardware:
+recommended_hardware:
+license_code:
+license_weights:
+adapter_id:
+adapter_version:
+port_id:
+benchmark_metrics:
+known_limitations:
+failure_modes:
+lifecycle_status:
+production_approval:
+```
+
+Do not invent missing parameter values. Retrieve them from upstream configuration, source code, model documentation or controlled experiments.
+
+---
+
+### PART 3 — Engine contracts
+
+Directory: `engine_contracts/`
+
+| File | Responsibility |
+|---|---|
+| `base_engine.py` | Base interface for every engine group. |
+| `base_model.py` | Base interface for individual model integrations. |
+| `base_adapter.py` | Base adapter contract. |
+| `base_group_adapter.py` | Standardized group-to-assembly-line interface. |
+| `base_model_adapter.py` | Standardized model-to-group interface. |
+| `engine_input.py` | Standardized engine input structure. |
+| `engine_output.py` | Standardized engine output structure. |
+| `model_input.py` | Standardized model execution input. |
+| `model_output.py` | Standardized model execution output. |
+| `evidence_contract.py` | Evidence and provenance representation. |
+| `geometry_contract.py` | Common geometry representation references. |
+| `measurement_contract.py` | Measurement and unit conventions. |
+| `confidence_contract.py` | Confidence and uncertainty representation. |
+| `resource_contract.py` | Hardware and runtime resource declarations. |
+| `parameter_contract.py` | Typed parameter definitions and validation. |
+| `execution_contract.py` | Execution request, status and result contracts. |
+| `error_contract.py` | Standardized error and failure reporting. |
+| `version_contract.py` | Compatibility and schema version definitions. |
+| `capability_contract.py` | Machine-readable model capability declarations. |
+| `provenance_contract.py` | Source, version, configuration and execution provenance. |
+
+All contracts must be versioned.
+
+---
+
+### PART 4 — Adapter and port system
+
+Directories: `adapter_system/`, `port_system/`
+
+#### Adapter system files
+
+| File | Responsibility |
+|---|---|
+| `adapter_manager.py` | Central adapter lifecycle management. |
+| `adapter_loader.py` | Dynamically loads approved adapters. |
+| `adapter_discovery.py` | Discovers adapter packages and manifests. |
+| `adapter_validator.py` | Validates adapter structure and contracts. |
+| `adapter_factory.py` | Creates adapter instances from registered manifests. |
+| `adapter_versioning.py` | Handles adapter version compatibility. |
+| `adapter_dependency_resolver.py` | Resolves adapter dependencies. |
+| `adapter_health.py` | Monitors adapter availability and health. |
+| `adapter_registry_client.py` | Communicates with the central adapter registry. |
+| `adapter_sandbox.py` | Isolates untrusted or third-party adapter execution. |
+| `adapter_permissions.py` | Defines adapter capabilities and permissions. |
+| `adapter_signature.py` | Verifies package signatures and integrity. |
+| `adapter_migration.py` | Handles adapter contract upgrades. |
+| `adapter_deactivation.py` | Safely disables adapters. |
+| `adapter_rollback.py` | Restores previous approved adapter versions. |
+| `adapter_dependency_graph.py` | Builds and validates adapter dependency graphs. |
+| `adapter_execution.py` | Executes adapters under resource and time limits. |
+| `adapter_test_runner.py` | Runs adapter-specific qualification tests. |
+
+#### Port system files
+
+| File | Responsibility |
+|---|---|
+| `port_registry.py` | Registers all typed ports. |
+| `port_factory.py` | Creates port instances. |
+| `port_contracts.py` | Defines port input and output contracts. |
+| `port_connector.py` | Connects compatible adapters and ports. |
+| `port_validator.py` | Validates connection compatibility. |
+| `port_discovery.py` | Discovers available ports. |
+| `port_health.py` | Reports connection health. |
+| `port_permissions.py` | Controls permitted connections. |
+| `port_graph.py` | Represents the adapter connection graph. |
+| `port_cycle_detector.py` | Detects circular execution dependencies. |
+| `port_versioning.py` | Manages port schema versions. |
+| `port_data_router.py` | Routes typed data between connected components. |
+| `port_backpressure.py` | Prevents downstream overload. |
+| `port_observability.py` | Tracks connection performance and errors. |
+
+#### Mandatory adapter directory convention
+
+Every model must have an independent directory.
+
+Example:
+
+```text
+engine_groups/depth_intelligence/models/depth_anything_v2/
+
+    adapter.py
+    manifest.yaml
+    config.py
+    input_mapper.py
+    output_mapper.py
+    preprocessing.py
+    postprocessing.py
+    runtime.py
+    checkpoint.py
+    capabilities.py
+    parameters.py
+    resource_profile.yaml
+    license.yaml
+    validation.py
+    benchmarks.py
+    provenance.py
+    errors.py
+
+    tests/
+        test_adapter_contract.py
+        test_input_mapping.py
+        test_output_mapping.py
+        test_inference.py
+        test_parameter_validation.py
+        test_resource_profile.py
+        test_provenance.py
+        test_failure_handling.py
+```
+
+Not every upstream model requires every optional preprocessing or postprocessing file. Create files according to actual implementation needs and document why an optional component is absent.
+
+---
+
+### PART 5 — Hardware intelligence
+
+Directory: `hardware_intelligence/`
+
+This subsystem determines which models can be installed and executed on the current machine.
+
+| File | Responsibility |
+|---|---|
+| `hardware_scanner.py` | Complete hardware discovery. |
+| `cpu_profiler.py` | CPU model, architecture, core count, threads and instruction sets. |
+| `gpu_profiler.py` | GPU vendor, architecture, memory and compute capabilities. |
+| `memory_profiler.py` | RAM, available memory, swap and memory pressure. |
+| `vram_profiler.py` | GPU memory availability and usage. |
+| `storage_profiler.py` | Free disk space, storage type and performance. |
+| `network_profiler.py` | Network and download capability. |
+| `thermal_profiler.py` | Thermal throttling and sustained workload constraints where accessible. |
+| `power_profiler.py` | Power constraints where accessible. |
+| `runtime_detector.py` | Detects installed CUDA, ROCm, Metal, Vulkan and CPU runtimes. |
+| `driver_detector.py` | Detects GPU drivers and versions. |
+| `python_environment_detector.py` | Detects Python versions and environments. |
+| `framework_detector.py` | Detects PyTorch, TensorFlow and other required frameworks. |
+| `hardware_compatibility.py` | Evaluates model and runtime compatibility. |
+| `resource_estimator.py` | Predicts model resource consumption. |
+| `model_capacity_planner.py` | Determines which models can fit in the machine's resource budget. |
+| `concurrency_planner.py` | Determines safe simultaneous model execution. |
+| `memory_budget_manager.py` | Allocates and releases memory. |
+| `gpu_memory_manager.py` | Manages GPU allocations and model residency. |
+| `model_offload_manager.py` | Supports CPU/GPU offloading when genuinely supported. |
+| `workload_scheduler.py` | Schedules work according to hardware capability. |
+| `dynamic_batch_scheduler.py` | Adjusts batch sizes under resource constraints. |
+| `hardware_benchmark.py` | Runs controlled performance tests. |
+| `hardware_profile_store.py` | Persists hardware profiles. |
+| `hardware_report.py` | Produces a complete machine capability report. |
+
+#### Hardware qualification output
+
+The system must classify each model as:
+
+- Compatible and efficient.
+- Compatible but resource-constrained.
+- Compatible only with a supported alternative backend.
+- Compatible only with offloading or reduced batch sizes.
+- Incompatible with the current hardware.
+- Unknown pending a controlled test.
+
+It must never claim that a model is compatible simply because its checkpoint can be downloaded.
+
+---
+
+### PART 6 — Model installation and runtime
+
+Directories: `model_management/`, `runtime_management/`
+
+#### Model management files
+
+| File | Responsibility |
+|---|---|
+| `model_discovery.py` | Discovers registered and approved upstream models. |
+| `model_source_verifier.py` | Verifies official model source. |
+| `model_license_checker.py` | Checks code and weight licenses. |
+| `model_downloader.py` | Downloads approved checkpoints. |
+| `checkpoint_verifier.py` | Checks hashes, file size and integrity. |
+| `model_installer.py` | Installs models into managed locations. |
+| `model_uninstaller.py` | Removes models safely. |
+| `model_loader.py` | Loads models. |
+| `model_unloader.py` | Releases model resources. |
+| `model_cache.py` | Caches model assets and intermediate resources. |
+| `model_storage_manager.py` | Manages model disk usage. |
+| `model_environment.py` | Creates or selects compatible environments. |
+| `model_dependency_installer.py` | Installs approved dependencies. |
+| `model_dependency_checker.py` | Checks dependency versions and conflicts. |
+| `model_registry_sync.py` | Synchronizes model records. |
+| `model_update_manager.py` | Manages model updates. |
+| `model_rollback_manager.py` | Rolls back failed model updates. |
+| `model_smoke_test.py` | Executes basic inference checks. |
+| `model_qualification.py` | Executes full qualification workflow. |
+
+#### Runtime files
+
+| File | Responsibility |
+|---|---|
+| `runtime_manager.py` | Coordinates runtime execution. |
+| `pytorch_runtime.py` | PyTorch execution backend. |
+| `onnx_runtime.py` | ONNX Runtime backend where supported. |
+| `tensorrt_runtime.py` | TensorRT backend where supported. |
+| `openvino_runtime.py` | OpenVINO backend where supported. |
+| `cpu_runtime.py` | CPU execution backend. |
+| `cuda_runtime.py` | CUDA execution support. |
+| `rocm_runtime.py` | ROCm execution support. |
+| `metal_runtime.py` | Metal execution support where applicable. |
+| `runtime_compatibility.py` | Runtime/model compatibility checks. |
+| `runtime_isolation.py` | Environment and process isolation. |
+| `runtime_monitor.py` | Runtime performance and resource monitoring. |
+| `runtime_failure_manager.py` | Reports and handles runtime failures. |
+
+Do not create artificial support for a backend that the upstream model does not actually support.
+
+---
+
+### PART 7 — Group 01: Data acquisition and sensor ingestion
+
+Directory: `engine_groups/data_acquisition/`
+
+#### Group-level files
+
+```text
+data_acquisition/
+    group.py
+    group_adapter.py
+    ports.py
+    orchestrator.py
+    input_normalizer.py
+    acquisition_validator.py
+    sensor_synchronizer.py
+    metadata_extractor.py
+    quality_analyzer.py
+    provenance.py
+    output_mapper.py
+    manifest.yaml
+```
+
+#### Individual integrations
+
+**OpenCV** — `models/opencv/`
+
+Files: `adapter.py`, `manifest.yaml`, `config.py`, `image_reader.py`, `camera_calibration.py`, `feature_preparation.py`, `image_quality.py`, `tests/`.
+
+Responsibilities: image acquisition, image manipulation, calibration, feature preparation, image quality checks.
+
+Features: image dimensions, colour space, exposure-related statistics, blur indicators, image format, camera parameters.
+
+Parameters: decoding flags, colour conversion, resize interpolation, calibration pattern, camera matrix, distortion coefficients.
+
+**FFmpeg** — `models/ffmpeg/`
+
+Files: `adapter.py`, `manifest.yaml`, `config.py`, `video_decoder.py`, `frame_extractor.py`, `metadata_reader.py`, `timestamp_mapper.py`, `tests/`.
+
+Features: video decoding, frame extraction, timestamps, codec metadata, frame rates and resolution.
+
+Parameters: input codec, output format, frame rate, frame interval, pixel format, scaling and encoding settings.
+
+**GStreamer** — `models/gstreamer/`
+
+Files: `adapter.py`, `manifest.yaml`, `pipeline.py`, `source_reader.py`, `decoder.py`, `synchronizer.py`, `config.py`, `tests/`.
+
+Features: real-time media acquisition, stream decoding, pipeline synchronization and sensor stream ingestion.
+
+**OpenNI** — `models/openni/`
+
+Files: `adapter.py`, `manifest.yaml`, `device_manager.py`, `depth_reader.py`, `rgb_reader.py`, `synchronizer.py`, `tests/`.
+
+Features: supported depth cameras, RGB streams, depth streams and device information.
+
+**Intel RealSense SDK** — `models/realsense_sdk/`
+
+Files: `adapter.py`, `manifest.yaml`, `device_manager.py`, `depth_capture.py`, `rgb_capture.py`, `imu_capture.py`, `calibration_reader.py`, `stream_synchronizer.py`, `tests/`.
+
+Features: RGB, depth, supported IMU streams, intrinsics, extrinsics and device calibration.
+
+**Azure Kinect SDK** — `models/azure_kinect/`
+
+Files: `adapter.py`, `manifest.yaml`, `device_manager.py`, `rgb_capture.py`, `depth_capture.py`, `imu_capture.py`, `calibration_reader.py`, `tests/`.
+
+Historical/availability caveat: verify current SDK and device availability. Do not assume active vendor support.
+
+**ROS 2** — `models/ros2/`
+
+Files: `adapter.py`, `manifest.yaml`, `topic_reader.py`, `message_mapper.py`, `tf_reader.py`, `sensor_synchronizer.py`, `bag_reader.py`, `tests/`.
+
+Features: camera, LiDAR, IMU, GNSS and other supported robotics sensor messages; timestamps; coordinate transforms.
+
+**NVIDIA VPI** — `models/nvidia_vpi/`
+
+Files: `adapter.py`, `manifest.yaml`, `backend_detector.py`, `image_processing.py`, `stereo_processing.py`, `tests/`.
+
+Features: supported computer vision acceleration and image-processing operations.
+
+**Kornia** — `models/kornia/`
+
+Files: `adapter.py`, `manifest.yaml`, `augmentation.py`, `geometry_ops.py`, `image_transforms.py`, `tests/`.
+
+Features: differentiable computer vision operations and transformations.
+
+---
+
+### PART 8 — Group 02: Image quality and input inspection
+
+Directory: `engine_groups/input_inspection/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `quality_fusion.py`, `quality_report.py`, `manifest.yaml`.
+
+| Model | Adapter directory | Primary checks |
+|---|---|---|
+| OpenCV quality tools | `models/opencv_quality/` | Blur, exposure, contrast, noise, resolution, colour distribution |
+| BRISQUE | `models/brisque/` | Blind image quality estimation |
+| NIQE | `models/niqe/` | Natural image statistics and perceptual quality |
+| MUSIQ | `models/musiq/` | Multi-scale image quality assessment |
+| MANIQA | `models/maniqa/` | Perceptual image quality |
+| NIMA | `models/nima/` | Predicted image aesthetic/quality distribution |
+
+Each directory must contain `adapter.py`, `manifest.yaml`, `config.py`, `input_mapper.py`, `output_mapper.py`, `parameters.py`, `validation.py` and tests.
+
+Record model-specific inputs, trained weights, resolution restrictions, score ranges, preprocessing, inference settings and evaluation datasets.
+
+Do not treat aesthetic quality as geometric suitability.
+
+---
+
+### PART 9 — Group 03: Camera calibration and coordinate systems
+
+Directory: `engine_groups/calibration/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `calibration_fusion.py`, `coordinate_mapper.py`, `manifest.yaml`.
+
+| Integration | Adapter directory |
+|---|---|
+| OpenCV calibration | `models/opencv_calibration/` |
+| COLMAP calibration | `models/colmap_calibration/` |
+| GTSAM | `models/gtsam/` |
+| Ceres Solver | `models/ceres/` |
+| PROJ | `models/proj/` |
+| GeographicLib | `models/geographiclib/` |
+| RTKLIB | `models/rtklib/` |
+
+OpenCV calibration files: `adapter.py`, `manifest.yaml`, `camera_model.py`, `intrinsic_calibration.py`, `extrinsic_calibration.py`, `distortion_model.py`, `config.py`, `tests/`.
+
+Checks: focal length, principal point, radial distortion, tangential distortion, reprojection error, calibration stability.
+
+Parameters: calibration target dimensions, image size, distortion model, flags, termination criteria.
+
+PROJ checks: CRS compatibility, datum, projection, units and transformation validity.
+
+---
+
+### PART 10 — Group 04: Feature extraction and correspondence
+
+Directory: `engine_groups/feature_matching/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `feature_fusion.py`, `match_consistency.py`, `match_visualizer.py`, `manifest.yaml`.
+
+| Model | Adapter directory |
+|---|---|
+| SuperPoint | `models/superpoint/` |
+| SuperGlue | `models/superglue/` |
+| LightGlue | `models/lightglue/` |
+| LoFTR | `models/loftr/` |
+| ASpanFormer | `models/aspanformer/` |
+| RoMa | `models/roma/` |
+| DKM | `models/dkm/` |
+| DISK | `models/disk/` |
+| ALIKED | `models/aliked/` |
+| XFeat | `models/xfeat/` |
+| EfficientLoFTR | `models/efficientloftr/` |
+| RAFT | `models/raft/` |
+| RAFT-Stereo | `models/raft_stereo/` |
+| CREStereo | `models/crestereo/` |
+| IGEV-Stereo | `models/igev_stereo/` |
+| UniMatch | `models/unimatch/` |
+| SEA-RAFT | `models/sea_raft/` |
+| FlowFormer | `models/flowformer/` |
+
+Every adapter directory:
+
+```text
+adapter.py
+manifest.yaml
+config.py
+parameters.py
+preprocessing.py
+runtime.py
+input_mapper.py
+output_mapper.py
+validation.py
+benchmarks.py
+tests/
+```
+
+Record where applicable: number of detected keypoints, keypoint coordinates and scores, descriptor dimensionality, candidate/accepted matches, match confidence/ratio, reprojection error, inlier ratio, epipolar residual, spatial distribution, runtime and memory. For optical flow and stereo additionally: flow vector dimensions, disparity, occlusion masks, EPE, bad-pixel rate, endpoint error, valid-pixel coverage.
+
+Only use metrics applicable to the model and task.
+
+---
+
+### PART 11 — Group 05: Camera estimation, SfM and photogrammetry
+
+Directory: `engine_groups/photogrammetry/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `camera_estimation.py`, `track_builder.py`, `triangulation.py`, `bundle_adjustment.py`, `reconstruction_comparator.py`, `reconstruction_amalgamation.py`, `manifest.yaml`.
+
+| Engine | Adapter directory |
+|---|---|
+| COLMAP | `models/colmap/` |
+| GLOMAP | `models/glomap/` |
+| OpenMVG | `models/openmvg/` |
+| OpenMVS | `models/openmvs/` |
+| AliceVision | `models/alicevision/` |
+| Meshroom | `models/meshroom/` |
+| MicMac | `models/micmac/` |
+| OpenDroneMap | `models/opendronemap/` |
+| RealityCapture | `models/realitycapture/` |
+| RealityScan | `models/realityscan/` |
+| Agisoft Metashape | `models/metashape/` |
+| 3DF Zephyr | `models/3df_zephyr/` |
+
+Learned reconstruction models:
+
+| Model | Adapter directory |
+|---|---|
+| VGGT | `models/vggt/` |
+| DUSt3R | `models/dust3r/` |
+| MASt3R | `models/mast3r/` |
+| MapAnything | `models/mapanything/` |
+| Pi3 | `models/pi3/` |
+| GLUEMAP | `models/gluemap/` |
+
+Each integration: `adapter.py`, `manifest.yaml`, `config.py`, `parameters.py`, `input_mapper.py`, `output_mapper.py`, `runtime.py`, `checkpoint.py`, `resource_profile.yaml`, `license.yaml`, `validation.py`, `benchmarks.py`, `provenance.py`, `tests/`.
+
+Photogrammetry checks: camera intrinsics/extrinsics, pose residual, registered/unregistered image count, feature tracks, track length, triangulation angle, reprojection error, sparse point density/distribution, bundle adjustment convergence, camera pose consistency, reconstruction scale/coordinate alignment, dense completeness, surface coverage, geometric consistency, texture completeness.
+
+Do not combine independent reconstructions until coordinate alignment and scale compatibility have been assessed.
+
+---
+
+### PART 12 — Group 06: Depth estimation and stereo reconstruction
+
+Directory: `engine_groups/depth_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `depth_normalizer.py`, `depth_scale_resolver.py`, `depth_alignment.py`, `depth_uncertainty.py`, `depth_comparator.py`, `depth_amalgamation.py`, `depth_validation.py`, `manifest.yaml`.
+
+| Model | Adapter directory |
+|---|---|
+| Depth Anything V2 | `models/depth_anything_v2/` |
+| Depth Anything 3 | `models/depth_anything_v3/` |
+| Metric3D V2 | `models/metric3d_v2/` |
+| Depth Pro | `models/depth_pro/` |
+| MoGe | `models/moge/` |
+| MoGe-2 | `models/moge2/` |
+| PatchFusion | `models/patchfusion/` |
+| Marigold | `models/marigold/` |
+| GeoWizard | `models/geowizard/` |
+| ZoeDepth | `models/zoedepth/` |
+| UniDepth V2 | `models/unidepth_v2/` |
+| UniK3D | `models/unik3d/` |
+| Video Depth Anything | `models/video_depth_anything/` |
+| DepthCrafter | `models/depthcrafter/` |
+| Lotus | `models/lotus/` |
+
+Each model: `adapter.py`, `manifest.yaml`, `config.py`, `parameters.py`, `preprocessing.py`, `runtime.py`, `input_mapper.py`, `output_mapper.py`, `checkpoint.py`, `validation.py`, `benchmarks.py`, `tests/`.
+
+Record: relative/metric depth, depth scale/range, discontinuities, invalid pixels, edge alignment, occlusion/thin/structure/reflective/transparent/low-light handling, temporal stability, spatial consistency, input/output resolution, encoder/backbone, precision, batch size, normalization, inference settings.
+
+Evaluation metrics: AbsRel, SqRel, RMSE, RMSE log, δ1/δ2/δ3, SILog, edge-aware depth error, scale-invariant evaluation. Separate metric-depth from relative-depth evaluation.
+
+---
+
+### PART 13 — Group 07: SLAM, visual odometry and mapping
+
+Directory: `engine_groups/slam/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `trajectory_fusion.py`, `pose_graph_manager.py`, `loop_closure_validator.py`, `map_merger.py`, `manifest.yaml`.
+
+| System | Adapter directory |
+|---|---|
+| ORB-SLAM3 | `models/orb_slam3/` |
+| RTAB-Map | `models/rtabmap/` |
+| Kimera | `models/kimera/` |
+| OpenVINS | `models/openvins/` |
+| VINS-Fusion | `models/vins_fusion/` |
+| SVO Pro | `models/svo_pro/` |
+| DSO | `models/dso/` |
+| LSD-SLAM | `models/lsd_slam/` |
+| DROID-SLAM | `models/droid_slam/` |
+| DPVO | `models/dpvo/` |
+| TartanVO | `models/tartanvo/` |
+| NICE-SLAM | `models/nice_slam/` |
+| ESLAM | `models/eslam/` |
+| SplaTAM | `models/splatam/` |
+| MonoGS | `models/monogs/` |
+| Photo-SLAM | `models/photo_slam/` |
+| GS-SLAM | `models/gs_slam/` |
+| Gaussian-SLAM | `models/gaussian_slam/` |
+
+Each gets its own adapter, configuration, runtime, input/output mapping, resource profile, tests and validation.
+
+Parameters/checks: camera trajectory, translation/rotation error, ATE/RPE, loop closure candidates/precision, relocalization success, map consistency, tracking loss/recovery, drift, scale consistency, IMU bias, pose covariance, map completeness, runtime and memory.
+
+---
+
+### PART 14 — Group 08: LiDAR and point-cloud processing
+
+Directory: `engine_groups/point_cloud_processing/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `cloud_normalizer.py`, `registration.py`, `cloud_comparator.py`, `cloud_fusion.py`, `manifest.yaml`.
+
+| Engine | Adapter directory |
+|---|---|
+| Open3D | `models/open3d/` |
+| PCL | `models/pcl/` |
+| PDAL | `models/pdal/` |
+| FAST-LIO2 | `models/fast_lio2/` |
+| LIO-SAM | `models/lio_sam/` |
+| KISS-ICP | `models/kiss_icp/` |
+| CT-ICP | `models/ct_icp/` |
+| hdl_graph_slam | `models/hdl_graph_slam/` |
+| LeGO-LOAM | `models/lego_loam/` |
+| TEASER++ | `models/teaserpp/` |
+| FGR | `models/fgr/` |
+| ICP | `models/icp/` |
+| GICP | `models/gicp/` |
+| Colored ICP | `models/colored_icp/` |
+| NDT | `models/ndt/` |
+| Super4PCS | `models/super4pcs/` |
+| SHOT | `models/shot/` |
+| FPFH | `models/fpfh/` |
+
+Checks: point count, spatial density, point spacing, outliers, normals, curvature, surface coverage, registration residual, overlap, correspondence count, inlier ratio, transformation stability, geometric completeness, colour consistency, sensor origin, coordinate frame, noise distribution.
+
+Each registration implementation exposes its actual supported settings (correspondence distance, voxel size, normal radius, feature radius, convergence thresholds, iteration limits, robust estimation parameters). Do not impose a single artificial parameter schema on algorithms with fundamentally different settings.
+
+---
+
+### PART 15 — Group 09: Image-to-3D and generative reconstruction
+
+Directory: `engine_groups/image_to_3d/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `geometry_normalizer.py`, `generation_comparator.py`, `generation_validator.py`, `manifest.yaml`.
+
+| Model | Adapter directory |
+|---|---|
+| TripoSR | `models/triposr/` |
+| InstantMesh | `models/instantmesh/` |
+| Stable Fast 3D | `models/stable_fast_3d/` |
+| TRELLIS | `models/trellis/` |
+| TRELLIS.2 | `models/trellis2/` |
+| Hunyuan3D-2 | `models/hunyuan3d_2/` |
+| Hunyuan3D-2.1 | `models/hunyuan3d_2_1/` |
+| Hunyuan3D-2mv | `models/hunyuan3d_2mv/` |
+| Hunyuan3D-Omni | `models/hunyuan3d_omni/` |
+| SAM 3D Objects | `models/sam3d_objects/` |
+| PartCrafter | `models/partcrafter/` |
+| PartPacker | `models/partpacker/` |
+| SPAR3D | `models/spar3d/` |
+| TripoSG | `models/triposg/` |
+| Step1X-3D | `models/step1x_3d/` |
+| Hi3DGen | `models/hi3dgen/` |
+| Direct3D | `models/direct3d/` |
+| FLiTo | `models/flito/` |
+| SHARP | `models/sharp/` |
+| IDOL | `models/idol/` |
+
+Every model must have its own dedicated adapter and independent validation.
+
+Output checks: watertightness, non-manifold edges, self-intersections, mesh component count, vertex/face count, surface continuity, normal consistency, texture quality, geometric plausibility, scale uncertainty, missing back-side/unobserved geometry, part decomposition, output topology.
+
+Generated geometry must be explicitly labelled as generated or inferred, not measured.
+
+---
+
+### PART 16 — Group 10: Object detection and semantic segmentation
+
+Directory: `engine_groups/semantic_perception/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `semantic_normalizer.py`, `mask_fusion.py`, `detection_fusion.py`, `manifest.yaml`.
+
+| Model | Adapter directory |
+|---|---|
+| SAM 2 | `models/sam2/` |
+| SAM 3 | `models/sam3/` |
+| Grounding DINO | `models/grounding_dino/` |
+| Grounded-SAM | `models/grounded_sam/` |
+| Florence-2 | `models/florence2/` |
+| OWL-ViT | `models/owl_vit/` |
+| YOLO-World | `models/yolo_world/` |
+| DINOv2 | `models/dinov2/` |
+| SigLIP 2 | `models/siglip2/` |
+| CLIP | `models/clip/` |
+| Detic | `models/detic/` |
+| Mask2Former | `models/mask2former/` |
+| OneFormer | `models/oneformer/` |
+| MaskDINO | `models/maskdino/` |
+| SceneGraphFusion | `models/scenegraphfusion/` |
+| ConceptGraphs | `models/conceptgraphs/` |
+
+Features/checks: object categories, bounding boxes, instance/semantic/panoptic masks, text-conditioned detection, object/mask confidence, boundary accuracy, class consistency, occlusion/overlap, object identity across views, segmentation completeness, false positives/negatives.
+
+Record each model's actual prompt type, text encoder, threshold, NMS threshold, mask threshold, image resolution, maximum detections, segmentation mode and inference settings. Do not assume all models share parameter names/semantics.
+
+---
+
+### PART 17 — Group 11: Point-cloud intelligence and 3D understanding
+
+Directory: `engine_groups/point_cloud_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `semantic_fusion.py`, `instance_fusion.py`, `manifest.yaml`.
+
+| Model | Adapter directory |
+|---|---|
+| Point Transformer V2 | `models/point_transformer_v2/` |
+| Point Transformer V3 | `models/point_transformer_v3/` |
+| Pointcept | `models/pointcept/` |
+| Concerto | `models/concerto/` |
+| Sonata | `models/sonata/` |
+| Utonia | `models/utonia/` |
+| Minkowski Engine | `models/minkowski_engine/` |
+| SPVCNN | `models/spvcnn/` |
+| PointGroup | `models/pointgroup/` |
+| SoftGroup | `models/softgroup/` |
+| Mask3D | `models/mask3d/` |
+| OpenScene | `models/openscene/` |
+| OpenMask3D | `models/openmask3d/` |
+| SegmentAnything3D | `models/segment_anything_3d/` |
+| OneFormer3D | `models/oneformer3d/` |
+| SSTNet | `models/sstnet/` |
+| 3D-MPA | `models/3d_mpa/` |
+
+Checks: point-wise semantic classification, instance segmentation, class confidence, object boundaries, point density, instance completeness, semantic consistency across views, class imbalance, spatial context, geometric consistency, unknown object detection.
+
+---
+
+### PART 18 — Group 12: Geometry registration and alignment
+
+Directory: `engine_groups/geometry_registration/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `transform_manager.py`, `registration_fusion.py`, `alignment_validator.py`, `manifest.yaml`.
+
+Integrations: ICP, GICP, NDT, TEASER++, FGR, Super4PCS, Open3D registration, PCL registration, Ceres registration, GTSAM registration.
+
+Checks: rigid transform, rotation, translation, scale compatibility, correspondence quality, registration residual, inlier ratio, overlap, transform determinant, orthogonality, pose graph consistency, covariance, alignment uncertainty.
+
+Keep rigid, similarity and non-rigid transformations separate.
+
+---
+
+### PART 19 — Group 13: Surface reconstruction and mesh processing
+
+Directory: `engine_groups/surface_reconstruction/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `surface_comparator.py`, `mesh_repair.py`, `mesh_validation.py`, `manifest.yaml`.
+
+| Technology | Adapter directory |
+|---|---|
+| Open3D surface tools | `models/open3d_surface/` |
+| PCL surface tools | `models/pcl_surface/` |
+| CGAL | `models/cgal/` |
+| Poisson reconstruction | `models/poisson/` |
+| Ball Pivoting | `models/ball_pivoting/` |
+| Marching Cubes | `models/marching_cubes/` |
+| TSDF | `models/tsdf/` |
+| Instant Meshes | `models/instant_meshes/` |
+| OpenSubdiv | `models/opensubdiv/` |
+| MeshFix | `models/meshfix/` |
+| PyMeshLab | `models/pymeshlab/` |
+| Trimesh | `models/trimesh/` |
+| Manifold | `models/manifold/` |
+| libigl | `models/libigl/` |
+| Gmsh | `models/gmsh/` |
+| SALOME | `models/salome/` |
+
+Checks: watertightness, manifoldness, boundary/non-manifold edges, self-intersection, degenerate faces, normal consistency, triangle quality, surface deviation, mesh density, curvature, topological genus, volume/surface area, geometric deviation from source point cloud.
+
+---
+
+### PART 20 — Group 14: Neural rendering and Gaussian splatting
+
+Directory: `engine_groups/neural_rendering/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `render_comparator.py`, `scene_normalizer.py`, `manifest.yaml`.
+
+| Technology | Adapter directory |
+|---|---|
+| 3D Gaussian Splatting | `models/3dgs/` |
+| gsplat | `models/gsplat/` |
+| Nerfstudio | `models/nerfstudio/` |
+| Instant-NGP | `models/instant_ngp/` |
+| Mip-NeRF 360 | `models/mipnerf360/` |
+| Zip-NeRF | `models/zipnerf/` |
+| SuGaR | `models/sugar/` |
+| 2D Gaussian Splatting | `models/2dgs/` |
+| Scaffold-GS | `models/scaffold_gs/` |
+| Octree-GS | `models/octree_gs/` |
+| Hierarchical 3DGS | `models/hierarchical_3dgs/` |
+| NeRF | `models/nerf/` |
+| Neural SDF | `models/neural_sdf/` |
+| Neural surface reconstruction | `models/neural_surfaces/` |
+
+Checks: novel-view synthesis, PSNR, SSIM, LPIPS, view coverage, geometric consistency, camera pose consistency, splat count/opacity/scale/anisotropy, rendering latency, memory, visual artifacts, floaters, surface completeness.
+
+Rendering metrics must not be presented as direct geometric accuracy metrics.
+
+---
+
+### PART 21 — Group 15: GIS, geospatial and earth-scale intelligence
+
+Directory: `engine_groups/geospatial/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `crs_resolver.py`, `geospatial_validator.py`, `spatial_join.py`, `manifest.yaml`.
+
+| Engine | Adapter directory |
+|---|---|
+| GDAL | `models/gdal/` |
+| PROJ | `models/proj/` |
+| PDAL | `models/pdal/` |
+| PostGIS | `models/postgis/` |
+| pgRouting | `models/pgrouting/` |
+| GRASS GIS | `models/grass_gis/` |
+| WhiteboxTools | `models/whitebox_tools/` |
+| SAGA GIS | `models/saga_gis/` |
+| QGIS | `models/qgis/` |
+| CesiumJS | `models/cesiumjs/` |
+| Cesium ion | `models/cesium_ion/` |
+| 3D Tiles | `models/3d_tiles/` |
+| deck.gl | `models/deck_gl/` |
+| MapLibre GL | `models/maplibre/` |
+| OpenLayers | `models/openlayers/` |
+| TerriaJS | `models/terriajs/` |
+| OpenStreetMap | `models/osm/` |
+| CityJSON | `models/cityjson/` |
+| CityGML | `models/citygml/` |
+
+Features/checks: CRS, horizontal/vertical datum, coordinate epoch, projection, units, geodetic transformation, building footprints, road networks, land-use, terrain, DEM/DSM/DTM, spatial intersections, topological consistency, network connectivity, spatial completeness, georeferencing error.
+
+---
+
+### PART 22 — Group 16: Architectural geometry and CAD/BIM
+
+Directory: `engine_groups/architectural_geometry/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `architectural_decomposer.py`, `building_assembler.py`, `room_decomposer.py`, `component_relationships.py`, `bim_mapper.py`, `cad_mapper.py`, `geometry_validator.py`, `manifest.yaml`.
+
+| Engine/format | Adapter directory |
+|---|---|
+| Open CASCADE | `models/opencascade/` |
+| CGAL | `models/cgal_architecture/` |
+| FreeCAD | `models/freecad/` |
+| IfcOpenShell | `models/ifcopenshell/` |
+| Blender | `models/blender/` |
+| Geometry Nodes | `models/blender_geometry_nodes/` |
+| Blender Python API | `models/blender_python/` |
+| CadQuery | `models/cadquery/` |
+| build123d | `models/build123d/` |
+| Manifold | `models/manifold_architecture/` |
+| libigl | `models/libigl_architecture/` |
+| Instant Meshes | `models/instant_meshes_architecture/` |
+| OpenSubdiv | `models/opensubdiv_architecture/` |
+| Gmsh | `models/gmsh_architecture/` |
+| SALOME | `models/salome_architecture/` |
+| IfcConvert | `models/ifcconvert/` |
+| OpenUSD | `models/openusd/` |
+| NURBS | `models/nurbs/` |
+| B-rep | `models/brep/` |
+| CSG | `models/csg/` |
+
+Commercial benchmarks (capability/interoperability record only, no assumed runtime adapter): Autodesk Revit, Autodesk ReCap Pro, Bentley iTwin, Rhino, Grasshopper, 3ds Max, SketchUp.
+
+Architectural features: building envelope, walls, floors, ceilings, roofs, foundations, columns, beams, slabs, doors, windows, openings, stairs, railings, balconies, facades, rooms, corridors, sections, building levels, structural relationships, spatial containment, component identity, parametric geometry, B-rep/curve/surface continuity.
+
+---
+
+### PART 23 — Group 17: Scene graph and world semantics
+
+Directory: `engine_groups/world_semantics/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `entity_resolver.py`, `relationship_resolver.py`, `scene_graph_builder.py`, `semantic_validator.py`, `manifest.yaml`.
+
+| Technology | Adapter directory |
+|---|---|
+| SceneGraphFusion | `models/scenegraphfusion_semantic/` |
+| ConceptGraphs | `models/conceptgraphs_semantic/` |
+| OpenScene | `models/openscene_semantic/` |
+| OpenMask3D | `models/openmask3d_semantic/` |
+| DINOv2 | `models/dinov2_semantic/` |
+| SigLIP 2 | `models/siglip2_semantic/` |
+| CLIP | `models/clip_semantic/` |
+| Grounding DINO | `models/grounding_dino_semantic/` |
+
+World features: entity identity/classification, object-to-part relationships, room/building containment, street connectivity, neighbourhood relationships, spatial adjacency, functional connections, occlusion, attachment, support, intersection, shared boundaries, semantic uncertainty.
+
+The world is a graph with multiple relationship types, not only a strict hierarchy.
+
+---
+
+### PART 24 — Group 18: Evidence fusion, confidence and uncertainty
+
+Directory: `engine_groups/evidence_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `evidence_normalizer.py`, `evidence_aligner.py`, `evidence_comparator.py`, `confidence_estimator.py`, `uncertainty_estimator.py`, `correlation_analyzer.py`, `conflict_detector.py`, `hypothesis_manager.py`, `evidence_fusion.py`, `provenance_manager.py`, `manifest.yaml`.
+
+| Method/library | Adapter directory |
+|---|---|
+| Bayesian inference | `models/bayesian_inference/` |
+| Factor graphs | `models/factor_graphs/` |
+| Ceres Solver | `models/ceres_evidence/` |
+| GTSAM | `models/gtsam_evidence/` |
+| g2o | `models/g2o/` |
+| SciPy optimization | `models/scipy_optimization/` |
+| CasADi | `models/casadi/` |
+
+Checks: evidence independence/correlation, measurement/model/calibration/transformation uncertainty, confidence calibration, hypothesis disagreement, spatial conflict, evidence coverage, source reliability, ground-truth availability, fusion residual/stability.
+
+Do not treat correlated model predictions as independent votes.
+
+---
+
+### PART 25 — Group 19: World fusion and WorldIR
+
+Directory: `engine_groups/world_fusion/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `world_hypothesis_manager.py`, `world_component_resolver.py`, `world_geometry_fusion.py`, `world_semantic_fusion.py`, `world_relationship_fusion.py`, `world_consistency.py`, `world_ir_compiler.py`, `manifest.yaml`.
+
+WorldIR directory: `world_ir/`
+
+| File | Responsibility |
+|---|---|
+| `world_schema.py` | Core world schema. |
+| `world_entity.py` | Persistent world entities. |
+| `world_geometry.py` | Geometry references and representations. |
+| `world_semantics.py` | Semantic classifications. |
+| `world_relationships.py` | Typed entity relationships. |
+| `world_observation.py` | Observation records. |
+| `world_measurement.py` | Measurements and measurement provenance. |
+| `world_hypothesis.py` | Alternative reconstruction hypotheses. |
+| `world_uncertainty.py` | Uncertainty records. |
+| `world_provenance.py` | Lineage and evidence references. |
+| `world_temporal.py` | Time and state representation. |
+| `world_coordinate_system.py` | Coordinate reference and transformations. |
+| `world_sensor.py` | Sensor definitions. |
+| `world_material.py` | Material representation. |
+| `world_lighting.py` | Lighting representation. |
+| `world_water.py` | Water entities and properties. |
+| `world_architecture.py` | Architectural elements. |
+| `world_terrain.py` | Terrain and landform representation. |
+| `world_infrastructure.py` | Infrastructure entities. |
+| `world_dynamic.py` | Dynamic and deformable geometry. |
+| `world_simulation.py` | Future simulation records and results. |
+| `world_validation.py` | Validation and quality records. |
+| `world_serializer.py` | Serialization. |
+| `world_deserializer.py` | Deserialization. |
+| `world_schema_validator.py` | Schema validation. |
+| `world_versioning.py` | Schema and world versioning. |
+
+WorldIR must preserve: point clouds, meshes, Gaussian splats, NeRF/radiance fields, SDFs, occupancy fields, voxels, TSDF, NURBS, B-rep solids, parametric CAD, BIM, GIS rasters, terrain, curves, networks, volumetric geometry, temporal/deformable geometry.
+
+Every conversion must document information loss.
+
+---
+
+### PART 26 — Group 20: Geometry and semantic validation
+
+Directory: `engine_groups/world_validation/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `geometry_validator.py`, `semantic_validator.py`, `measurement_validator.py`, `topology_validator.py`, `completeness_validator.py`, `manifest.yaml`.
+
+| Tool | Adapter directory |
+|---|---|
+| CloudCompare | `models/cloudcompare/` |
+| MeshLab | `models/meshlab/` |
+| Open3D validation | `models/open3d_validation/` |
+| CGAL validation | `models/cgal_validation/` |
+| Trimesh validation | `models/trimesh_validation/` |
+| PyMeshLab validation | `models/pymeshlab_validation/` |
+| MeshFix validation | `models/meshfix_validation/` |
+| Manifold validation | `models/manifold_validation/` |
+
+Checks: geometric deviation, Hausdorff/Chamfer distance, surface coverage, point-to-surface distance, normal deviation, topological validity, watertightness, manifoldness, semantic consistency, component completeness, spatial relationship validity, measurement accuracy, independent ground-truth comparison.
+
+---
+
+### PART 27 — Group 21: Material intelligence
+
+Directory: `engine_groups/material_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `material_classifier.py`, `material_decomposer.py`, `material_parameter_estimator.py`, `texture_reconstructor.py`, `material_fusion.py`, `material_uncertainty.py`, `material_validator.py`, `manifest.yaml`.
+
+| Technology | Adapter directory |
+|---|---|
+| MaterialX | `models/materialx/` |
+| OpenPBR | `models/openpbr/` |
+| Blender shader system | `models/blender_shaders/` |
+| Mitsuba 3 | `models/mitsuba_material/` |
+| PBRT | `models/pbrt_material/` |
+| OpenImageIO | `models/openimageio/` |
+| OpenEXR | `models/openexr/` |
+| OpenColorIO | `models/opencolorio/` |
+
+Material properties: base colour/albedo, metallic, roughness, normal, height/displacement, opacity, transmission, IOR, subsurface scattering, clearcoat, sheen, anisotropy, thickness, emission, texture scale/orientation, surface variation, material boundaries.
+
+Validation: multi-view consistency, texture reprojection, colour consistency, roughness/specular plausibility, material classification accuracy, parameter uncertainty, lighting/material ambiguity.
+
+A photograph does not uniquely determine every physical material property. Preserve ambiguity.
+
+---
+
+### PART 28 — Group 22: Lighting and photometric intelligence
+
+Directory: `engine_groups/lighting_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `light_source_estimator.py`, `illumination_reconstruction.py`, `shadow_reasoner.py`, `indirect_light_estimator.py`, `reflection_reasoner.py`, `environment_lighting.py`, `inverse_renderer.py`, `lighting_consistency.py`, `lighting_validator.py`, `manifest.yaml`.
+
+| Technology | Adapter directory |
+|---|---|
+| Blender Cycles | `models/blender_cycles/` |
+| Blender Eevee | `models/blender_eevee/` |
+| Mitsuba 3 | `models/mitsuba3/` |
+| PBRT | `models/pbrt/` |
+| NVIDIA OptiX | `models/optix/` |
+| Filament | `models/filament/` |
+| Three.js | `models/threejs_renderer/` |
+| WebGPU | `models/webgpu_renderer/` |
+| OpenEXR | `models/openexr_lighting/` |
+| OpenImageIO | `models/openimageio_lighting/` |
+| OpenColorIO | `models/opencolorio_lighting/` |
+| MaterialX | `models/materialx_lighting/` |
+
+Checks: light-source position/type/intensity/colour, direct/indirect illumination, shadow boundaries/softness, reflection consistency, environment lighting, HDR range, global illumination, specular response, diffuse interreflection, caustics, volumetric effects, colour management, rendering convergence.
+
+Maintain separate representations for captured appearance, reconstructed illumination and editable relighting.
+
+---
+
+### PART 29 — Group 23: Water intelligence and water simulation
+
+Directory: `engine_groups/water_intelligence/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `water_detector.py`, `water_segmenter.py`, `water_boundary.py`, `water_surface.py`, `water_depth.py`, `water_volume.py`, `water_level.py`, `water_body_identity.py`, `water_terrain_interaction.py`, `water_appearance.py`, `water_rendering.py`, `water_wave_system.py`, `water_simulation.py`, `water_uncertainty.py`, `water_validator.py`, `manifest.yaml`.
+
+| Engine | Adapter directory |
+|---|---|
+| Mantaflow | `models/mantaflow/` |
+| NVIDIA Warp | `models/nvidia_warp/` |
+| Taichi | `models/taichi/` |
+| DualSPHysics | `models/dualsphysics/` |
+| SPlisHSPlasH | `models/splishsplash/` |
+| Project Chrono | `models/project_chrono_water/` |
+| OpenFOAM | `models/openfoam_water/` |
+| Houdini FLIP | `models/houdini_flip/` |
+
+Houdini FLIP is a commercial benchmark/licensed integration, not an assumed freely distributable dependency.
+
+Water capabilities: water-body detection, shoreline segmentation, surface reconstruction, water-level/depth/volume estimation, flow direction, wave reconstruction/propagation, foam/ripples/reflection/refraction/Fresnel/absorption/scattering/caustics, buoyancy, fluid-solid interaction, flooded-area geometry, water-terrain interaction.
+
+Simulation families: shallow-water, Navier–Stokes, SPH, Position-Based Fluids, FLIP/PIC, spectral ocean, wave propagation, surface tension.
+
+Three implementation levels:
+
+- W1: static water surface and material.
+- W2: animated waves, ripples, foam and shoreline interactions.
+- W3: physical water simulation, flow and fluid-solid interaction.
+
+Water is a priority domain. Do not let unrelated general-purpose simulation work displace it.
+
+---
+
+### PART 30 — Group 24: World assembly and world completeness
+
+Directory: `engine_groups/world_assembly/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `world_assembler.py`, `entity_resolver.py`, `global_alignment.py`, `spatial_topology.py`, `boundary_resolver.py`, `component_assembler.py`, `world_completeness.py`, `lod_generator.py`, `world_consistency.py`, `world_repair_planner.py`, `world_validator.py`, `manifest.yaml`.
+
+Responsibilities: persistent entity identity, component alignment, local-to-global coordinate transformation, shared-boundary resolution, overlap/gap detection, component connectivity, building/street/block/neighbourhood/city assembly, multi-scale LOD, missing-geometry identification, evidence-preserving repair planning, world graph consistency.
+
+The hierarchy is a graph; it supports overlapping administrative areas and cross-boundary connections.
+
+---
+
+### PART 31 — Group 25: WorldStore and persistence
+
+Directory: `engine_groups/world_store/`
+
+Group files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `world_store.py`, `entity_store.py`, `geometry_store.py`, `evidence_store.py`, `measurement_store.py`, `model_output_store.py`, `version_manager.py`, `branch_manager.py`, `merge_manager.py`, `lineage_manager.py`, `backup_manager.py`, `manifest.yaml`.
+
+Supporting services: database adapter, object storage adapter, geometry storage adapter, spatial index adapter, cache adapter, search index adapter, versioning adapter, backup adapter.
+
+Every stored entity maintains stable identity and traceable source evidence.
+
+---
+
+### PART 32 — Group 26: Reality Studio and interactive world editing
+
+Directory: `engine_groups/reality_studio/`
+
+Files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `world_viewer.py`, `geometry_editor.py`, `semantic_editor.py`, `measurement_tools.py`, `world_selection.py`, `world_navigation.py`, `world_annotation.py`, `edit_history.py`, `undo_redo.py`, `world_diff.py`, `world_validation_ui.py`, `world_export.py`, `manifest.yaml`.
+
+Rendering/frontend libraries: Three.js, Babylon.js, Filament, WebGPU, CesiumJS, deck.gl, MapLibre GL.
+
+Each independently registered engine/runtime component gets a separate adapter.
+
+---
+
+### PART 33 — Group 27: Export and interoperability
+
+Directory: `engine_groups/interoperability/`
+
+Files: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `format_registry.py`, `export_validator.py`, `conversion_service.py`, `manifest.yaml`.
+
+Format adapters: glTF, GLB, OBJ, PLY, STL, FBX, USD, OpenUSD, IFC, CityGML, CityJSON, LAS, LAZ, E57, COPC, GeoTIFF, 3D Tiles, STEP, IGES, DXF, B-rep, NURBS.
+
+Every exporter declares what it preserves, what it converts and what it loses.
+
+---
+
+### PART 34 — Additional specialist engine groups
+
+Reserved for future implementation; registry identities and interface contracts must be reserved now.
+
+**34.1 Surveying and metrology** — `engine_groups/surveying_metrology/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `control_point_manager.py`, `survey_network.py`, `measurement_adjustment.py`, `gnss_processor.py`, `uncertainty_propagation.py`, `metrology_validator.py`, `manifest.yaml`. Adapters: RTKLIB, GeographicLib, PROJ, GDAL, PDAL, OpenDroneMap, CloudCompare, Open3D, Ceres, GTSAM.
+
+**34.2 Sensor fusion and synchronization** — `engine_groups/sensor_fusion/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `timestamp_aligner.py`, `sensor_calibrator.py`, `extrinsic_estimator.py`, `measurement_fusion.py`, `manifest.yaml`. Adapters: ROS 2, OpenNI, RealSense, Open3D RGB-D, PCL, PDAL, NVIDIA VPI.
+
+**34.3 Dynamic and 4D reconstruction** — `engine_groups/dynamic_world/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `scene_flow.py`, `object_tracker.py`, `deformation_tracker.py`, `temporal_geometry.py`, `manifest.yaml`. Adapters: Dynamic/4D Gaussian Splatting, scene flow, optical flow, Video Depth Anything, DepthCrafter, non-rigid ICP, articulated tracking.
+
+**34.4 Structural understanding** — `engine_groups/structural_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `structural_component_detector.py`, `load_path_reasoner.py`, `structural_graph.py`, `manifest.yaml`. Adapters: Gmsh, SALOME, CalculiX, Code_Aster, Elmer FEM, OpenSees, Project Chrono, SOFA.
+
+**34.5 Infrastructure reconstruction** — `engine_groups/infrastructure/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `road_extractor.py`, `bridge_detector.py`, `utility_network.py`, `infrastructure_graph.py`, `manifest.yaml`. Adapters: OSM, pgRouting, OSRM, Valhalla, GraphHopper, Lanelet2, OpenDRIVE, OpenCRG.
+
+**34.6 Subsurface and geological reconstruction** — `engine_groups/geological_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `geological_surface.py`, `stratigraphy.py`, `subsurface_volume.py`, `uncertainty.py`, `manifest.yaml`. Adapters: GemPy, LoopStructural, PyVista, VTK, ResIPy, SimPEG, ObsPy, GemGIS, Gmsh, MODFLOW.
+
+**34.7 Marine and bathymetric reconstruction** — `engine_groups/marine_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `bathymetry_processor.py`, `sonar_processor.py`, `underwater_geometry.py`, `manifest.yaml`. Adapters: MB-System, Generic sonar ingestion, GMT, PDAL, Open3D, COLMAP, MicMac, ROS 2 underwater robotics.
+
+**34.8 Natural environment and ecology** — `engine_groups/ecological_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `vegetation_analyzer.py`, `terrain_analyzer.py`, `ecosystem_mapper.py`, `manifest.yaml`. Adapters: Earth Engine, ESA SNAP, Orfeo Toolbox, GRASS GIS, SAGA GIS, WhiteboxTools, TorchGeo, Raster Vision, eo-learn, xarray, rioxarray, CDO, Landlab, PCRaster.
+
+**34.9 Environmental intelligence** — `engine_groups/environmental_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `environmental_observation.py`, `terrain_hydrology.py`, `climate_mapper.py`, `manifest.yaml`. Adapters: WRF, LISFLOOD, HEC-RAS, HEC-HMS, TELEMAC, Delft3D, OpenFOAM.
+
+**34.10 Human-space and accessibility intelligence** — `engine_groups/human_space/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `accessibility_graph.py`, `circulation_analyzer.py`, `space_usage.py`, `manifest.yaml`. Adapters: SAM, Grounding DINO, YOLO-World, OpenScene, ConceptGraphs, semantic segmentation models.
+
+**34.11 Electromagnetic and communications intelligence** — `engine_groups/electromagnetic_intelligence/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `radio_environment.py`, `propagation_geometry.py`, `coverage_mapper.py`, `manifest.yaml`. Adapters: openEMS, Meep, gprMax, NEC-family, ns-3, OMNeT++.
+
+**34.12 Energy and building performance** — `engine_groups/building_performance/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `building_envelope.py`, `solar_exposure.py`, `energy_model.py`, `manifest.yaml`. Adapters: EnergyPlus, OpenStudio, Radiance, Daysim, OpenModelica, Ladybug Tools, Honeybee, OpenFOAM.
+
+**34.13 Construction and lifecycle** — `engine_groups/construction_lifecycle/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `construction_progress.py`, `change_detection.py`, `asset_lifecycle.py`, `manifest.yaml`.
+
+**34.14 Disaster and damage assessment** — `engine_groups/disaster_assessment/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `damage_detector.py`, `change_analyzer.py`, `hazard_geometry.py`, `manifest.yaml`. Adapters: InaSAFE, HEC-RAS, HEC-HMS, LISFLOOD, TELEMAC, Delft3D, OpenQuake.
+
+**34.15 Heritage and conservation** — `engine_groups/heritage/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `heritage_geometry.py`, `surface_degradation.py`, `historical_comparison.py`, `hbim_mapper.py`, `manifest.yaml`. Adapters: MicMac, Meshroom, COLMAP, OpenMVS, CloudCompare, Blender, Open CASCADE, IFC, CityGML.
+
+**34.16 XR and spatial interaction** — `engine_groups/spatial_computing/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `spatial_interaction.py`, `xr_coordinate_mapper.py`, `scene_streamer.py`, `manifest.yaml`. Adapters: OpenXR, Three.js, Babylon.js, CesiumJS, WebGPU.
+
+**34.17 General world simulation** — `engine_groups/world_simulation/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `scenario_manager.py`, `simulation_adapter.py`, `simulation_validation.py`, `manifest.yaml`. Adapters: MuJoCo, Bullet, PhysX, Jolt, Project Chrono, SOFA, Warp, Taichi, Mitsuba 3, PBRT, OpenFOAM, SU2, Elmer FEM, CalculiX, EnergyPlus, Radiance, OpenModelica.
+
+**34.18 Scientific computing and advanced mathematics** — `engine_groups/scientific_computing/`: `group.py`, `group_adapter.py`, `ports.py`, `orchestrator.py`, `optimization_manager.py`, `numerical_validation.py`, `uncertainty_propagation.py`, `manifest.yaml`. Adapters: NumPy, SciPy, Ceres, GTSAM, g2o, CasADi, Optuna, SymPy.
+
+---
+
+### PART 35 — Complete global assembly line
+
+Directory: `assembly_line/`
+
+| File | Responsibility |
+|---|---|
+| `pipeline_orchestrator.py` | Global execution coordinator. |
+| `execution_graph.py` | Dependency graph for processing stages. |
+| `stage_registry.py` | Registry of all processing stages. |
+| `stage_contracts.py` | Input/output requirements for each stage. |
+| `stage_scheduler.py` | Hardware-aware stage scheduling. |
+| `stage_dependency_resolver.py` | Resolves stage prerequisites. |
+| `stage_validator.py` | Validates stage outputs. |
+| `stage_retry_policy.py` | Explicit retry policy. |
+| `stage_failure_manager.py` | Records and handles failures. |
+| `pipeline_provenance.py` | End-to-end execution provenance. |
+| `pipeline_state.py` | Processing state and resumability. |
+| `pipeline_checkpoint.py` | Safe intermediate checkpoints. |
+| `pipeline_metrics.py` | Execution performance metrics. |
+| `pipeline_report.py` | Full reconstruction report. |
+| `world_compiler.py` | Compiles validated outputs into a world representation. |
+
+Global assembly-line groups (the 27 stages):
+
+1. Data Acquisition and Sensor Ingestion.
+2. Input Inspection and Quality Assessment.
+3. Calibration and Coordinate Systems.
+4. Scene Classification and Job Planning.
+5. Feature Extraction and Correspondence.
+6. Camera Estimation and Geometric Recovery.
+7. Depth Estimation and Stereo Reconstruction.
+8. Photogrammetry and Multi-View Reconstruction.
+9. SLAM, Visual Odometry and Mapping.
+10. LiDAR and Point-Cloud Processing.
+11. Image-to-3D and Generative Reconstruction.
+12. Object Detection and Semantic Segmentation.
+13. Point-Cloud Intelligence and 3D Understanding.
+14. Geometry Registration and Alignment.
+15. Surface Reconstruction and Mesh Processing.
+16. Neural Rendering and Gaussian Splatting.
+17. GIS, Geospatial and Earth-Scale Intelligence.
+18. Architectural Geometry and CAD/BIM.
+19. Scene Graph and World Semantics.
+20. Evidence Fusion, Confidence and Uncertainty.
+21. World Fusion and Canonical WorldIR.
+22. Geometry and Semantic Validation.
+23. WorldStore and Versioned Persistence.
+24. Reality Studio and Interactive Editing.
+25. Rendering, Materials, Lighting and Simulation.
+26. Export and Interoperability.
+27. Benchmarking, Monitoring and Continuous Improvement.
+
+Additional specialist groups remain registered as future extensions.
+
+The assembly line must not force every model to run on every project. It determines applicability from evidence, task, dependencies and resource availability.
+
+---
+
+### PART 36 — Supporting platform services
+
+#### 36.1 Coordinate authority — `coordinate_authority/`
+
+`coordinate_authority.py`, `crs_registry.py`, `datum_registry.py`, `vertical_datum.py`, `coordinate_epoch.py`, `transform_registry.py`, `transform_validator.py`, `unit_registry.py`.
+
+#### 36.2 Identity and entity resolution — `entity_resolution/`
+
+`entity_resolver.py`, `persistent_identity.py`, `duplicate_detector.py`, `cross_view_identity.py`, `component_identity.py`, `identity_confidence.py`.
+
+#### 36.3 World lineage — `world_lineage/`
+
+`lineage_manager.py`, `evidence_lineage.py`, `model_lineage.py`, `geometry_lineage.py`, `transformation_lineage.py`, `world_revision_lineage.py`.
+
+#### 36.4 Geometry conversion — `geometry_services/`
+
+`geometry_conversion.py`, `mesh_converter.py`, `point_cloud_converter.py`, `splat_converter.py`, `volume_converter.py`, `cad_converter.py`, `bim_converter.py`, `raster_converter.py`, `conversion_loss_report.py`, `conversion_validator.py`.
+
+#### 36.5 Streaming and LOD — `world_streaming/`
+
+`world_streamer.py`, `lod_manager.py`, `geometry_tile_manager.py`, `spatial_chunker.py`, `stream_priority.py`, `stream_cache.py`, `stream_validator.py`.
+
+#### 36.6 Branching and merge — `world_versioning/`
+
+`world_branch.py`, `world_merge.py`, `geometry_diff.py`, `semantic_diff.py`, `evidence_diff.py`, `merge_conflict.py`, `merge_validator.py`.
+
+#### 36.7 Security and governance — `security/`
+
+`adapter_permissions.py`, `model_permissions.py`, `execution_sandbox.py`, `dependency_security.py`, `artifact_integrity.py`, `secret_management.py`, `data_privacy.py`, `license_enforcement.py`, `audit_log.py`.
+
+#### 36.8 Operations and observability — `monitoring/`
+
+`system_monitor.py`, `engine_monitor.py`, `model_monitor.py`, `adapter_monitor.py`, `port_monitor.py`, `resource_monitor.py`, `pipeline_monitor.py`, `error_monitor.py`, `performance_monitor.py`, `health_dashboard.py`, `event_logger.py`.
+
+---
+
+### PART 37 — Native Reality Engine intelligence models
+
+Proposed native model families (not existing upstream models; mark implemented only when actual model code exists). Directory: `native_intelligence/`
+
+```text
+native_intelligence/
++-- visual_intelligence/     RE-Vision
++-- perception_intelligence/ RE-Perception
++-- correspondence_intelligence/ RE-Match
++-- depth_intelligence/      RE-Depth
++-- geometric_intelligence/  RE-Geometry
++-- shape_intelligence/      RE-Shape
++-- spatial_intelligence/    RE-Spatial
++-- architectural_intelligence/ RE-Architecture
++-- material_intelligence/   RE-Material
++-- scene_intelligence/      RE-Scene
++-- ensemble_intelligence/   RE-Ensemble
++-- evidence_intelligence/   RE-Evidence
++-- world_intelligence/      RE-World
++-- temporal_intelligence/   RE-Temporal
++-- active_reconstruction/   RE-Active
++-- optimization_intelligence/ RE-Optimize
++-- physics_intelligence/    RE-Physics
++-- learning_intelligence/   RE-Learn
++-- lighting_intelligence/   RE-Light
++-- water_intelligence/      RE-Water
+```
+
+Each native model requires: `model.py`, `architecture.py`, `config.py`, `dataset.py`, `training.py`, `inference.py`, `evaluation.py`, `losses.py`, `checkpoint.py`, `model_card.yaml`, `tests/`.
+
+Do not create empty placeholder neural networks and claim these native models exist. Files are introduced only when actual architecture and training requirements are designed.
+
+---
+
+### PART 38 — Training and dataset infrastructure
+
+Directory: `training_infrastructure/`
+
+| File | Responsibility |
+|---|---|
+| `dataset_foundry.py` | Dataset ingestion and organization. |
+| `dataset_registry.py` | Dataset identity and licensing. |
+| `annotation_studio.py` | Annotation workflows. |
+| `synthetic_lab.py` | Synthetic dataset generation. |
+| `ground_truth_lab.py` | Ground-truth preparation and verification. |
+| `training_platform.py` | Training execution management. |
+| `experiment_registry.py` | Experiment tracking. |
+| `model_registry.py` | Trained model registration. |
+| `evaluation_lab.py` | Independent model evaluation. |
+| `failure_observatory.py` | Failure analysis and categorization. |
+| `deployment_runtime.py` | Qualified model deployment. |
+| `dataset_quality.py` | Dataset completeness and quality. |
+| `data_split_manager.py` | Train, validation and test separation. |
+| `dataset_provenance.py` | Dataset lineage. |
+
+---
+
+### PART 39 — Benchmarking and quality assurance
+
+Directory: `benchmarking/`
+
+`benchmark_runner.py`, `model_benchmark.py`, `adapter_benchmark.py`, `group_benchmark.py`, `hardware_benchmark.py`, `reconstruction_benchmark.py`, `geometry_benchmark.py`, `semantic_benchmark.py`, `measurement_benchmark.py`, `rendering_benchmark.py`, `lighting_benchmark.py`, `water_benchmark.py`, `scalability_benchmark.py`, `regression_benchmark.py`, `golden_dataset_manager.py`, `benchmark_report.py`, `benchmark_comparator.py`, `benchmark_provenance.py`.
+
+| Discipline | Metrics and checks |
+|---|---|
+| Camera estimation | Reprojection error, pose error, calibration residual |
+| Depth | AbsRel, RMSE, δ accuracy, SILog |
+| Stereo | EPE, bad-pixel rate, disparity error |
+| Matching | Precision, recall, inlier ratio, reprojection error |
+| SfM | Registered images, trajectory error, reprojection error |
+| SLAM | ATE, RPE, drift, tracking success |
+| Point clouds | Chamfer, Hausdorff, density, registration error |
+| Meshes | Watertightness, manifoldness, surface deviation |
+| Segmentation | IoU, mIoU, precision, recall, boundary quality |
+| Detection | AP, precision, recall, class-wise performance |
+| Neural rendering | PSNR, SSIM, LPIPS |
+| Architecture | Component detection, topology, dimensional error |
+| Materials | Parameter error where reference material properties exist |
+| Lighting | Radiometric and photometric errors where references exist |
+| Water | Surface error, depth error, flow error, mass conservation where applicable |
+| World assembly | Gap detection, overlap, connectivity, completeness |
+| Geospatial | CRS validity, positional error, topology |
+| Performance | Runtime, throughput, memory, scalability |
+
+A model's benchmark must be tied to its actual task and appropriate dataset.
+
+---
+
+### PART 40 — Required test structure
+
+Every group must have:
+
+```text
+tests/
+    test_group_contract.py
+    test_group_adapter.py
+    test_port_registration.py
+    test_port_connections.py
+    test_model_discovery.py
+    test_model_adapter_contracts.py
+    test_orchestration.py
+    test_resource_constraints.py
+    test_failure_handling.py
+    test_evidence_provenance.py
+    test_uncertainty.py
+    test_amalgamation.py
+    test_output_validation.py
+    test_regression.py
+```
+
+Every model adapter must have its own tests:
+
+```text
+models/<model_name>/tests/
+    test_adapter_contract.py
+    test_manifest.py
+    test_parameters.py
+    test_input_mapping.py
+    test_output_mapping.py
+    test_checkpoint.py
+    test_dependency_compatibility.py
+    test_resource_profile.py
+    test_inference.py
+    test_output_quality.py
+    test_provenance.py
+    test_failure_handling.py
+```
+
+Model-specific tests: stereo (disparity validation), depth (scale and depth-map validation), SLAM (trajectory/pose validation), registration (transformation validation), segmentation (mask/class validation), mesh reconstruction (topology/surface validation), material estimation (parameter consistency), water simulation (physical/numerical stability).
+
+---
+
+### PART 41 — Documentation files
+
+Directory: `documentation/`
+
+`MASTER_ARCHITECTURE.md`, `ENGINE_GROUP_REGISTRY.md`, `MODEL_REGISTRY.md`, `ADAPTER_ARCHITECTURE.md`, `PORT_ARCHITECTURE.md`, `HARDWARE_INTELLIGENCE.md`, `MODEL_INSTALLATION.md`, `MODEL_LIFECYCLE.md`, `MODEL_LICENSES.md`, `RESOURCE_REQUIREMENTS.md`, `GROUP_AMALGAMATION.md`, `EVIDENCE_AND_UNCERTAINTY.md`, `WORLDIR_SPECIFICATION.md`, `WORLD_ASSEMBLY.md`, `MATERIAL_INTELLIGENCE.md`, `LIGHTING_INTELLIGENCE.md`, `WATER_INTELLIGENCE.md`, `VALIDATION_FRAMEWORK.md`, `BENCHMARKING.md`, `DEVELOPER_GUIDE.md`, `ADDING_A_NEW_ENGINE.md`, `ADDING_A_NEW_MODEL.md`, `ADDING_A_NEW_ADAPTER.md`, `ADDING_A_NEW_GROUP.md`, `TROUBLESHOOTING.md`, `SECURITY_AND_LICENSES.md`.
+
+---
+
+### PART 42 — How to add a new model (permanent procedure)
+
+When instructed to add a model:
+
+1. Inspect the official repository and documentation.
+2. Verify that the model is real and maintained or otherwise suitable.
+3. Verify the code license.
+4. Verify the checkpoint license independently.
+5. Inspect the actual inference implementation.
+6. Identify the real input format.
+7. Identify the real output format.
+8. Extract the actual configurable parameters.
+9. Identify dependencies.
+10. Identify hardware requirements.
+11. Determine the correct engine group.
+12. Check whether an equivalent model is already registered.
+13. Create the model's dedicated adapter directory.
+14. Create the model manifest.
+15. Create the model configuration.
+16. Create the parameter schema.
+17. Create input and output mappers.
+18. Create the runtime integration.
+19. Create checkpoint verification.
+20. Create the resource profile.
+21. Create the license record.
+22. Register a dedicated model port.
+23. Connect the adapter to the group.
+24. Run adapter contract tests.
+25. Run real inference.
+26. Validate the actual output.
+27. Benchmark the model.
+28. Compare it with existing models in the group.
+29. Register its provenance and limitations.
+30. Mark it production-approved only if it passes the required qualification gates.
+
+Adding a model must not require rewriting the group orchestrator.
+
+If a new model needs a genuinely new capability, document that gap and propose a versioned contract extension rather than silently changing existing contracts.
+
+---
+
+### PART 43 — How to add a new engine group
+
+When instructed to add a new group:
+
+1. Establish the discipline and group identity.
+2. Define its capabilities.
+3. Define its input contract.
+4. Define its output contract.
+5. Define its group adapter.
+6. Define its typed ports.
+7. Define its orchestration strategy.
+8. Define its evidence representation.
+9. Define its uncertainty requirements.
+10. Define its amalgamation method.
+11. Define its validation strategy.
+12. Register individual models.
+13. Implement individual model adapters.
+14. Add resource-aware scheduling.
+15. Add provenance.
+16. Add independent group tests.
+17. Register the group with the global assembly line.
+18. Verify end-to-end execution.
+
+---
+
+### PART 44 — Implementation priority
+
+The complete ecosystem must be preserved, but implementation follows the project's current strategic focus.
+
+**P0 — Architecture and modularity.** Build engine registry, model registry, group/model contracts, adapter system, port system, dynamic adapter loading, hardware assessment, resource profiling, runtime management, model installation and qualification, provenance and failure reporting. Acceptance: add a new compatible model to an existing group without modifying the group's core implementation.
+
+**P1 — Core world reconstruction.** Build and integrate acquisition, image quality, calibration, feature matching, depth, photogrammetry, SLAM, point clouds, registration, surface reconstruction, neural rendering, semantic perception. Acceptance: real evidence passes through independent model adapters, group orchestration and validated reconstruction outputs.
+
+**P2 — World understanding.** Build point-cloud intelligence, semantic decomposition, scene graphs, architecture, object/part relationships, room/building anatomy, terrain, vegetation, streets and infrastructure. Acceptance: geometry and semantics connected through persistent world entities and relationships.
+
+**P3 — World assembly and persistence.** Build WorldIR, world assembly, entity resolution, coordinate authority, boundary resolution, world completeness, LOD, WorldStore, versioning, Reality Studio. Acceptance: multiple reconstructed components assembled into a coherent, editable, persistent world.
+
+**P4 — Materials and lighting.** Build material classification/decomposition, PBR estimation, texture reconstruction, lighting reconstruction, light-source estimation, shadow reasoning, reflections, relighting. Acceptance: reconstructed geometry supports independently represented material and illumination properties.
+
+**P5 — Water.** Build water detection, segmentation, surface reconstruction, water depth, water rendering, wave animation, water-terrain interaction, then physical water simulation. Acceptance: water is a first-class world entity with geometry, appearance, uncertainty and supported dynamic behaviour.
+
+**P6 — Specialist world domains.** Build surveying, infrastructure, geological, marine, environmental, heritage, construction, disaster assessment, human-space analysis, dynamic world reconstruction.
+
+**P7 — Deferred general simulation.** Retain/register structural simulation, mechanical simulation, general CFD, electromagnetics, building energy, HVAC, traffic, pedestrian simulation, broad scenario simulation. Do not let these displace core world construction.
+
+---
+
+### PART 45 — Final acceptance criteria
+
+Do not declare this architecture complete just because directories and placeholder files exist. Demonstrate:
+
+**Architecture:** every group has a group adapter; every integrated model has an individual adapter and port; all adapters satisfy typed contracts; adapter graphs validated; dynamic registration works; existing models can be disabled without breaking unrelated models.
+
+**Hardware:** hardware actually detected; model compatibility checked; resource requirements measured or explicitly marked unknown; concurrent execution resource-aware; model installation verified; checkpoints integrity-checked.
+
+**Execution:** actual inference occurs; outputs validated; failures explicit; no silent fallback; model provenance preserved; configurations reproducible.
+
+**Amalgamation:** independent model outputs preserved; comparisons spatially resolved; correlated errors considered; fusion methods task-specific; disagreements remain available; fused results independently evaluated.
+
+**World reconstruction:** geometry, semantics and relationships represented; coordinate systems preserved; world entities have persistent identity; multiple representations coexist; WorldStore persists actual outputs; Reality Studio can reopen the reconstructed world.
+
+**Accuracy:** real benchmark data used; ground truth independent where possible; metrics appropriate to the task; visual plausibility not reported as measurement accuracy; no fabricated accuracy numbers; no unverified model status.
+
+---
+
+### PART 46 — Final directive
+
+This is the target architecture and file-responsibility blueprint for Reality Engine.
+
+Audit the current repository and compare every proposed responsibility against existing code. Produce a file-by-file implementation matrix: already implemented and verified; already implemented but not verified; partially implemented; missing; duplicate/overlapping; blocked by licensing; blocked by dependencies; blocked by hardware; deferred by product priority.
+
+Do not create hundreds of empty directories to make the repository look complete. Do not create generic fake adapters that merely return placeholder results. Do not copy upstream model code into Reality Engine unnecessarily — prefer thin, isolated adapters around the official implementation. Do not claim every listed model is available, downloadable, compatible or commercially usable. Distinguish upstream tools, learned models, algorithms, mathematical methods, formats and commercial software in the registry. Implement the shared architecture first, then integrate models in priority order, with a real inference test and measurable output validation for every integration.
+
+The desired end state is a modular Reality Engine in which the engine ecosystem can expand continuously without repeatedly rewriting the global assembly line or individual group implementations.

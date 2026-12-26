@@ -1,0 +1,9 @@
+name: depth_intelligence
+version: "1.0.0"
+discipline: depth_estimation
+description: Monocular depth estimation engine group; each model has its own adapter and typed port.
+group_adapter: depth_group_adapter
+ports:
+  - depth_port_001
+models:
+  - depth_anything_v2

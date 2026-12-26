@@ -1,6 +1,7 @@
 """Engines registered for evaluation that have no slot in the 125-slot catalogue.
 
-``status`` is "registered" for all of them: nothing here is downloaded, installed or adapted. Licences were
+``status`` "registered" means nothing is downloaded, installed or adapted; "adapter" means a standalone adapter
+exists and has run here (it is still not part of the reconstruction pipeline). Licences were
 read on ``CHECKED`` from ``source`` (GitHub licence API, README, or Hugging Face model card); None = not
 established, never guessed. ``commercial`` is None when a licence is unread or conditional (gated,
 territory or use limits, restricted required dependencies).
@@ -37,11 +38,11 @@ class Candidate:
         return asdict(self)
 
 
-def _c(name, category, tier, repo, code=None, ckpt=None, weights=None, commercial=None, note="", source=None):
+def _c(name, category, tier, repo, code=None, ckpt=None, weights=None, commercial=None, note="", source=None, status="registered"):
     url = _GH + repo if repo else None
     if source is None:
         source = _HF + ckpt if ckpt and weights else url
-    return Candidate(name, category, tier, url, code, ckpt, weights, commercial, source if (code or weights) else None, note)
+    return Candidate(name, category, tier, url, code, ckpt, weights, commercial, source if (code or weights) else None, note, status)
 
 
 GEO, DEPTH, OBJ, SLAM, MATCH = "multi_view_geometry", "depth_surface", "image_to_3d", "slam_odometry", "matching_flow"
@@ -72,7 +73,8 @@ CANDIDATES: tuple[Candidate, ...] = (
     _c("FLiTo", OBJ, EXPERIMENTAL, None, note="No official repository confirmed"),
     _c("SHARP", OBJ, RESEARCH, "apple/ml-sharp", None, "apple/Sharp", "apple-amlr", False, "Apple research model licence"),
     _c("IDOL", OBJ, EXPERIMENTAL, "yiyuzhuang/IDOL", note="No licence file in the repository"),
-    _c("TripoSR", OBJ, INTEGRATE, "VAST-AI-Research/TripoSR", "MIT", "stabilityai/TripoSR", "MIT", True),
+    _c("TripoSR", OBJ, INTEGRATE, "VAST-AI-Research/TripoSR", "MIT", "stabilityai/TripoSR", "MIT", True,
+       "engine/multiengine/image_to_3d_triposr.py: generated mesh, not measured", status="adapter"),
     _c("TRELLIS.2", OBJ, RESEARCH, "microsoft/TRELLIS.2", "MIT", "microsoft/TRELLIS.2-4B", "MIT", None, "Required dependencies carry their own licences (nvdiffrast is non-commercial)"),
     # SLAM and odometry
     _c("ORB-SLAM3", SLAM, RESEARCH, "UZ-SLAMLab/ORB_SLAM3", "GPL-3.0", None, NO_WEIGHTS, False, "Copyleft"),

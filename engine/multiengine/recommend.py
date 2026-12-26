@@ -79,7 +79,7 @@ def recommend(vram_mb: int | None = None, commercial_only: bool = False) -> dict
     out["unrated_extras"] = [{"name": n, "licence_class": k} for k, v in EXTRAS.items()
                              if k == "P" or not commercial_only for n in v.split(", ")]
     # Never a recommendation: none of these is installed or has an adapter.
-    out["registered_not_installed"] = [c.to_dict() for c in CANDIDATES if c.commercial is True or not commercial_only]
+    out["registered_not_installed"] = [c.to_dict() for c in CANDIDATES if c.status == "registered" and (c.commercial is True or not commercial_only)]
     return out
 
 

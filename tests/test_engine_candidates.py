@@ -19,7 +19,7 @@ def test_names_are_listed_once():
 
 def test_claims_carry_evidence():
     for c in CANDIDATES:
-        assert c.status == "registered", c.name
+        assert c.status == ("adapter" if c.name == "TripoSR" else "registered"), c.name
         if c.commercial is not None:
             assert c.source and c.checked_on, c.name
         if c.tier == INTEGRATE:

@@ -95,7 +95,9 @@ Log:
 Log:
 - Done (branch night/L4-hypotheses): `world_ir.hypotheses.record_ensemble_run` records model, revision, input and output hashes in `world.metadata["ensemble_runs"]`, outputs in the artifact store; `verify_version` checks those outputs; the provenance graph traces inputs to members to fused; compose keeps the runs; user merge, incremental update and scan adoption no longer drop alternative hypotheses; `generated` is its own uncertainty state; unrecognised hypothesis provenance loads as unknown, not inferred.
 - Verified: tests/test_ensemble_world_versions.py, 12 passed (restart is a new WorldStore on the same folder). Related world/store tests: 1123 passed, 24 skipped, 5 failed in test_evidence_world_job.py and test_refine_world_api.py; the same 5 fail on origin/main.
-- Not done: no pipeline calls `record_ensemble_run` yet (`engine/multiengine/ensemble.py` belongs to L3: pass it each HypothesisStore record plus its bytes). No API or Studio view (L5).
+- Not done: no API or Studio view (L5).
+- Done (pipeline call, branch night/L4-hypotheses): `engine.multiengine.ensemble.record_run` passes each HypothesisStore record plus its stored bytes to `world_ir.hypotheses.record_ensemble_run`; it refuses a stored map whose bytes no longer match the recorded hash. `record_world_runs` records every scored photo's run in a new WorldIR version, and `main` calls it when `--world-store` is given.
+- Verified: tests/test_ensemble_world_versions.py and tests/test_ensemble.py, 20 passed; ruff clean on both changed files. Tests use small synthetic arrays in a temporary HypothesisStore; `main` with real hub models was not run.
 
 **L5 — Studio** (CPU). Owns `frontend/`, `apps/api/routes_engines.py`. Read `frontend/AGENTS.md` first.
 1. An Engines page from the `/api/engines` catalogue: registry groups, each model's real status and licence.

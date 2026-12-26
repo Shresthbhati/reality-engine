@@ -2,6 +2,7 @@
 
 import hashlib
 
+import numpy as np
 import pytest
 
 from provenance import Provenance
@@ -162,3 +163,49 @@ def test_accepting_a_scan_keeps_the_base_alternatives(tmp_path):
     adopted = accept_proposal(store, proposal.proposal_id, ["a"], override_conflicts=["a"], reason="new scan")
 
     assert _producers(store.load_version(adopted.version_id).entities["a"]) == ["model_a", "model_b"]
+
+
+def test_pipeline_record_run_passes_every_hypothesis_record_and_its_bytes(tmp_path):
+    from engine.multiengine import ensemble as ens
+
+    hypotheses = ens.HypothesisStore(tmp_path / "hypotheses")
+    a = hypotheses.put("depth_a", "rev-a", PHOTO, np.full((2, 2), 3.0))
+    b = hypotheses.put("depth_b", "rev-b", PHOTO, np.full((2, 2), 4.0))
+    store = WorldStore(tmp_path / "world")
+    world = WorldIR(id="w1")
+    record = ens.record_run(world, store.artifacts, "depth:photo-1", "depth", hypotheses, {"depth_a": a, "depth_b": b})
+
+    assert [m["model"] for m in record["members"]] == ["depth_a", "depth_b"]
+    assert [m["revision"] for m in record["members"]] == ["rev-a", "rev-b"]
+    assert all(m["input_sha256"] == [PHOTO] for m in record["members"])
+    for member, rec in zip(record["members"], (a, b)):
+        data = store.artifacts.get(member["output_uri"])
+        assert data == (hypotheses.root / f"{rec['id']}.npy").read_bytes()
+        assert hashlib.sha256(data).hexdigest() == member["output_sha256"]
+
+    version = store.save_version(world, parent=None)
+    reopened = WorldStore(tmp_path / "world")
+    assert reopened.load_version(version.version_id).metadata["ensemble_runs"]["depth:photo-1"] == record
+    assert reopened.verify_version(version.version_id) == []
+
+
+def test_record_run_refuses_a_tampered_hypothesis_file(tmp_path):
+    from engine.multiengine import ensemble as ens
+
+    hypotheses = ens.HypothesisStore(tmp_path / "hypotheses")
+    rec = hypotheses.put("depth_a", "rev-a", PHOTO, np.ones((2, 2)))
+    (hypotheses.root / f"{rec['id']}.npy").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="recorded hash"):
+        ens.record_run(WorldIR(id="w1"), WorldStore(tmp_path / "world").artifacts, "r", "depth", hypotheses,
+                       {"depth_a": rec})
+
+
+def test_pipeline_records_the_run_in_a_world_version(tmp_path):
+    from engine.multiengine import ensemble as ens
+
+    hypotheses = ens.HypothesisStore(tmp_path / "hypotheses")
+    rec = hypotheses.put("depth_a", "rev-a", PHOTO, np.ones((2, 2)))
+    vid = ens.record_world_runs(tmp_path / "world", hypotheses, {"p1.jpg": {"depth_a": rec}}, ["p1.jpg"])
+    loaded = WorldStore(tmp_path / "world").load_version(vid)
+    run = loaded.metadata["ensemble_runs"]["depth:p1.jpg"]
+    assert run["task"] == "depth" and [m["model"] for m in run["members"]] == ["depth_a"]

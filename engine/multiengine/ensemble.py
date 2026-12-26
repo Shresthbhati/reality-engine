@@ -18,7 +18,7 @@ import hashlib
 import io
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -202,10 +202,48 @@ def reference_points(photo: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.array(uv).reshape(-1, 2), np.array(depths)
 
 
+def record_run(world, artifacts, run_id: str, task: str, store: HypothesisStore,
+               records: Mapping[str, Mapping], *, provenance: str | None = None) -> dict:
+    """Hand one ensemble run to ``world_ir.hypotheses.record_ensemble_run``: every HypothesisStore record together
+    with the bytes it stored. Fails when a stored map no longer matches its recorded hash."""
+    from world_ir.hypotheses import record_ensemble_run
+
+    members = []
+    for key in sorted(records):
+        rec = records[key]
+        data = (store.root / f"{rec['id']}.npy").read_bytes()
+        if hashlib.sha256(data).hexdigest() != rec["output_sha256"]:
+            raise ValueError(f"hypothesis {rec['id']} of {rec['model']} no longer matches its recorded hash")
+        member = {"model": rec["model"], "revision": rec["revision"], "input_sha256": [rec["input_sha256"]],
+                  "data": data, "output_sha256": rec["output_sha256"]}
+        if provenance is not None:
+            member["provenance"] = provenance
+        members.append(member)
+    return record_ensemble_run(world, artifacts, run_id, task, members)
+
+
+def record_world_runs(world_store, store: HypothesisStore, records: Mapping[str, Mapping[str, Mapping]],
+                      photos: Iterable[str], *, world_id: str = "depth-ensemble") -> str:
+    """Record every scored photo's ensemble run (each HypothesisStore record plus its bytes) in a new WorldIR
+    version of ``world_store``. Returns the version id."""
+    from world_ir.world_v1 import WorldIR
+    from worldstore.store import WorldStore
+
+    ws = WorldStore(world_store)
+    world = WorldIR(id=world_id, name="depth ensemble run")
+    for name in photos:
+        if records.get(name):
+            record_run(world, ws.artifacts, f"depth:{name}", "depth", store, records[name])
+    return ws.save_version(world, parent=None).version_id
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--photos", type=int, default=8)
     ap.add_argument("--store", type=Path, default=Path.home() / ".reality_engine" / "hypotheses")
+    ap.add_argument("--world-store", type=Path, default=None,
+                    help="also record each photo's ensemble run (every hypothesis record plus its bytes) in a new "
+                         "WorldIR version under this WorldStore folder")
     args = ap.parse_args(argv)
     photos = sorted((DATASET / "images").glob("*.[Jj][Pp][Gg]"))[:: max(1, 32 // args.photos)][: args.photos]
     allowed = [m.key for m in hub.MODELS if m.task == "depth" and hub.downloaded(m.key) and (m.commercial or hub.dev_mode())]
@@ -240,6 +278,9 @@ def main(argv: list[str] | None = None) -> int:
         "fusion_beats_best_single": mean("fused_weighted_error") < best_single,
         "per_photo": per_photo,
     }
+    if args.world_store is not None:
+        summary["world_version"] = record_world_runs(args.world_store, store, records, list(per_photo))
+        summary["world_store"] = str(args.world_store)
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "per_photo"}, indent=2))

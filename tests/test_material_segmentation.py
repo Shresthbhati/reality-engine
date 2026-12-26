@@ -73,3 +73,39 @@ def test_glb_export_carries_the_material_and_the_unknowns():
 def test_hypotheses_carry_no_default_physical_parameters():
     hyps = hypothesize_materials((150, 110, 70), "floor", spread_delta_e=3.0)
     assert hyps and all("pbr_parameters" not in h for h in hyps)
+
+
+def test_photo_and_fallback_materials_mark_roughness_and_metallic_unknown():
+    import io
+
+    from PIL import Image
+
+    from world_ir.artifact_store import MemoryArtifactStore
+    from world_ir.geometry_data import MeshData
+
+    store = MemoryArtifactStore()
+    buf = io.BytesIO()
+    Image.new("RGBA", (4, 2), (200, 30, 30, 255)).save(buf, format="PNG")
+    uri, _ = store.put(buf.getvalue())
+    world = WorldIR(id="w")
+    verts = ((1.0, 0.0, 2.5), (3.0, 0.0, 2.5), (3.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    geom = Geometry(id="g-photo", type=GeometryType.MESH)
+    geom.data_uri, geom.data_hash = store.put(MeshData(vertices=verts, faces=((0, 1, 2), (0, 2, 3))).to_bytes())
+    world.geometries[geom.id] = geom
+    appearance = {"color_rgb": [200, 30, 30], "color_state": "measured_approximate", "texture": {
+        "uri": uri, "frame": {"origin": [1.0, 0.0, 0.0], "u_axis": [1.0, 0.0, 0.0], "v_axis": [0.0, 0.0, 1.0],
+                           "u_range_m": [0.0, 2.0], "v_range_m": [0.0, 2.5]}}}
+    world.entities["photo"] = Entity(id="photo", type=EntityType.WALL, geometry_ids=[geom.id], custom_properties={
+        "appearance": appearance}, transform={"position": {"x": 2.0, "y": 0.0, "z": 1.25}})
+    # a wall nobody photographed uses the neutral surface material
+    box = Geometry(id="g-plain", type=GeometryType.BOX)
+    world.geometries[box.id] = box
+    world.entities["plain"] = Entity(id="plain", type=EntityType.WALL, geometry_ids=[box.id],
+                                     transform={"position": {"x": 8.0, "y": 0.0, "z": 1.25}})
+    gltf = export_to_gltf(world, store)
+    mats = {m["name"]: m for m in gltf["materials"]}
+    photo = next(m for name, m in mats.items() if name.startswith("photo_"))
+    fallback = mats["surface_wall"]
+    for mat in (photo, fallback):
+        assert mat["extras"]["roughness"] == {"value": None, "basis": "unknown"}
+        assert mat["extras"]["metallic"] == {"value": None, "basis": "unknown"}

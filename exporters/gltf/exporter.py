@@ -151,6 +151,15 @@ def _real_points_mesh(
 
 
 #: neutral defaults by surface type: (rgb 0-1, roughness, alpha). Authored materials and measured colours always win.
+#: a photo or a neutral surface default does not measure roughness or metalness. The factors below only keep viewers
+#: from drawing glTF's own defaults; these extras say the real values are unknown.
+_UNMEASURED_PBR = {"roughness": {"value": None, "basis": "unknown"}, "metallic": {"value": None, "basis": "unknown"}}
+
+
+def _unmeasured_pbr() -> dict:
+    return {k: dict(v) for k, v in _UNMEASURED_PBR.items()}
+
+
 _SURFACE_DEFAULTS = {
     "floor": ((0.62, 0.55, 0.47), 0.8, 1.0),
     "ceiling": ((0.93, 0.93, 0.92), 0.9, 1.0),
@@ -343,6 +352,7 @@ def _resolve_material(
                 "name": f"photo_{uri.rsplit('/', 1)[-1][:12]}",
                 "pbrMetallicRoughness": {"baseColorTexture": {"index": tex_idx}, "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
                                          "metallicFactor": 0.0, "roughnessFactor": 0.7},
+                "extras": _unmeasured_pbr(),
                 "alphaMode": "MASK",  # alpha=0 texels were seen by no photo
             })
             material_map[key] = len(gltf["materials"]) - 1
@@ -368,6 +378,7 @@ def _resolve_material(
                         "metallicFactor": 0.0,
                         "roughnessFactor": 0.7,
                     },
+                    "extras": _unmeasured_pbr(),
                 }
                 gltf.setdefault("materials", []).append(mat_def)
                 mat_idx = len(gltf["materials"]) - 1
@@ -386,6 +397,7 @@ def _resolve_material(
         mat_def = {
             "name": f"surface_{kind}",
             "pbrMetallicRoughness": {"baseColorFactor": [surf_rgb[0], surf_rgb[1], surf_rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
+            "extras": _unmeasured_pbr(),
         }
         if alpha < 1.0:
             mat_def["alphaMode"] = "BLEND"

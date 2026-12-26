@@ -51,8 +51,7 @@ export default function ModelSetup() {
   return (
     <section
       aria-label="Model setup"
-      className="fixed bottom-16 right-4 z-40 w-[min(24rem,calc(100vw-2rem))] max-h-[70vh] overflow-auto rounded-lg border p-4 text-sm shadow-lg"
-      style={{ background: "var(--bg-base)" }}
+      className="min-w-0 rounded-xl border border-line bg-surface p-4 text-sm"
     >
       <h2 className="font-semibold">Models for this PC{status.dev_mode ? " (developer mode: all allowed)" : ""}</h2>
       {benchmark ? (

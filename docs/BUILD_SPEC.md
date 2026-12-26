@@ -182,6 +182,13 @@ Log:
 - Not verified: water on real water photos; a full `jobs.py` run with real COLMAP and either variable set, so the match between mask pixels and COLMAP keypoints (EXIF orientation, image size) is untested. No security scan (`HAWK_API_KEY` unset).
 - Not done: `record_ensemble_run` is still not called: no production path runs the ensemble (`ensemble_matching` is only a `python -m` tool).
 
+**B04 / B08 / B14 / B15 wiring** (branch night/b-wiring).
+Log:
+- Done: B15 `record_relations` writes on / inside / attached_to / adjacent_to onto entities in the job (metric worlds with a canonical frame; containers marked `not_observed`); `/find` reads them and no longer fails on the stored transform form. B14 object width / height / depth come from `fuse()` over per-view extents and lifting sigmas, with used / rejected ids in `dimension_fusion`. B04 opt-in `REALITY_PERCEPTION_HIERARCHY=1` writes the observations artifact and the report now carries its URI.
+- B08 already covered: `engine/multiengine/association.py::associate` has the merge rules of `global_association.cluster_observations` (evidence-world path); nothing added.
+- Not done: `part_of` from boxes (needs B04 parts lifted to entities); dimensions other than detected objects (walls, rooms) do not pass through `fuse()`.
+- Not verified: no real GPU run of the hierarchy pass, no full `jobs.py` run on real photos. No security scan (`HAWK_API_KEY` unset).
+
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 
 ### S.5 Where the blueprint's directories already live

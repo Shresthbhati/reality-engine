@@ -115,15 +115,15 @@ Log:
 
 Log:
 
-**L9 — Materials** (GPU for any learned model). Owns new files `perception/materials/`, `engine/materials/`, `tests/test_material*.py`. Read section 25 "Group 21".
-`world_ir.schema_v1.Material` and `perception/materials/` may already hold code: read them first and extend.
+**L9 — Materials** (GPU for any learned model). Owns `perception/materials/` except `lighting_estimator.py`, plus `engine/materials/`, `tests/test_material*.py`. Read section 25 "Group 21".
+`world_ir.schema_v1.Material` and `perception/materials/` (classifier, colour accuracy, hypotheses, mesh appearance, room surfaces) already exist: read them first and extend.
 1. Material class per surface from real segmentation output, with a confidence only if the model reports one.
 2. Base-colour texture from the source photos. A photo does not determine roughness, metalness or the like: leave them unknown, never defaulted as if measured.
 3. Export what is known through the existing GLB exporter; a needed change in `exporters/` goes in your Log.
 
 Log:
 
-**L10 — Lighting** (mostly CPU). Owns new files `perception/lighting*.py`, `world_ir/lighting*.py`, `tests/test_lighting*.py`. Read section 25 "Group 22" and priority P4.
+**L10 — Lighting** (mostly CPU). Owns `perception/materials/lighting_estimator.py` (already exists: extend it), new files `perception/lighting*.py`, `world_ir/lighting*.py`, `tests/test_lighting*.py`. Read section 25 "Group 22" and priority P4.
 1. Sun direction from capture time and location only when the photo records both; otherwise unknown.
 2. A lighting record that keeps captured appearance, estimated illumination and editable relighting separate.
 3. No inverse rendering without a model whose source and licence you have read; say what is missing.

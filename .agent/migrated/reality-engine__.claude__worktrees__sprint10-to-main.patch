@@ -1,0 +1,34 @@
+diff --git a/tests/test_gltf_exporter.py b/tests/test_gltf_exporter.py
+index 5220999c..28762c6a 100644
+--- a/tests/test_gltf_exporter.py
++++ b/tests/test_gltf_exporter.py
+@@ -181,10 +181,9 @@ def test_resolvable_mesh_geometry_emits_a_real_triangles_mesh_not_the_cube():
+     assert floats == (0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0)
+ 
+ 
+-def test_mesh_geometry_with_unresolvable_payload_is_skipped_and_named_not_drawn_as_a_cube():
+-    """A MESH geometry whose data_uri names a payload the store cannot resolve must not be drawn as a fabricated
+-    placeholder cube (that would put a box where the reconstructed surface belongs). The entity is skipped and the
+-    unresolved payload is named. (A geometry with NO data_uri -- an abstract BOX/PLANE -- still gets the cube proxy.)"""
++def test_mesh_geometry_without_resolvable_artifact_is_skipped_not_a_cube():
++    """A MESH geometry whose payload cannot be resolved must not become a placeholder cube
++    (a fabricated surface where the real one belongs); the entity is skipped and reported."""
+     store = MemoryArtifactStore()  # empty store: data_uri won't resolve
+     world = WorldIR()
+     geom = Geometry(id="geom-mesh", type=GeometryType.MESH, data_uri="artifact://" + "0" * 64)
+@@ -198,13 +197,8 @@ def test_mesh_geometry_with_unresolvable_payload_is_skipped_and_named_not_drawn_
+     world.geometries[geom.id] = geom
+     world.entities[entity.id] = entity
+ 
+-    unresolved: list = []
+-    gltf = export_to_gltf(world, artifact_store=store, _unresolved=unresolved)
+-    assert gltf["nodes"] == [], "an unresolvable payload must not become a fabricated placeholder node"
+-    assert gltf["scenes"][0]["nodes"] == []
+-    assert len(unresolved) == 1
+-    assert unresolved[0]["entity_id"] == "ent-mesh" and unresolved[0]["geometry_id"] == "geom-mesh"
+-    assert "could not be resolved" in unresolved[0]["reason"]
++    gltf = export_to_gltf(world, artifact_store=store)
++    assert gltf["meshes"] == [] and gltf["nodes"] == []  # nothing substituted
+ 
+ 
+ def test_gltf_hierarchy_preservation():

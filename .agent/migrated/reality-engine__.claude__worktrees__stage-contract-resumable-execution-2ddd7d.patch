@@ -1,0 +1,282 @@
+diff --git a/world_ir/entity_reid.py b/world_ir/entity_reid.py
+index cb32b632..03275a85 100644
+--- a/world_ir/entity_reid.py
++++ b/world_ir/entity_reid.py
+@@ -41,7 +41,7 @@ for a caller (e.g. a memory-consolidation layer) to act on.
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from enum import Enum
+ from typing import List, Optional, Tuple
+ 
+@@ -120,6 +120,25 @@ class ReIdentificationResult:
+         return {"matches": [m.to_dict() for m in self.matches]}
+ 
+ 
++def _extent(world: WorldIR, entity) -> Optional[list]:
++    boxes = [(g.bounds_min, g.bounds_max) for gid in entity.geometry_ids
++             if (g := world.geometries.get(gid)) is not None and g.bounds_min is not None and g.bounds_max is not None]
++    if not boxes:
++        return None
++    return sorted(max(getattr(hi, a) for _, hi in boxes) - min(getattr(lo, a) for lo, _ in boxes) for a in "xyz")
++
++
++def _identity_doubt(before: WorldIR, a, after: WorldIR, b) -> Optional[str]:
++    """Why two nearby same-type entities may still be different things; None when nothing recorded disagrees.
++    No appearance descriptor is stored on entities, so appearance is not compared."""
++    if a.semantic_labels and b.semantic_labels and not set(a.semantic_labels) & set(b.semantic_labels):
++        return f"semantic labels disagree ({sorted(a.semantic_labels)} / {sorted(b.semantic_labels)})"
++    ea, eb = _extent(before, a), _extent(after, b)
++    if ea and eb and any(min(p, q) < 0.5 * max(p, q) for p, q in zip(ea[1:], eb[1:])):   # thinnest axis is noise
++        return f"extents differ by more than 2x ({[round(v, 3) for v in ea]} / {[round(v, 3) for v in eb]})"
++    return None
++
++
+ def reidentify_entities(
+     before: WorldIR, after: WorldIR,
+     match_distance_m: float = MATCH_DISTANCE_M,
+@@ -162,7 +181,15 @@ def reidentify_entities(
+             continue
+ 
+         best_entity, best_distance = candidates[0]
+-        if best_distance <= match_distance_m:
++        doubt = _identity_doubt(before, entity, after, best_entity)
++        if doubt is None and len(candidates) > 1 and candidates[1][1] <= match_distance_m:
++            doubt = f"ambiguous: {candidates[1][0].id} is also within {match_distance_m}m"
++        if best_distance <= match_distance_m and doubt:
++            matches.append(EntityMatch(
++                before_entity_id=entity_id, after_entity_id=best_entity.id, kind=MatchKind.POSSIBLE_MATCH,
++                distance_m=best_distance, reason=f"close ({best_distance:.3f}m) but not identified as one entity: {doubt}",
++            ))
++        elif best_distance <= match_distance_m:
+             matches.append(EntityMatch(
+                 before_entity_id=entity_id, after_entity_id=best_entity.id, kind=MatchKind.MATCH,
+                 distance_m=best_distance,
+@@ -188,6 +215,13 @@ def reidentify_entities(
+                 ),
+             ))
+ 
++    # one later entity cannot be two earlier ones: proximity alone never merges them
++    claims: dict = {}
++    for m in matches:
++        if m.kind is MatchKind.MATCH:
++            claims[m.after_entity_id] = claims.get(m.after_entity_id, 0) + 1
++    matches = [replace(m, kind=MatchKind.POSSIBLE_MATCH, reason=f"{claims[m.after_entity_id]} earlier entities claim {m.after_entity_id}")
++               if m.kind is MatchKind.MATCH and claims[m.after_entity_id] > 1 else m for m in matches]
+     return ReIdentificationResult(matches=tuple(matches))
+ 
+ 
+diff --git a/world_ir/relationship_inference.py b/world_ir/relationship_inference.py
+index 8cb16f99..8df518d3 100644
+--- a/world_ir/relationship_inference.py
++++ b/world_ir/relationship_inference.py
+@@ -36,6 +36,8 @@ class InferenceConfig:
+     opening_touch_tol_m: float = 0.15
+     storey_elevation_slack_m: float = 0.5
+     stair_min_plan_overlap_m2: float = 0.5
++    support_contact_tol_m: float = 0.05     # top of the supporter to underside of the supported
++    penetration_margin_m: float = 0.05      # a member must come out this far on BOTH sides of a slab
+     include_unknown: bool = False           # also return UNKNOWN verdicts (frame/unit/scale conflicts, invalid footprints)
+ 
+ 
+@@ -200,14 +202,86 @@ def infer_opening_hosts(world, v_axis: int, store=None, cfg: InferenceConfig = I
+     return _group_ambiguous(found, lambda r: r.source)
+ 
+ 
++def infer_support(world, v_axis: int, store=None, cfg: InferenceConfig = InferenceConfig()) -> List[InferredRelation]:
++    """member SUPPORTS beam/roof: plan overlap and the member's top meets the underside. Never better than CANDIDATE:
++    geometric contact does not prove load transfer."""
++    fps = _fps(world, v_axis, store)
++    z = {i: f for i, f in fps.items() if f.zlo is not None and f.zhi is not None}
++    thr = {"contact_tol_m": cfg.support_contact_tol_m}
++    out = []
++    held = sorted(i for i in z if world.entities[i].type in (EntityType.BEAM, EntityType.ROOF))
++    holders = sorted(i for i in z if world.entities[i].type in (EntityType.COLUMN, EntityType.WALL, EntityType.BEAM))
++    for top in held:
++        for base in holders:
++            gap = z[top].zlo - z[base].zhi
++            if base == top or abs(gap) > cfg.support_contact_tol_m:
++                continue
++            plan = judge_overlap(z[base], z[top], min_fraction=1e-9, ignore_vertical=True)
++            if plan.evidence not in (E.CONFIRMED, E.CANDIDATE):
++                continue
++            v = RelationVerdict(E.CANDIDATE, f"plan overlap and vertical contact; load path not established ({plan.basis})", {"contact_gap_m": gap, **plan.measured})
++            out.append(_rel(base, "SUPPORTS", top, v, "support_contact", thr, z[base]))
++    return out
++
++
++def infer_penetrations(world, v_axis: int, store=None, cfg: InferenceConfig = InferenceConfig()) -> List[InferredRelation]:
++    """column/beam/stairs PENETRATES floor/ceiling/roof: it overlaps the slab in plan and comes out on both sides."""
++    fps = _fps(world, v_axis, store)
++    z = {i: f for i, f in fps.items() if f.zlo is not None and f.zhi is not None}
++    m = cfg.penetration_margin_m
++    thr = {"margin_m": m}
++    out = []
++    members = sorted(i for i in z if world.entities[i].type in (EntityType.COLUMN, EntityType.BEAM, EntityType.STAIRS))
++    slabs = sorted(i for i in z if world.entities[i].type in (EntityType.FLOOR, EntityType.CEILING, EntityType.ROOF))
++    for a in members:
++        for b in slabs:
++            if not (z[a].zlo < z[b].zlo - m and z[a].zhi > z[b].zhi + m):
++                continue
++            plan = judge_overlap(z[a], z[b], min_fraction=1e-9, ignore_vertical=True)
++            if _keep(plan, cfg):
++                v = RelationVerdict(plan.evidence, f"spans the slab's full thickness; plan {plan.basis}", plan.measured)
++                out.append(_rel(a, "PENETRATES", b, v, "slab_penetration", thr, z[a]))
++    return out
++
++
++def infer_stair_storeys(world, v_axis: int, store=None, cfg: InferenceConfig = InferenceConfig()) -> List[InferredRelation]:
++    """stairs CONNECTS storey, only when one stair reaches the floors of at least two storeys it overlaps in plan."""
++    fps = _fps(world, v_axis, store)
++    z = {i: f for i, f in fps.items() if f.zlo is not None and f.zhi is not None}
++    slack = cfg.storey_elevation_slack_m
++    thr = {"elevation_slack_m": slack}
++    out: List[InferredRelation] = []
++    for sid in sorted(i for i in z if world.entities[i].type is EntityType.STAIRS):
++        st, reached = z[sid], []
++        for lid in sorted(i for i in z if world.entities[i].type in _LEVELS):
++            if not st.zlo - slack <= z[lid].zlo <= st.zhi + slack:
++                continue
++            plan = judge_overlap(st, z[lid], min_fraction=1e-9, ignore_vertical=True)
++            if plan.evidence in (E.CONFIRMED, E.CANDIDATE):
++                reached.append((lid, plan))
++        if len(reached) < 2:
++            continue
++        for lid, plan in reached:
++            v = RelationVerdict(plan.evidence, f"stair z range [{st.zlo:.2f}, {st.zhi:.2f}] reaches the storey floor; plan {plan.basis}", {"storey_floor_z": z[lid].zlo})
++            out.append(_rel(sid, "CONNECTS", lid, v, "stair_storey_connectivity", thr, st))
++    return out
++
++
+ def infer_all(world, v_axis: int, store=None, cfg: InferenceConfig = InferenceConfig()) -> List[InferredRelation]:
+     out: List[InferredRelation] = []
+-    for f in (infer_room_adjacency, infer_wall_room_association, infer_storey_membership, infer_vertical_connectivity, infer_opening_hosts):
++    for f in (infer_room_adjacency, infer_wall_room_association, infer_storey_membership, infer_vertical_connectivity, infer_opening_hosts,
++              infer_support, infer_penetrations, infer_stair_storeys):
+         out += f(world, v_axis, store, cfg)
+     return out
+ 
+ 
+-_STORED = {"ADJACENT_TO": K.ADJACENT_TO, "CONNECTS": K.CONNECTS, "PART_OF": K.PART_OF, "HOSTED_BY": K.PART_OF}
++_STORED = {"ADJACENT_TO": K.ADJACENT_TO, "CONNECTS": K.CONNECTS, "PART_OF": K.PART_OF, "HOSTED_BY": K.PART_OF, "SUPPORTS": K.SUPPORTS, "PENETRATES": K.CROSSES}
++
++
++def _confidence_bound(world, r: InferredRelation) -> Optional[float]:
++    """A relation is no surer than its least sure end; None when either end never measured a confidence."""
++    ends = [world.entities[r.source].confidence, world.entities[r.target].confidence]
++    return None if None in ends else min(ends)
+ 
+ 
+ def apply_relations(world, relations: Iterable[InferredRelation], classes=(E.CONFIRMED, E.CANDIDATE), include_ambiguous: bool = False):
+@@ -223,5 +297,7 @@ def apply_relations(world, relations: Iterable[InferredRelation], classes=(E.CON
+             continue
+         from provenance import Provenance
+ 
+-        ent.relationships.append(Relationship(kind, r.target, confidence=None, provenance=Provenance.INFERRED, metadata=r.metadata()))
++        bound = _confidence_bound(world, r)
++        ent.relationships.append(Relationship(kind, r.target, confidence=bound if r.verdict.evidence is E.CONFIRMED else None,
++                                              provenance=Provenance.INFERRED, metadata={**r.metadata(), "confidence_upper_bound": bound}))
+     return out
+diff --git a/world_ir/relationship_semantics.py b/world_ir/relationship_semantics.py
+index 384d1f7e..90a2bb66 100644
+--- a/world_ir/relationship_semantics.py
++++ b/world_ir/relationship_semantics.py
+@@ -80,6 +80,10 @@ SPECS: Dict[str, RelationSpec] = {s.name: s for s in (
+     RelationSpec("INTERSECTS", "alias", K.CROSSES, True, None, "exact footprints or meshes of both",
+                  "exact geometric intersection without support", _FRAME, _CONF, "judge_overlap",
+                  ("geometry of either end",)),
++    RelationSpec("PENETRATES", "alias", K.CROSSES, False, None, "z range and plan footprint of member and slab",
++                 "exact footprints overlap and the member comes out on both sides of the slab", _FRAME, _CONF,
++                 "infer_penetrations", ("geometry of either end",), (EntityType.COLUMN, EntityType.BEAM, EntityType.STAIRS),
++                 (EntityType.FLOOR, EntityType.CEILING, EntityType.ROOF)),
+     RelationSpec("SUPPORTS", "stored", K.SUPPORTS, False, "SUPPORTED_BY", "vertical contact: plan overlap + z gap within tolerance",
+                  "exact footprints in plan and a measured contact height", _FRAME, _CONF, "cross_entity_vertical_support",
+                  ("geometry of supporter", "geometry of supported")),
+diff --git a/world_ir/validation.py b/world_ir/validation.py
+index 3dde5cc9..0032fbba 100644
+--- a/world_ir/validation.py
++++ b/world_ir/validation.py
+@@ -52,6 +52,7 @@ from typing import Dict, List, Optional, Set, Tuple
+ 
+ from provenance import Provenance
+ from world_ir import WorldIR
++from world_ir.architecture_checks import architecture_findings, plane_orientation_findings
+ from world_ir.geometry_quality import quality_issues
+ from world_ir.observations import LEDGER_KEY, AssociationState, ledger_of
+ from world_ir.relationship_semantics import relationship_findings
+@@ -148,6 +149,52 @@ def _check_geometry(world: WorldIR, issues: List[ValidationIssue]) -> None:
+             ))
+ 
+ 
++def _non_finite_paths(value, path: str):
++    """Yield the path of every non-finite float inside a nested transform dict/list (bools and strings are not numbers)."""
++    if isinstance(value, dict):
++        for k, v in value.items():
++            yield from _non_finite_paths(v, f"{path}.{k}")
++    elif isinstance(value, (list, tuple)):
++        for n, v in enumerate(value):
++            yield from _non_finite_paths(v, f"{path}[{n}]")
++    elif isinstance(value, float) and not math.isfinite(value):
++        yield path
++
++
++def _check_entity_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
++    """``Entity.transform`` (position / rotation / scale as dict or list) is what every consumer places geometry with; a NaN or inf there
++    silently poisons bounds, distances and exports, and used to pass validation (only ``world.transforms`` was checked)."""
++    for entity_id in sorted(world.entities):
++        tf = world.entities[entity_id].transform
++        if not isinstance(tf, dict):
++            continue
++        for path in _non_finite_paths(tf, "transform"):
++            issues.append(ValidationIssue(
++                severity=ValidationSeverity.ERROR,
++                code="entity_transform_non_finite",
++                message=f"entity {entity_id} {path} is non-finite",
++            ))
++
++
++def _check_entity_frame_consistency(world: WorldIR, issues: List[ValidationIssue]) -> None:
++    """Entities that carry a ``frame_id`` / ``scale_state`` label on their transform must agree: positions in two frames, or in two gauges
++    (``sfm_gauge`` next to ``metric_anchored``), cannot be compared, measured against each other or exported together. This is exactly the
++    state a half-applied calibration or adoption leaves behind. Entities that state neither label are not judged."""
++    for key, code in (("frame_id", "entity_frame_conflict"), ("scale_state", "entity_scale_state_conflict")):
++        seen: dict = {}
++        for entity_id in sorted(world.entities):
++            tf = world.entities[entity_id].transform
++            if isinstance(tf, dict) and isinstance(tf.get(key), str) and tf[key] and "position" in tf:
++                seen.setdefault(tf[key], []).append(entity_id)
++        if len(seen) > 1:
++            detail = "; ".join(f"{v!r}: {ids[0]}" + (f" (+{len(ids) - 1})" if len(ids) > 1 else "") for v, ids in sorted(seen.items()))
++            issues.append(ValidationIssue(
++                severity=ValidationSeverity.ERROR,
++                code=code,
++                message=f"entity positions disagree on {key}: {detail}",
++            ))
++
++
+ def _check_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
+     for entity_id in sorted(world.transforms):
+         transform = world.transforms[entity_id]
+@@ -916,6 +963,8 @@ def validate_world_ir(world: WorldIR, artifact_store=None) -> WorldValidationRep
+ 
+     _check_geometry(world, issues)
+     _check_transforms(world, issues)
++    _check_entity_transforms(world, issues)
++    _check_entity_frame_consistency(world, issues)
+     _check_duplicate_identity(world, issues)
+     _check_measurements(world, issues)
+     _check_provenance_confidence(world, issues)
+@@ -930,9 +979,11 @@ def validate_world_ir(world: WorldIR, artifact_store=None) -> WorldValidationRep
+     _check_geometry_contract_fields(world, issues)
+     _check_spatial_relationships(world, issues, artifact_store)
+     _check_unknown_regions(world, issues)
++    _extend(issues, architecture_findings(world))
+     _extend(issues, derivation_problems(world))
+     _extend(issues, relationship_findings(world, _up_axis(world), artifact_store))
+     if artifact_store is not None:
++        _extend(issues, plane_orientation_findings(world, artifact_store))
+         _extend(issues, quality_issues(world, artifact_store))
+ 
+     return WorldValidationReport(issues=issues)

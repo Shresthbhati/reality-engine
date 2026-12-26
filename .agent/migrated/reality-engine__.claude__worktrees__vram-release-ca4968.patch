@@ -1,0 +1,568 @@
+diff --git a/apps/api/main.py b/apps/api/main.py
+index 95bc7843..8c23a381 100644
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -9,108 +9,46 @@ Run:  uvicorn apps.api.main:app --port 8100
+ from __future__ import annotations
+ 
+ import asyncio
+-import logging
+ import os
+-import re
+-import uuid
+ 
+-from fastapi import FastAPI, Request
+-from fastapi.encoders import jsonable_encoder
+-from fastapi.exceptions import RequestValidationError
++from fastapi import FastAPI
+ from fastapi.middleware.cors import CORSMiddleware
+-from fastapi.responses import JSONResponse
+-from starlette.exceptions import HTTPException as StarletteHTTPException
+ 
+ from apps.api import jobs as jobrunner
+ from apps.api.auth import auth_middleware
+ from apps.api.db import dispose_db, init_db
+-from apps.api.routes_account import account_router, auth_router
+-from apps.api.routes_adoptions import adoptions_router
+ from apps.api.routes_artifacts import artifacts
+-from apps.api.routes_assets import assets_router
+ from apps.api.routes_assistant import assistant, assistant_tools
+ from apps.api.routes_completion import completion
+-from apps.api.routes_construction import construction
+-from apps.api.routes_evidence_quality import quality
+-from apps.api.routes_export import export
+-from apps.api.routes_furniture import furniture_router
+ from apps.api.routes_geo import geo
+-from apps.api.routes_intent import estimate_router as intent_estimate
+-from apps.api.routes_intent import intent_router
++from apps.api.routes_intent import estimate_router as intent_estimate, intent_router
+ from apps.api.routes_jobs import activity, jobs, notifications
++from apps.api.routes_evidence_quality import quality
+ from apps.api.routes_measurements import measurements
+-from apps.api.routes_navigation import navigation
+-from apps.api.routes_places import places
+ from apps.api.routes_misc import evidence, uploads
++from apps.api.routes_export import export
+ from apps.api.routes_procedural import procedural, templates_router
+-from apps.api.routes_proposals import pipeline_router, proposals
+ from apps.api.routes_query import query
++from apps.api.routes_proposals import proposals, pipeline_router
+ from apps.api.routes_reconstructions import reconstructions, world_status
+ from apps.api.routes_registration import registration
+ from apps.api.routes_sessions import health, sessions
+ from apps.api.routes_sites import sites
+-from apps.api.routes_splats import splats_router
+-from apps.api.routes_spatial_global import spatial_global_router
+-from apps.api.routes_temporal import temporal_router
+-from apps.api.routes_bcf import bcf_router
+-from apps.api.routes_surface_quality import surface_quality_router
+-from apps.api.routes_drawings import drawings_router
+-from apps.api.routes_mep import mep_router
+-from apps.api.routes_collab import collab_router
+-from apps.api.routes_takeoff import takeoff_router
+-from apps.api.routes_life_safety import life_safety_router
+-from apps.api.routes_thermal_envelope import thermal_envelope_router
+ from apps.api.routes_system import system
+-from apps.api.routes_engines import engines_router
+-from apps.api.routes_evidence_world import evidence_world_router
+-from apps.api.routes_spatial_global import spatial_global_router
+-from apps.api.routes_technologies import technologies_router
+-from apps.api.routes_usage import router as usage_router
+-from apps.api.routes_billing import router as billing_router
++from apps.api.routes_usage import usage
++from apps.api.routes_accounts import router as accounts_router
++from apps.api.routes_history import history as history_router
++from apps.api.routes_options import options as options_router
++from apps.api.routes_design import catalog as catalog_router, design as design_router, finishes as finishes_router, surfaces as surfaces_router
+ from apps.api.routes_worlds import worlds
++from apps.api.routes_technologies import technologies_router
++from reconstruction.proc import recover_orphaned_jobs
+ 
+-log = logging.getLogger("reality.api")
+-
+-app = FastAPI(title="Reality Engine API", version="0.1.0")
+-
+-
+-@app.exception_handler(Exception)
+-async def unhandled_exception_handler(request: Request, exc: Exception):
+-    # The request-id middleware is outermost, so the ID exists even when auth
+-    # or routing failed before the handler ran. Log it: a 500 response must be
+-    # traceable to one request without echoing internals to the caller.
+-    rid = getattr(request.state, "request_id", "-")
+-    log.exception("Unhandled server exception request_id=%s on %s %s: %s", rid, request.method, request.url.path, exc)
+-    return JSONResponse(
+-        status_code=500,
+-        content={"detail": "An internal server error occurred. Request ID logged.", "code": "internal", "request_id": rid},
+-        headers={"X-Request-ID": rid},
+-    )
+-
+-
+-# CT03: every error reply carries a fixed `code` (from its status) and the request ID,
+-# beside the unchanged `detail`. Headers the raiser set (e.g. Retry-After) are kept.
+-_ERROR_CODES = {404: "not_found", 409: "conflict", 413: "too_large", 422: "invalid_input", 500: "internal"}
+-
+-
+-@app.exception_handler(StarletteHTTPException)
+-async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+-    rid = getattr(request.state, "request_id", "-")
+-    return JSONResponse(
+-        status_code=exc.status_code,
+-        content={"detail": exc.detail, "code": _ERROR_CODES.get(exc.status_code, "error"), "request_id": rid},
+-        headers={**(exc.headers or {}), "X-Request-ID": rid},
+-    )
++from apps.api.obs import configure_logging  # noqa: E402
+ 
++configure_logging()  # JSON log lines when REALITY_LOG_JSON=1 (hosted)
+ 
+-@app.exception_handler(RequestValidationError)
+-async def validation_exception_handler(request: Request, exc: RequestValidationError):
+-    rid = getattr(request.state, "request_id", "-")
+-    return JSONResponse(
+-        status_code=422,
+-        content={"detail": jsonable_encoder(exc.errors()), "code": _ERROR_CODES[422], "request_id": rid},
+-        headers={"X-Request-ID": rid},
+-    )
++app = FastAPI(title="Reality Engine API", version="0.1.0")
+ 
+ 
+ @app.middleware("http")
+@@ -130,30 +68,10 @@ app.add_middleware(
+     allow_headers=["*"],
+ )
+ 
+-# Outermost middleware: every response, including failures short-circuited by
+-# auth/CORS, carries a traceable request ID. An incoming ID is trusted only if
+-# it is a bounded, printable token -- an attacker-supplied header must never be
+-# reflected verbatim into a response or a log line.
+-_SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+-
+-
+-@app.middleware("http")
+-async def request_id_middleware(request: Request, call_next):
+-    incoming = request.headers.get("X-Request-ID", "").strip()
+-    rid = incoming if _SAFE_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
+-    request.state.request_id = rid
+-    response = await call_next(request)
+-    response.headers["X-Request-ID"] = rid
+-    return response
+-
+ # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
+-for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):
++for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, proposals, pipeline_router, artifacts, geo, sites, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, usage, accounts_router, history_router, options_router, catalog_router, design_router, finishes_router, surfaces_router, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router):
+     app.include_router(router)
+ 
+-app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
+-app.include_router(account_router, prefix="/api/account", tags=["account"])
+-app.include_router(billing_router)
+-
+ 
+ @app.get('/health', tags=['health'])
+ @app.get('/healthz', tags=['health'])
+@@ -190,22 +108,9 @@ async def _startup() -> None:
+     except Exception:
+         import logging
+         logging.getLogger("reality.api.startup").exception("startup adoption recovery failed")
+-    enable_worker = (
+-        not os.environ.get("REALITY_DISABLE_IN_PROCESS_WORKER")
+-        and os.environ.get("ENABLE_WORKER", "true").lower() in ("true", "1", "yes")
+-    )
+-    if enable_worker:
++    # Hosted: a separate `python -m apps.api.worker` consumes the queue and the API only enqueues (REALITY_EMBEDDED_WORKER=0).
++    if os.environ.get("REALITY_EMBEDDED_WORKER", "1") != "0":
+         app.state.worker = asyncio.create_task(jobrunner.worker_loop())
+-    else:
+-        app.state.worker = None
+-
+-    try:
+-        from engine.pipeline.facade import register_default_refinement_engines
+-
+-        register_default_refinement_engines()
+-    except Exception:
+-        import logging
+-        logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
+ 
+ 
+ @app.on_event("shutdown")
+diff --git a/apps/api/models.py b/apps/api/models.py
+index 57793be7..d204016f 100644
+--- a/apps/api/models.py
++++ b/apps/api/models.py
+@@ -22,8 +22,6 @@ from sqlalchemy import (
+     Integer,
+     String,
+     Text,
+-    UniqueConstraint,
+-    text,
+ )
+ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+ 
+@@ -118,35 +116,6 @@ class WorldMeasurement(Base):
+     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+ 
+ 
+-class WorldShareLink(Base):
+-    """Read-only client share link for a world (T-4b.4). Token-scoped, revocable, no account needed."""
+-
+-    __tablename__ = "world_share_links"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
+-    token: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+-    label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+-    created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+-class WorldCameraView(Base):
+-    """Saved camera view for client decks and walk presets (T-4b.6)."""
+-
+-    __tablename__ = "world_camera_views"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
+-    name: Mapped[str] = mapped_column(String(120))
+-    position: Mapped[dict] = mapped_column(JSON)
+-    target: Mapped[dict] = mapped_column(JSON)
+-    fov_deg: Mapped[float] = mapped_column(Float, default=60.0)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+ class Session(Base):
+     """A capture Session. First-class: may exist without a World."""
+ 
+@@ -170,7 +139,7 @@ class Session(Base):
+ 
+ class Location(Base):
+     """A real location observation. Only rows with actual device-reported
+-    values are written â€” never fabricated."""
++    values are written — never fabricated."""
+ 
+     __tablename__ = "locations"
+     __table_args__ = (Index("ix_locations_entity", "entity_type", "entity_id"),)
+@@ -193,9 +162,6 @@ class Upload(Base):
+     """An artifact upload. Content-addressed on completion."""
+ 
+     __tablename__ = "uploads"
+-    __table_args__ = (
+-        Index("ix_uploads_team_session_checksum", "team_id", "session_id", "checksum"),
+-    )
+ 
+     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+     session_id: Mapped[str | None] = mapped_column(
+@@ -217,18 +183,6 @@ class Evidence(Base):
+     """Evidence linked to the real evidence/ingestion system."""
+ 
+     __tablename__ = "evidence"
+-    __table_args__ = (
+-        Index("ix_evidence_team_session_checksum", "team_id", "session_id", "checksum"),
+-        Index(
+-            "uq_evidence_team_session_checksum",
+-            "team_id",
+-            "session_id",
+-            "checksum",
+-            unique=True,
+-            sqlite_where=text("session_id IS NOT NULL AND checksum IS NOT NULL"),
+-            postgresql_where=text("session_id IS NOT NULL AND checksum IS NOT NULL"),
+-        ),
+-    )
+ 
+     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+     name: Mapped[str] = mapped_column(String(300))
+@@ -274,13 +228,9 @@ class Job(Base):
+     """
+ 
+     __tablename__ = "jobs"
+-    __table_args__ = (
+-        Index("ix_jobs_entity", "entity_type", "entity_id"),
+-        Index("ix_jobs_team_id", "team_id"),
+-    )
++    __table_args__ = (Index("ix_jobs_entity", "entity_type", "entity_id"),)
+ 
+     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    team_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+     type: Mapped[str] = mapped_column(String(64), index=True)
+     entity_type: Mapped[str] = mapped_column(String(32))
+     entity_id: Mapped[str] = mapped_column(String(32))
+@@ -360,9 +310,6 @@ class ActivityEvent(Base):
+     actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+     summary: Mapped[str] = mapped_column(String(500))
+     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-    #: Owning tenant, stamped from the subject when the event is written (apps/api/ownership.py), so an event about a
+-    #: deleted or purged entity stays visible to its team. NULL = unowned legacy row (hidden from tenants).
+-    team_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+ 
+ 
+@@ -440,191 +387,9 @@ class SiteAnchor(Base):
+     lat: Mapped[float] = mapped_column(Float)
+     lon: Mapped[float] = mapped_column(Float)
+     rotation_deg: Mapped[float] = mapped_column(Float, default=0.0)
+-    accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)  # None: not known
+-    # Nullable because init_db adds columns without a default; a NULL is a row from before, set by hand.
+-    source: Mapped[str | None] = mapped_column(String(16), default="manual")
+     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+ 
+ 
+-class Asset(Base):
+-    """An independent, reusable 3D asset extracted from a world entity (T-2.6).
+-
+-    Retains the original entity's geometry, materials, canonical dimensions,
+-    and provenance back to the source world and session, leaving the original
+-    world untouched.
+-    """
+-
+-    __tablename__ = "assets"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    name: Mapped[str] = mapped_column(String(200))
+-    category: Mapped[str] = mapped_column(String(64), default="furniture")
+-    source_world_id: Mapped[str] = mapped_column(String(32), index=True)
+-    source_entity_id: Mapped[str] = mapped_column(String(128), index=True)
+-    dimensions: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-    provenance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-    artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
+-    metadata_: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
+-    owner_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    team_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-    updated_at: Mapped[datetime] = mapped_column(
+-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+-    )
+-
+-
+-class ExportRecord(Base):
+-    """Record of an export artifact generated for a tenant (T-6.5 usage metering)."""
+-
+-    __tablename__ = "export_records"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    tenant_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+-    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
+-    version_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+-    format: Mapped[str] = mapped_column(String(32), index=True)
+-    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+-    artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+-class JobLog(Base):
+-    """Structured log record for a background job (T-6.6 observability).
+-
+-    Enables deep post-mortem analysis and operational debugging of failed
+-    and running jobs without exposing host server tracebacks or SSH access.
+-    """
+-
+-    __tablename__ = "job_logs"
+-    __table_args__ = (
+-        Index("ix_job_logs_job_timestamp", "job_id", "timestamp"),
+-    )
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), index=True)
+-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+-    stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
+-    level: Mapped[str] = mapped_column(String(16), default="INFO")
+-    message: Mapped[str] = mapped_column(Text)
+-    context_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-
+-
+-class WorldEditCommand(Base):
+-    """Persistent per-world edit command log for undo/redo (T-6.7 & T-4b.1).
+-
+-    Replaces volatile client-side history with an auditable, durable command stream.
+-    Supports move, rotate, delete, replace, surface finish, etc. Every command is reversible
+-    via inverse_params and advances the world's version lineage with provenance GENERATED.
+-    """
+-
+-    __tablename__ = "world_edit_commands"
+-    __table_args__ = (
+-        Index("ix_world_edit_commands_world_undone", "world_id", "undone"),
+-        Index("ix_world_edit_commands_world_seq", "world_id", "sequence"),
+-    )
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
+-    team_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+-    command_type: Mapped[str] = mapped_column(String(32))  # move, rotate, delete, replace, surface_finish, transform
+-    entity_id: Mapped[str] = mapped_column(String(128), index=True)
+-    description: Mapped[str] = mapped_column(String(255))
+-    params: Mapped[dict] = mapped_column(JSON)
+-    inverse_params: Mapped[dict] = mapped_column(JSON)
+-    version_id_before: Mapped[str | None] = mapped_column(String(64), nullable=True)
+-    version_id_after: Mapped[str | None] = mapped_column(String(64), nullable=True)
+-    undone: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+-    sequence: Mapped[int] = mapped_column(Integer, default=0)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-
+-
+-class Tenant(Base):
+-    """A customer organization / firm (T-6.4). Primary isolation boundary."""
+-
+-    __tablename__ = "tenants"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    name: Mapped[str] = mapped_column(String(200))
+-    slug: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+-    status: Mapped[str] = mapped_column(String(32), default="active")
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+-class UserAccount(Base):
+-    """An authenticated user belonging to a Tenant (T-6.4)."""
+-
+-    __tablename__ = "user_accounts"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+-    full_name: Mapped[str] = mapped_column(String(200))
+-    role: Mapped[str] = mapped_column(String(32), default="editor")
+-    password_hash: Mapped[str] = mapped_column(String(255))
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+-class TenantInvite(Base):
+-    """Pending team invite to join a Tenant (T-6.4)."""
+-
+-    __tablename__ = "tenant_invites"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+-    email: Mapped[str] = mapped_column(String(255), index=True)
+-    role: Mapped[str] = mapped_column(String(32), default="editor")
+-    token: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+-    invited_by_user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # pending | accepted | revoked | expired
+-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-class TenantSubscription(Base):
+-    """Tenant subscription state and Stripe billing integration (Task T-7.2)."""
+-
+-    __tablename__ = "tenant_subscriptions"
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), unique=True, index=True)
+-    tier: Mapped[str] = mapped_column(String(32), default="free")  # free | starter | pro | enterprise
+-    status: Mapped[str] = mapped_column(String(32), default="active")  # active | trialing | past_due | canceled
+-    stripe_customer_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+-    stripe_subscription_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+-    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
+-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+-
+-
+-class JobStageRun(Base):
+-    """One attempt of one pipeline stage for a job (P103); backs checkpoint reuse and stage diagnostics."""
+-
+-    __tablename__ = "job_stage_runs"
+-    __table_args__ = (
+-        UniqueConstraint("job_id", "name", "inputs_hash", "attempt", name="uq_job_stage_runs_job_name_hash_attempt"),
+-    )
+-
+-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+-    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), index=True)
+-    team_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+-    name: Mapped[str] = mapped_column(String(64))
+-    version: Mapped[str] = mapped_column(String(32))
+-    inputs_hash: Mapped[str] = mapped_column(String(64))
+-    status: Mapped[str] = mapped_column(String(16))
+-    attempt: Mapped[int] = mapped_column(Integer, default=1)
+-    outputs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-    metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+-    warnings: Mapped[list | None] = mapped_column(JSON, nullable=True)
+-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+-    peak_rss_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
+-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+-
+-
+-from apps.api import ownership  # noqa: E402,F401  -- registers the ActivityEvent owner hook
+-
+-
+ class WorldEditState(Base):
+     """Per-world redo list (T-6.7). Undo/redo move the world's HEAD along its immutable version chain; the versions that were
+     undone are remembered here, newest last, so redo survives a reload. A new edit makes the list stale (checked on use)."""
+@@ -650,52 +415,35 @@ class WorldOption(Base):
+     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+ 
+ 
+-class BoundarySourceRow(Base):
+-    """Where a set of borders came from (PL02). Licence and year travel with every place; an unknown year stays NULL."""
++class Account(Base):
++    """A person who signs in (hosted use). Belongs to exactly one tenant; the tenant's first account is its owner.
+ 
+-    __tablename__ = "boundary_sources"
++    ``role`` is never admin: ADMIN bypasses tenant isolation (it is the operator role), so signup and invites only hand out
++    editor or viewer. Ownership is a flag here, not a role.
++    """
+ 
+-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+-    name: Mapped[str] = mapped_column(String(200))
+-    url: Mapped[str] = mapped_column(Text)
+-    licence: Mapped[str] = mapped_column(Text)
+-    attribution: Mapped[str] = mapped_column(Text)
+-    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+-    retrieved_at: Mapped[str] = mapped_column(String(40))
++    __tablename__ = "accounts"
+ 
++    id: Mapped[str] = mapped_column(String(32), primary_key=True)
++    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)   # stored lower-cased
++    password_hash: Mapped[str] = mapped_column(String(300))
++    tenant_id: Mapped[str] = mapped_column(String(32), index=True)
++    role: Mapped[str] = mapped_column(String(16), default="editor")
++    is_owner: Mapped[bool] = mapped_column(Boolean, default=False)
++    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+ 
+-class PlaceRow(Base):
+-    """An administrative or informal place: map data, not tied to a user or a world. The shape is the GeoJSON file at
+-    `geometry_path` (relative to WORLDSTORE_ROOT); the box columns narrow a search before it is read."""
+ 
+-    __tablename__ = "places"
+-    __table_args__ = (
+-        Index("ix_places_bbox", "min_lat", "max_lat", "min_lon", "max_lon"),
+-        Index("ix_places_country_level", "country", "level"),
+-    )
++class Invite(Base):
++    """A single-use, expiring invitation into a tenant. Only the sha256 of the token is stored."""
++
++    __tablename__ = "invites"
+ 
+-    id: Mapped[str] = mapped_column(String(170), primary_key=True)
+-    name: Mapped[str] = mapped_column(Text)
+-    system: Mapped[str] = mapped_column(String(16))  # administrative | informal
+-    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+-    country: Mapped[str] = mapped_column(String(3))
+-    source_id: Mapped[str] = mapped_column(ForeignKey("boundary_sources.id"), index=True)
+-    valid_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    valid_to: Mapped[str | None] = mapped_column(String(32), nullable=True)
+-    min_lat: Mapped[float] = mapped_column(Float)
+-    max_lat: Mapped[float] = mapped_column(Float)
+-    min_lon: Mapped[float] = mapped_column(Float)
+-    max_lon: Mapped[float] = mapped_column(Float)
+-    geometry_path: Mapped[str] = mapped_column(String(500))
+-
+-
+-class PlaceRelationRow(Base):
+-    """A share of one place's area inside another. Many-to-many, and it carries its source."""
+-
+-    __tablename__ = "place_relations"
+-
+-    child_id: Mapped[str] = mapped_column(ForeignKey("places.id"), primary_key=True)
+-    parent_id: Mapped[str] = mapped_column(ForeignKey("places.id"), primary_key=True, index=True)
+-    kind: Mapped[str] = mapped_column(String(16))  # within | overlaps
+-    overlap_fraction: Mapped[float] = mapped_column(Float)
+-    source_id: Mapped[str] = mapped_column(String(64))
++    id: Mapped[str] = mapped_column(String(32), primary_key=True)
++    tenant_id: Mapped[str] = mapped_column(String(32), index=True)
++    email: Mapped[str] = mapped_column(String(254))
++    role: Mapped[str] = mapped_column(String(16), default="editor")
++    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
++    created_by: Mapped[str] = mapped_column(String(32))
++    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
++    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
++    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

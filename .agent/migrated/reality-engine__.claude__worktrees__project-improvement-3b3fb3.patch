@@ -1,0 +1,2229 @@
+diff --git a/docs/KNOWN_LIMITATIONS.md b/docs/KNOWN_LIMITATIONS.md
+index 8170a007..482072f6 100644
+--- a/docs/KNOWN_LIMITATIONS.md
++++ b/docs/KNOWN_LIMITATIONS.md
+@@ -110,22 +110,23 @@ Details and evidence: [PROGRESSIVE_RECONSTRUCTION.md](PROGRESSIVE_RECONSTRUCTION
+ | Area | Limitation | Upgrade path |
+ |---|---|---|
+ | Single-image bootstrap | Relative scale only; assumed camera when EXIF has no focal length; assumes a roughly level camera; confidence capped at 0.35. Opening detection is image-space rectangle *candidates* only (conf <= 0.2): measured on one South Building facade photo it found 2 of ~15 visible windows plus 1 fragment after the size filter, i.e. **low recall**, multi-pane windows are mostly missed, and a wall hidden behind foliage yields nothing. Corridor axis needs two walls on opposite sides of the camera plus a floor; it was **only verified on a constructed corridor**, no real corridor photograph exists in the repo. Role labels (floor/ceiling) on an *exterior* photo come from the level-camera assumption and are hypotheses | Learned window/door segmentation; a real corridor dataset; accept a user-supplied scale reference |
+-| Multi-view | Sparse COLMAP is the base path (Level 2); in the job runner, dense (Level 3) is attempted automatically only when the sparse model's measured properties justify it and kept only if judged better (`apps/api/jobs.py:1104`, `engine/pipeline/dense_gate.py:44`; `REALITY_DENSE_AUTO=0` disables it); library callers get it off by default; wide-baseline sets legitimately fail and fall back to Level 0 (every usable photo is kept as its own single-view hypothesis and laid out side by side for display only; their relative placement is unknown) | Calibrate the dense-gate thresholds (experimental) |
++| Multi-view | Only the sparse COLMAP path is wired (Level 2); dense (Level 3) exists but is off by default; wide-baseline sets legitimately fail and fall back to Level 0 (every usable photo is kept as its own single-view hypothesis and laid out side by side for display only; their relative placement is unknown) | Enable dense MVS behind an explicit operator/GPU decision |
+ | Frame prior | Camera-up gravity prior assumes people hold cameras roughly upright and that orientations are diverse; sideways/rolled captures can mislead it (guarded by coherence + diversity thresholds) | Use EXIF/IMU gravity when present |
+-| Versions | Entity re-id wired via `world_ir/entity_reid.py`; persistent identity carried for 1-to-1 matches across versions; splits and merges recorded as lineage | Continuous tracking across major scene redesigns |
++| Versions | V(n) is rebuilt from the union of evidence, so entity ids are re-derived; diffs can show remove+add for a refined structure | Wire `world_ir/entity_reid.py` into the rebuild |
+ | Studio | The status panel describes the *current* model while an older version is inspected | Serve the selected version's report/evidence |
+ | Datasets | The only real photographic golden dataset is South Building (an exterior); no real corridor or room dataset exists in the repo | Capture and document real corridor/room sets with rights |
+ | Video | Frames are sampled uniformly in time (24 max); no blur/overlap-aware selection | Use the contribution measure to pick frames |
+-| Confidence defaults | `Observation` / `Relationship` constructors default to None (not measured; `world_ir/schema_v1.py:249`, `:505`, `world_ir/observations.py:93`); depth-frame decode fidelity states 1.0 with its basis | Dedicated pass over constructor defaults |
++| Confidence defaults | `Observation` / `Relationship` constructors still default to 1.0; depth-frame decode fidelity states 1.0 with its basis | Dedicated pass over constructor defaults |
+ 
+ 
+-## Release 1.0 Scope and Exclusions (December 2026)
++## Open findings carried over from archived audits (2026-10-17)
+ 
+-Aligned directly with `RELEASE.md`. The release promise is **Reality Engine 1.0 — as-built interior survey, local-first**. The following areas exist in the codebase but are explicitly excluded from the 1.0 release promise and labelled experimental or preliminary:
++Source reports: [`archive/audits/ADVERSARIAL_VALIDATION_REPORT.md`](archive/audits/ADVERSARIAL_VALIDATION_REPORT.md) (2026-09-27),
++[`archive/audits/AUDIT_REPORT_2026-09-18.md`](archive/audits/AUDIT_REPORT_2026-09-18.md). Each line was re-checked against the code
++on 2026-10-17; findings the audits raised that were later fixed (COLMAP crash, South Building manifest, frontend build) are not repeated.
+ 
+-- **Specialist & Small-Object Perception:** Video ingestion, SAM/SAM 2 masks, object tracking, fine-grained small-object taxonomy (sockets, switches, plumbing) are preliminary or off default path.
+-- **Hardware & Sensor Modalities:** Phone IMU / VIO, LiDAR depth, drone capture, and 360-degree reconstruction are not certified for 1.0.
+-- **Novel View Synthesis & Streaming:** Photo-trained Gaussian splats, NeRF rendering, city-scale streaming tiles, and window portals are experimental.
+-- **Engineering Analytics:** MEP, clash detection, material takeoff, life-safety compliance, and thermal analysis are flagged as **Preliminary**, never engineering certification.
+-- **Cloud Infrastructure:** Hosted multi-tenant SaaS, billing systems, and multi-user distributed collaboration are out of scope for 1.0 (local-first engine).
+-- **Accuracy Claims:** No measured-room ground truth dataset exists yet; 1.0 makes no dimensional-accuracy claims.
++| Area | Limitation | Upgrade path |
++|---|---|---|
++| Two WorldIR classes | `world_ir/__init__.py` now exports only the V1 `WorldIR` (the `WorldIRLegacy` re-export was removed; it had no users). The legacy class still exists as `world_ir/world.py` (no `geometries`) and is imported by submodule path in tests, serialization, and the interior compiler; code written against it breaks on topology/incremental/validation paths. See `archive/audits/ADVERSARIAL_VALIDATION_REPORT.md` (Regressions 1-4). | Migrate remaining `world_ir.world` importers to `world_v1`, then delete `world_ir/world.py`. |
++| API authentication (partial) | Bearer-token auth is implemented (`apps/api/auth.py`, `REALITY_API_TOKEN`). Single shared token, no users/roles. With the token unset only loopback clients are served (warning logged); non-loopback clients get 401. Behind a same-host reverse proxy every client looks like loopback, so always set the token there. The Next.js `src/app/api/*` proxy routes send the token server-side via `frontend/src/lib/api/backend.ts` (`REALITY_API_TOKEN`, falling back to `NEXT_PUBLIC_API_TOKEN`); `lib/api/worldir.ts` calls those same-origin proxies, so it needs no token. `NEXT_PUBLIC_API_TOKEN` is visible to the browser (used by `lib/api/client.ts` for direct API calls). | Set the token for any non-local deployment; add per-user auth if multi-user. |
++| Non-convex rooms (partial) | `evidence/promote_rooms.py` traces convex rings first, then falls back to a validated non-convex trace (simple CCW polygon, forward wall traversal, area sanity) that handles simple L/U-shaped rooms; verified on synthetic wall-line sets (`tests/test_room_ring_tracing.py`), not on real reconstructions. NOT handled (fail with UNCLOSED_RING, no room): more than 10 boundary lines, rooms with holes/islands, interior partition walls, a wall revisited by the ring, and rooms whose reflex-corner walls lack inlier support. See `archive/audits/AUDIT_REPORT_2026-09-18.md` (Architectural risks 3). | Validate on real L-shaped captures; partition/hole handling. |
+diff --git a/docs/README.md b/docs/README.md
+index c06680e5..0d1a5593 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -4,8 +4,8 @@ Start here. Three sources of truth, by question:
+ 
+ | Question | Where |
+ |---|---|
+-| What exists now (verified)? | [`engineering/capability_matrix.md`](engineering/capability_matrix.md), [`STATUS.md`](STATUS.md) |
+-| What comes next, in what order? | [`RELEASE.md`](../RELEASE.md) (the only release document) |
++| What exists now (verified)? | [`implementation/IMPLEMENTATION_STATUS.md`](implementation/IMPLEMENTATION_STATUS.md), [`implementation/CAPABILITIES.md`](implementation/CAPABILITIES.md) |
++| What comes next, in what order? | [`.agent/TASKS.yaml`](../.agent/TASKS.yaml) (canonical queue), [`implementation/ROADMAP.md`](implementation/ROADMAP.md), [`implementation/PENDING_IMPLEMENTATION.md`](implementation/PENDING_IMPLEMENTATION.md) |
+ | How are unfinished systems supposed to be built? | [`future/`](future/) — per-subsystem engineering specs |
+ | Why is the architecture the way it is? | [`engineering/DESIGN_DECISIONS.md`](engineering/DESIGN_DECISIONS.md) (decisions 17+), [`DECISIONS.md`](DECISIONS.md) (V11 decisions 1–16) |
+ | How do the pieces fit? | [`architecture/`](architecture/) — system, data model, pipeline, coordinate frames |
+@@ -20,13 +20,19 @@ governing doctrine `.agent/ENGINEERING_CONSTITUTION.md` and
+ 
+ ## Legacy documents
+ 
+-Root-level audit/ledger/matrix documents (REALITY_ENGINE_AUDIT.md,
+-BUILD_LEDGER.md, CAPABILITY_MATRIX.md, TEST_MATRIX.md, BUILD_ORDER.md,
+-IMPLEMENTATION_MAP.md, REALITY_STUDIO_PRODUCTION_AUDIT.md, DECISIONS.md,
+-SYSTEMS_DESIGN.md, WORLD_IR_IMPLEMENTATION.md, INTEGRATION_AUDIT.md,
++Root-level audit/ledger/matrix documents (BUILD_LEDGER.md, CAPABILITY_MATRIX.md, TEST_MATRIX.md, BUILD_ORDER.md,
++IMPLEMENTATION_MAP.md, DECISIONS.md,
++SYSTEMS_DESIGN.md, WORLD_IR_IMPLEMENTATION.md,
+ WIRING_POINTS.md, …) are point-in-time audit records: historically
+ accurate for their date, but many are now **ARCHIVED/SUPERSEDED** by
+-the 2026-09-15 through 2026-09-23 implementation campaigns:
++the 2026-09-15 through 2026-09-23 implementation campaigns.
++Point-in-time audit reports (REALITY_ENGINE_AUDIT, INTEGRATION_AUDIT,
++REALITY_STUDIO_PRODUCTION_AUDIT, the 2026-09-13 per-area audits, the
++2026-09-18 AUDIT_REPORTs and the 2026-09-27 ADVERSARIAL_VALIDATION_REPORT)
++now live in [`archive/audits/`](archive/audits/). Pre-2026-10-17 sprint
++history is in
++[`archive/execution-history/`](archive/execution-history/).
++Other points:
+ 
+ - Physics (`engine/physics/*`, `engine/fire/*`, `engine/fluids/*`,
+   `engine/weather/*`, `engine/disasters/*`) was moved to
+diff --git a/docs/TECHNOLOGY_REGISTRY.md b/docs/TECHNOLOGY_REGISTRY.md
+index 366e6996..ad826706 100644
+--- a/docs/TECHNOLOGY_REGISTRY.md
++++ b/docs/TECHNOLOGY_REGISTRY.md
+@@ -1,7 +1,7 @@
+ # Technology Registry
+ 
+ Research only — no code in this pass, per the directive's own research-loop
+-rule (§30/§37) and `docs/REALITY_ENGINE_AUDIT.md` item 3: licensing/technology
++rule (§30/§37) and `docs/archive/audits/REALITY_ENGINE_AUDIT.md` item 3: licensing/technology
+ evaluation happens before any dependency is installed, never after. This
+ mirrors `docs/RECONSTRUCTION_BACKEND_DECISION.md`'s format and rigor bar.
+ 
+@@ -151,27 +151,6 @@ re-evaluation, since its memory mechanism would map onto tracking a segmented
+ entity across frames the same way COLMAP tracks feature points — but that is
+ a future trigger condition, not today's recommendation.
+ 
+----
+-
+-## Room layout candidates
+-
+-### PolyLayout
+-
+-| Field | Value |
+-|---|---|
+-| Name | PolyLayout: Multi-room Manhattan Layout Estimation (ECCV) |
+-| Category | CANDIDATE / UNDER_EVALUATION |
+-| Repository | `ghanning/PolyLayout` (GitHub), Gustav Hanning et al. |
+-| License | Research open-source / check root LICENSE |
+-| Commercial use | Conditional on repository license verification |
+-| Platform support | PyTorch, CUDA / CPU |
+-| Dependencies | `torch`, `numpy`, `omegaconf`, `rerun`, `pixloc` |
+-| Reality Engine adapter status | UNDER_EVALUATION |
+-| Strengths | Directly tackles joint multi-room polygonal 3D layout estimation from posed images; shares structural cues (ground planes, wall orientations, ceiling heights) across connected rooms rather than isolating each room; outputs 2D/3D polygon vertices and edges matching WorldIR's boundary model. |
+-| Weaknesses | Strictly enforces a Manhattan world assumption (orthogonal 90-degree walls), failing on slanted or non-Manhattan geometry (where our EM room refine solver excels); external dependencies on pixloc/ASE renderers; best positioned as an optional architectural prior alongside our deterministic planar boundary solver. |
+-
+----
+-
+ **Neither recommendation is a decision.** Per this document's own confidence
+ flags, both candidates need: (1) a direct read of the live repository's
+ `LICENSE` file and model card, not this document's memory-based summary; (2)
+@@ -204,47 +183,3 @@ Usage discipline: original camera/video bytes are never re-encoded
+ (only hash/validate/derive-metadata); JPEG re-encode is used exclusively
+ for DERIVED frame previews extracted from videos, which are labelled
+ derived in `sensor_metadata` via their `source_video_asset_id` linkage.
+-
+-
+----
+-
+-## Formal Technology Portfolio & State Machine (Updated 2026-11-02)
+-
+-### Lifecycle States
+-```
+-DISCOVERED → UNDER_EVALUATION → APPROVED → INTEGRATED → BENCHMARKED
+-                                    ↓
+-                               REJECTED (with reason)
+-```
+-
+-### Capability Portfolio Status
+-
+-| Capability | Technology | License | State | Hardware / Performance | Notes |
+-|---|---|---|---|---|---|
+-| **Feature Matching** | LightGlue + DISK | Apache-2.0 | **BENCHMARKED** | CUDA fp16 / 0.74s per pair | 2,636 verified inliers, 95% inlier ratio. Integrated in `reconstruction/matching/lightglue.py`. |
+-| **Feature Matching (Classical)** | SIFT (OpenCV) | Apache-2.0 | **BENCHMARKED** | CPU / 0.45s per pair | ~40 inliers, 55% inlier ratio. Baseline fallback in `reconstruction/matching/sift.py`. |
+-| **Monocular Depth** | Depth Anything V2 Small | Apache-2.0 | **BENCHMARKED** | CUDA fp16 / ~0.08s per image | ViT-S architecture (~25M params). Integrated in `perception/depth/depth_anything_backend.py`. |
+-| **Monocular Depth (Fallback)** | MiDaS (Intel ISL) | MIT | **BENCHMARKED** | CUDA / CPU | DPT-Hybrid & small variants. Integrated in `perception/depth/midAS_backend.py`. |
+-| **Cross-View Association** | Gated Hungarian Resolver | Custom/Proprietary | **BENCHMARKED** | CPU / 16 tests pass | 100% precision vs 10% for naive union-find. Integrated in `perception/instances/association.py`. |
+-| **Geometric Refinement** | Robust Constrained EM Fit | Custom/Proprietary | **BENCHMARKED** | CPU / 8 tests pass | Non-Manhattan skew support + bootstrap uncertainty. `reconstruction/refine/room_refine.py`. |
+-| **Camera Reconstruction** | COLMAP | BSD-3 | **INTEGRATED** | CPU / Subprocess | Sparse & dense reconstruction backend. Integrated in `reconstruction/backend/colmap_backend.py`. |
+-| **Instance Segmentation** | SAM (Meta) | Apache-2.0 | **INTEGRATED** | CUDA / ViT-B | Integrated in `perception/segmentation/sam_backend.py`. |
+-| **Mesh Processing** | Trimesh | MIT | **APPROVED** | CPU | Multi-format geometry and topological repair. |
+-| **Geometric Operations** | Shapely | BSD-3 | **APPROVED** | CPU | Polygon intersections, offsets, and spatial checks. |
+-| **Spatial Graphs** | NetworkX | BSD-3 | **APPROVED** | CPU | Adjacency graphs and topological networks. |
+-| **2D Floorplan Export** | Floorplan Engine | Custom/Proprietary | **BENCHMARKED** | CPU / 6 tests pass | Generates SVG, DXF, and PDF with dimension states. `exporters/floorplan.py`. |
+-| **Video Ingestion** | Video Frames Engine | Custom/Proprietary | **BENCHMARKED** | CPU / 7 tests pass | Keyframe extraction and deduplication. `reconstruction/video_frames.py`. |
+-| **Dense MVS Reconstruction** | COLMAP Dense Chain | BSD-3 | **INTEGRATED** | CUDA / CPU Subprocess | Undistort -> patch_match_stereo -> stereo_fusion. `reconstruction/dense_pipeline.py`. |
+-| **3D Spatial Index & Delta Tiling** | WorldStore 3D Tiling | Custom/Proprietary | **BENCHMARKED** | CPU / 34 tests pass | Spatial partitioning, lazy queries, delta manifests, compaction. `world_ir/spatial_index.py`, `worldstore/`. |
+-| **Pose Graph Optimization** | G2O / Huber Pose Graph | Custom/Proprietary | **BENCHMARKED** | CPU / 38 tests pass | Cross-session loop closure and global camera registration. `reconstruction/pose_graph.py`, `registration/`. |
+-| **Stacked Storey Reconstruction** | Multi-Level Elevation Slicing | Custom/Proprietary | **BENCHMARKED** | CPU / 3 tests pass | Observer-aware floor/ceiling classification and storey isolation. `perception/geometry/orientation.py`. |
+-| **OGC 3D Tiles 1.1 Export** | 3D Tiles 1.1 / B3DM | Custom/Proprietary | **BENCHMARKED** | CPU / 5 tests pass | Streaming geospatial 3D tiles with glTF payloads. `export/tiles3d/`. |
+-| **Multi-Room Layouts** | PolyLayout (ECCV) | Open-Source Research | **UNDER_EVALUATION** | PyTorch / GPU | Joint multi-room Manhattan polygon estimation from posed images (`ghanning/PolyLayout`). |
+-
+-### Rejected Technologies List
+-
+-| Candidate | License | Reason for Rejection |
+-|---|---|---|
+-| **PyMeshLab** | GPL v3 | Viral copyleft license incompatible with commercial distribution in proprietary environments. Replaced by `trimesh` (MIT). |
+-| **Ultralytics YOLO** | AGPL v3 | Network-triggered viral license incompatible with proprietary SaaS/commercial deployment. Replaced by open-vocabulary / Apache-2.0 alternatives. |
+-| **MASt3R** | CC BY-NC 4.0 | Non-commercial restriction on model weights. Refused unless explicit research flag `REALITY_ALLOW_NC_MODELS=1` is provided. |
+diff --git a/docs/engineering/DESIGN_DECISIONS.md b/docs/engineering/DESIGN_DECISIONS.md
+index 49eef32b..4436d386 100644
+--- a/docs/engineering/DESIGN_DECISIONS.md
++++ b/docs/engineering/DESIGN_DECISIONS.md
+@@ -89,32 +89,6 @@ the world is labeled `metric-by-alignment`. Unanchored worlds stay
+ `relative` with unit-less distances. There is no code path that invents
+ a scale factor.
+ 
+-**Amendment 2026-10-31 (user decision, option 2 -- suggest, user accepts; plan item D2b in `docs/superpowers/plans/2026-10-30-room-reconstruction-fidelity.md`).**
+-Scale is NEVER applied without the user's consent. Besides the camera baseline,
+-two more `ScaleReference` methods exist, both in model space and both gated:
+-
+-- `known_length` -- the user states the real length of one edge / two picked
+-  points. Treated as a measurement (state MEASURED). Several known lengths are
+-  combined by median and must agree within `RATIO_SPREAD_MAX` (5 %), otherwise
+-  they are refused. API: `POST /api/worlds/{id}/scale` with
+-  `{method:"known_length", distance_m, point_a, point_b}` (or `model_length`).
+-- `prior_accepted_by_user` -- when the world is RELATIVE and a door with a
+-  measured height was fitted, the engine SUGGESTS a typical size
+-  (`GET /api/worlds/{id}/scale/suggestion`: door 2.0-2.1 m, midpoint 2.05 m, the
+-  object it came from, implied m/unit). Nothing changes until the user accepts
+-  (`POST .../scale` with `method:"prior_accepted_by_user"`, `source_entity_id`).
+-  Rejecting (`POST .../scale/suggestion/reject`) leaves the world RELATIVE. No
+-  door => no suggestion; a default is never offered.
+-
+-A prior-based scale is ALWAYS labelled ESTIMATED (`scale_basis =
+-"prior_accepted_by_user"`, `dimension_state = "ESTIMATED"` in the world's
+-`metadata.scale` and the version report `stages.scale`); every dimension of
+-that world inherits ESTIMATED, never MEASURED (plan D1 reads these keys). Any
+-real measurement (camera baseline or known length) replaces the prior: trust
+-order is camera baseline > known length > accepted prior. A model-space length
+-is tied to the model unit it was measured in by a camera-pair fingerprint; if a
+-rebuild changes the unit the reference is refused rather than misapplied.
+-
+ ## Decision 024 — Camera-envelope filtering for meshing
+ 
+ **Status: ACCEPTED**
+@@ -171,7 +145,12 @@ mirror row.
+    re-expresses the world in a new frame unless the latter places >= `FRAME_CHANGE_MIN_EXTRA_PHOTOS` (2) more photographs.
+    The frame shift is measured from the similarity `world_delta` already fits (geometry rules are blind to it by design).
+    Tolerances are PROVISIONAL.
+-5. Retention: quarantined versions are kept indefinitely; a pruning policy is not decided.
++5. Retention: `WorldStore.prune_quarantine(max_age=30d, keep_last=20, dry_run=True)` (CLI: `store prune`, `--apply` to delete)
++   removes a quarantined record only if it is older than `max_age`, outside the newest `keep_last`, not the parent of a
++   live version, and has no pending adoption intent; live versions/HEAD lineage are never touched. It then deletes
++   `artifacts/` blobs no retained record references (by `artifact_uri` or an `artifact://` uri inside a retained world)
++   that are also older than `max_age` (the age floor protects a blob written just before its record). Dry run is the
++   default, runs under the sequence lock, is idempotent, and is not scheduled automatically (operator-invoked).
+ 
+ Supersedes the old expectation (test_commit_failed_db_write_rolls_back) that an orphan is "reconciled into the listing".
+ 
+@@ -203,464 +182,3 @@ Supersedes the old expectation (test_commit_failed_db_write_rolls_back) that an
+ 6. **3DCityDB availability is three-valued** (`probe_citydb`: AVAILABLE / UNAVAILABLE / FAILED) and probe-only: AVAILABLE
+    means the `citydb` CLI runs, never that a database was reached. Contract tests against a fake CLI are not real
+    3DCityDB verification; that stays external.
+-
+-## Decision — Axis convention
+-
+-**Status: ACCEPTED**
+-
+-Right-handed, Y-up is the canonical world frame (`ARCHITECTURE.md`, `docs/MODULE_OWNERSHIP.md`,
+-`reconstruction/frame.py`, the viewport's `three-scene.ts`). The procedural grammars
+-(`procedural/room_grammar.py`, `urban_grammar.py`) author Z-up in grammar-local axes (x east, y north, z up; specs and
+-`origin` stay local) and convert once, in `_entity`, with the rotation (x, y, z) -> (x, z, -y), so height is world +Y and
+-local +y is world -Z. **Latent inconsistency, not fixed here:** `exporters/boxes.py` states "WorldIR is Z-up", which
+-contradicts this decision; reconcile it separately (exporters were deliberately left untouched).
+-
+-## Decision — Site composer is manual placement, not registration
+-
+-**Status: PROPOSED (feature at FOUNDATION; recorded 2026-10-31)**
+-
+-A Site groups several already-reconstructed worlds and records a `SitePlacement` (position/rotation on a metric grid)
+-that the USER chose. It never infers where a world belongs, and a placement is never presented as registered or
+-geo-referenced. Automatic cross-source / geo-registration remains the MISSING item in
+-`docs/future/registration/CROSS_SOURCE_REGISTRATION.md` (it needs a measurable residual and a valid correspondence
+-set, which manual placement does not provide). Material hypotheses (plan M3) are likewise kept ESTIMATED with
+-`asserted=False` and are deliberately not mapped to physics materials.
+-
+-
+-## Quality bands (2026-10-13)
+-
+-A model score is not a probability (master document 14.2), so the product shows coarse bands.
+-
+-- **Entity band** (`apps/api/place_summary.py::entity_band`): `unknown` when provenance is UNKNOWN or confidence is missing or not
+-  a number; `weak` when provenance is CONFLICT or confidence is below 0.5; `fair` from 0.5 up to 0.75; `good` from 0.75.
+-  A conflict is never good, whatever its score. Not measured is never shown as good or bad.
+-- **Place band** (`band_and_reason`): `unknown` with no model; `weak` when fewer than half of the photographs are placed or the
+-  engine fell back below multi-view; `good` when the build was graded SUCCESS and at least 80% of photographs are placed;
+-  otherwise `fair`. The reason is returned with the band so the UI can say why.
+-- There is **no per-point band**: the stored point cloud carries no per-point confidence.
+-- The thresholds (0.5, 0.75, 0.8) are tolerances, not calibrated constants.
+-
+-## Decision — One Studio UI (the workstation); no Simple/Pro switch (2026-11-07)
+-
+-Status: accepted by the product owner ("Aa" = option A). Plan task T-1.1 in `docs/blueprint/33_TURNAROUND_PLAN.md`.
+-
+-- The world page renders `SpatialWorkstation` for everyone. The Simple "place viewer" (`components/simple/*`) and the
+-  per-viewer Pro-mode preference (`re-pro-mode`, `useProMode`, Settings toggle) are removed.
+-- Why: the first customer (architecture and interior design firms) needs measuring, the inspector and evidence in the main
+-  view; two UIs for one world was a third noun beside Session and World (audit `32_FRONTEND_AUDIT.md` D1).
+-- A simpler presentation for clients comes back later as a **view mode inside the Studio** (plan M4b read-only client link),
+-  not as a second app.
+-- Consequence: `lib/copy.ts` and `lib/places.ts` (consumer wording and honest job progress) are no longer used by any screen; they
+-  stay because contract tests cover them. Delete or reuse when the client view is built.
+-
+-## Decision — Proxy-only browser transport (2026-11-07, implemented)
+-
+-Status: accepted and implemented (plan task T-1.2).
+-
+-- The browser talks only to same-origin Next route handlers. Explicit handlers under `frontend/src/app/api/**` keep priority;
+-  the new catch-all `frontend/src/app/api/[...path]/route.ts` forwards every other `/api/**` call (any method, streamed
+-  request and response bodies) to the backend with the server-side token (`lib/api/backend.ts`).
+-- `apiBaseUrl()` (`lib/api/client.ts`): browser = same origin; Electron = injected `__REALITY_API_BASE__` (direct to the local
+-  API, unchanged); server-side rendering = `REALITY_BACKEND_URL`, then legacy `NEXT_PUBLIC_API_BASE_URL`, then :8100. The browser
+-  bundle no longer reads `NEXT_PUBLIC_API_TOKEN`; set `REALITY_API_TOKEN` (server only).
+-- The catch-all drops client `Authorization`, `Cookie`, hop-by-hop headers and rejects `.`/`..`/encoded-slash path segments.
+-- Verified 2026-11-07: Playwright suite 51 passed / 1 skipped in dev and in production-build mode; with a token-protected API
+-  the proxy returned 200 without a client token and with a forged one, passed 404/422 through, rejected an encoded traversal
+-  with 400, and a real JPEG upload returned 201 and came back byte-identical.
+-- Known limits: (1) one shared service token means **no per-user identity reaches the backend**. That is fine for the local
+-  single-user product and is the first thing to change for hosted multi-tenant use (M6: forward the user's credential
+-  instead of a blanket token). (2) Job-progress SSE has no frontend consumer yet, so streaming of long-lived events through the
+-  proxy is untested. (3) In `next dev` the first request compiles the route, so the footer health timeout was raised to 15 s.
+-- The new guard `test_every_proxy_targets_a_path_the_api_serves` skips the catch-all by design.
+-
+-## Decision — Light theme shares the dark theme's copper accent (2026-11-07)
+-
+-Status: accepted by the product owner ("copper is fine"). Plan task U.3.
+-
+-- Light `--accent` is `#8a4f2a` (was legacy cyan `#00708a`); light and dark now share one brand. `--primary`/`--on-primary` are identical in both themes.
+-- Every colour pair is held to WCAG AA by `frontend/tests/contract/design-tokens.test.mts`; change a token value, then run `npm run test:contract`.
+-- Components use the token utilities from `globals.css` (`bg-surface`, `text-fg`, `text-success`, ...). The same test fails on any raw palette class (`text-zinc-400`, ...) in `src`.
+-
+-## Decision — Learned single-image layout and open-vocabulary furniture (2026-11-07, implemented locally)
+-
+-* **Why:** a real user world (10 AI-generated photos) came out with 5 floors, 1 wall and no furniture because 206 sparse SfM points cannot carry structure. A learned depth + surface-label stage gives every photo thousands of labelled 3D points.
+-* **Models (loaded from the local Hugging Face cache only, never downloaded at request time):** `depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf` (Apache-2.0 per the upstream project; its model card has no licence tag, **confirm before a paid release**), `openmmlab/upernet-convnext-tiny` (MIT per its model card), `IDEA-Research/grounding-dino-tiny` (Apache-2.0). Rejected for a paid product: MASt3R/DUSt3R and Depth Anything V2 Base and larger (non-commercial licences). VGGT and Mask2Former were not evaluated.
+-* **Selection rule:** multi-view is kept when credible (>= 40 sparse points per registered camera and >= 3 cameras). Only when it is not, and only if the layout path actually succeeds, the room shell is built from the best-supported single photograph. The replacement is recorded in `attempts` and the other photos are listed as not fused.
+-* **Honesty:** scale stays `relative` with an explicit "ESTIMATE" note (monocular metric depth is roughly 10-20 % off, never a measurement); entities are capped at 0.35 confidence (openings 0.3); implausible openings (floating doors, sliver windows) are refused with the reason.
+-* **Opt-outs:** `REALITY_LAYOUT_MODELS=0`, `REALITY_OPEN_VOCAB=0`; both are skipped under the `REALITY_TEST_BACKEND` seam.
+-* **Open:** fusing several photographs into one shell; accuracy needs the labelled set (8.6).
+-
+-## Decision 026 — Production Hosting Architecture & Monthly Cost Model (1 API Box + 1 GPU Worker + S3 Storage) (T-6.1)
+-
+-**Status: ACCEPTED (ADR 2026-11-07)**
+-
+-### 1. Context & Objectives
+-Reality Engine consists of two fundamentally distinct workloads:
+-1. **Interactive API & Client Viewport**: Lightweight, latency-critical REST endpoints, WebSockets/SSE, Next.js frontend SSR, spatial queries, and persistent per-world undo/redo command logs.
+-2. **Batch Spatial & ML Perception**: Heavy GPU compute executing COLMAP sparse SfM, OpenMVS/Poisson surface reconstruction, and monocular depth/segmentation models (Depth Anything V2, UPerNet, Grounding DINO).
+-
+-Running GPU instances 24/7 wastes 85–95% of server expenditure during idle hours. Conversely, routing multi-gigabyte raw photo uploads and GLB assets through a single compute instance saturates network bandwidth and exhausts memory.
+-
+-### 2. Architecture Decision: 3-Tier Split
+-We adopt a decoupled cloud-native topology:
+-
+-```
+-[ Client Browser / Mobile Capture ]
+-      |                      \ (Presigned S3 Upload / Download)
+-      v                       v
+-[ Tier 1: API / Web Box ]   [ Tier 3: S3 Object Store (Cloudflare R2) ]
+-      |                       ^
+-      | (Durable Job Dispatch) | (Fetch Evidence / Write WorldIR & GLB)
+-      v                       |
+-[ Tier 2: On-Demand GPU Worker (RunPod Serverless / Modal) ]
+-```
+-
+-#### Tier 1 — API & Web Server (1 Box)
+-- **Role**: Serves Next.js frontend, FastAPI REST endpoints, SQLite / PostgreSQL metadata, and enqueues reconstruction jobs.
+-- **Specification**: 4 vCPU, 8 GB RAM (e.g. Hetzner Cloud CPX31 or AWS EC2 t4g.xlarge).
+-- **Network**: Public HTTPS with Let's Encrypt SSL, rate limiting, and CORS restrictions.
+-- **Storage**: 80 GB NVMe for OS, local DB, and temporary caches.
+-
+-#### Tier 2 — On-Demand GPU Worker (RunPod Serverless / Modal Labs)
+-- **Role**: Executes heavyweight perception and 3D reconstruction pipelines on a worker container.
+-- **Specification**: NVIDIA RTX 4090 (24 GB VRAM) or NVIDIA L4 / A10G (24 GB VRAM) container with CUDA 12.x, PyTorch, COLMAP, and pre-baked model weights.
+-- **Lifecycle**: Scales to 0 when idle. Cold start < 15 seconds using warm container layers; job execution time typically 2.5 to 5.0 minutes per room reconstruction.
+-- **Billing**: Per-second execution billing (~$0.44/hour on RunPod Serverless or $0.00022/second).
+-
+-#### Tier 3 — S3-Compatible Object Store (Cloudflare R2 / AWS S3)
+-- **Role**: Primary durable repository for session evidence photos, depth sidecars, point clouds, WorldIR JSON snapshots, and GLB / IFC export binaries.
+-- **Provider**: **Cloudflare R2** chosen for its **$0.00 egress bandwidth fee** guarantee, avoiding surprise egress bills from architectural model downloads and video sweeps.
+-- **Security**: Tenant-isolated bucket prefixes (`/{tenant_id}/{world_id}/artifacts/{sha256}.bin`). Raw uploads generated via short-lived presigned URLs.
+-
+----
+-
+-### 3. Monthly Cost Estimates & Tier Projections
+-
+-| Resource | Low / Staging (50 jobs/mo) | Mid / Commercial (500 jobs/mo) | High / Scale (2,500 jobs/mo) |
+-| :--- | :--- | :--- | :--- |
+-| **API Box (Hetzner CPX31/CPX41)** | $16.50 / mo | $31.00 / mo | $65.00 / mo |
+-| **GPU Compute (RTX 4090 @ $0.44/hr)** | $1.47 / mo *(3.3 hrs)* | $14.67 / mo *(33.3 hrs)* | $73.33 / mo *(166.7 hrs)* |
+-| **Object Storage (Cloudflare R2)** | $0.38 / mo *(25 GB)* | $3.75 / mo *(250 GB)* | $22.50 / mo *(1.5 TB)* |
+-| **Data Egress Bandwidth** | $0.00 *(R2 Free Egress)* | $0.00 *(R2 Free Egress)* | $0.00 *(R2 Free Egress)* |
+-| **DNS / SSL / Observability** | $1.50 / mo | $3.00 / mo | $10.00 / mo |
+-| **Total Monthly Spend** | **$19.85 / mo** | **$52.42 / mo** | **$170.83 / mo** |
+-
+-*Estimated cost per completed room reconstruction at commercial volume:* **~$0.10 per room**, providing a 98% gross margin on standard architectural subscription tiers ($49–$199/month).
+-
+----
+-
+-### 4. Consequences & Implementation Seams
+-1. **Local Developer Experience Preserved**: The default local runtime continues to use local filesystem storage (`STORAGE_ROOT`) and in-process background worker execution without requiring cloud credentials.
+-2. **Adapter Contract (T-6.3)**: `ArtifactStore` interface isolates filesystem vs S3 implementations (`S3ArtifactStore`), validated against MinIO in CI.
+-3. **Durable Job Queue (T-6.2)**: API box publishes job payloads to queue; GPU worker polls or receives webhook triggers and posts results back directly to object store.
+-
+----
+-
+-## Decision 027 — Multi-Session World Adoption Contract & Progressive Project Evolution
+-
+-**Status: ACCEPTED (T-4.1, Constitution §3)**
+-
+-### 1. Context & Motivation
+-Small-to-mid architectural and interior design firms capture spaces incrementally—often room by room across separate sessions—and frequently perform follow-up site visits to survey additional areas or document structural changes.
+-
+-In a production SaaS environment:
+-- Treating every capture session as an isolated, standalone world fragments projects into disconnected files.
+-- Silently clobbering an existing world model risks obliterating manual user design work, violating **Product Constitution Rule 18** (manual user edits are strictly protected against late reconstruction overwrites).
+-- A second or subsequent site visit must seamlessly propose an **Adoption**: registering the new session into the existing World coordinate frame, deriving an explicit, categorized change set, and allowing the professional user to review, arbitrate, and approve the evolution of the model.
+-
+-This ADR establishes the formal adoption contract, data schema, confidence scoring, and state machine governing session-to-world adoption across the reality engine.
+-
+----
+-
+-### 2. Core Entities & Identity Hierarchy
+-
+-```
+-+-------------------------------------------------------------+
+-|                          Project                            |
+-|  (Tenant-scoped container for an architectural site/client) |
+-+-------------------------------------------------------------+
+-                              | 1
+-                              |
+-                              * n
+-+-------------------------------------------------------------+
+-|                          WorldID                            |
+-|       (Durable Digital Twin with linear version history)     |
+-|       v0  -->  v1  -->  v2 (HEAD)                           |
+-+-------------------------------------------------------------+
+-      ^                                      ^
+-      | adopts                               | adopts
+-+---------------+                      +---------------+
+-|   Session A   |                      |   Session B   |
+-| (Site Visit 1)|                      | (Site Visit 2)|
+-+---------------+                      +---------------+
+-```
+-
+-1. **`WorldID`**:
+-   - The authoritative, long-lived identifier for the digital twin of a building or apartment.
+-   - Owns a strictly linear, immutable version history (`v0, v1, v2, ...`) managed in `WorldStore`.
+-   - Contains the canonical semantic `WorldIR` graph (walls, slabs, openings, fixtures, furniture, finishes).
+-
+-2. **`SessionID`**:
+-   - An immutable evidence bundle from a single capture event (photos, camera intrinsics/extrinsics, GPS/IMU trajectories, and dense point evidence).
+-   - Does not have mutable state. Once uploaded and reconstructed into candidate geometry, it can be proposed for adoption into one or more target worlds.
+-
+----
+-
+-### 3. Candidate Matching & Relative Alignment (`CandidateMatch`)
+-
+-When an incoming session `S` is evaluated against an existing target world `W_HEAD`:
+-
+-1. **Multi-Cue Registration Ladder**:
+-   - **Level 1 (Direct Visual Loop Closure)**: 2D feature matching between session photos and world keyframes with RANSAC PnP / Sim(3) Kabsch alignment.
+-   - **Level 2 (Portal & Opening Matching)**: Shared architectural opening geometry (doorways, pass-throughs) matched across room boundaries within metric tolerances.
+-   - **Level 3 (Planar Alignment)**: RANSAC alignment of major structural planes (gravity vector / vertical up-axis, coplanar floor slabs, bounding wall segments).
+-
+-2. **Transform Contract**:
+-   The registration yields a 7-DOF similarity transformation `T_{S -> W} in Sim(3)`:
+-   `x_W = s * R * x_S + t`
+-   where `R in SO(3)`, `t in R^3`, and scale `s > 0`. If scale is already metric from calibrated sensors or known references, `s == 1.0`.
+-
+----
+-
+-### 4. Alignment Confidence Scoring (`alignment_confidence`)
+-
+-Every candidate match computes a normalized scalar confidence `C_align in [0.0, 1.0]`:
+-`C_align = 0.45 * w_overlap + 0.35 * w_feature + 0.20 * w_scale`
+-
+-Where:
+-- `w_overlap`: Fractional bounding-volume and structural plane inlier overlap.
+-- `w_feature`: Visual feature inlier ratio and mutual nearest-neighbor correspondence quality.
+-- `w_scale`: Metric consistency ratio (`|1.0 - s| <= 0.02`).
+-
+-#### Operational Confidence Tiers:
+-| Confidence Tier | Score Range | Engine Behavior & UX Policy |
+-| :--- | :--- | :--- |
+-| **`HIGH`** | `C_align >= 0.85` | Automatic alignment verified (RMSE <= 0.03 m). Proposed changes presented for one-click adoption approval. |
+-| **`MODERATE`** | `0.60 <= C_align < 0.85` | Spatial overlap confirmed but partial (e.g. single connecting doorway). UI displays side-by-side 3D overlap preview with registration highlights. |
+-| **`LOW`** | `C_align < 0.60` | Automatic alignment refused. System offers manual 3-point correspondence alignment or creation of a separate room cluster. |
+-
+----
+-
+-### 5. Change Set Schema (`ChangeSet`)
+-
+-Comparing the aligned session candidate against `W_HEAD` generates an explicit semantic change set. Every entity in the candidate is deterministically classified into exactly one of five categories:
+-
+-```json
+-{
+-  "adoption_id": "adp_9a7bc412",
+-  "world_id": "wld_841c36c1",
+-  "session_id": "ses_e01f29da",
+-  "alignment_confidence": 0.92,
+-  "change_set": {
+-    "matched": ["ent_wall_north_01", "ent_floor_01"],
+-    "new": ["ent_room_kitchen", "ent_wall_k01", "ent_window_k01"],
+-    "updated": ["ent_wall_east_01"],
+-    "uncertain": ["ent_chair_unknown_02"],
+-    "conflicting": []
+-  }
+-}
+-```
+-
+-1. **`MATCHED`**:
+-   - The session observation confirms an existing entity within tolerance (spatial deviation <= 2 cm, surface normal deviation <= 5 degrees).
+-   - Action: Entity ID is preserved; observation count increments; evidence linkages added; geometric confidence bounds tightened.
+-
+-2. **`NEW`**:
+-   - Geometry detected in the session that corresponds to no existing entity in `W_HEAD` (e.g., an adjacent newly surveyed room or newly placed piece of furniture).
+-   - Action: Entity assigned a stable UUID with `SessionProvenance`, linked into the parent room graph, and added to the world model upon adoption.
+-
+-3. **`UPDATED`**:
+-   - Existing unlocked entity whose geometry or boundary is refined by denser observations (e.g. higher-density wall points revealing an exact opening boundary).
+-   - Action: Entity geometry and bounding metrics updated; previous geometry preserved in version history.
+-
+-4. **`UNCERTAIN`**:
+-   - Low-observation count, occluded, or boundary-ambiguous entity (e.g. `coverage_state == "PARTIALLY_OBSERVED"`).
+-   - Action: Flagged in UI for explicit user toggle (Accept / Drop) before committing.
+-
+-5. **`CONFLICTING`**:
+-   - Geometric clash (e.g. wall shifted > 5 cm compared to prior survey).
+-   - Clashes with an entity carrying `is_manual_edit=True` or `provenance="USER_EDIT"`.
+-   - Action: **Rule 18 Protection**: Manual edits are never overwritten. The user edit is retained by default; the user is presented an explicit side-by-side resolution choice.
+-
+----
+-
+-### 6. Adoption State Machine & Safety Protocol
+-
+-```mermaid
+-stateDiagram-v2
+-    [*] --> PROPOSED: Alignment & ChangeSet fit
+-    PROPOSED --> REJECTED: User rejects or cancels
+-    PROPOSED --> ACCEPTED: User accepts change set
+-    ACCEPTED --> ADOPTING: begin_adoption() (Intent written)
+-    ADOPTING --> COMMITTED: WorldStore.save_version() + verify
+-    COMMITTED --> ADOPTED: DB HEAD pointer moved + intent cleared
+-    ADOPTING --> QUARANTINED: In-process crash / fault (abandon_adoption)
+-    QUARANTINED --> [*]
+-    REJECTED --> [*]
+-    ADOPTED --> [*]
+-```
+-
+-1. **`PROPOSED`**: Candidate aligned and `ChangeSet` generated. Read-only review state in UI.
+-2. **`ACCEPTED`**: User confirms adoption (all non-conflicting + resolved items).
+-3. **Atomic Transaction Execution**:
+-   - Calls `worldstore_service.begin_adoption(world_id, parent_version)`.
+-   - Saves new version `v_{N+1}` to storage root.
+-   - Reads back and verifies structural integrity of the synthesized `WorldIR`.
+-   - In a single DB transaction, updates world `head_version_id` and records the mirror version row.
+-   - Clears adoption intent via `worldstore_service.finish_adoption()`.
+-4. **Crash Invariance**:
+-   - If an unhandled failure occurs before HEAD moves, `abandon_adoption()` quarantines the staged directory (`quarantine/`).
+-   - Startup reconciliation (`reconcile_adoptions`) cleans orphaned intents before workers process incoming tasks.
+-   - The world model is never left in a corrupted or ambiguous state.
+-
+-### 7. Evidence World vs Vertical-Slice World (status: DECIDED for the interim, MERGE BLOCKED)
+-
+-Two WorldIRs exist per job: the **vertical-slice world** (committed through the adoption state machine of section 6; the world the Studio viewer and
+-exporters read) and the opt-in **evidence world** (`<WORLDSTORE_ROOT>/evidence-world/<team>/<world>/<job>/worldstore`, one verified immutable version
+-per run, built from the Evidence Matrix by the canonical bridge).
+-
+-- **Interim rule:** the evidence world is a *candidate*. It is never adopted into the canonical world implicitly and never overwrites it. It is
+-  inspected through `/api/worlds/{id}/evidence-world/*` and the Evidence runs panel. Section 6 remains the ONLY path by which a world becomes HEAD.
+-- **Scale rule:** evidence-world positions/dimensions carry `scale_state` / `units` on the entity transform and the box geometry. SfM-gauge values
+-  are `sfm_units`, `physically_metric: false`; `readiness().metric_export_ready` is true only when every positioned entity is `metric_anchored`.
+-- **DECIDED and IMPLEMENTED (option a, 2026-11-22):** the evidence world reaches the committed world only as a *proposal* through section 6. `POST /api/worlds/{id}/evidence-world/{run}/propose` builds HEAD plus the evidence entities and returns a pending change proposal; the user accepts it through `/api/worlds/{id}/proposals/{pid}/accept` (a subset by `entity_ids` if wanted). Nothing is committed by proposing; HEAD's own entities are never modified. **Frame/unit gate:** refused (409) unless HEAD is exactly the version the same job committed beside this run (`committed_version.json`, written by the job after read-back verification): one COLMAP model, one canonical frame, one scale state. A world that has evolved since, or a run without the record, is not mixed in. Evidence entities cite their observations (surfaces cite the aligned depth records they were fitted from), so the protocol judges them on evidence: objects `supported`, anything uncited `needs_review`. Verified on a real 12-photograph run (see section 8); not verified: acceptance after the world has evolved through later sessions (refused by design, no re-alignment path yet).
+-
+-
+-### 8. Spatial intelligence in the production path (PR #361 deliverable; status: IMPLEMENTED + EXECUTED ON REAL DATA, not physically validated)
+-
+-**Execution trace (upload -> inspected world).** Every row is a call that runs in the real job; verified by the real run below.
+-
+-| # | Transition | File : function |
+-|---|---|---|
+-| 1 | upload | `apps/api/routes_misc.py:create_upload` (`POST /api/uploads`) |
+-| 2 | start job | `apps/api/routes_sessions.py:reconstruct_session` -> `jobrunner.enqueue_job(RECONSTRUCT_SESSION)` |
+-| 3 | ingestion / quality | `apps/api/jobs.py:seg_evidence_resolve`, `seg_evidence_quality` |
+-| 4 | calibration + SfM | `jobs.py:seg_reconstruct` (COLMAP session) -> `_registered_camera_poses`, `_evidence_intrinsics`, `_evidence_observations` |
+-| 5 | evidence stage | `jobs.py` (after `committing_version`) -> `apps/api/evidence_world_stage.py:run_for_job` |
+-| 6 | **detector + segmenter + DetectionPipeline** | `run_for_job` -> `adapters/pipeline_detection.install` -> `ExecutionManager.run` -> `PipelineDetectionEngineAdapter.infer` -> `DetectionPipeline.run_pipeline` (tiles, sub-part crops, class filter, duplicate suppression, SAM masks via `AdapterSegmenter`) |
+-| 7 | raw preservation | executor `_persist_matrix`: `bbox` (+RLE mask), per-image `detection_pipeline_summary` (every raw candidate with disposition), run output artifact, checkpoint sha256 in the run record |
+-| 8 | depth + scale alignment | `run_for_job._depth_and_lift` -> `_run_depth` (cache) -> `lift_stage.align_depth_record` |
+-| 9 | spatial lifting + multi-view association | `engine/multiengine/spatial_stage.py:run_spatial_stage` -> `spatial_intelligence.reconstruct_spatial_scene` (masks via `_lift_mask`); identity via `make_scene_pair_scorer` |
+-| 10 | relationships | `make_scene_relations_fn` (structural kinds only, acyclic) |
+-| 11 | canonical entities + WorldIR | `evidence_flow.run_evidence_flow` -> `derive_entities` -> `worldir_bridge.convert`; surfaces via `surfaces.build_surface_entities` |
+-| 12 | validate + persist + reload | `evidence_world_stage.persist_world` (validate -> `WorldStore.save_version` -> verify -> reload-compare) |
+-| 13 | API inspection | `apps/api/routes_evidence_world.py` (`/readiness`, `/entities`, `/world`, `/rejected`, correct, export, `/manifest`) |
+-| 14 | frontend | `EvidenceRunPanel.tsx` -> `SpatialWorkstation` viewer (`onViewWorld`) |
+-
+-NOT INTEGRATED before this change: row 6 (`DetectionPipeline` had no production caller; the job ran whole-image detectors only, with no tiling, no micro crops and no segmentation) and mask use in row 9. Both are now wired. Still not integrated: `SpatialSceneResult.to_metric3d_observations` (its records lack `raw_artifact_ref`, so metric3d.v1 refuses them; the stage writes its own contract-valid records), and the vertical-slice world (section 7).
+-
+-**Guards.** `RuleBasedDetectorAdapter` / `ThresholdSegmenterAdapter` raise `ProductionAdapterError`; test-double predictions and virtual sources are refused; an unavailable detector makes the engine UNAVAILABLE; a missing or failed segmenter is recorded and the run is `partial` with the reason; if the pipeline cannot be installed the run falls back to the real whole-image detectors and says so (`partial`).
+-
+-**Shared interface (PROPOSED to Gemini; not yet acknowledged by Gemini).** (1) Scale provenance is per merged entity (`scale_state`, `scale_units`, `is_physically_metric`); one mapper `integration._metric3d_scale` turns it into `ScaleState` (gauge never becomes relative depth or metres). (2) A detection reaches association as `DetectionInput` built from a `bbox` observation (`mask_2d` decoded from its RLE). (3) `to_metric3d_observations` needs a `raw_artifact_ref`. (4) Whole-image labels from `clean_and_split_detection_label` split compound prompts ("electrical socket" -> "electrical", "socket") in the real run: owned by the detector adapter, needs a decision. Gemini's association maths was not changed.
+-
+-**Real production run (run 13).** 12 original Microsoft 7-Scenes "office" Kinect photographs (640x480, not committed); real COLMAP, depth_anything, OWL-ViT and SAM; `RE_DETECTION_TILE_SIZE=320` so tiling executes on small frames.
+-
+-| Measure | Observed |
+-|---|---|
+-| images / cameras registered | 12 / 12 |
+-| detector passes / queries / tiles | 96 / 2,352 / 72 (sub-parts detected: 0; no host with taxonomy sub-parts was found) |
+-| raw candidates -> refined boxes | 121 -> 46 |
+-| segmentation coverage | 46 of 46 (SAM, 0 failures); masks used by lifting: 46 |
+-| boxes by class | desk 21, chair 18, workstation 12, switchboard plate 7, wall 5, floor 4, air vent 3, cabinet 3, television 2, shelf 2, others 1-2 |
+-| bbox evidence by engine | detection_pipeline 46; owlvit 25 and grounding_dino 20 (added by the refinement loop's reprocessing) |
+-| lifted / rejected | 46 / 0; association: 34 merged, 99 refused |
+-| entities | 19 (12 object, 7 surface); 8 multi-view, 11 single-view; 19 positioned, 19 with geometry; 0 withheld |
+-| scale | `sfm_gauge` on all 19; physical accuracy NOT_MEASURED; not metric-exportable (export needs `acknowledge_unscaled`) |
+-| validation | `valid`; persisted version `v-fcfc027e50294667`; fresh-process reload: 0 integrity problems |
+-| runtime / peak memory | 462.6 s; peak RSS 4,702 MB, peak CUDA 1,074 MB (this process; COLMAP subprocess excluded) |
+-
+-Against Kinect ground truth (`validate_office7_world.py`; the ground truth is itself centimetre-level): camera-centre RMSE 5.5 cm; entity centre to nearest Kinect surface median 3.9 cm (84% within 10 cm, 100% within 25 cm); 6 planes with median plane residual 1.8-2.9 cm; lifted/Kinect extent ratio median 0.81, absolute error median 10.7 cm (p90 46 cm).
+-
+-**Honest reading.** The pipeline keeps far fewer objects than the previous whole-image run (12 object entities against 80): class-aware filtering cut 121 candidates to 46, so recall is lower; precision and class correctness are NOT measured (no class ground truth). The extent ratio fell from 1.02 to 0.81 because lifting now uses the SAM mask (the object) while the validator compares with the Kinect extent of the whole box region: the two numbers are not comparable, so no accuracy claim is made either way. 11 of 19 entities are single-view.
+-
+-**Found on the real run and fixed.** `refine_flow._consistency` raised `KeyError` once reprocessing ran, because lifted entities carry non-detection members (runs 11 and 12 failed; regression test `test_refinement_consistency_check_tolerates_derived_position_and_dimension_members`).
+-
+-**Tests.** `python -m pytest tests/test_detection_pipeline_engine.py tests/test_lift_stage_e2e.py tests/test_spatial_stage.py tests/test_run_manifest.py tests/test_depth_cache.py tests/test_surfaces.py tests/test_evidence_world_api.py tests/test_spatial_intelligence.py tests/test_multiengine_evidence_flow.py tests/test_colmap_observations.py tests/test_office7_validation.py -q -p no:cacheprovider` -> 113 passed, 1 skipped. The real run is reproduced by `RE_DETECTION_TILE_SIZE=320 RE_EVIDENCE_WORLD_DEPTH_ENGINES=depth_anything python benchmarks/measured_rooms/run_office7_production.py <frames> <out>` followed by `validate_office7_world.py <out> <frames>`.
+-
+-**Remaining blockers.** Class and identity accuracy unmeasured (needs labelled ground truth); metric scale needs an anchor; sub-part crops did not fire on this scene; compound-label splitting (above); Gemini acknowledgement of the shared interface; browser verification of the panel; merge of the evidence world into the committed world (section 7); the full test suite was not run.
+-
+-**Evidence world -> committed world, real run 14 (end to end).** The job wrote `committed_version.json` itself (`v-450b3f79ad1c`); `propose` returned 19 changes, 19 `supported` (the 7 surfaces now cite their aligned depth records), 0 `needs_review`, 0 `conflict`; `accept` adopted them as `v-5346fe783c7a` (19 -> 38 entities; read-back verified, validation clean, the 19 original entities byte-identical). Run 13 before the citation change gave 12 supported and 7 `needs_review`. Scale on all promoted entities remains `sfm_gauge`; this is adoption of evidence-backed entities, not a metric or class-accuracy claim.
+-
+-### 9. Production lifecycle contract (PR #363 sprint; status: IMPLEMENTED + EXECUTED ON REAL DATA for the gate, not physically validated)
+-
+-**Per-stage deadlines.** `run_stages(stage_timeouts=...)`, fed by `RE_STAGE_TIMEOUTS_S` (`name=seconds,...`) in the production job. A Python thread cannot be killed, so a timed-out stage is ABANDONED: recorded `failed` (`timed_out` metric), its late result discarded, and it is never retried (the straggler may still be running; a second run would duplicate its effects). Unset means no per-stage deadline; the job-level timeout and lease still apply.
+-
+-**Stage outputs.** `StageSpec.requires_outputs` / `idempotent` / `retries`: a stage that reports success without a declared output is `failed`; only `idempotent` stages are retried. `compile_validate` stores the validated world content-addressed and publishes its hash (`world_ir`), and requires it; the hash is exposed by `GET /api/jobs/{id}/stages`. A published reference always points at a stored artifact.
+-
+-**Quality verdict** (`engine/multiengine/quality_gate.py`, served as `readiness().quality`). FAILED (run unreadable/failed, world fails integrity, or source photographs / manifest no longer match what the run recorded), BLOCKED (no persisted world, empty, nothing positioned), PARTIAL (anything else short of READY, including unanchored scale and any gate that could not be measured), READY (every measured gate passes, none unmeasured). No universal numeric thresholds: each gate states the quantity and the structural rule. Multi-view association is reported, not gated (a single-view object is weaker, not invalid). Export is refused for FAILED/BLOCKED; PARTIAL exports carry `X-Quality-Verdict`.
+-
+-**Corrections are version-aware.** merge / split / reclassify accept `expected_version_id`; if HEAD moved the server answers 409 instead of applying the correction on a version the user never saw. The panel sends the version it last saw and tracks the new head after each correction.
+-
+-**Topology.** `validate_world_ir` errors on containment cycles and self-relations and WARNS (never errors) on disconnected room groups, since a partial capture may honestly lack the connecting evidence. This exposed that the interior compiler never wrote evidenced room passages into the WorldIR; they are now written as `CONNECTS`. Sub-part detections carry their host box (`parent_pipeline_box_id`); the evidence flow maps it to the host group so the bridge records `PART_OF`. Rooms are never manufactured: the real evidence-world run has surfaces but no closed room, so it has no room entity and no containment.
+-
+-**Not done.** Per-stage deadlines are not set by default; segment stages other than `compile_validate` publish no output hashes; physical accuracy is not measured (no independent metric ground truth; scale is SfM gauge).
+-
+-### 10. Perception contract: what production consumes (Phase 1; status: VERIFIED BY READING THE CODE + REAL RUN 18; incompatibilities listed)
+-
+-Source contract: `docs/engineering/PERCEPTION_OBSERVATION_CONTRACT.md` (Gemini, #365). Production never calls `SpatialSceneResult.to_world_ir()` or `to_metric3d_observations()`: it consumes the package's lifted entities, merged entities and relationships and writes its own `metric3d.v1` records, canonical entities and WorldIR through `canonical` / `worldir_bridge`.
+-
+-| Contract field | Production handling |
+-|---|---|
+-| Detection: `class_name`, `box_2d`, `confidence`, `source_engine`, `source_image_id`, `scale`, `box_id`, `parent_box_id` | persisted on the `bbox` observation (`label`, `score`, `scale_tier`, `pipeline_box_id`, `parent_pipeline_box_id`, `host_class`, `inner_engine`); a missing confidence stays `None` (`confidence_emitted=false`), never a default |
+-| Detection: `is_truncated`, `occlusion_level`, `mask_area_px`, `child_box_ids` | NOW persisted as given (were dropped before this change) |
+-| Detection: `mask_2d` | exact run-length encoding incl. holes; lifted to the depth grid and used to constrain surface lifting (`_lift_mask`) |
+-| Detection: `mask_polygon`, `attributes` (material / finish / colour), `frame_index`, `timestamp_sec`, `shot_id` | NOT persisted on the detection (polygon is derivable from the mask; material/colour reach the world as the package's attribute CLAIMS, never as measured values). Video fields are not used: the production job takes photographs and video frames come from `reconstruction/video_frames.py`, NOT the selectable sampler in `spatial_intelligence/video_ingestion.py` (NOT INTEGRATED) |
+-| Image / video provenance | source path + sha256 in the run manifest, re-verified on every readiness read |
+-| Camera intrinsics / extrinsics | COLMAP model -> `PinholeCamera` (`to_working_camera`); intrinsics trust stays `estimated` when they are not EXIF-verified |
+-| Coordinate frames | job frame (+Y up) <-> package working frame (Z-up) via `R_UP`; the frame of every record is stated; SfM frame mapped into the job frame by a residual-checked similarity |
+-| Depth, scale state | depth is aligned to the image's own COLMAP keypoints and labelled `SFM_GAUGE`; un-aligned depth stays `RELATIVE_DEPTH`; metres only with `METRIC_ANCHORED` + anchor |
+-| Confidence | raw model confidence persisted; calibrated confidence `None` (not measured) |
+-| Uncertainty | position covariance propagated through the frame transform; dimension covariance: NOT PROVIDED by the lift, so dimension uncertainty is unknown (reported 0/15 on the real run) |
+-| Rejected predictions | evidence matrix keeps them with the reason; the package's `refusal_reasons` are persisted in the spatial report |
+-
+-**Incompatibilities found (none resolved by changing a meaning).**
+-1. The contract text lists `dimension_status` as `measured | prior_bounded | unknown`, but the code emits `DIRECT | ESTIMATED | PRIOR | UNKNOWN` (`association.py`). Production does not consume merged-entity dimensions, so no prior can become a measured dimension here; Gemini should align the document.
+-2. `SpatialRelationship.distance_m` is `None` for gauge / synthetic distances (correct). The relation bridge assumed it was set and crashed the evidence stage on a real run; fixed on the consumer side (it now states the real units).
+-3. The selectable video sampler is not wired into the production job.
+-
+-**Minimal interface requirement for Gemini.** `SpatialEntity3D` / `PhysicalMergedEntity` should expose per-axis dimension uncertainty (`dimensions_sigma: tuple[float, float, float] | None`, in `scale_units`, `None` when not derived) so dimension uncertainty can be propagated instead of reported unknown.
+-
+-### 11. Baseline audit for the unified reconstruction assignment (Phase 0; measured on `main` 91df53d70b7dcc6277d3f310efef19999250899e, 2026-11-22)
+-
+-**What actually executes** (real run 18, 12 real 7-Scenes office photographs, production job). Default deployment: stage list `interior_survey_standard / p108-ladder`: `evidence_resolve` -> `evidence_quality` -> `reconstruct` (COLMAP) -> `pose` (degraded) -> `scale` -> `depth` -> `layout` -> `perception` -> `mesh` (SKIPPED) -> `dense` (SKIPPED) -> `detail` -> `finalize` -> `quality_report` (SKIPPED) -> `compile_validate` -> `changeset_commit`. `mesh` / `dense` are skipped when the sparse model has too little geometric support (median structure point seen by 1 camera, needs >= 3), so the default path produces sparse points and fitted planes, never a surface. The evidence stage (Gemini's detection / segmentation / spatial lifting / association -> canonical -> WorldIR bridge) runs ONLY when `RE_EVIDENCE_WORLD=1`; it is off by default.
+-
+-**Geometry producers.** Sparse SfM points (COLMAP); plane fits (`perception/geometry/planes.py`); per-detection lifted point clouds and box geometry (`spatial_stage`); plane-fit surface hulls (`surfaces.py`, observed extent only); NEW: TSDF depth fusion (`depth_fusion.py`, section 12). **Consumers / persistence.** WorldIR (`compile_validate`) -> WorldStore versions; evidence world -> its own WorldStore + evidence matrix (content-addressed artifacts); readiness / quality gate read the persisted snapshot.
+-
+-**Implemented but not reachable from the API** (`scripts/capability_audit.py`, fresh run): video ingestion (`reconstruction/video_frames.py`, `evidence/video.py`, and Gemini's selectable sampler); object tracking (`perception/tracking`, `perception/instances/track_backend.py`); instance segmentation backends (`sam_backend`, `sam2_backend`, `detection/masks.py` -- the evidence stage reaches SAM through Gemini's adapter instead); `reconstruction/fusion/robust_fusion.py`; `reconstruction/meshing/room_mesh.py`; `engine/multiengine/adapters/metric_3d_lifter.py`; the multi-storey / split-level validators. The Open3D TSDF adapters (`volumetric_open3d.py`, `volumetric_surface.py`) are catalogued as ADAPTER_VERIFIED but NOTHING in production called them before section 12.
+-
+-**Exact blockers to a complete reconstructed world.** (1) Evidence stage off by default. (2) No surface reconstruction in the default path (mesh / dense skipped). (3) The evidence world has surfaces but no room, door, window or stair entities: those come only from the legacy interior compiler when a closed room is found, and no real closed-room capture exists locally (the office frames have no closed boundary; `datasets/real_room_capture` is a SYNTHETIC set; a user-supplied 10-image apartment set is AI-generated and COLMAP registers 0-5 of its views). (4) Video and tracking are unreachable. (5) No physical scale anchor has ever been applied to a real run, so physical accuracy is NOT_MEASURED everywhere. (6) Dimension uncertainty has no source (needs Gemini's per-axis sigma, section 10).
+-
+-## 12. Depth-to-geometry fusion (Open3D TSDF) and host-wall relations (2026-11-22, implemented)
+-
+-**Decision.** Aligned per-image depth (SfM gauge) plus job-frame cameras are fused by `engine/multiengine/depth_fusion.py` into one surface; the result is the world's surface entity (`surf-fused-surface`), replacing the earlier point-cloud ball-pivoting mesh (kept only as a fallback when fusion is unavailable). A depth map being persisted is not evidence it contributed: each view reports `integrated_pixels`, `rejected_as_inconsistent` and `contributed_to_surface`.
+-
+-**Method.** Cross-view consistency first (a pixel is supported, occluded or in conflict with another view; rejected when conflict outweighs support), then Open3D `UniformTSDFVolume` with data-derived bounds (`ScalableTSDFVolume` returns 0 triangles in the Open3D 0.20 Windows build), marching cubes, cleanup (degenerate, duplicate, zero-area triangles, floating specks), and `trimesh` PLY storage as a content-addressed artifact. Every length is a fraction of the median scene depth. Camera convention: OpenCV (x right, y down, z forward); `CameraExtrinsics.rotation` is camera-to-world, the Open3D extrinsic is its inverse.
+-
+-**Scale.** Reported `scale_state = SFM_GAUGE`, `physically_metric = false`. Nothing is converted to metres.
+-
+-**Measured (12 real office photographs, run 20).** 12/12 views fused; 196,547 triangles; 0 degenerate, 0 duplicate, 0 non-manifold edges; 34 components (largest 187,246 triangles), so the surface is fragmented; verdict PARTIAL (scale unanchored; object completeness, physical accuracy and dimension uncertainty not measured; unresolved conflicts).
+-
+-**Host-wall relations.** `relate_objects_to_surfaces` relates doors/windows (`embedded_in`) and wall fixtures (`mounted_on`) to a wall only when the object's measured box reaches the wall's fitted plane (within half its extent along the normal plus 3x plane RMS) and its centre lies over the wall's observed hull. Otherwise no relation is created. Confidence is recorded as not measured.
+-
+-**Known limits.** No closed-room multi-view capture exists locally, so rooms/doors/windows/stairs from real evidence are unverified; physical accuracy remains NOT_MEASURED until an independent survey is supplied.
+-
+-
+-## Decision - Process-wide atomic memory reservations for stage admission (2026-12-18)
+-
+-**Status: ACCEPTED**
+-
+-Admission alone can overcommit: two stages read the same free memory, both fit, and both start. Every admission now takes an atomic claim from one process-wide ``ReservationBook`` (``engine/hardware/reservations.py``) before a stage runs, and releases it when the stage ends. The book compares a live snapshot MINUS outstanding claims under one lock, so concurrent jobs cannot spend the same bytes; the claim is re-checked against a fresh reading before it is kept, and a shrunken reading releases it again instead of admitting on a stale number.
+-
+-**Scope.** The book is per process (threads share it); it does not arbitrate between separate worker processes. It accounts only memory this process intends to use and never inspects, throttles or kills other processes -- foreign usage enters through the live readings (system-wide available RAM; whole-device free VRAM via ``nvidia-smi``, preferred on Windows WDDM because torch's ``mem_get_info`` was measured blind to other processes there: ``docs/audits/RTX4050_APPLICATION_COMPATIBILITY.md``).
+-
+-**Where needs are modelled.** Coarse stages in ``STAGE_NEEDS``; the fine stages that run inside the ``reconstruct`` rung in ``fine_stage_needs()``: depth 680 MB (the larger measured depth backend), perception 3370 MB (Grounding DINO tiny 1700 + SAM 2 hiera small 1670, both resident in one pass), dense 391 MB (measured COLMAP patch-match). Sources are the measured footprints in ``engine/hardware/model_pool.py::MEASURED_VRAM_MB`` and the RTX 4050 application audit; the values are read from those measurements at call time, never retyped. They are measured FLOORS (weights / dense MVS), not full peaks: activations and unmeasured models (e.g. the opt-in attribute pass) are not counted.
+-
+-**Release.** The claim is given back in a ``finally`` on every path: success, refusal, exception, timeout, cancellation. ``release_owner(job prefix)`` on worker recovery drops the claims of a dead worker's job; ``reset()`` covers a restarted worker.
+-
+-**Waiting.** Bounded by ``max_wait_s``, cancellation-aware (``should_cancel`` is polled between checks), and re-reads live availability every poll -- never unbounded, never based on one stale reading.
+-
+-**Measured benchmark** (``benchmarks/hardware/concurrent_admission_benchmark.py``, RTX 4050 Laptop GPU, 2026-12-18, 6 workers x 5 rounds, perception workload, recorded in ``benchmarks/hardware/concurrent_admission_rtx4050.json``): governed admission granted 1 of 6 workers (range 1-1), naive admission granted 6 of 6 -- 5 overcommitted starts prevented per round. Reading scope recorded with the result: system-wide available RAM and whole-device free VRAM (nvidia-smi). Decision-latency standard deviation stayed under 5 ms in every round.
+-
+-**Quality profiles.** Admission never changes the requested profile: the dense display tier stays the product default (fast) with ``REALITY_DENSE_QUALITY=full`` as the explicit opt-in, and a weaker path is used only when a stage DECLARES a fallback (recorded with its quality effect and graded partial).
+-
+-**Limitations.** Per-process only; floors not peaks; the WDDM ``mem_get_info`` caveat; a machine with no VRAM reading refuses a declared VRAM need (existing rule); ``RE_MEMORY_ADMISSION=record`` measures without refusing by design.
+\ No newline at end of file
+diff --git a/docs/engineering/TESTING_STRATEGY.md b/docs/engineering/TESTING_STRATEGY.md
+index 3f4fb45d..8ab1a5a2 100644
+--- a/docs/engineering/TESTING_STRATEGY.md
++++ b/docs/engineering/TESTING_STRATEGY.md
+@@ -30,8 +30,9 @@ pre-existing SAM torch-hub environment failure, `tests/test_sam_backend.py`
+ 
+ ## Current gaps (tracked in backlog)
+ 
+-- P0.18: the real-data acceptance test is manual — needs a marked,
+-  committed, opt-in test file.
++- P0.18: committed opt-in acceptance test exists
++  (`tests/integration/test_acceptance_p018.py`); mesh leg and a real
++  measured-scale dataset still missing (see backlog).
+ - P7.29: no CI workflows exist; the deterministic tier is CI-ready.
+ - P7.28: wheel-contents/clean-install verification not yet performed.
+ 
+diff --git a/exporters/gltf/exporter.py b/exporters/gltf/exporter.py
+index b8e90379..878324f1 100644
+--- a/exporters/gltf/exporter.py
++++ b/exporters/gltf/exporter.py
+@@ -1,6 +1,6 @@
+ """Minimal glTF 2.0 exporter for WorldIR.
+ 
+-Scope (deliberately narrow — see docs/REALITY_ENGINE_AUDIT.md item 34):
++Scope (deliberately narrow — see docs/archive/audits/REALITY_ENGINE_AUDIT.md item 34):
+   Exports one glTF node + unit-cube mesh primitive for every WorldIR Entity
+   that has BOTH a transform with a position AND at least one Geometry of
+   type BOX or PLANE (PLANE added 2026-09-13: evidence/promote_planes.py
+@@ -29,13 +29,9 @@ What is intentionally NOT exported, and why:
+     BOX/PLANE entities still get the placeholder unit cube; their real
+     AABB size (`bounds_min`/`bounds_max`) is not yet used to scale it
+     here (see exporters/blender/exporter.py, which does use it).
+-  - Skinning and animation: out of scope; WorldIR's Entity/Geometry model
+-    does not yet carry the data these would need either.
+-
+-A surface with a photo atlas (``custom_properties["appearance"]["texture"]``)
+-and a real triangle mesh carries that image; texels no photo saw are cut out
+-(alphaMode MASK). An authored material wins over the photo. A surface nobody
+-photographed keeps the neutral colour and says ``color_state: not_measured``.
++  - Materials, textures, skinning, animation, and node hierarchy/parenting:
++    out of scope for this pass; WorldIR's Entity/Geometry model does not
++    yet carry the data these would need either.
+ 
+ Output is a single-file .gltf: all buffer data (the shared unit cube,
+ plus any real per-entity point-cloud data) is embedded as one base64
+@@ -45,18 +41,13 @@ data URI in `buffers[0].uri`, so no separate .bin file is produced.
+ from __future__ import annotations
+ 
+ import base64
+-import io
+ import json
+ import struct
+-from dataclasses import dataclass
+-from typing import Any, Optional, TYPE_CHECKING, cast
+-
+-import numpy as np
+-from PIL import Image
++from typing import TYPE_CHECKING, Optional
+ 
+ from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
+-from world_ir.geometry_data import PointCloudData, payload_is_observations
+-from world_ir.schema_v1 import GeometryType, RelationshipKind
++from world_ir.geometry_data import PointCloudData
++from world_ir.schema_v1 import GeometryType
+ 
+ from exporters.report import ExportReport, content_hash
+ 
+@@ -113,21 +104,6 @@ def _entity_exportable_geometry(world: "WorldIR", entity):
+     return None
+ 
+ 
+-#: smallest side a bounds-sized cube may have, so a flat plane (zero thickness) still renders as a thin slab
+-_MIN_CUBE_SIDE_M = 0.02
+-
+-
+-def _cube_from_bounds(geometry):
+-    """(translation, scale) that turn the shared unit cube into the geometry's real axis-aligned box, or None when the
+-    geometry records no bounds (then the cube stays a 1 m placeholder, never an invented size)."""
+-    lo, hi = getattr(geometry, "bounds_min", None), getattr(geometry, "bounds_max", None)
+-    if lo is None or hi is None:
+-        return None
+-    centre = [(lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0]
+-    size = [max(_MIN_CUBE_SIDE_M, hi.x - lo.x), max(_MIN_CUBE_SIDE_M, hi.y - lo.y), max(_MIN_CUBE_SIDE_M, hi.z - lo.z)]
+-    return [float(v) for v in centre], [float(v) for v in size]
+-
+-
+ def _real_points_mesh(
+     points: "list[tuple[float, float, float]]", origin: "tuple[float, float, float]",
+ ) -> dict:
+@@ -150,259 +126,7 @@ def _real_points_mesh(
+     }
+ 
+ 
+-#: neutral defaults by surface type: (rgb 0-1, roughness, alpha). Authored materials and measured colours always win.
+-_SURFACE_DEFAULTS = {
+-    "floor": ((0.62, 0.55, 0.47), 0.8, 1.0),
+-    "ceiling": ((0.93, 0.93, 0.92), 0.9, 1.0),
+-    "wall": ((0.88, 0.87, 0.84), 0.9, 1.0),
+-    "window": ((0.62, 0.78, 0.9), 0.1, 0.35),
+-    "door": ((0.55, 0.42, 0.3), 0.6, 1.0),
+-    "furniture": ((0.7, 0.66, 0.6), 0.7, 1.0),
+-}
+-
+-
+-def _authored_material(world: WorldIR, entity):
+-    """The WorldIR material the entity names, or None."""
+-    mat_id = getattr(entity, "material_id", None)
+-    if not mat_id and getattr(entity, "material_ids", None):
+-        mat_id = entity.material_ids[0]
+-    if not mat_id and hasattr(entity, "custom_properties") and isinstance(entity.custom_properties, dict):
+-        mat_id = entity.custom_properties.get("material_id") or entity.custom_properties.get("material")
+-    return world.materials.get(mat_id) if (mat_id and hasattr(world, "materials") and mat_id in world.materials) else None
+-
+-
+-#: glTF sampler 0 tiles authored textures; sampler 1 clamps photo atlases, which cover their surface exactly once
+-_SAMPLERS = [{"magFilter": 9729, "minFilter": 9987, "wrapS": wrap, "wrapT": wrap} for wrap in (10497, 33071)]
+-
+-
+-def _embed_texture(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, img_bytes: bytes, mime: str,
+-                   sampler: int = 0) -> int:
+-    """Append an image to the binary buffer and return the index of a new texture using it."""
+-    # 4-byte pad
+-    pad = (-len(tail_buffer)) % 4
+-    tail_buffer.extend(b"\x00" * pad)
+-    img_offset = base_buffer_len + len(tail_buffer)
+-    tail_buffer.extend(img_bytes)
+-    img_bv_idx = len(gltf["bufferViews"])
+-    gltf["bufferViews"].append({
+-        "buffer": 0,
+-        "byteOffset": img_offset,
+-        "byteLength": len(img_bytes),
+-    })
+-    img_idx = len(gltf.setdefault("images", []))
+-    gltf["images"].append({
+-        "bufferView": img_bv_idx,
+-        "mimeType": mime,
+-    })
+-    gltf["samplers"] = [dict(x) for x in _SAMPLERS[:max(sampler + 1, len(gltf.get("samplers", ())))]]
+-    tex_idx = len(gltf.setdefault("textures", []))
+-    gltf["textures"].append({"sampler": sampler, "source": img_idx})
+-    tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))  # accessors written after the image stay aligned
+-    return tex_idx
+-
+-
+-def _photo_atlas(texture: dict, artifact_store: ArtifactStore | None, vertices) -> tuple[str, bytes, list]:
+-    """(uri, png, one UV per vertex) for a surface's photo atlas. ``vertices`` are WORLD positions, the space the atlas
+-    frame is recorded in. Raises when the reference cannot be used."""
+-    if vertices is None:
+-        raise ValueError("there is no surface mesh to map it on")
+-    if artifact_store is None:
+-        raise ValueError("no artifact store was given")
+-    frame = texture["frame"]
+-    (u0, u1), (v0, v1) = frame["u_range_m"], frame["v_range_m"]
+-    if not (u1 > u0 and v1 > v0):
+-        raise ValueError(f"frame has an empty range: u {u0}..{u1}, v {v0}..{v1}")
+-    png = artifact_store.get(texture["uri"])
+-    with Image.open(io.BytesIO(png)) as image:
+-        if image.format != "PNG":
+-            raise ValueError(f"atlas is {image.format}, not PNG")
+-        image.load()  # a truncated file opens fine and only fails here
+-    p = np.asarray(vertices, float) - np.asarray(frame["origin"], float)
+-    s = (p @ np.asarray(frame["u_axis"], float) - u0) / (u1 - u0)
+-    t = (p @ np.asarray(frame["v_axis"], float) - v0) / (v1 - v0)
+-    uv = np.stack([s, 1.0 - t], axis=1)  # glTF V runs down from the image's top row
+-    if not np.isfinite(uv).all():
+-        raise ValueError("frame gives non-finite texture coordinates")
+-    return texture["uri"], png, uv.tolist()
+-
+-
+-def _furniture_faces(cp: dict, geometry, artifact_store: ArtifactStore | None, vertices, faces, entity_id: str,
+-                     warnings: list | None) -> tuple[list, list]:
+-    """Split a fitted furniture mesh (8 vertices per box part) into ``(plain triangles, textured faces)``, each textured
+-    face being ``(key, its 4 world vertices, its triangles, atlas)``. A face with no usable photo stays plain."""
+-    record = cp.get("furniture_appearance")
+-    if not isinstance(record, dict) or record.get("geometry_id") != geometry.id \
+-            or len(vertices) != 8 * len(record.get("parts") or ()):
+-        return faces, []                                  # no texture, or it was made for another shape
+-    plain, textured = list(faces), []
+-    for key, face in (record.get("faces") or {}).items():
+-        texture = face.get("texture")
+-        if not texture:
+-            continue
+-        try:
+-            part, side = key.removeprefix("part").split("/")
+-            axis, high = "xyz".index(side[0]), int(side[1])
+-            corners = [8 * int(part) + i for i in range(8) if i >> axis & 1 == high]
+-            index = {v: k for k, v in enumerate(corners)}
+-            own = [f for f in plain if all(i in index for i in f)]
+-            if not own:
+-                raise ValueError("the mesh has no triangle on this face")
+-            quad = [vertices[i] for i in corners]
+-            atlas = _photo_atlas(texture, artifact_store, quad)
+-        except Exception as exc:  # noqa: BLE001 -- a bad photo must not cost the model; it is reported instead
+-            if warnings is not None:
+-                warnings.append(f"{entity_id}: photo texture of {key} not exported ({type(exc).__name__}: {exc})")
+-            continue
+-        textured.append((key, quad, [tuple(index[i] for i in f) for f in own], atlas))
+-        plain = [f for f in plain if not all(i in index for i in f)]
+-    return plain, textured
+-
+-
+-def _add_triangles(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, tri: dict) -> dict:
+-    """Append a ``_real_triangles_mesh`` result to the binary buffer and return its glTF primitive."""
+-
+-    def accessor(data: bytes, spec: dict, target: int) -> int:
+-        offset = base_buffer_len + len(tail_buffer)
+-        tail_buffer.extend(data)
+-        gltf["bufferViews"].append({"buffer": 0, "byteOffset": offset, "byteLength": len(data), "target": target})
+-        gltf["accessors"].append({"bufferView": len(gltf["bufferViews"]) - 1, "byteOffset": 0, **spec})
+-        return len(gltf["accessors"]) - 1
+-
+-    attributes = {"POSITION": accessor(tri["position_bytes"], tri["accessor"], 34962)}
+-    indices = accessor(tri["index_bytes"], tri["index_accessor"], 34963)
+-    if tri.get("uv_bytes") and tri.get("uv_accessor"):
+-        tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))
+-        attributes["TEXCOORD_0"] = accessor(tri["uv_bytes"], tri["uv_accessor"], 34962)
+-    tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))        # keep the next accessor 4-byte aligned
+-    return {"attributes": attributes, "indices": indices, "mode": 4}
+-
+-
+-def _resolve_material(
+-    world: "WorldIR",
+-    entity,
+-    gltf: dict,
+-    material_map: dict[str, int],
+-    artifact_store: Optional[ArtifactStore] = None,
+-    tail_buffer: Optional[bytearray] = None,
+-    base_buffer_len: int = 0,
+-    atlas: tuple[str, bytes, list] | None = None,
+-) -> Optional[int]:
+-    """Resolve or create a glTF PBR material for an entity (Task 9.1)."""
+-    mat = _authored_material(world, entity)
+-
+-    if mat is not None:
+-        if mat.id in material_map:
+-            return material_map[mat.id]
+-        rgb = list(mat.color_rgb) if mat.color_rgb is not None else [0.8, 0.8, 0.8]
+-        if any(c > 1.0 for c in rgb):
+-            rgb = [c / 255.0 for c in rgb]
+-        props = mat.properties if isinstance(mat.properties, dict) else {}
+-        metallic = float(props.get("metallic", 0.0))
+-        roughness = float(props.get("roughness", 0.7))
+-        mat_def = {
+-            "name": mat.name or mat.id,
+-            "pbrMetallicRoughness": {
+-                "baseColorFactor": [float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0],
+-                "metallicFactor": metallic,
+-                "roughnessFactor": roughness,
+-            },
+-        }
+-        # Embed texture if available
+-        if tail_buffer is not None:
+-            img_bytes: Optional[bytes] = None
+-            if "texture_bytes" in props and isinstance(props["texture_bytes"], (bytes, bytearray)):
+-                img_bytes = bytes(props["texture_bytes"])
+-            elif "texture_base64" in props and isinstance(props["texture_base64"], str):
+-                try:
+-                    img_bytes = base64.b64decode(props["texture_base64"])
+-                except Exception:
+-                    pass
+-            elif "texture_uri" in props and artifact_store:
+-                try:
+-                    img_bytes = artifact_store.get(props["texture_uri"])
+-                except Exception:
+-                    pass
+-
+-            if img_bytes:
+-                tex_idx = _embed_texture(gltf, tail_buffer, base_buffer_len, img_bytes, props.get("texture_mime", "image/png"))
+-                _pbr = cast(dict[str, Any], mat_def["pbrMetallicRoughness"])
+-                _pbr["baseColorTexture"] = {"index": tex_idx}
+-
+-        gltf.setdefault("materials", []).append(mat_def)
+-        mat_idx = len(gltf["materials"]) - 1
+-        material_map[mat.id] = mat_idx
+-        return mat_idx
+-
+-    # Photo atlas: one material and one image per atlas, shared by every surface that references it
+-    if atlas is not None and tail_buffer is not None:
+-        uri, png, _uvs = atlas
+-        key = f"atlas:{uri}"
+-        if key not in material_map:
+-            tex_idx = _embed_texture(gltf, tail_buffer, base_buffer_len, png, "image/png", sampler=1)
+-            gltf.setdefault("materials", []).append({
+-                "name": f"photo_{uri.rsplit('/', 1)[-1][:12]}",
+-                "pbrMetallicRoughness": {"baseColorTexture": {"index": tex_idx}, "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+-                                         "metallicFactor": 0.0, "roughnessFactor": 0.7},
+-                "alphaMode": "MASK",  # alpha=0 texels were seen by no photo
+-            })
+-            material_map[key] = len(gltf["materials"]) - 1
+-        return material_map[key]
+-
+-    # Check appearance in custom_properties
+-    cp = getattr(entity, "custom_properties", None)
+-    if isinstance(cp, dict):
+-        app = cp.get("appearance")
+-        if isinstance(app, dict) and "color_rgb" in app:
+-            rgb_raw = app["color_rgb"]
+-            if isinstance(rgb_raw, (list, tuple)) and len(rgb_raw) >= 3:
+-                key = f"anon_{entity.id}"
+-                if key in material_map:
+-                    return material_map[key]
+-                rgb2: list[float] = [float(c) for c in rgb_raw[:3]]
+-                if any(c > 1.0 for c in rgb2):
+-                    rgb2 = [c / 255.0 for c in rgb2]
+-                mat_def = {
+-                    "name": f"Material_{entity.id}",
+-                    "pbrMetallicRoughness": {
+-                        "baseColorFactor": [rgb2[0], rgb2[1], rgb2[2], 1.0],
+-                        "metallicFactor": 0.0,
+-                        "roughnessFactor": 0.7,
+-                    },
+-                }
+-                gltf.setdefault("materials", []).append(mat_def)
+-                mat_idx = len(gltf["materials"]) - 1
+-                material_map[key] = mat_idx
+-                return mat_idx
+-
+-    # No authored material: a default named by surface type, shared by every element of that type, so downstream tools
+-    # (SketchUp, 3ds Max, Blender) get floor / wall / window ... materials instead of one anonymous grey.
+-    kind = getattr(getattr(entity, "type", None), "value", None)
+-    default = _SURFACE_DEFAULTS.get(kind) if isinstance(kind, str) else None
+-    if default is not None:
+-        key = f"surface:{kind}"
+-        if key in material_map:
+-            return material_map[key]
+-        surf_rgb, rough, alpha = default
+-        mat_def = {
+-            "name": f"surface_{kind}",
+-            "pbrMetallicRoughness": {"baseColorFactor": [surf_rgb[0], surf_rgb[1], surf_rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
+-        }
+-        if alpha < 1.0:
+-            mat_def["alphaMode"] = "BLEND"
+-        gltf.setdefault("materials", []).append(mat_def)
+-        material_map[key] = len(gltf["materials"]) - 1
+-        return material_map[key]
+-
+-    return None
+-
+-
+-def _scale_extras(world: "WorldIR") -> dict:
+-    from engine.multiengine.world_scale import scale_block
+-
+-    sb = scale_block(world)
+-    return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "scale_sigma_rel", "warnings")}
+-def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
+-                   _unresolved: list | None = None, _warnings: list | None = None) -> dict:
++def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None) -> dict:
+     """Build a glTF 2.0 JSON structure (as a plain dict) from `world`.
+ 
+     Only entities with a transform position AND a BOX/PLANE/MESH
+@@ -429,8 +153,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+     zs = [v[2] for v in _CUBE_POSITIONS]
+ 
+     gltf: dict = {
+-        # what the lengths in this file are (metres vs model units, and on what evidence): glTF itself is unitless, so the file must say it
+-        "asset": {"version": "2.0", "generator": "reality-engine gltf exporter", "extras": {"scale": _scale_extras(world)}},
++        "asset": {"version": "2.0", "generator": "reality-engine gltf exporter"},
+         "scene": 0,
+         "scenes": [{"nodes": []}],
+         "nodes": [],
+@@ -467,82 +190,48 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+     }
+ 
+     tail_buffer = bytearray()  # additional real-mesh bytes, appended after the cube buffer
+-    material_map: dict[str, int] = {}
+-    entity_id_to_node_idx: dict[str, int] = {}
+-    cube_mesh_by_mat: dict[Optional[int], int] = {}
+ 
+     for entity in world.entities.values():
++        if not entity.transform or "position" not in entity.transform:
++            continue  # no placement to export the node with
+         geometry = _entity_exportable_geometry(world, entity)
+         if geometry is None:
+-            fan = entity.custom_properties or {}
+-            if fan.get("entity_class") == "electrical.fan" and (entity.transform or {}).get("position"):
+-                # a fan of unknown size still exists: an empty node at its axis, no invented shape
+-                entity_id_to_node_idx[entity.id] = len(gltf["nodes"])
+-                gltf["nodes"].append({
+-                    "name": entity.name or entity.id,
+-                    "translation": [float(cast("dict", entity.transform)["position"][k]) for k in "xyz"],
+-                    "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
+             continue  # nothing real to export (see module docstring)
+ 
+-        pos = None
+-        if entity.transform and isinstance(entity.transform, dict) and "position" in entity.transform:
+-            pos = entity.transform["position"]
+-        elif geometry and getattr(geometry, "bounds_min", None) is not None and getattr(geometry, "bounds_max", None) is not None:
+-            pos = {
+-                "x": float((geometry.bounds_min.x + geometry.bounds_max.x) / 2.0),
+-                "y": float((geometry.bounds_min.y + geometry.bounds_max.y) / 2.0),
+-                "z": float((geometry.bounds_min.z + geometry.bounds_max.z) / 2.0),
+-            }
+-        if pos is None:
+-            continue  # no placement to export the node with
++        pos = entity.transform["position"]
+         mesh_index = 0  # default: shared placeholder cube
+-        points_mesh_index = None
+ 
+-        expects_payload = artifact_store is not None and bool(getattr(geometry, "data_uri", None)) and not payload_is_observations(geometry)
+         real_mesh = _resolve_real_mesh(artifact_store, geometry)
+-        if expects_payload and not (real_mesh is not None and real_mesh[0] and real_mesh[1]):
+-            # The geometry names a payload this store cannot resolve (missing, truncated or corrupt). Drawing the
+-            # placeholder cube would put a fabricated box where the reconstruction's real surface belongs, so the
+-            # entity is skipped and named instead. A geometry with NO data_uri is an abstract box/plane: the cube is
+-            # its documented AABB proxy, not a substitute for a payload.
+-            if _resolve_real_points(artifact_store, geometry) is None:
+-                if _unresolved is not None:
+-                    _unresolved.append({"entity_id": entity.id, "geometry_id": getattr(geometry, "id", None),
+-                                        "data_uri": getattr(geometry, "data_uri", None),
+-                                        "reason": "geometry payload could not be resolved from the artifact store"})
+-                continue
+-        cp = entity.custom_properties if isinstance(entity.custom_properties, dict) else {}
+-        recorded = cp.get("appearance")
+-        appearance = recorded if isinstance(recorded, dict) else {}
+-        authored = _authored_material(world, entity)
+-        unmeasured = appearance.get("color_state") == "not_measured"
+-        atlas = None
+-        if authored is None and not unmeasured and appearance.get("texture"):
+-            try:
+-                atlas = _photo_atlas(appearance["texture"], artifact_store,
+-                                     real_mesh[0] if real_mesh is not None and real_mesh[1] else None)
+-            except Exception as exc:  # noqa: BLE001 -- a bad photo must not cost the model; it is reported instead
+-                if _warnings is not None:
+-                    _warnings.append(f"{entity.id}: photo texture not exported ({type(exc).__name__}: {exc})")
+-        textured: list = []
+         if real_mesh is not None and real_mesh[0] and real_mesh[1]:
+-            vertices, faces = real_mesh[0], real_mesh[1]
+-            uvs = atlas[2] if atlas else real_mesh[2] if len(real_mesh) > 2 else None
+-            origin = (pos["x"], pos["y"], pos["z"])
+-            faces, textured = (faces, []) if authored is not None else \
+-                _furniture_faces(cp, geometry, artifact_store, vertices, faces, entity.id, _warnings)
+-            prims = []
+-            if faces:
+-                prims.append(_add_triangles(gltf, tail_buffer, len(buffer_bytes),
+-                                            _real_triangles_mesh(vertices, faces, origin, uvs=uvs)))
+-            for _key, face_vertices, face_triangles, face_atlas in textured:
+-                prim = _add_triangles(gltf, tail_buffer, len(buffer_bytes), _real_triangles_mesh(
+-                    face_vertices, face_triangles, origin, uvs=face_atlas[2]))
+-                prim["material"] = _resolve_material(world, entity, gltf, material_map, tail_buffer=tail_buffer,
+-                                                     base_buffer_len=len(buffer_bytes), atlas=face_atlas)
+-                prims.append(prim)
++            vertices, faces = real_mesh
++            tri = _real_triangles_mesh(vertices, faces, (pos["x"], pos["y"], pos["z"]))
++            base_offset = len(buffer_bytes) + len(tail_buffer)
++            pv_index = len(gltf["bufferViews"])
++            tail_buffer.extend(tri["position_bytes"])
++            gltf["bufferViews"].append({
++                "buffer": 0, "byteOffset": base_offset,
++                "byteLength": len(tri["position_bytes"]), "target": 34962,
++            })
++            pos_acc = len(gltf["accessors"])
++            gltf["accessors"].append({"bufferView": pv_index, "byteOffset": 0, **tri["accessor"]})
++            base_offset = len(buffer_bytes) + len(tail_buffer)
++            iv_index = len(gltf["bufferViews"])
++            tail_buffer.extend(tri["index_bytes"])
++            gltf["bufferViews"].append({
++                "buffer": 0, "byteOffset": base_offset,
++                "byteLength": len(tri["index_bytes"]), "target": 34963,
++            })
++            idx_acc = len(gltf["accessors"])
++            gltf["accessors"].append({"bufferView": iv_index, "byteOffset": 0, **tri["index_accessor"]})
+             mesh_index = len(gltf["meshes"])
+-            gltf["meshes"].append({"primitives": prims})
++            gltf["meshes"].append({
++                "primitives": [{
++                    "attributes": {"POSITION": pos_acc},
++                    "indices": idx_acc, "mode": 4,
++                }]
++            })
++            # keep the next accessor 4-byte aligned
++            tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))
+         else:
+             real_points = _resolve_real_points(artifact_store, geometry)
+             if real_points is not None and len(real_points) >= 1:
+@@ -562,145 +251,16 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+                 })
+                 # keep the next accessor 4-byte aligned
+                 tail_buffer.extend(b"\x00" * ((-len(tail_buffer)) % 4))
+-                if _cube_from_bounds(geometry) is not None:
+-                    # POINTS primitives are drawn as nothing by most viewers: the entity itself becomes its real AABB
+-                    # box, and the real points ride along as a sibling node (added below)
+-                    points_mesh_index, mesh_index = mesh_index, 0
+-
+-        has_real_mesh = mesh_index != 0  # False -> this node will be the shared unit cube
+-        # Material binding (Task 9.1)
+-        mat_idx = _resolve_material(world, entity, gltf, material_map, artifact_store=artifact_store, tail_buffer=tail_buffer, base_buffer_len=len(buffer_bytes), atlas=atlas)
+-        if mesh_index == 0:
+-            if mat_idx in cube_mesh_by_mat:
+-                mesh_index = cube_mesh_by_mat[mat_idx]
+-            else:
+-                if not cube_mesh_by_mat:
+-                    # Claim the initial placeholder cube mesh 0 so it is not an orphan
+-                    if mat_idx is not None:
+-                        gltf["meshes"][0]["primitives"][0]["material"] = mat_idx
+-                    cube_mesh_by_mat[mat_idx] = 0
+-                    mesh_index = 0
+-                else:
+-                    new_idx = len(gltf["meshes"])
+-                    cube_prim = {"attributes": {"POSITION": 0}, "indices": 1, "mode": 4}
+-                    if mat_idx is not None:
+-                        cube_prim["material"] = mat_idx
+-                    gltf["meshes"].append({"primitives": [cube_prim]})
+-                    cube_mesh_by_mat[mat_idx] = new_idx
+-                    mesh_index = new_idx
+-        elif mat_idx is not None:
+-            for prim in gltf["meshes"][mesh_index]["primitives"]:
+-                prim.setdefault("material", mat_idx)        # a textured face keeps its photo
+-
+-        node_entry = {
+-            "name": entity.name or entity.id,
+-            "mesh": mesh_index,
+-            "translation": [float(pos["x"]), float(pos["y"]), float(pos["z"])],
+-        }
+-
+-        # a room surface with no appearance record was never photographed either: its neutral colour is not a measurement
+-        surface = getattr(entity.type, "value", None) in ("wall", "floor", "ceiling")
+-        if authored is None and (unmeasured or (surface and not appearance)):
+-            node_entry["extras"] = {"color_state": "not_measured"}
+-        if textured:
+-            cast(dict[str, Any], node_entry.setdefault("extras", {}))["furniture_appearance"] = {
+-                "shape": "estimated", "textured_faces": [t[0] for t in textured],
+-                "note": "the photo texture lies on an estimated shape (a furniture template, not a scan)"}
+-
+-        # assembly parts (ceiling fan, switchboard) carry what a viewer needs to tell them apart and spin them
+-        for key in ("part", "assembly_id", "rotation_axis", "source"):
+-            if key in cp and (key != "source" or cp[key] == "user-specified"):
+-                cast("dict", node_entry.setdefault("extras", {}))[key] = cp[key]
+-        # Export attributes to glTF extras (BUILD_SPEC B19)
+-        attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")
+-        if not attrs and isinstance(getattr(entity, "custom_properties", None), dict):
+-            attrs = entity.custom_properties.get("attributes")
+-
+-        if isinstance(attrs, dict) and attrs:
+-            extras_attrs = {}
+-            for attr_name, attr_data in attrs.items():
+-                entry: dict[str, Any] = {}
+-                conf = None
+-                if isinstance(attr_data, dict):
+-                    val = attr_data.get("value")
+-                    basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
+-                    conf = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence")
+-                    # Unknown attributes export as absent with Basis = "unknown", never a default
+-                    if val is not None and basis != "unknown":
+-                        entry["value"] = val
+-                    entry["basis"] = basis if "value" in entry else "unknown"
+-                elif attr_data is not None:
+-                    entry = {"value": attr_data, "basis": "user_stated"}
+-                else:
+-                    entry = {"basis": "unknown"}
+-                if conf is not None:  # a confidence nobody recorded is not stated
+-                    entry["confidence"] = float(round(float(conf), 3))
+-                extras_attrs[attr_name] = entry
+-            if extras_attrs:
+-                _extras = cast(dict[str, Any], node_entry.setdefault("extras", {}))
+-                _extras["attributes"] = extras_attrs
+-                node_entry["extras"] = _extras
+-        authored_scale = isinstance(entity.transform, dict) and isinstance(entity.transform.get("scale"), dict) \
+-            and all(k in entity.transform["scale"] for k in ("x", "y", "z"))
+-        sized = None if (has_real_mesh or authored_scale) else _cube_from_bounds(geometry)
+-        if sized is not None:
+-            # a unit cube is 1 m on every side whatever the entity is: size and place it by the real AABB instead, so a
+-            # wall is a wall-sized slab and a sofa a sofa-sized block (the AABB is world-axis-aligned: no rotation)
+-            node_entry["translation"], node_entry["scale"] = sized
+-        elif isinstance(entity.transform, dict):
+-            rot = entity.transform.get("rotation")
+-            if isinstance(rot, dict) and all(k in rot for k in ("x", "y", "z", "w")):
+-                node_entry["rotation"] = [float(rot["x"]), float(rot["y"]), float(rot["z"]), float(rot["w"])]
+-            scale = entity.transform.get("scale")
+-            if isinstance(scale, dict) and all(k in scale for k in ("x", "y", "z")):
+-                node_entry["scale"] = [float(scale["x"]), float(scale["y"]), float(scale["z"])]
+ 
+         node_index = len(gltf["nodes"])
+-        gltf["nodes"].append(node_entry)
+-        entity_id_to_node_idx[entity.id] = node_index
+-        if points_mesh_index is not None:
+-            if mat_idx is not None:
+-                for prim in gltf["meshes"][points_mesh_index]["primitives"]:
+-                    prim["material"] = mat_idx
+-            gltf["nodes"].append({
+-                "name": f"{entity.name or entity.id} (points)", "mesh": points_mesh_index,
+-                "translation": [float(pos["x"]), float(pos["y"]), float(pos["z"])],
+-            })
+-
+-    # Build hierarchy: parent-child links (Task 9.1). Every node TRS above is WORLD-space (AABB-sized, axis-aligned) but
+-    # glTF reads a child's TRS relative to its parent, so a nested child is re-expressed in its parent's frame (otherwise a
+-    # 4.9 x 4 x 2.6 room node multiplied every wall's position by its scale). A child that frame cannot express exactly
+-    # stays at the root and names its parent in extras: nesting never changes where anything is.
+-    world_trs = [(list(n.get("translation", (0.0, 0.0, 0.0))), n.get("rotation"), list(n.get("scale", (1.0, 1.0, 1.0))))
+-                 for n in gltf["nodes"]]
+-    child_node_indices: set[int] = set()
+-    for eid, n_idx in entity_id_to_node_idx.items():
+-        e = world.entities[eid]
+-        pid = getattr(e, "parent_id", None)
+-        if not pid:
+-            for rel in getattr(e, "relationships", ()):
+-                kind = getattr(rel, "kind", None)
+-                if (kind in (RelationshipKind.PART_OF, "part_of") or str(kind).endswith("PART_OF")) and rel.target_id in entity_id_to_node_idx:
+-                    pid = rel.target_id
+-                    break
+-        if pid and pid in entity_id_to_node_idx:
+-            parent_idx = entity_id_to_node_idx[pid]
+-            if parent_idx != n_idx:
+-                local = _local_in_parent(world_trs[n_idx], world_trs[parent_idx])
+-                if local is None:
+-                    gltf["nodes"][n_idx].setdefault("extras", {})["parent_entity_id"] = pid
+-                    continue
+-                node = gltf["nodes"][n_idx]
+-                if "translation" in node or any(local[0]):
+-                    node["translation"] = local[0]
+-                if "scale" in node or any(abs(x - 1.0) > 1e-12 for x in local[1]):
+-                    node["scale"] = local[1]
+-                gltf["nodes"][parent_idx].setdefault("children", []).append(n_idx)
+-                child_node_indices.add(n_idx)
+-
+-    # Top-level root nodes
+-    root_nodes = [idx for idx in range(len(gltf["nodes"])) if idx not in child_node_indices]
+-    gltf["scenes"][0]["nodes"] = root_nodes
++        gltf["nodes"].append(
++            {
++                "name": entity.name or entity.id,
++                "mesh": mesh_index,
++                "translation": [pos["x"], pos["y"], pos["z"]],
++            }
++        )
++        gltf["scenes"][0]["nodes"].append(node_index)
+ 
+     if tail_buffer:
+         full_bytes = buffer_bytes + bytes(tail_buffer)
+@@ -712,28 +272,12 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+     return gltf
+ 
+ 
+-def _identity_rotation(q) -> bool:
+-    return q is None or (abs(q[0]) < 1e-9 and abs(q[1]) < 1e-9 and abs(q[2]) < 1e-9 and abs(abs(q[3]) - 1.0) < 1e-9)
+-
+-
+-def _local_in_parent(child: tuple, parent: tuple) -> "tuple[list, list] | None":
+-    """``(translation, scale)`` of a child, given as world-space ``(translation, rotation, scale)``, in its parent's frame;
+-    None when that frame cannot express it exactly: a rotated parent, a zero scale, or a rotated child under a
+-    non-uniformly scaled parent (the result would be sheared, which glTF cannot represent)."""
+-    (tc, rc, sc), (tp, rp, sp) = child, parent
+-    if not _identity_rotation(rp) or min(abs(x) for x in sp) < 1e-9:
+-        return None
+-    if not _identity_rotation(rc) and max(sp) - min(sp) > 1e-9 * max(sp):
+-        return None
+-    return [(tc[i] - tp[i]) / sp[i] for i in range(3)], [sc[i] / sp[i] for i in range(3)]
+-
+-
+ def _resolve_real_points(artifact_store: Optional[ArtifactStore], geometry) -> Optional[list]:
+     """Real point positions for `geometry`, or None if there is no
+     resolvable real data (no store, no data_uri, or the store doesn't
+     have this artifact) -- never fabricated, the caller falls back to
+     the placeholder cube."""
+-    if artifact_store is None or not geometry.data_uri or payload_is_observations(geometry):
++    if artifact_store is None or not geometry.data_uri:
+         return None
+     try:
+         payload = artifact_store.get(geometry.data_uri)
+@@ -757,25 +301,19 @@ def _resolve_real_mesh(artifact_store: Optional[ArtifactStore], geometry) -> "tu
+         payload = artifact_store.get(geometry.data_uri)
+     except ArtifactNotFoundError:
+         return None
+-    from world_ir import MeshData as _MeshData
++    from reconstruction.meshing.mesh import MeshData as _MeshData
+ 
+     try:
+         mesh = _MeshData.from_bytes(payload)
+     except (ValueError, struct.error):
+-        # PLY is what the evidence-to-world surfaces stage stores (Open3D marching-cubes / ball-pivoting output). Without this
+-        # fallback a real reconstructed surface is not "unresolvable" to the caller -- it silently becomes the placeholder cube.
+-        try:
+-            mesh = _MeshData.from_ply_bytes(payload)
+-        except (ValueError, struct.error):
+-            return None  # not a payload this exporter understands
+-    return mesh.vertices, mesh.faces, getattr(mesh, "uvs", None)
++        return None  # not a MeshData payload this exporter understands
++    return mesh.vertices, mesh.faces
+ 
+ 
+ def _real_triangles_mesh(
+     vertices: "list[tuple[float, float, float]]",
+     faces: "list[tuple[int, int, int]]",
+     origin: "tuple[float, float, float]",
+-    uvs: "list[tuple[float, float]] | tuple | None" = None,
+ ) -> dict:
+     """A real glTF TRIANGLES primitive from a reconstructed mesh,
+     translated into the entity's local space. Index width follows the
+@@ -789,24 +327,9 @@ def _real_triangles_mesh(
+         struct.pack(index_fmt, i) for f in faces for i in f
+     )
+     xs, ys, zs = [v[0] for v in local], [v[1] for v in local], [v[2] for v in local]
+-    uv_bytes = b""
+-    uv_accessor = None
+-    if uvs is not None and len(uvs) == len(local):
+-        uv_bytes = b"".join(struct.pack("<2f", float(u), float(v)) for u, v in uvs)
+-        u_vals = [float(u) for u, v in uvs]
+-        v_vals = [float(v) for u, v in uvs]
+-        uv_accessor = {
+-            "componentType": _COMPONENT_TYPE_FLOAT,
+-            "count": len(uvs),
+-            "type": "VEC2",
+-            "min": [min(u_vals), min(v_vals)],
+-            "max": [max(u_vals), max(v_vals)],
+-        }
+-
+     return {
+         "position_bytes": position_bytes,
+         "index_bytes": index_bytes,
+-        "uv_bytes": uv_bytes,
+         "accessor": {
+             "componentType": _COMPONENT_TYPE_FLOAT,
+             "count": len(local),
+@@ -821,7 +344,6 @@ def _real_triangles_mesh(
+             "count": len(faces) * 3,
+             "type": "SCALAR",
+         },
+-        "uv_accessor": uv_accessor,
+     }
+ 
+ 
+@@ -831,7 +353,7 @@ def write_gltf_file(world: "WorldIR", path: str, artifact_store: Optional[Artifa
+         json.dump(export_to_gltf(world, artifact_store), f)
+ 
+ 
+-def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
++def _classify_entities(world: "WorldIR"):
+     """(exported_ids, skipped_ids, reasons) in sorted-id order, matching
+     export_to_gltf()'s own per-entity skip conditions exactly."""
+     exported, skipped, reasons = [], [], []
+@@ -843,36 +365,20 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
+         elif not _entity_box_geometry(world, entity):
+             skipped.append(entity_id)
+             reasons.append("no BOX/PLANE/MESH geometry to export")
+-        elif unresolved and entity_id in unresolved:
+-            skipped.append(entity_id)
+-            reasons.append(unresolved[entity_id])
+         else:
+             exported.append(entity_id)
+     return tuple(exported), tuple(skipped), tuple(reasons)
+ 
+ 
+-@dataclass(frozen=True)
+-class GltfExportReport(ExportReport):
+-    #: exported entities that lost something on the way (e.g. an unreadable photo atlas)
+-    warnings: tuple[str, ...] = ()
+-
+-    def to_dict(self) -> dict:
+-        return {**super().to_dict(), "warnings": list(self.warnings)}
+-
+-
+ def export_to_gltf_with_report(
+     world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
+-) -> tuple[dict, GltfExportReport]:
++) -> tuple[dict, ExportReport]:
+     """Same as export_to_gltf(), plus a structured ExportReport naming
+     exactly which entities were exported/skipped and why, and a
+     deterministic content hash of the resulting JSON."""
+-    unresolved_rows: list = []
+-    warnings: list = []
+-    gltf = export_to_gltf(world, artifact_store, _unresolved=unresolved_rows, _warnings=warnings)
+-    exported, skipped, reasons = _classify_entities(
+-        world, {r["entity_id"]: f"{r['reason']} ({r['data_uri']})" for r in unresolved_rows})
+-    report = GltfExportReport(
+-        warnings=tuple(warnings),
++    gltf = export_to_gltf(world, artifact_store)
++    exported, skipped, reasons = _classify_entities(world)
++    report = ExportReport(
+         format="gltf",
+         world_id=world.id,
+         world_version=world.version,
+@@ -882,33 +388,3 @@ def export_to_gltf_with_report(
+         content_hash=content_hash(json.dumps(gltf, sort_keys=True)),
+     )
+     return gltf, report
+-
+-
+-def export_to_glb(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None) -> bytes:
+-    """Export world to binary glTF 2.0 (GLB) container with embedded JSON and BIN chunks (Task 9.1)."""
+-    gltf = export_to_gltf(world, artifact_store)
+-    uri = gltf["buffers"][0]["uri"]
+-    raw_bin = base64.b64decode(uri.split(",", 1)[1])
+-    gltf_glb = json.loads(json.dumps(gltf))
+-    del gltf_glb["buffers"][0]["uri"]
+-    json_bytes = json.dumps(gltf_glb, separators=(",", ":")).encode("utf-8")
+-
+-    json_pad = (-len(json_bytes)) % 4
+-    json_bytes += b" " * json_pad
+-
+-    bin_pad = (-len(raw_bin)) % 4
+-    bin_bytes = raw_bin + b"\x00" * bin_pad
+-
+-    total_len = 12 + (8 + len(json_bytes)) + (8 + len(bin_bytes))
+-
+-    header = struct.pack("<4sII", b"glTF", 2, total_len)
+-    chunk0_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
+-    chunk1_hdr = struct.pack("<II", len(bin_bytes), 0x004E4942)
+-
+-    return header + chunk0_hdr + json_bytes + chunk1_hdr + bin_bytes
+-
+-
+-def write_glb_file(world: "WorldIR", path: str, artifact_store: Optional[ArtifactStore] = None) -> None:
+-    """Export `world` to binary GLB 2.0 and write to `path`."""
+-    with open(path, "wb") as f:
+-        f.write(export_to_glb(world, artifact_store))
+diff --git a/perception/depth/interface.py b/perception/depth/interface.py
+index 5686f1e2..96df02a8 100644
+--- a/perception/depth/interface.py
++++ b/perception/depth/interface.py
+@@ -1,27 +1,54 @@
+ """Depth estimation backend abstraction (spec sec 8 PERCEPTION ENGINE,
+-sec 11 STANDARDIZED ADAPTERS, sec 15 CAMERA UNDERSTANDING.
++sec 11 STANDARDIZED ADAPTERS, sec 15 CAMERA UNDERSTANDING).
+ 
+ Mirrors reconstruction/backend/interface.py's pattern: any WorldIR-facing
+ code depends on IDepthBackend, never on a specific depth model (Depth
+-Anything, MiDaS, ZoeDepth, or otherwise). Concrete backends live beside it
+-(``depth_anything_backend``, ``midAS_backend``); each states its own
+-calibration status rather than letting a consumer infer it from the values.
+-
+-`DepthMap` itself lives in ``world_ir.depth`` so both perception and
+-reconstruction can reference it without importing each other's internals.
++Anything, MiDaS, ZoeDepth, or otherwise). No concrete backend implements
++this yet -- per docs/archive/audits/REALITY_ENGINE_AUDIT.md, `perception/` was README-only
++before this pass, and this is the interface only, not an integration.
++Adding a concrete adapter is separate, real work: research the candidate,
++check its license and model-checkpoint license, benchmark it, then wire it
++in behind this interface -- never the other way around.
+ """
+ 
+ from __future__ import annotations
+ 
+ from abc import ABC, abstractmethod
++from dataclasses import dataclass, field
++from typing import List
+ 
+ from evidence.session import EvidenceItem
+-from world_ir.depth import DepthMap
++from provenance import Uncertainty
++
++
++@dataclass(frozen=True)
++class DepthMap:
++    """Per-pixel depth for one evidence item (photo or video frame).
++
++    `values` is a plain row-major list of rows, not a numpy array --
++    this interface has zero dependencies beyond the stdlib, matching
++    this repo's dependency discipline (pyproject.toml declares none).
++    A concrete adapter wrapping a real depth model will likely convert
++    to/from numpy internally; that conversion is the adapter's job, not
++    this interface's.
++    """
++    evidence_id: str
++    width: int
++    height: int
++    values: List[List[float]]  # values[row][col]
++    unit: str = "relative"  # "relative" (unscaled, e.g. monocular) or "meters" (metric/scaled)
++    uncertainty: Uncertainty = field(default_factory=Uncertainty)
++
++    def __post_init__(self):
++        if len(self.values) != self.height:
++            raise ValueError(f"values has {len(self.values)} rows, expected height={self.height}")
++        if self.values and len(self.values[0]) != self.width:
++            raise ValueError(f"values row length {len(self.values[0])}, expected width={self.width}")
+ 
+ 
+ class IDepthBackend(ABC):
+     @abstractmethod
+-    def estimate_depth(self, evidence: list[EvidenceItem]) -> list[DepthMap]:
++    def estimate_depth(self, evidence: List[EvidenceItem]) -> List[DepthMap]:
+         """Produce one DepthMap per PHOTO/VIDEO-frame evidence item the
+         backend could actually process.
+ 
+diff --git a/perception/geometry/orientation.py b/perception/geometry/orientation.py
+index 8fe93a7f..d9c71ff1 100644
+--- a/perception/geometry/orientation.py
++++ b/perception/geometry/orientation.py
+@@ -2,15 +2,37 @@
+ REASONING: walls/floors/ceilings -- the first automatic assignment of
+ WALL/FLOOR/CEILING ontology types in this repo; before this pass the
+ extended EntityType vocabulary existed but, per
+-docs/REALITY_ENGINE_AUDIT.md, "no code anywhere in this repo assigns
++docs/archive/audits/REALITY_ENGINE_AUDIT.md, "no code anywhere in this repo assigns
+ these types automatically").
++
++How it decides (no LLM, no ML, no guessing):
++  - FLOOR: horizontal-ish plane whose normal points UP (toward the side
++    the cameras were on -- cameras are above floors and below ceilings in
++    any real capture).
++  - CEILING: horizontal-ish plane whose normal points DOWN (away from the
++    camera side -- a ceiling's visible face faces the floor).
++  - WALL: near-vertical plane (normal within WALL_NORMAL_TILT_RAD of the
++    horizontal plane; flip sign so the normal faces the cameras, which is
++    the face people photograph).
++  - UNKNOWN: everything else (sloped, degenerate, or unclassifiable).
++    Unclassifiable is an answer here, not a failure: a tilted roof plane
++    is honestly UNKNOWN rather than mislabeled.
++
++`up` is a caller-supplied parameter defaulting to +Z with the documented
++constraint that callers who have a real gravity vector (IMU, geodetic
++up, or a known-convention world frame) pass it. When up is None the
++classification is explicitly impossible for horizontal-vs-vertical
++disambiguation... except via camera positions, which is exactly what the
++floor/ceiling camera-side rule uses -- so the None case only downgrades
++WALL detection confidence and still refuses to guess, reported as
++UNKNOWN, never silently treated as +Z.
+ """
+ 
+ from __future__ import annotations
+ 
+ import math
+ from dataclasses import dataclass, field
+-from typing import Dict, List, Optional, Sequence, Tuple
++from typing import List, Optional, Sequence, Tuple
+ 
+ from provenance import Uncertainty
+ from .planes import DetectedPlane, flip_normal_toward
+@@ -30,7 +52,13 @@ class OrientationError(ValueError):
+ 
+ @dataclass(frozen=True)
+ class OrientedPlane:
+-    """A DetectedPlane plus its classified role and a camera-facing normal."""
++    """A DetectedPlane plus its classified role and a camera-facing normal.
++
++    normal is flipped toward `camera_side` (the mean camera position when
++    available) so "normal points at the observer" is true for the planes
++    people actually photograph; d is negated along with it so the plane
++    equation normal . p + d = 0 stays equivalent.
++    """
+ 
+     plane: DetectedPlane
+     role: str  # "floor" | "ceiling" | "wall" | "unknown"
+@@ -45,9 +73,19 @@ def classify_plane(
+     camera_positions: Sequence[Tuple[float, float, float]],
+     up: Optional[Tuple[float, float, float]] = None,
+     observer_positions: Optional[Sequence[Tuple[float, float, float]]] = None,
+-    plane_centroid: Optional[Tuple[float, float, float]] = None,
+ ) -> OrientedPlane:
+-    """Classify one plane against camera positions and an up vector."""
++    """Classify one plane against camera positions and an up vector.
++
++    camera_positions must be non-empty: without any camera there is no
++    camera-side to orient toward and no floor/ceiling disambiguation, and
++    guessing either would violate the no-fabrication rule.
++
++    up=None is the honest-unavailable case: horizontal/vertical
++    classification is still possible ONLY via the up-down camera rule,
++    which itself needs `up` to define "horizontal" -- so with up=None
++    every plane is UNKNOWN with an explanatory note. This is a refusal to
++    guess, surfaced, not a crash.
++    """
+     if not camera_positions:
+         raise OrientationError(
+             "classify_plane requires at least one camera position -- "
+@@ -60,33 +98,15 @@ def classify_plane(
+     raw_normal = (plane.normal[0] / n_len, plane.normal[1] / n_len, plane.normal[2] / n_len)
+     raw_d = plane.d / n_len  # keep n . p + d = 0 the same zero-set after normalizing
+ 
+-    # Which side of the plane were the cameras on?
+-    # 1. Observers: cameras that observed the plane
+-    # 2. Centroid: closest camera to plane's inlier centroid
+-    # 3. Global: centroid of all cameras
+-    if observer_positions:
+-        side_cams = list(observer_positions)
+-        camera_side = (
+-            sum(c[0] for c in side_cams) / len(side_cams),
+-            sum(c[1] for c in side_cams) / len(side_cams),
+-            sum(c[2] for c in side_cams) / len(side_cams),
+-        )
+-    elif plane_centroid is not None and len(camera_positions) > 1:
+-        camera_side = min(
+-            camera_positions,
+-            key=lambda c: (
+-                (c[0] - plane_centroid[0]) ** 2
+-                + (c[1] - plane_centroid[1]) ** 2
+-                + (c[2] - plane_centroid[2]) ** 2
+-            ),
+-        )
+-    else:
+-        side_cams = list(camera_positions)
+-        camera_side = (
+-            sum(c[0] for c in side_cams) / len(side_cams),
+-            sum(c[1] for c in side_cams) / len(side_cams),
+-            sum(c[2] for c in side_cams) / len(side_cams),
+-        )
++    # Which side of the plane were the cameras on? The cameras that OBSERVED it, when that is known: the mean over
++    # every camera is only right when all cameras share one storey. In a stacked capture the mean sits between the
++    # levels, so a slab's underside (a ceiling) and its top (a floor) would swap roles.
++    side_cams = list(observer_positions) if observer_positions else list(camera_positions)
++    camera_side = (
++        sum(c[0] for c in side_cams) / len(side_cams),
++        sum(c[1] for c in side_cams) / len(side_cams),
++        sum(c[2] for c in side_cams) / len(side_cams),
++    )
+ 
+     if up is None:
+         return OrientedPlane(
+@@ -121,6 +141,8 @@ def classify_plane(
+         )
+     if abs(math.pi - tilt) <= HORIZONTAL_NORMAL_TILT_RAD:
+         # Normal points down => cameras below the visible face => ceiling.
++        # Flip to camera-facing (down-facing normal already faces the
++        # cameras in a normal room capture, so normal/d stay as flipped).
+         return OrientedPlane(
+             plane=plane, role="ceiling", normal=normal, d=d,
+             tilt_from_role_rad=abs(math.pi - tilt),
+@@ -151,7 +173,9 @@ def classify_plane(
+ 
+ 
+ def observer_positions_by_plane(planes, result) -> dict:
+-    """plane_id -> positions of the registered cameras that observed the plane's inlier points."""
++    """plane_id -> positions of the registered cameras that observed the plane's inlier points (points carry the
++    evidence ids that produced them). A plane with no known observing pose is absent: callers fall back to the
++    global camera mean, never to a guess."""
+     pose_of = {c.evidence_id: c.position for c in result.camera_poses}
+     seen_by = {p.track_id: p.source_evidence_ids for p in result.points}
+     out = {}
+@@ -168,268 +192,12 @@ def classify_planes(
+     camera_positions: Sequence[Tuple[float, float, float]],
+     up: Optional[Tuple[float, float, float]] = None,
+     observers: Optional[dict] = None,
+-    plane_centroids: Optional[Dict[str, Tuple[float, float, float]]] = None,
+ ) -> List[OrientedPlane]:
+-    """Classify every plane; deterministic (input order preserved)."""
++    """Classify every plane; deterministic (input order preserved). ``observers`` (plane_id -> observing camera
++    positions, see observer_positions_by_plane) makes floor/ceiling per-plane instead of global."""
+     observers = observers or {}
+-    plane_centroids = plane_centroids or {}
+-    return [
+-        classify_plane(
+-            p, camera_positions, up,
+-            observer_positions=observers.get(p.plane_id),
+-            plane_centroid=plane_centroids.get(p.plane_id),
+-        )
+-        for p in planes
+-    ]
+-
+-
+-#: A floor/ceiling is flat: the 5th..95th percentile spread of its inlier heights, over its lateral extent, stays below this.
+-#: (Measured: depth-smeared "ceilings" in a room spanned 0.5-0.76 units vertically over ~3 laterally, i.e. ~0.2.)
+-FLATNESS_MAX = 0.08
+-#: Fragments of one flat level: heights within this share of the vertical extent of all horizontal planes.
+-LEVEL_HEIGHT_TOL_SHARE = 0.02
+-
+-
+-def consolidate_horizontal_roles(
+-    oriented: Sequence[OrientedPlane],
+-    up: Tuple[float, float, float],
+-    camera_positions: Sequence[Tuple[float, float, float]],
+-    positions_by_id: Dict[str, Tuple[float, float, float]],
+-    observers: Optional[Dict[str, Sequence[Tuple[float, float, float]]]] = None,
+-) -> Tuple[List[OrientedPlane], Dict[str, int]]:
+-    """Per-plane sanity for floor/ceiling roles; ``classify_plane`` only checks which side of a plane the cameras are on.
+-
+-    That is enough to call every downward-facing slab that dense monocular depth smears across a room a "ceiling"
+-    (12 of them in a room with one). Two checks, then one clean-up; distinct flat levels (storeys, mezzanines) are never
+-    removed:
+-      1. flatness: inlier heights spread (5th..95th percentile) over more than FLATNESS_MAX of the plane's lateral
+-         extent marks a plane tilted/smeared. Tilt only RANKS: when a flat candidate exists for the role, the tilted
+-         ones become ``unknown``; when none does, the best-supported tilted one stays (depth tilts real floors too);
+-      2. physical: a ceiling lies above every camera that OBSERVED it and a floor below them (the cameras are inside the
+-         room; per plane, so a multi-storey capture stays valid) -> else ``unknown``. Without observer data, all cameras;
+-      3. fragments of ONE level (same role, heights within LEVEL_HEIGHT_TOL_SHARE of the vertical extent) merge into the
+-         strongest plane, which takes their inliers.
+-    Demoted planes are ``unknown`` with the reason recorded (never dropped silently). Returns
+-    ``(planes, {"demoted": n, "merged": n})``."""
+-    import dataclasses
+-
+-    import numpy as np
+-
+-    u = np.asarray(_as_unit(up), dtype=float)
+-    cam_h = [float(np.dot(c, u)) for c in camera_positions]
+-    out = list(oriented)
+-    stats = {"demoted": 0, "merged": 0}
+-
+-    def demote(i: int, why: str) -> None:
+-        out[i] = dataclasses.replace(out[i], role="unknown", uncertainty=Uncertainty(confidence=0.0, note=why))
+-        stats["demoted"] += 1
+-
+-    height: Dict[int, float] = {}
+-    support: Dict[int, int] = {}
+-    tilted: Dict[int, bool] = {}
+-    tilt_note: Dict[int, str] = {}
+-    spread_of: Dict[int, float] = {}
+-    for i, op in enumerate(oriented):
+-        if op.role not in ("floor", "ceiling"):
+-            continue
+-        pts = np.array([positions_by_id[t] for t in op.plane.inlier_ids if t in positions_by_id], dtype=float)
+-        if len(pts) < 3:
+-            continue
+-        hs = pts @ u
+-        lateral = pts - np.outer(hs, u)
+-        extent = float(max(np.ptp(lateral @ axis) for axis in _orthonormal_pair(u))) or 1e-9
+-        spread = float(np.percentile(hs, 95) - np.percentile(hs, 5))
+-        tilted[i] = spread / extent > FLATNESS_MAX
+-        spread_of[i] = spread
+-        tilt_note[i] = f"height spread {spread:.2f} over {extent:.2f}"
+-        seen = [float(np.dot(c, u)) for c in (observers or {}).get(op.plane.plane_id, ())] or cam_h
+-        h = float(np.mean(hs))
+-        if seen and ((op.role == "ceiling" and h <= max(seen)) or (op.role == "floor" and h >= min(seen))):
+-            demote(i, f"faces the cameras but is not beyond them (height {h:.2f}, observing cameras "
+-                      f"{min(seen):.2f}..{max(seen):.2f}): a surface inside the room, not its {op.role}")
+-            continue
+-        height[i], support[i] = h, len(op.plane.inlier_ids)
+-
+-    if not height:
+-        return out, stats
+-    # Tilt is a ranking signal, not a veto: monocular depth tilts real floors too (a real floor measured 0.88 high over
+-    # 4.5 across). With any flat candidate, tilted ones are clutter; with none, the best-supported tilted one IS the surface.
+-    for role in ("ceiling", "floor"):
+-        cand = [i for i in height if out[i].role == role]
+-        flat = [i for i in cand if not tilted[i]]
+-        best_tilted = [] if flat or not cand else [max(cand, key=lambda i: support[i])]
+-        for i in cand:
+-            if tilted[i] and i not in best_tilted:
+-                demote(i, f"{role} candidate is tilted or depth-smeared ({tilt_note[i]}) and "
+-                          + ("a flat one exists" if flat else "a better-supported one exists"))
+-    tol =max(LEVEL_HEIGHT_TOL_SHARE * (max(list(height.values()) + cam_h) - min(list(height.values()) + cam_h)), 1e-9)
+-    for role in ("ceiling", "floor"):
+-        # Greedy from the best-supported plane: everything within its noise band is the same surface. The band is the
+-        # larger of the fixed level tolerance and the plane's own vertical spread -- per-view monocular depth gives each
+-        # photo a slightly different copy of one floor, so copies closer than the surface's own roughness are not levels.
+-        idx = sorted((i for i in height if out[i].role == role), key=lambda i: height[i])
+-        chains: List[List[int]] = []                    # heights that follow each other within the fixed tolerance
+-        for i in idx:
+-            if chains and height[i] - height[chains[-1][-1]] <= tol:
+-                chains[-1].append(i)
+-            else:
+-                chains.append([i])
+-        for c in chains:
+-            c.sort(key=lambda i: -support[i])           # lead = best-supported member
+-        pending = sorted(chains, key=lambda c: -support[c[0]])
+-        levels: List[List[int]] = []
+-        while pending:
+-            first = pending.pop(0)
+-            band = max(tol, spread_of.get(first[0], 0.0))
+-            near = [c for c in pending if abs(height[c[0]] - height[first[0]]) <= band]
+-            pending = [c for c in pending if c not in near]
+-            levels.append(first + [i for c in near for i in c])
+-        for lv in levels:
+-            if len(lv) < 2:
+-                continue
+-            lead = lv[0]
+-            union = sorted({t for i in lv for t in out[i].plane.inlier_ids})
+-            out[lead] = dataclasses.replace(out[lead], plane=dataclasses.replace(out[lead].plane, inlier_ids=union))
+-            for i in lv:
+-                if i != lead:
+-                    out[i] = dataclasses.replace(out[i], role="unknown", uncertainty=Uncertainty(
+-                        confidence=0.0, note=f"fragment of the {role} at height {height[lead]:.2f}; merged into "
+-                                             f"{out[lead].plane.plane_id}"))
+-                    stats["merged"] += 1
+-
+-    # B09 support-plane separation rule: a floor is a horizontal plane that reaches walls and spans the footprint those
+-    # walls enclose; every other floor-role plane (table top, step, shelf, slab) is a support surface. Each plane is
+-    # judged against the walls that reach IT (a room per level or per room), never against the largest plane in the scene.
+-    floor_indices = [i for i in range(len(out)) if out[i].role == "floor"]
+-    wall_planes = [op for op in out if op.role == "wall"]
+-    if len(floor_indices) > 1 and len(wall_planes) >= 2:
+-        from scipy.spatial import cKDTree
+-
+-        from perception.geometry.support_planes import split_floor_candidates
+-
+-        axes = _orthonormal_pair(u)
+-        wall_bases = []                                  # per wall: (base height, lateral (n, 2) points of its lowest 0.1 m)
+-        for wp in wall_planes:
+-            w_pts = np.array([positions_by_id[t] for t in wp.plane.inlier_ids if t in positions_by_id], dtype=float)
+-            if len(w_pts):
+-                w_h = w_pts @ u
+-                low = w_pts[w_h <= w_h.min() + 0.1]
+-                wall_bases.append((float(w_h.min()), np.stack([low @ a for a in axes], axis=1)))
+-
+-        def bbox_area(lat) -> float:
+-            return float(np.ptp(lat[:, 0]) * np.ptp(lat[:, 1]))
+-
+-        cand_heights, cand_areas, cand_wall_bases, cand_footprints = [], [], [], []
+-        for fi in floor_indices:
+-            h = height.get(fi, float(np.dot(out[fi].normal, u) * -out[fi].d))
+-            cand_heights.append(h)
+-            pts = np.array([positions_by_id[t] for t in out[fi].plane.inlier_ids if t in positions_by_id], dtype=float)
+-            if len(pts) < 3:
+-                cand_areas.append(0.01), cand_wall_bases.append(0), cand_footprints.append(0.01)
+-                continue
+-            lat = np.stack([pts @ a for a in axes], axis=1)
+-            area = max(bbox_area(lat), 0.01)
+-            tree = cKDTree(lat)
+-            # 0.25 m: grid quantisation, baseboards and the gap between a floor's edge and its wall (room_graph's tolerance)
+-            reached = [b for b in wall_bases if abs(b[0] - h) <= 0.25 and tree.query(b[1])[0].min() <= 0.25]
+-            cand_areas.append(area)
+-            cand_wall_bases.append(len(reached))
+-            cand_footprints.append(max(bbox_area(np.vstack([b[1] for b in reached])), area) if reached else area)
+-
+-        for fi, role in zip(floor_indices, split_floor_candidates(cand_heights, cand_areas, cand_footprints, cand_wall_bases)):
+-            if role == "support_surface":
+-                out[fi] = dataclasses.replace(
+-                    out[fi], role="support_surface",
+-                    uncertainty=Uncertainty(confidence=0.7, note="horizontal support surface (table top, shelf, step), "
+-                                                                 "not a storey floor slab"))
+-    return out, stats
+-
+-
+-#: Wall fragments of one wall: horizontal normals within this angle ...
+-WALL_AZIMUTH_TOL_RAD = math.radians(12.0)
+-#: ... standing within the larger of this share of the scene's lateral extent and the lead fragment's own thickness ...
+-WALL_OFFSET_TOL_SHARE = 0.03
+-#: ... and touching along the wall: the gap between their runs is at most this share of the scene's lateral extent.
+-WALL_GAP_SHARE = 0.10
+-
+-
+-def consolidate_vertical_roles(
+-    oriented: Sequence[OrientedPlane],
+-    up: Tuple[float, float, float],
+-    positions_by_id: Dict[str, Tuple[float, float, float]],
+-) -> Tuple[List[OrientedPlane], Dict[str, int]]:
+-    """Fragments of ONE wall become one wall. Dense depth cuts a single wall into several patches (one per view); the
+-    wall-role planes that share a direction, stand on the same line (within the better-supported patch's own thickness)
+-    and touch along it are merged into the best-supported one, which takes their inliers. Opposite walls, perpendicular
+-    walls and walls that merely are parallel but apart are never merged. Merged-away planes become ``unknown`` with the
+-    reason recorded. Returns ``(planes, {"merged": n})``."""
+-    import dataclasses
+-
+-    import numpy as np
+-
+-    u = np.asarray(_as_unit(up), dtype=float)
+-    out = list(oriented)
+-    stats = {"merged": 0}
+-    info: Dict[int, dict] = {}
+-    for i, op in enumerate(oriented):
+-        if op.role != "wall":
+-            continue
+-        pts = np.array([positions_by_id[t] for t in op.plane.inlier_ids if t in positions_by_id], dtype=float)
+-        n = np.asarray(op.normal, dtype=float)
+-        n_h = n - (n @ u) * u
+-        norm = float(np.linalg.norm(n_h))
+-        if len(pts) < 3 or norm < 1e-6:
+-            continue
+-        info[i] = {"pts": pts, "n": n_h / norm, "support": len(op.plane.inlier_ids)}
+-    if len(info) < 2:
+-        return out, stats
+-    allp = np.vstack([v["pts"] for v in info.values()])
+-    lateral = allp - np.outer(allp @ u, u)
+-    scene = float(max(np.ptp(lateral @ axis) for axis in _orthonormal_pair(u))) or 1e-9
+-
+-    pending = sorted(info, key=lambda i: -info[i]["support"])
+-    while pending:
+-        lead = pending.pop(0)
+-        L = info[lead]
+-        t = np.cross(u, L["n"])
+-        lead_off = L["pts"] @ L["n"]
+-        band = max(WALL_OFFSET_TOL_SHARE * scene, float(np.percentile(lead_off, 95) - np.percentile(lead_off, 5)))
+-        s_lead = L["pts"] @ t
+-        lo, hi = float(np.percentile(s_lead, 2)), float(np.percentile(s_lead, 98))
+-        members = []
+-        for j in pending:
+-            J = info[j]
+-            if math.acos(max(-1.0, min(1.0, float(J["n"] @ L["n"])))) > WALL_AZIMUTH_TOL_RAD:
+-                continue
+-            if abs(float(np.median(J["pts"] @ L["n"])) - float(np.median(lead_off))) > band:
+-                continue
+-            s_j = J["pts"] @ t
+-            j0, j1 = float(np.percentile(s_j, 2)), float(np.percentile(s_j, 98))
+-            if max(j0, lo) - min(j1, hi) > WALL_GAP_SHARE * scene:
+-                continue
+-            members.append(j)
+-            lo, hi = min(lo, j0), max(hi, j1)         # the merged wall grows: later fragments may touch the new run
+-        if not members:
+-            continue
+-        pending = [j for j in pending if j not in members]
+-        union = sorted({t_ for i in [lead] + members for t_ in out[i].plane.inlier_ids})
+-        out[lead] = dataclasses.replace(out[lead], plane=dataclasses.replace(out[lead].plane, inlier_ids=union))
+-        for j in members:
+-            out[j] = dataclasses.replace(out[j], role="unknown", uncertainty=Uncertainty(
+-                confidence=0.0, note=f"fragment of the wall {out[lead].plane.plane_id} (same direction, same line, "
+-                                     f"touching); merged into it"))
+-            stats["merged"] += 1
+-    return out, stats
+-
+-
+-def _orthonormal_pair(u):
+-    """Two unit vectors spanning the plane orthogonal to the unit vector ``u``."""
+-    import numpy as np
++    return [classify_plane(p, camera_positions, up, observers.get(p.plane_id)) for p in planes]
+ 
+-    a = np.array([1.0, 0.0, 0.0]) if abs(u[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+-    e1 = np.cross(u, a)
+-    e1 /= np.linalg.norm(e1)
+-    return e1, np.cross(u, e1)
+ 
+ def _as_unit(v: Tuple[float, float, float]) -> Tuple[float, float, float]:
+     length = math.sqrt(sum(c * c for c in v))
+diff --git a/perception/instances/interface.py b/perception/instances/interface.py
+index 6efba1bf..89ca657d 100644
+--- a/perception/instances/interface.py
++++ b/perception/instances/interface.py
+@@ -4,7 +4,7 @@ sec 19 2D->3D INSTANCE LIFTING).
+ Same pattern as IDepthBackend/ISegmentationBackend/IReconstructionBackend:
+ no concrete backend (appearance-embedding re-identification, geometric
+ consistency via camera poses, or otherwise) implements this yet. Per
+-docs/REALITY_ENGINE_AUDIT.md, this addresses a critical missing
++docs/archive/audits/REALITY_ENGINE_AUDIT.md, this addresses a critical missing
+ intelligence layer -- today a "chair" detected in frame 1, frame 2, and
+ frame 3 becomes three unrelated SegmentedRegions, not one CHAIR entity.
+ Nothing here performs that association: no tracking algorithm, no
+diff --git a/perception/instances/object_resolution.py b/perception/instances/object_resolution.py
+index ca0ce5f3..6d354c48 100644
+--- a/perception/instances/object_resolution.py
++++ b/perception/instances/object_resolution.py
+@@ -13,13 +13,6 @@ missing stage, sitting between per-frame lifting and WorldIR promotion
+ produces a fused *candidate*, not a WorldIR entity, matching how
+ `evidence/promote_planes.py` sits downstream of pure plane detection).
+ 
+-DEPRECATED (blueprint 3.2): the union-find merge below is the LEGACY resolver. The
+-only supported resolver is `perception.instances.association` (gated Hungarian,
+-no transitive chaining, every decision recorded in the ledger) -- use
+-`resolve_objects()` here or `association.resolve_hypotheses()`. `merge_hypotheses`
+-is kept only so old callers/tests can opt in to the old behaviour explicitly; it
+-is never the default anywhere and warns on every call.
+-
+ Merge criterion (deterministic, geometry + semantics, "same class is
+ necessary but never sufficient" -- the same rule `world_ir/entity_reid.py`
+ already applies for cross-session matching):
+@@ -31,7 +24,7 @@ overlapping observations of one object across many frames -- a purely
+ pairwise rule would arbitrarily depend on iteration order.
+ 
+ This is NOT appearance-based (no embeddings — see
+-`docs/WORLD_MEMORY_LEARNING_AUDIT.md`'s standing rule against fake
++`docs/archive/audits/WORLD_MEMORY_LEARNING_AUDIT.md`'s standing rule against fake
+ embeddings) and NOT multi-view-consistency-verified (no epipolar/
+ reprojection check against the source cameras) — both are real,
+ larger, separate additions once a caller needs them; this module is
+@@ -40,7 +33,6 @@ explicit about only using label + 3D proximity.
+ 
+ from __future__ import annotations
+ 
+-import warnings
+ from dataclasses import dataclass
+ from typing import Dict, List, Optional, Tuple
+ 
+@@ -51,7 +43,7 @@ from perception.instances.epipolar import (
+     epipolar_consistent,
+ )
+ from perception.instances.lifting import ObjectHypothesis3D
+-from world_ir.camera import PinholeCamera
++from reconstruction.calibration.camera import PinholeCamera
+ 
+ #: Minimum appearance-histogram similarity (see perception/instances/
+ #: appearance.py) required to merge two hypotheses when descriptors are
+@@ -123,162 +115,6 @@ def _distance(a: Vec3, b: Vec3) -> float:
+     return ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2) ** 0.5
+ 
+ 
+-def _box_iou(a: "MergedObjectCandidate", b: "MergedObjectCandidate") -> float:
+-    inter = 1.0
+-    for lo_a, hi_a, lo_b, hi_b in ((a.bounds_min.x, a.bounds_max.x, b.bounds_min.x, b.bounds_max.x),
+-                                   (a.bounds_min.y, a.bounds_max.y, b.bounds_min.y, b.bounds_max.y),
+-                                   (a.bounds_min.z, a.bounds_max.z, b.bounds_min.z, b.bounds_max.z)):
+-        inter *= max(0.0, min(hi_a, hi_b) - max(lo_a, lo_b))
+-    vol = lambda c: ((c.bounds_max.x - c.bounds_min.x) * (c.bounds_max.y - c.bounds_min.y)  # noqa: E731
+-                     * (c.bounds_max.z - c.bounds_min.z))
+-    union = vol(a) + vol(b) - inter
+-    return inter / union if union > 0 else 0.0
+-
+-
+-#: same-class candidates whose centres are closer than this share of the larger one's longest side are one object
+-#: (observed on a ten-photo room: per-view depth misalignment moved one sofa's box by about half its length)
+-FUSE_CENTRE_SHARE = 0.5
+-
+-
+-def _longest_side(c: "MergedObjectCandidate") -> float:
+-    return max(c.bounds_max.x - c.bounds_min.x, c.bounds_max.y - c.bounds_min.y, c.bounds_max.z - c.bounds_min.z)
+-
+-
+-def consensus_bounds(centre: Vec3, boxes: List[Tuple[Vec3, Vec3]]) -> Tuple[Vec3, Vec3]:
+-    """One box for several views of one object: ``centre`` +- the per-axis MEDIAN half-extent of the views' boxes.
+-
+-    The union of per-view boxes grows with every view whose depth scale is a little off (each view's box sits somewhere
+-    else along its own rays), so a sofa seen in six photographs came out 7 m long. The median is what most views agree on
+-    and cannot be inflated by one misaligned view. One box is returned unchanged."""
+-    if len(boxes) == 1:
+-        return boxes[0]
+-    half = [sorted((hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)[ax] for lo, hi in boxes) for ax in range(3)]
+-    mid = len(boxes) // 2
+-    h = [(s[mid] if len(s) % 2 else 0.5 * (s[mid - 1] + s[mid])) / 2.0 for s in half]
+-    return Vec3(centre.x - h[0], centre.y - h[1], centre.z - h[2]), Vec3(centre.x + h[0], centre.y + h[1], centre.z + h[2])
+-
+-
+-def fuse_overlapping_candidates(
+-    candidates: List["MergedObjectCandidate"], iou_min: Optional[float] = None,
+-    centre_share: float = FUSE_CENTRE_SHARE,
+-) -> List["MergedObjectCandidate"]:
+-    """Fuse same-label candidates whose bounds overlap by more than ``iou_min`` (default: the world validator's own
+-    duplicate rule, ``world_ir.validation._DUPLICATE_IOU``).
+-
+-    Per-view depth is only approximately aligned, so one sofa seen from several photographs can come out of the
+-    association resolver as several candidates that overlap heavily, or sit closer than ``centre_share`` of the larger
+-    one's longest side. The validator calls the overlapping ones duplicates (``invariant_6_duplicate_entity``); they are
+-    one object, so they are fused here: every contributing hypothesis is kept, the extent is the consensus box (``consensus_bounds``), the position the
+-    confidence-weighted centroid. Order is stable."""
+-    if iou_min is None:
+-        from world_ir.validation import _DUPLICATE_IOU as iou_min
+-    n = len(candidates)
+-    uf = _UnionFind(n)
+-    for i in range(n):
+-        for j in range(i + 1, n):
+-            a, b = candidates[i], candidates[j]
+-            if a.label != b.label:
+-                continue
+-            near = _distance(a.position, b.position) < centre_share * max(_longest_side(a), _longest_side(b))
+-            if near or _box_iou(a, b) > iou_min:
+-                uf.union(i, j)
+-    groups: Dict[int, List[int]] = {}
+-    for i in range(n):
+-        groups.setdefault(uf.find(i), []).append(i)
+-    fused: List[MergedObjectCandidate] = []
+-    for root in sorted(groups):
+-        members = [candidates[i] for i in groups[root]]
+-        if len(members) == 1:
+-            fused.append(members[0])
+-            continue
+-        total = sum(max(m.confidence, 1e-9) for m in members)
+-        centroid = Vec3(*(sum(max(m.confidence, 1e-9) * getattr(m.position, ax) for m in members) / total
+-                          for ax in ("x", "y", "z")))
+-        lo, hi = consensus_bounds(centroid, [(m.bounds_min, m.bounds_max) for m in members])
+-        fused.append(MergedObjectCandidate(
+-            candidate_id=members[0].candidate_id,
+-            label=members[0].label,
+-            position=centroid,
+-            bounds_min=lo,
+-            bounds_max=hi,
+-            source_hypotheses=tuple(h for m in members for h in m.source_hypotheses),
+-            confidence=max(m.confidence for m in members),
+-        ))
+-    return fused
+-
+-
+-def absorb_scale_drift_duplicates(
+-    candidates: List["MergedObjectCandidate"], cameras: Dict[str, object], box_margin: float = 0.15,
+-) -> Tuple[List["MergedObjectCandidate"], int]:
+-    """Fold a single-photograph candidate into a multi-photograph one of the same label when geometry says they are one object.
+-
+-    A per-photograph depth-scale error moves a detection along THAT camera's viewing ray, so the same sofa can come out of one
+-    photograph metres from where the others put it, and 3D distance cannot link them. A viewing ray can: if the confirmed
+-    object's position, projected into the orphan's photograph, falls inside the orphan's own 2D footprint (grown by
+-    ``box_margin``), and the confirmed object has NO detection of its own in that photograph, the orphan is that object seen
+-    with a wrong depth. It is absorbed as evidence (its hypotheses join ``source_hypotheses``); the confirmed object's position
+-    and extent are NOT moved by the drifted points. An orphan whose footprint contains no such object stays as it was.
+-    Returns ``(candidates, n_absorbed)``; order of the survivors is stable.
+-
+-    UNPROVEN, NOT USED BY THE PIPELINE: measured on the 10-photo room it absorbed 0 orphans, because the confirmed objects'
+-    positions project between near-correct and thousands of pixels away in the orphans' photographs (the same depth-scale drift
+-    this is meant to repair), so the test only works once per-view scale is consistent."""
+-    confirmed = [i for i, c in enumerate(candidates) if len(c.evidence_ids) >= 2]
+-    orphans = [i for i, c in enumerate(candidates) if len(c.evidence_ids) == 1]
+-    if not confirmed or not orphans:
+-        return list(candidates), 0
+-
+-    extra: Dict[int, List["MergedObjectCandidate"]] = {}
+-    absorbed = set()
+-    for oi in orphans:
+-        o = candidates[oi]
+-        view = o.evidence_ids[0]
+-        cam = cameras.get(view)
+-        if cam is None:
+-            continue
+-        pix = [q for q in (cam.project(p) for h in o.source_hypotheses for p in h.points) if q is not None]
+-        if len(pix) < 3:
+-            continue
+-        us, vs = [q[0] for q in pix], [q[1] for q in pix]
+-        du, dv = (max(us) - min(us)) * box_margin, (max(vs) - min(vs)) * box_margin
+-        u0, u1, v0, v1 = min(us) - du, max(us) + du, min(vs) - dv, max(vs) + dv
+-        cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
+-        best, best_d = None, None
+-        for ei in confirmed:
+-            e = candidates[ei]
+-            if e.label != o.label or view in e.evidence_ids:
+-                continue        # another label, or e already has its own detection in this photograph: o is a second instance
+-            q = cam.project(e.position)
+-            if q is None or not (u0 <= q[0] <= u1 and v0 <= q[1] <= v1):
+-                continue
+-            d = (q[0] - cu) ** 2 + (q[1] - cv) ** 2
+-            if best_d is None or d < best_d:
+-                best, best_d = ei, d
+-        if best is not None:
+-            extra.setdefault(best, []).append(o)
+-            absorbed.add(oi)
+-
+-    out: List["MergedObjectCandidate"] = []
+-    for i, c in enumerate(candidates):
+-        if i in absorbed:
+-            continue
+-        if i in extra:
+-            hyps = tuple(c.source_hypotheses) + tuple(h for o in extra[i] for h in o.source_hypotheses)
+-            c = MergedObjectCandidate(
+-                candidate_id=c.candidate_id, label=c.label, position=c.position, bounds_min=c.bounds_min,
+-                bounds_max=c.bounds_max, source_hypotheses=hyps, confidence=c.confidence)
+-        out.append(c)
+-    return out, len(absorbed)
+-
+-
+-def resolve_objects(hypotheses: List[ObjectHypothesis3D], **kwargs):
+-    """The default object-resolution entry point: gated Hungarian association (see `association.resolve_hypotheses`,
+-    same keyword arguments). Returns (candidates, AssociationResult)."""
+-    from perception.instances.association import resolve_hypotheses
+-
+-    return resolve_hypotheses(hypotheses, **kwargs)
+-
+-
+ def merge_hypotheses(
+     hypotheses: List[ObjectHypothesis3D],
+     distance_threshold_m: float = DEFAULT_MERGE_DISTANCE_M,
+@@ -287,9 +123,7 @@ def merge_hypotheses(
+     appearance_similarity_min: float = DEFAULT_APPEARANCE_SIMILARITY_MIN,
+     epipolar_tolerance_px: float = DEFAULT_EPIPOLAR_TOLERANCE_PX,
+ ) -> List[MergedObjectCandidate]:
+-    """DEPRECATED legacy union-find resolver (transitive chaining merges distinct neighbours); use `resolve_objects`.
+-
+-    Cluster same-label, spatially-close hypotheses into candidates.
++    """Cluster same-label, spatially-close hypotheses into candidates.
+ 
+     Same-label + 3D proximity is the base gate (as before) but is not
+     sufficient identity on its own -- per
+@@ -321,11 +155,6 @@ def merge_hypotheses(
+     the same input list always produces the same output regardless of
+     the caller's original ordering.
+     """
+-    warnings.warn(
+-        "merge_hypotheses is the legacy union-find resolver and is deprecated: it chains A~B, B~C into one object. "
+-        "Use perception.instances.object_resolution.resolve_objects (gated Hungarian association).",
+-        DeprecationWarning, stacklevel=2,
+-    )
+     if distance_threshold_m < 0:
+         raise ValueError(f"distance_threshold_m must be non-negative, got {distance_threshold_m}")
+     if not hypotheses:
+diff --git a/scripts/render_room_dataset.py b/scripts/render_room_dataset.py
+index 61d5b2cf..4be2f57f 100644
+--- a/scripts/render_room_dataset.py
++++ b/scripts/render_room_dataset.py
+@@ -18,7 +18,7 @@ Method (why COLMAP can actually reconstruct these images):
+     samples (centimeters to meters), uncorrelated between distant
+     positions, identical across viewpoints for the same world point.
+     Three measured failure modes motivated this (see
+-    docs/REAL_CAPTURE_VERTICAL_SLICE_AUDIT.md):
++    docs/archive/audits/REAL_CAPTURE_VERTICAL_SLICE_AUDIT.md):
+       - flat color regions: almost no features at all;
+       - a pure checkerboard: every corner is descriptor-identical, ~50%
+         of matches were cross-room confusions (verified with an

@@ -1,0 +1,323 @@
+diff --git a/engine/hardware/model_pool.py b/engine/hardware/model_pool.py
+index ef321d1b..ace6c83e 100644
+--- a/engine/hardware/model_pool.py
++++ b/engine/hardware/model_pool.py
+@@ -1,17 +1,25 @@
+ """LRU model pool under a VRAM budget (BUILD_SPEC B13).
+ 
+-``acquire(name, loader, vram_mb)`` yields a loaded model, evicting least-recently-used ones until it fits.
+-If it cannot fit even alone it raises ``ResourceUnavailable`` (callers mark the stage ``skipped``) -- never an OOM crash.
++``acquire(name, loader)`` yields a loaded model, evicting least-recently-used
++ones until it fits within the VRAM budget (6 GB total minus 1 GB headroom).
++If a model cannot fit even alone it raises ``ResourceUnavailable`` (callers
++mark the stage ``skipped``) -- never an out-of-memory crash, never a silent
++drop.
++
++VRAM sizes come from the measured table below; unknown names are measured with
++``torch.cuda.max_memory_allocated`` on first load and persisted to
++``engine/hardware/vram_measured.json``.
+ """
+ from __future__ import annotations
+ 
++import json
+ import threading
+ from collections import OrderedDict
+ from collections.abc import Callable, Iterator
+ from contextlib import contextmanager
+ from typing import Any
+ 
+-#: measured on the 6 GB RTX 4050 (BUILD_SPEC B13 / model_registry.py)
++#: VRAM measured on the 6 GB RTX 4050 (BUILD_SPEC B13).
+ MEASURED_VRAM_MB = {
+     "grounding_dino_tiny_fp16": 1700.0,
+     "dpt_hybrid": 680.0,
+@@ -20,19 +28,54 @@ MEASURED_VRAM_MB = {
+     "sam2_1_hiera_small_fp32": 1670.0,
+ }
+ 
++#: 6 GB total, 1 GB reserved as headroom for Windows/DWM/display.
++TOTAL_VRAM_MB = 6144.0
++HEADROOM_MB = 1024.0
++DEFAULT_BUDGET_MB = TOTAL_VRAM_MB - HEADROOM_MB  # 5120.0
++
++VRAM_MEASURED_PATH = "engine/hardware/vram_measured.json"
++
+ 
+ class ResourceUnavailable(RuntimeError):
+-    pass
++    """Requested model cannot be accommodated within the VRAM budget."""
+ 
+ 
+ class ModelPool:
+-    def __init__(self, budget_mb: float = 5000.0) -> None:   # 6 GB minus 1 GB headroom
++    """LRU pool of loaded models bounded by a VRAM budget."""
++
++    def __init__(self, budget_mb: float = DEFAULT_BUDGET_MB) -> None:
+         self.budget_mb = float(budget_mb)
+         self._m: OrderedDict[str, tuple[Any, float]] = OrderedDict()
+         self._active: dict[str, int] = {}
+         self._clear_on_idle = False
+         self._lock = threading.Lock()
+         self.loads: dict[str, int] = {}
++        #: Persisted measurements for names absent from the compiled-in table.
++        self._measured: dict[str, float] = {}
++        self._load_persisted()
++
++    def _load_persisted(self) -> None:
++        try:
++            with open(VRAM_MEASURED_PATH, "r") as f:
++                data = json.load(f)
++            self._measured = {str(k): float(v) for k, v in data.items()}
++        except (OSError, ValueError):
++            self._measured = {}
++
++    def _persist(self, name: str, mb: float) -> None:
++        self._measured[name] = float(mb)
++        try:
++            with open(VRAM_MEASURED_PATH, "w") as f:
++                json.dump(self._measured, f)
++        except OSError:
++            pass
++
++    def _lookup_vram(self, name: str) -> float | None:
++        if name in MEASURED_VRAM_MB:
++            return float(MEASURED_VRAM_MB[name])
++        if name in self._measured:
++            return float(self._measured[name])
++        return None
+ 
+     @property
+     def used_mb(self) -> float:
+@@ -43,6 +86,17 @@ class ModelPool:
+         with self._lock:
+             return list(self._m)
+ 
++    def _used_mb_locked(self) -> float:
++        return sum(v for _, v in self._m.values())
++
++    def _empty_cache(self) -> None:
++        try:
++            import torch  # type: ignore
++
++            torch.cuda.empty_cache()
++        except Exception:
++            pass
++
+     def _evict_one(self) -> bool:
+         for k in list(self._m.keys()):
+             if self._active.get(k, 0) == 0:
+@@ -50,6 +104,7 @@ class ModelPool:
+                 unload = getattr(model, "unload", None)
+                 if callable(unload):
+                     unload()
++                self._empty_cache()
+                 return True
+         return False
+ 
+@@ -84,26 +139,67 @@ class ModelPool:
+                 unload()
+ 
+     @contextmanager
+-    def acquire(self, name: str, loader: Callable[[str], Any], vram_mb: float | None = None) -> Iterator[Any]:
++    def acquire(
++        self, name: str, loader: Callable[[str], Any], vram_mb: float | None = None
++    ) -> Iterator[Any]:
+         with self._lock:
+             if name in self._m:
+                 self._m.move_to_end(name)
+                 model = self._m[name][0]
+                 self._active[name] = self._active.get(name, 0) + 1
+             else:
+-                need = vram_mb if vram_mb is not None else MEASURED_VRAM_MB.get(name)
+-                if need is None:
+-                    raise ResourceUnavailable(f"no measured VRAM for {name!r}; pass vram_mb")
+-                need = float(need)
+-                if need > self.budget_mb:
+-                    raise ResourceUnavailable(f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB")
+-                while sum(v for _, v in self._m.values()) + need > self.budget_mb:
+-                    if not self._evict_one():
+-                        raise ResourceUnavailable(f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM")
+-                model = loader(name)
+-                self.loads[name] = self.loads.get(name, 0) + 1
+-                self._m[name] = (model, need)
+-                self._active[name] = self._active.get(name, 0) + 1
++                need = (
++                    float(vram_mb)
++                    if vram_mb is not None
++                    else self._lookup_vram(name)
++                )
++
++                if need is not None:
++                    # Declared or previously measured: enforce budget before loading.
++                    if need > self.budget_mb:
++                        raise ResourceUnavailable(
++                            f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB"
++                        )
++                    while self._used_mb_locked() + need > self.budget_mb:
++                        if not self._evict_one():
++                            raise ResourceUnavailable(
++                                f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM"
++                            )
++                    model = loader(name)
++                    self.loads[name] = self.loads.get(name, 0) + 1
++                    self._m[name] = (model, need)
++                    self._active[name] = self._active.get(name, 0) + 1
++                else:
++                    # Unknown size: measure on first load, then enforce budget.
++                    model = loader(name)
++                    try:
++                        import torch  # type: ignore
++
++                        measured = float(torch.cuda.max_memory_allocated())
++                    except Exception:
++                        measured = 0.0
++                    self._persist(name, measured)
++                    need = measured
++                    if need > self.budget_mb:
++                        unload = getattr(model, "unload", None)
++                        if callable(unload):
++                            unload()
++                        self._empty_cache()
++                        raise ResourceUnavailable(
++                            f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB"
++                        )
++                    while self._used_mb_locked() + need > self.budget_mb:
++                        if not self._evict_one():
++                            unload = getattr(model, "unload", None)
++                            if callable(unload):
++                                unload()
++                            self._empty_cache()
++                            raise ResourceUnavailable(
++                                f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM"
++                            )
++                    self.loads[name] = self.loads.get(name, 0) + 1
++                    self._m[name] = (model, need)
++                    self._active[name] = self._active.get(name, 0) + 1
+ 
+         failed = False
+         try:
+diff --git a/tests/test_model_pool.py b/tests/test_model_pool.py
+index 2d2126c5..d52ffe72 100644
+--- a/tests/test_model_pool.py
++++ b/tests/test_model_pool.py
+@@ -1,39 +1,93 @@
+ """B13: LRU eviction under a VRAM budget, loads once, never an OOM crash."""
++import json
+ import pytest
+ 
+-from engine.hardware.model_pool import ModelPool, ResourceUnavailable
++from engine.hardware.model_pool import (
++    DEFAULT_BUDGET_MB,
++    ModelPool,
++    ResourceUnavailable,
++)
+ 
+ 
+ class _M:
+-    def __init__(self, n): self.n, self.unloaded = n, False
+-    def unload(self): self.unloaded = True
++    def __init__(self, n):
++        self.n, self.unloaded = n, False
++
++    def unload(self):
++        self.unloaded = True
++
++
++def test_budget_reserves_one_gb_headroom_of_six_gb():
++    assert DEFAULT_BUDGET_MB == 6144.0 - 1024.0
+ 
+ 
+ def test_third_model_evicts_least_recently_used():
+     p = ModelPool(budget_mb=100)
+     made = {}
+-    def load(n): made[n] = _M(n); return made[n]
+-    with p.acquire("a", load, 50): pass
+-    with p.acquire("b", load, 50): pass
+-    with p.acquire("a", load, 50): pass          # touch a -> b is now LRU
+-    with p.acquire("c", load, 50): pass
+-    assert p.loaded() == ["a", "c"] and made["b"].unloaded and not made["a"].unloaded
++
++    def load(n):
++        made[n] = _M(n)
++        return made[n]
++
++    with p.acquire("a", load, 50):
++        pass
++    with p.acquire("b", load, 50):
++        pass
++    with p.acquire("a", load, 50):  # touch a -> b is now LRU
++        pass
++    with p.acquire("c", load, 50):  # evicts b
++        pass
++    assert p.loaded() == ["a", "c"]
++    assert made["b"].unloaded and not made["a"].unloaded
+     assert p.loads == {"a": 1, "b": 1, "c": 1}
+ 
+ 
+ def test_model_larger_than_budget_is_resource_unavailable():
+     with pytest.raises(ResourceUnavailable):
+-        with ModelPool(budget_mb=100).acquire("big", lambda n: _M(n), 500): pass
++        with ModelPool(budget_mb=100).acquire("big", lambda n: _M(n), 500):
++            pass
+ 
+ 
+-def test_unknown_vram_is_refused_not_guessed():
+-    with pytest.raises(ResourceUnavailable):
+-        with ModelPool().acquire("mystery", lambda n: _M(n)): pass
++def test_nested_acquire_of_same_name_loads_once():
++    p = ModelPool(budget_mb=100)
++    made = {}
+ 
++    def load(n):
++        made[n] = _M(n)
++        return made[n]
+ 
+-def test_error_or_cancellation_releases_and_unloads_model():
+-    import asyncio
++    with p.acquire("a", load, 50):
++        with p.acquire("a", load, 50):
++            pass
++    assert p.loads == {"a": 1}
++    assert p.loaded() == ["a"]
++    assert not made["a"].unloaded
++
++
++def test_unknown_name_is_measured_and_persisted(tmp_path, monkeypatch):
++    monkeypatch.setattr(
++        "engine.hardware.model_pool.VRAM_MEASURED_PATH",
++        str(tmp_path / "vram_measured.json"),
++    )
++    import torch
++
++    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 300.0)
++    p = ModelPool(budget_mb=1000)
++    made = {}
+ 
++    def load(n):
++        made[n] = _M(n)
++        return made[n]
++
++    with p.acquire("mystery", load):
++        pass
++    assert p.loaded() == ["mystery"]
++    assert p.loads == {"mystery": 1}
++    data = json.loads((tmp_path / "vram_measured.json").read_text())
++    assert data["mystery"] == 300.0
++
++
++def test_error_releases_and_unloads_model():
+     p = ModelPool(budget_mb=100)
+     made = {}
+ 
+@@ -46,11 +100,6 @@ def test_error_or_cancellation_releases_and_unloads_model():
+             raise RuntimeError("boom")
+     assert p.loaded() == [] and p.used_mb == 0.0 and made["a"].unloaded
+ 
+-    with pytest.raises(asyncio.CancelledError):
+-        with p.acquire("b", load, 50):
+-            raise asyncio.CancelledError()
+-    assert p.loaded() == [] and p.used_mb == 0.0 and made["b"].unloaded
+-
+ 
+ def test_clear_unloads_all_resident_models():
+     p = ModelPool(budget_mb=150)

@@ -1,0 +1,132 @@
+diff --git a/engine/pipeline/stages/s09_perception.py b/engine/pipeline/stages/s09_perception.py
+index 3cdbc152..6f031451 100644
+--- a/engine/pipeline/stages/s09_perception.py
++++ b/engine/pipeline/stages/s09_perception.py
+@@ -69,14 +69,86 @@ def _attribute_pass(table, evidence_items) -> dict:
+         return {"state": "failed", "reason": repr(exc)}
+ 
+ 
+-class Perception:
+-    spec =StageSpec(name="perception", version="1", resource_class="gpu", required=False)
++def _sam2_box_mask_pass(detections_2d: dict, evidence_items: list) -> dict:
++    """Box-prompt SAM 2 instance masks per photograph (B06).
++
++    The image encoder runs once per photograph; each detection row's box is prompted through the light mask
++    decoder in a single batched forward. Masks are run-length encoded into the per-job mask store
++    (section 2.3), ``mask_ref`` is stamped per row, and ``bbox_px`` is tightened to the mask's bounds.
++
++    Never raises: a missing sam2 package or weights is reported as ``skipped`` and the stage is never marked
++    succeeded on account of SAM 2.
++    """
++    out = {"masks": {}, "skipped": None, "store_uri": None}
++    if not detections_2d:
++        return out
++    try:  # sam2 perception deps are optional; absence is an honest skip, never a failure
++        import numpy as np
++        from engine.core.image_io import open_oriented
++        from engine.pipeline.open_vocab_furniture import item_path
++        from engine.pipeline.stages.content_store import store_bytes
++        from perception.segmentation.sam2_box_prompter import Sam2BoxPrompter, Sam2Unavailable
++        from world_ir.mask_store import MaskStore
++    except Exception as exc:  # noqa: BLE001
++        out["skipped"] = f"sam2 perception imports unavailable: {exc}"
++        return out
++
++    try:
++        prompter = Sam2BoxPrompter()
++        prompter._load()  # raises Sam2Unavailable when the checkpoint is not cached locally
++    except Sam2Unavailable as exc:
++        out["skipped"] = f"sam2 weights not available: {exc}"
++        return out
++    except Exception as exc:  # noqa: BLE001
++        out["skipped"] = f"sam2 backend unavailable: {exc}"
++        return out
++
++    store = MaskStore()
++    path_by_eid = {getattr(i, "id", None) or i.evidence_id: item_path(i) for i in evidence_items}
++
++    for eid, boxes in detections_2d.items():
++        img_path = path_by_eid.get(eid)
++        if not img_path:
++            continue
++        from pathlib import Path
++        if not Path(img_path).is_file():
++            continue
++        try:
++            image = open_oriented(img_path).convert("RGB")
++        except Exception:  # noqa: BLE001
++            continue
++        box_list = [tuple(map(float, b.get("bbox_px", (0, 0, 0, 0)))) for b in boxes if b.get("bbox_px")]
++        if not box_list:
++            continue
++        # image encoder runs once per image; all row boxes decoded in a single batched forward
++        masks = prompter.masks_for_boxes(image, box_list)
++        for region, mask in zip(boxes, masks):
++            ref = store.add(mask)
++            ys, xs = np.nonzero(mask)
++            if xs.size:
++                tight = [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)]
++            else:
++                tight = list(region.get("bbox_px", [0, 0, 0, 0]))
++            out["masks"].setdefault(eid, {})[region["region_id"]] = {
++                "mask_ref": int(ref),
++                "bbox_px": tight,
++            }
++
++    import tempfile
++    with tempfile.NamedTemporaryFile(suffix=".npz", delete=False) as tmp:
++        tmp_p = Path(tmp.name)
++    try:
++        store.save(tmp_p)
++        _sha, uri = store_bytes(tmp_p.read_bytes())
++        out["store_uri"] = uri
++    finally:
++        if tmp_p.exists():
++            tmp_p.unlink()
++    return out
+ 
+-    def on_refused(self, ctx: StageContext, reason: str) -> None:
+-        """Admission refused the stage: publish the skipped outcome the dense and finalize stages read."""
+-        from engine.pipeline.vertical_slice import PerceptionOutcome
+ 
+-        ctx.state["perception"] = PerceptionOutcome(facts={"status": "skipped", "note": reason})
++class Perception:
++    spec =StageSpec(name="perception", version="1", resource_class="gpu", required=False)
+ 
+     def run(self, ctx: StageContext) -> StageResult:
+         from engine.pipeline.vertical_slice import run_perception
+@@ -90,6 +162,17 @@ class Perception:
+                                      ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
+             ctx.check_cancel()  # abandoned: promoted objects are removed; no outcome, attribute/OCR pass or artifact
+         ctx.state["perception"] = outcome
++        # B06: box-prompted SAM 2 masks per detection row. Missing package/weights -> skipped, never succeeded.
++        if outcome.facts.get("status") == "ran":
++            sam2_pass = _sam2_box_mask_pass(outcome.facts.get("detections_2d", {}), pose.evidence_items)
++            if sam2_pass["skipped"]:
++                outcome.facts["sam2"] = {"status": "skipped", "reason": sam2_pass["skipped"]}
++            else:
++                outcome.facts["sam2"] = {
++                    "status": "ran",
++                    "store_uri": sam2_pass["store_uri"],
++                    "images_masked": len(sam2_pass["masks"]),
++                }
+         status, warnings = facts_status(outcome.facts, "perception")
+         metrics = {k: float(v) for k, v in outcome.facts.items()
+                    if k in ("views_segmented", "masks_considered", "hypotheses_lifted", "candidates_merged",
+diff --git a/pyproject.toml b/pyproject.toml
+index 421a309c..ffc483aa 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -52,11 +52,8 @@ tracking = ["imageio>=2.30"]
+ # Guarded optional imports (each degrades explicitly when absent): mesh repair/topology, resource-governor memory probes.
+ meshing = ["trimesh>=4.0", "networkx>=3.0"]
+ resources = ["psutil>=5.9"]
+-# MCP server (apps/mcp/server.py) for AI agents. <2 because FastMCP (mcp.server.fastmcp) was
+-# renamed to MCPServer in mcp 2.x: `mcp>=1.2` alone installs a version this code cannot import.
+-agent = ["mcp>=1.2,<2"]
+ dev = ["pytest>=7.0", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "pyyaml>=6.0", "jsonschema>=4.18", "ruff>=0.4", "mypy>=1.0", "pre-commit>=3.0", "reality-engine[api]", "reality-engine[export]", "reality-engine[rgbd]", "reality-engine[meshing]", "reality-engine[resources]"]
+-perception = ["torch>=2.0", "torchvision>=0.15", "numpy>=1.24", "segment-anything>=1.0", "timm>=0.9", "transformers>=4.40", "kornia>=0.7"]
++perception = ["torch>=2.0", "torchvision>=0.15", "numpy>=1.24", "sam2>=1.0,<2.0", "segment-anything>=1.0", "timm>=0.9", "transformers>=4.40", "kornia>=0.7"]
+ # colmap is a C++ binary (colmap/colmap), not a Python package.
+ # The CLI expects `colmap` on PATH. No PyPI package exists.
+ 

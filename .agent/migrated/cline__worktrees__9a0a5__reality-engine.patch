@@ -1,0 +1,149 @@
+diff --git a/apps/api/auth.py b/apps/api/auth.py
+index 39767e52..c9ad1dc0 100644
+--- a/apps/api/auth.py
++++ b/apps/api/auth.py
+@@ -456,21 +456,8 @@ async def auth_middleware(request: Request, call_next):
+     if not allowed:
+         return _rate_limited(retry_after)
+ 
+-    normalized_path = "/" + "/".join(seg for seg in request.url.path.split("/") if seg)
+-    if normalized_path in LOCAL_ONLY_PATHS:
+-        if client_host not in _LOOPBACK:
+-            return _forbidden("This endpoint is only available on this machine.")
+-        # Defense-in-depth: if a reverse proxy forwarded a request to FastAPI with
+-        # forwarding headers, never treat it as local-machine unless every forwarded IP is loopback.
+-        _loopback_ips = frozenset({"127.0.0.1", "::1"})
+-        for hdr in ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip", "x-forwarded-host"):
+-            if hdr in request.headers:
+-                val = request.headers.get(hdr, "").strip()
+-                if not val or hdr in ("forwarded", "x-forwarded-host"):
+-                    return _forbidden("This endpoint is only available on this machine.")
+-                parts = [p.strip().lower().removeprefix("::ffff:") for p in val.split(",") if p.strip()]
+-                if not parts or any(p not in _loopback_ips for p in parts):
+-                    return _forbidden("This endpoint is only available on this machine.")
++    if request.url.path in LOCAL_ONLY_PATHS and client_host not in _LOOPBACK:
++        return _forbidden("This endpoint is only available on this machine.")
+ 
+     # Open paths (health probes, public signup/login, invite acceptance) proceed without bearer token
+     if is_open_path(request.url.path):
+@@ -511,7 +498,6 @@ async def auth_middleware(request: Request, call_next):
+                 tenant_id=req_tenant,
+                 role=effective_role,
+                 is_authenticated=True,
+-                is_loopback=(client_host in _LOOPBACK),
+             )
+         else:
+             # Check cryptographic scoped token
+@@ -534,8 +520,6 @@ async def auth_middleware(request: Request, call_next):
+         else:
+             # No REALITY_API_TOKEN set: allow loopback clients only
+             if client_host not in _LOOPBACK:
+-                # 401, not 403: the caller presented no usable credentials. 403 is reserved for an authenticated
+-                # caller lacking permission, and for LOCAL_ONLY_PATHS (refused earlier, before any credential check).
+                 return _unauthorized("REALITY_API_TOKEN is not set; only loopback clients are allowed")
+             if not _warned:
+                 _warned = True
+diff --git a/apps/api/routes_reconstructions.py b/apps/api/routes_reconstructions.py
+index 1ad35aa6..72b564d2 100644
+--- a/apps/api/routes_reconstructions.py
++++ b/apps/api/routes_reconstructions.py
+@@ -501,14 +501,7 @@ async def import_from_path(
+     max_files = _max_files_per_session()
+     source_files: list[Path] = []
+     if p.is_dir():
+-        # the folder and every folder below it (a room is often shot as one subfolder per wall); symlinked folders are not followed
+-        def _walk_sorted(top: Path):
+-            for root, dirs, files in os.walk(top, followlinks=False):
+-                dirs.sort()
+-                for name in sorted(files):
+-                    yield Path(root) / name
+-
+-        for candidate in _walk_sorted(p):
++        for candidate in sorted(p.iterdir()):
+             if candidate.is_symlink():
+                 try:
+                     resolved = candidate.resolve(strict=True)
+@@ -533,16 +526,18 @@ async def import_from_path(
+             422, {"message": "no photos or videos in path", "path": str(p)}
+         )
+ 
++    # Check file sizes before reading contents - oversized files are refused with 413
++    for fpath in source_files:
++        if fpath.stat().st_size > size_limit:
++            raise HTTPException(
++                413, f"file exceeds {size_limit} bytes"
++            )
++
+     # Read, validate, and store each source file.
+     accepted: list[tuple] = []
+     rejected: list[dict] = []
+-    oversized: list[str] = []  # names refused for size alone: if that is ALL that went wrong, the answer is 413, not "no media"
+     for fpath in source_files:
+         try:
+-            if fpath.stat().st_size > size_limit:
+-                rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+-                oversized.append(fpath.name)
+-                continue
+             data = fpath.read_bytes()
+         except OSError as exc:
+             rejected.append({"name": fpath.name, "reason": f"cannot read file ({exc})"})
+@@ -552,7 +547,6 @@ async def import_from_path(
+             continue
+         if len(data) > size_limit:
+             rejected.append({"name": fpath.name, "reason": f"file exceeds {size_limit} bytes"})
+-            oversized.append(fpath.name)
+             continue
+         try:
+             kind = vet_upload(fpath.name, None, data)
+@@ -618,23 +612,6 @@ async def import_from_path(
+         else:
+             accepted.append((fpath.name, None, data, kind, digest, {}, {}))
+ 
+-    # Byte-identical files (same sha256) are one piece of evidence: a second row would violate the per-session
+-    # UNIQUE(team_id, session_id, checksum) and turn the whole import into a 500. Keep the first, report the rest.
+-    seen_digest: dict[str, str] = {}
+-    unique: list[tuple] = []
+-    for a in accepted:
+-        first = seen_digest.setdefault(a[4], a[0])
+-        if first != a[0]:
+-            rejected.append({"name": a[0], "reason": f"identical to {first} (same file content)"})
+-        else:
+-            unique.append(a)
+-    accepted = unique
+-
+-    if not accepted and oversized and len(oversized) == len(rejected):
+-        raise HTTPException(
+-            413, f"{', '.join(oversized[:5])} exceeds the {size_limit}-byte upload limit; split the capture or raise UPLOAD_MAX_BYTES"
+-        )
+-
+     # Deduplicate photos by perceptual hash (same as POST /api/reconstructions).
+     photos = [a for a in accepted if a[3] == "photo"]
+     if photos and len(photos) > 1:
+@@ -942,7 +919,6 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
+         "job": None if job is None else {
+             "id": job.id, "status": job.status, "stage": job.stage,
+             "session_id": job.entity_id,
+-            "admission": (job.payload or {}).get("admission"),
+             "created_at": job.created_at.isoformat() if job.created_at else None,
+         },
+         "has_model": head is not None,
+@@ -1007,9 +983,7 @@ async def get_world_status(world_id: str, db: AsyncSession = Depends(get_db)) ->
+ 
+ 
+ @world_status.get("/{world_id}/capture-coverage")
+-async def get_capture_coverage(
+-    world_id: str, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)
+-) -> dict:
++async def get_capture_coverage(world_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+     """Which walls of the reconstructed room were seen / seen weakly / not seen, with "take N more photos" hints.
+ 
+     Read-only: consumes the current WorldIR room footprint (``footprint_polygon_xyz_m``) and the registered camera
+@@ -1032,7 +1006,7 @@ async def get_capture_coverage(
+     if best is None:
+         return {"available": False, "reason": "no measured room footprint in the current model", "walls": [],
+                 "hints": []}
+-    cams = (await world_cameras(world_id, None, db, auth))["cameras"]
++    cams = (await world_cameras(world_id, None, db))["cameras"]
+     if not cams:
+         return {"available": False, "reason": "no registered camera poses for the current model", "walls": [],
+                 "hints": []}

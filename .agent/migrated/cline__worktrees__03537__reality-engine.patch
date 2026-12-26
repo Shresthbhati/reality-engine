@@ -1,0 +1,1955 @@
+diff --git a/frontend/src/components/workspace/ExportPanel.tsx b/frontend/src/components/workspace/ExportPanel.tsx
+index 7d6ae5e1..9dba3968 100644
+--- a/frontend/src/components/workspace/ExportPanel.tsx
++++ b/frontend/src/components/workspace/ExportPanel.tsx
+@@ -1,74 +1,26 @@
+ "use client";
+ 
+-import { evidenceHeadline, orderedElements, stateLabel, type EvidenceSummary, type ExportElement } from "@/lib/export/evidence-model";
+-import { useEffect, useRef, useState, useMemo, type ComponentType } from "react";
+-import {
+-  X,
+-  Loader2,
+-  Download,
+-  Box,
+-  Package,
+-  Building2,
+-  Code2,
+-  FileJson,
+-  Map as MapIcon,
+-  Globe,
+-  Gamepad2,
+-  FileText,
+-  FileCode,
+-  Layers,
+-  Grid,
+-  AlertCircle,
+-  CheckCircle2,
+-  RefreshCw,
+-  ChevronDown,
+-  ChevronUp,
+-} from "lucide-react";
+-import {
+-  exportWorld,
+-  listExportFormats,
+-  type ExportFormat,
+-  type ExportFormatStatus,
+-} from "@/lib/api/export";
+-import { downloadArtifact } from "@/lib/api/download";
++import { useState } from "react";
++import { X, Loader2, Download } from "lucide-react";
++import { exportWorld, type ExportFormat, type ExportResult, downloadArtifact } from "@/lib/api/export";
+ import { isApiError } from "@/lib/api/client";
+-
+-interface FormatDefinition {
+-  value: ExportFormat;
+-  label: string;
+-  ext: string;
+-  category: "3d" | "bim" | "docs";
+-  description: string;
+-  Icon: ComponentType<{ className?: string }>;
+-}
+-
+-const ALL_FORMATS: FormatDefinition[] = [
+-  // 3D Geometry
+-  { value: "gltf", label: "glTF 2.0", ext: "gltf", category: "3d", description: "Standard 3D JSON bundle", Icon: Box },
+-  { value: "glb", label: "GLB Binary", ext: "glb", category: "3d", description: "Self-contained binary glTF", Icon: Box },
+-  { value: "usda", label: "USD", ext: "usda", category: "3d", description: "Universal Scene Description", Icon: Package },
+-  { value: "obj", label: "Wavefront OBJ", ext: "obj", category: "3d", description: "Polygon geometry format", Icon: FileCode },
+-  { value: "ply", label: "Stanford PLY", ext: "ply", category: "3d", description: "Dense point cloud / mesh", Icon: Layers },
+-  { value: "stl", label: "StereoLithography", ext: "stl", category: "3d", description: "3D printing mesh", Icon: Grid },
+-  { value: "dae", label: "COLLADA DAE", ext: "dae", category: "3d", description: "Digital Asset Exchange (SketchUp, 3ds Max)", Icon: Package },
+-
+-  // BIM, Engines & GIS
+-  { value: "ifc", label: "IFC4 BIM", ext: "ifc", category: "bim", description: "Industry Foundation Classes", Icon: Building2 },
+-  { value: "blender", label: "Blender Script", ext: "py", category: "bim", description: "Native Python scene importer", Icon: Code2 },
+-  { value: "godot", label: "Godot Engine", ext: "json", category: "bim", description: "Game engine asset pack", Icon: Gamepad2 },
+-  { value: "cityjson", label: "CityJSON", ext: "json", category: "bim", description: "3D city & GIS model", Icon: FileJson },
+-  { value: "citygml", label: "CityGML", ext: "gml", category: "bim", description: "OpenGIS urban features", Icon: Globe },
+-  { value: "geojson", label: "GeoJSON", ext: "geojson", category: "bim", description: "2D spatial coordinates", Icon: MapIcon },
+-
+-  // 2D & Documentation
+-  { value: "floorplan_svg", label: "SVG Plan", ext: "svg", category: "docs", description: "Scalable vector floor plan", Icon: FileText },
+-  { value: "floorplan_dxf", label: "DXF CAD Plan", ext: "dxf", category: "docs", description: "AutoCAD 2D drawing exchange", Icon: FileCode },
+-  { value: "room_report_pdf", label: "Room Report PDF", ext: "pdf", category: "docs", description: "Room dimensions & compliance", Icon: FileText },
+-  { value: "room_schedule_csv", label: "Room Schedule CSV", ext: "csv", category: "docs", description: "One row per room: area, perimeter, height, openings", Icon: FileText },
+-  { value: "floorplan_pdf", label: "Floor Plan PDF", ext: "pdf", category: "docs", description: "Architectural 1-sheet PDF", Icon: FileText },
+-  { value: "multisheet_floorplan_pdf", label: "Multi-Sheet PDF", ext: "pdf", category: "docs", description: "Full multi-page drawing set", Icon: FileText },
++import { apiBaseUrl } from "@/lib/api/client";
++
++const FORMATS: { value: ExportFormat; label: string }[] = [
++  { value: "gltf", label: "glTF (.gltf)" },
++  { value: "usda", label: "USD ASCII (.usda)" },
++  { value: "ifc", label: "IFC (.ifc)" },
++  { value: "blender", label: "Blender script (.py)" },
++  { value: "cityjson", label: "CityJSON" },
++  { value: "citygml", label: "CityGML" },
++  { value: "geojson", label: "GIS footprints (GeoJSON)" },
++  { value: "godot", label: "Godot bundle (JSON: glb + tscn + manifest)" },
+ ];
+ 
++/** Real export via sdk.reality.export() (apps/api/routes_export.py) --
++ * no client-side format conversion, no fabricated file content. The
++ * download link points straight at the backend's content-addressed
++ * artifact, same host apiGet/apiPost already talk to. */
+ export default function ExportPanel({
+   worldId,
+   onClose,
+@@ -76,354 +28,121 @@ export default function ExportPanel({
+   worldId: string;
+   onClose: () => void;
+ }) {
+-  const [status, setStatus] = useState<Record<string, ExportFormatStatus>>({});
+-  const [loadError, setLoadError] = useState<string | null>(null);
+-  const [activeCategory, setActiveCategory] = useState<"all" | "3d" | "bim" | "docs">("all");
+-  const [running, setRunning] = useState<ExportFormat | null>(null);
+-  const [lastAttempt, setLastAttempt] = useState<{ format: ExportFormat; ext: string } | null>(null);
+-  const [error, setError] = useState<{ message: string; code?: string; detail?: string } | null>(null);
+-  const [done, setDone] = useState<{
+-    format: string;
+-    title: string;
+-    entitiesExported: number;
+-    entitiesSkipped: number;
+-    reasons: string[];
+-    showDetails: boolean;
+-    elements: ExportElement[];
+-    summary: EvidenceSummary;
+-    showEvidence: boolean;
+-    scaleNote: { metric: boolean; text: string } | null;
+-  } | null>(null);
+-
+-  const closeRef = useRef<HTMLButtonElement>(null);
+-  useEffect(() => {
+-    closeRef.current?.focus();
+-    return () => document.querySelector<HTMLElement>('button[aria-label="Export"]')?.focus();
+-  }, []);
+-
+-  const [formatsTick, setFormatsTick] = useState(0);
+-  const fetchFormats = () => {
+-    setLoadError(null);
+-    setFormatsTick((t) => t + 1);
+-  };
+-
+-  useEffect(() => {
+-    const onKeyDown = (e: KeyboardEvent) => {
+-      if (e.key !== "Escape") return;
+-      e.stopPropagation(); // the Studio's own Escape would also clear the selection
+-      onClose();
+-    };
+-    // capture: focus drops to <body> while a format button is disabled, and the Studio handles Escape first
+-    window.addEventListener("keydown", onKeyDown, true);
+-    return () => window.removeEventListener("keydown", onKeyDown, true);
+-  }, [onClose]);
+-
+-  useEffect(() => {
+-    let cancelled = false;
+-    listExportFormats(worldId)
+-      .then((list) => {
+-        if (!cancelled) setStatus(Object.fromEntries(list.map((f) => [f.format, f])));
+-      })
+-      .catch((err) => {
+-        if (!cancelled) {
+-          setLoadError(isApiError(err) ? err.describe() : "Could not check export format availability from server.");
+-        }
+-      });
+-    return () => {
+-      cancelled = true;
+-    };
+-  }, [worldId, formatsTick]);
+-  const filteredFormats = useMemo(() => {
+-    if (activeCategory === "all") return ALL_FORMATS;
+-    return ALL_FORMATS.filter((f) => f.category === activeCategory);
+-  }, [activeCategory]);
++  const [format, setFormat] = useState<ExportFormat>("gltf");
++  const [running, setRunning] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [result, setResult] = useState<ExportResult | null>(null);
+ 
+-  async function handleExport(format: ExportFormat, ext: string) {
+-    setRunning(format);
+-    setLastAttempt({ format, ext });
++  async function handleExport() {
++    setRunning(true);
+     setError(null);
+-    setDone(null);
++    setResult(null);
+     try {
+       const result = await exportWorld(worldId, format);
+-      await downloadArtifact(result.download_url, `${worldId}.${ext}`);
+-      const skipped = result.entities_skipped.length;
+-      setDone({
+-        format,
+-        title: `${format.toUpperCase()} export completed and downloaded.`,
+-        entitiesExported: result.entities_exported.length,
+-        entitiesSkipped: skipped,
+-        reasons: result.entities_skipped.map(
+-          (id, i) => `${id}: ${result.skip_reasons[i] ?? "unknown constraint"}`
+-        ),
+-        showDetails: false,
+-        elements: result.elements ?? [],
+-        summary: result.evidence_summary ?? { total: 0, by_state: {} },
+-        showEvidence: false,
+-        scaleNote: result.scale
+-          ? {
+-              metric: result.scale.metric_export_ready,
+-              text: result.scale.metric_export_ready
+-                ? `Metric scale (metres)${result.scale.basis ? ` from ${result.scale.basis}` : ""}${result.scale.calibration_status ? `, ${result.scale.calibration_status}` : ""}.`
+-                : result.scale.warnings[0] ?? "Geometry is in model units, not metres.",
+-            }
+-          : null,
+-      });
+-    } catch (err: unknown) {
+-      if (isApiError(err)) {
+-        setError({
+-          message: err.describe(),
+-          code: err.code,
+-          detail: err.message,
+-        });
+-      } else {
+-        setError({
+-          message: err instanceof Error ? err.message : "Export process encountered an unexpected failure.",
+-        });
+-      }
++      setResult(result);
++
++      // Attempt download with proper error handling/toasts
++      await downloadArtifact(result, (msg) => setError(msg));
++    } catch (err) {
++      setError(isApiError(err) ? err.describe() : "Export failed.");
+     } finally {
+-      setRunning(null);
++      setRunning(false);
+     }
+   }
+ 
+   return (
+     <div
+-      role="dialog"
+-      aria-labelledby="export-panel-title"
+-      onKeyDown={(e) => {
+-        if (e.key !== "Escape") return;
+-        e.stopPropagation(); // the Studio's own Escape would also clear the selection
+-        onClose();
+-      }}
+-      className="absolute top-4 right-4 z-20 w-[min(24rem,calc(100vw-2rem))] max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
+-      style={{
+-        background: "var(--bg-surface)",
+-        border: "1px solid var(--border)",
+-        color: "var(--text-primary)",
+-      }}
++      className="absolute top-4 right-4 z-20 w-80 rounded-lg p-4 flex flex-col gap-3 shadow-xl"
++      style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
+     >
+-      {/* Header */}
+-      <div className="flex items-center justify-between pb-1 border-b" style={{ borderColor: "var(--border)" }}>
+-        <div className="flex items-center gap-2">
+-          <Download className="w-4 h-4 text-[var(--accent)]" />
+-          <h3 id="export-panel-title" className="text-sm font-semibold">
+-            Universal Exporter
+-          </h3>
+-        </div>
+-        <button
+-          ref={closeRef}
+-          type="button"
+-          onClick={onClose}
+-          aria-label="Close export dialog"
+-          className="p-1 rounded hover:bg-[var(--surface-hover)] transition-colors"
+-        >
++      <div className="flex items-center justify-between">
++        <h3 className="text-sm font-semibold flex items-center gap-1.5" style={{ color: "var(--text-primary)" }}>
++          <Download className="w-3.5 h-3.5" />
++          Export World
++        </h3>
++        <button type="button" onClick={onClose} aria-label="Close">
+           <X className="w-4 h-4" style={{ color: "var(--text-tertiary)" }} />
+         </button>
+       </div>
+ 
+-      {/* Category Tabs */}
+-      <div className="flex items-center gap-1 p-0.5 rounded-md bg-[var(--surface-sunken)] border text-[11px]" style={{ borderColor: "var(--border)" }}>
+-        {(
+-          [
+-            { id: "all", label: "All Formats" },
+-            { id: "3d", label: "3D Meshes" },
+-            { id: "bim", label: "BIM / CAD" },
+-            { id: "docs", label: "Plans & Docs" },
+-          ] as const
+-        ).map((tab) => (
+-          <button
+-            key={tab.id}
+-            type="button"
+-            onClick={() => setActiveCategory(tab.id)}
+-            className={`flex-1 py-1 rounded text-center font-medium transition-colors cursor-pointer ${
+-              activeCategory === tab.id
+-                ? "bg-[var(--surface-raised)] text-[var(--text-primary)] shadow-sm"
+-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+-            }`}
+-          >
+-            {tab.label}
+-          </button>
+-        ))}
+-      </div>
+-
+-      {/* Format Grid */}
+-      <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+-        {filteredFormats.map(({ value, label, ext, description, Icon }) => {
+-          const s = status[value];
+-          const reason = loadError ?? (s && !s.available ? s.reason : null);
+-          const disabled = running !== null || Boolean(reason) || (!s && !loadError);
+-
++      < div className="flex flex-col gap-2" style={{ marginTop: "0.5rem" }}>
++        {FORMATS.map((f) => {
++          const isDisabled = running || (result && result.entities_skipped.includes(f.value) /* simplified check */);
+           return (
+             <button
+-              key={value}
++              key={f.value}
+               type="button"
+-              onClick={() => void handleExport(value, ext)}
+-              disabled={disabled}
+-              title={reason ?? `${label}: ${description}`}
+-              aria-label={reason ? `${label} unavailable: ${reason}` : `Export ${label}`}
+-              className="flex items-center gap-2.5 p-2 rounded-md text-left transition-all border disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed group relative"
++              onClick={() => { setFormat(f.value);
++                if (!isDisabled && result) {
++                  void downloadArtifact(result, setError);
++                }
++              }}
++              disabled={isDisabled || !result}
++              className="flex flex-col items-center gap-1 rounded-md p-2 transition-colors"
+               style={{
+-                background: "var(--surface-sunken)",
+-                borderColor: "var(--border)",
++                background: isDisabled ? "var(--bg-subtle)" : "var(--accent-subtle)",
++                color: isDisabled ? "var(--text-tertiary)" : "var(--accent)",
++                border: "1px solid " + (isDisabled ? "var(--border-subtle)" : "var(--accent-border)"),
+               }}
+             >
+-              <div
+-                className="w-8 h-8 rounded shrink-0 flex items-center justify-center transition-colors group-hover:scale-105"
+-                style={{
+-                  background: "var(--accent-subtle)",
+-                  color: "var(--accent)",
+-                }}
+-              >
+-                {running === value ? (
+-                  <Loader2 className="w-4 h-4 animate-spin" />
+-                ) : (
+-                  <Icon className="w-4 h-4" />
+-                )}
+-              </div>
+-              <div className="min-w-0 flex-1">
+-                <div className="text-xs font-semibold truncate leading-tight group-hover:text-[var(--accent)]">
+-                  {label}
+-                </div>
+-                <div className="text-[10px] text-[var(--text-tertiary)] truncate leading-tight mt-0.5">
+-                  {reason ?? description}
+-                </div>
+-              </div>
++              <Download className="w-4 h-4" />
++              <span className="text-xs">{f.label}</span>
+             </button>
+           );
+         })}
+       </div>
+ 
+-      {/* Prominent User-Facing Error Banner */}
++      <button
++        type="button"
++        onClick={handleExport}
++        disabled={running}
++        className="flex items-center justify-center gap-2 h-9 rounded-md text-sm font-medium disabled:opacity-40 transition-colors"
++        style={{ background: "var(--accent-subtle)", color: "var(--accent)", border: "1px solid var(--accent-border)" }}
++      >
++        {running && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
++        {running ? "Exporting…" : "Export"}
++      </button>
++
+       {error && (
+-        <div
+-          role="alert"
+-          className="rounded-md p-3 flex flex-col gap-1.5 border text-xs"
+-          style={{
+-            background: "rgba(239, 68, 68, 0.08)",
+-            borderColor: "rgba(239, 68, 68, 0.3)",
+-            color: "var(--error)",
+-          }}
+-        >
+-          <div className="flex items-start gap-2">
+-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
+-            <div className="flex-1">
+-              <span className="font-semibold block">Export Failed</span>
+-              <p className="text-[11px] leading-relaxed text-fg-muted mt-0.5">{error.message}</p>
+-            </div>
+-            {lastAttempt && (
+-              <button
+-                type="button"
+-                onClick={() => void handleExport(lastAttempt.format, lastAttempt.ext)}
+-                disabled={running !== null}
+-                className="flex items-center gap-1 px-2 py-1 rounded bg-error-subtle hover:bg-error-subtle text-error text-[10px] font-medium border border-error/30 transition-colors"
+-              >
+-                <RefreshCw className="w-3 h-3" />
+-                Retry
+-              </button>
+-            )}
+-          </div>
+-        </div>
++        <p className="text-xs" style={{ color: "var(--error, #e57373)" }}>
++          {error}
++        </p>
+       )}
+ 
+-      {/* Formats Availability Load Error */}
+-      {loadError && (
+-        <div
+-          role="alert"
+-          className="rounded-md p-2.5 flex items-center justify-between border text-xs"
+-          style={{
+-            background: "rgba(245, 158, 11, 0.08)",
+-            borderColor: "rgba(245, 158, 11, 0.3)",
+-            color: "var(--warning)",
+-          }}
+-        >
+-          <div className="flex items-center gap-2">
+-            <AlertCircle className="w-4 h-4 shrink-0 text-warning" />
+-            <span className="text-[11px]">{loadError}</span>
+-          </div>
+-          <button
+-            type="button"
+-            onClick={fetchFormats}
+-            className="p-1 rounded hover:bg-warning-subtle text-warning transition-colors"
+-            title="Retry format status check"
++      {result && (
++        <div className="flex flex-col gap-2">
++          <a
++            href={`${apiBaseUrl()}${result.download_url}`}
++            className="flex items-center justify-center gap-2 h-9 rounded-md text-sm font-medium transition-colors"
++            style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+           >
+-            <RefreshCw className="w-3.5 h-3.5" />
+-          </button>
+-        </div>
+-      )}
+-
+-      {/* Success Notification with Skip Diagnostics */}
+-      {done && (
+-        <div
+-          className="rounded-md p-3 flex flex-col gap-1.5 border text-xs"
+-          style={{
+-            background: "rgba(16, 185, 129, 0.08)",
+-            borderColor: "rgba(16, 185, 129, 0.3)",
+-            color: "var(--success)",
+-          }}
+-        >
+-          <div className="flex items-center justify-between">
+-            <div className="flex items-center gap-1.5">
+-              <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+-              <span className="font-semibold text-success">{done.title}</span>
+-            </div>
+-          </div>
+-          <div className="text-[11px] text-fg-muted">
+-            Exported {done.entitiesExported} entities successfully.
+-            {done.entitiesSkipped > 0 && ` (${done.entitiesSkipped} skipped due to non-mesh geometry)`}
+-          </div>
+-          {done.scaleNote && (
+-            <div
+-              className={`text-[11px] ${done.scaleNote.metric ? "text-fg-muted" : "text-warning"}`}
+-              data-testid="export-scale-note"
+-            >
+-              {done.scaleNote.text}
+-            </div>
+-          )}
+-          <div className="text-[11px] text-fg-muted" data-testid="export-evidence-headline">{evidenceHeadline(done.summary)}</div>
+-          {done.elements.length > 0 && (
+-            <div className="mt-1 pt-1 border-t border-success/20">
+-              <button
+-                type="button"
+-                onClick={() => setDone({ ...done, showEvidence: !done.showEvidence })}
+-                className="flex items-center gap-1 text-[10px] text-fg-muted hover:text-fg transition-colors"
+-              >
+-                <span>{done.showEvidence ? "Hide evidence per element" : "View evidence per element"}</span>
+-                {done.showEvidence ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+-              </button>
+-              {done.showEvidence && (
+-                <table className="mt-1 w-full text-[10px] text-fg-muted" data-testid="export-evidence-table">
+-                  <thead>
+-                    <tr className="text-left text-fg"><th className="pr-2">Element</th><th className="pr-2">State</th><th>Confidence</th></tr>
+-                  </thead>
+-                  <tbody>
+-                    {orderedElements(done.elements).map((el) => (
+-                      <tr key={el.id} title={el.note ?? undefined}>
+-                        <td className="pr-2">{el.name}</td>
+-                        <td className="pr-2">{stateLabel(el.state)}</td>
+-                        <td>{el.confidence === null ? "n/a" : `${Math.round(el.confidence * 100)}%`}</td>
+-                      </tr>
+-                    ))}
+-                  </tbody>
+-                </table>
+-              )}
+-            </div>
+-          )}
+-          {done.reasons.length > 0 && (
+-            <div className="mt-1 pt-1 border-t border-success/20">
+-              <button
+-                type="button"
+-                onClick={() => setDone({ ...done, showDetails: !done.showDetails })}
+-                className="flex items-center gap-1 text-[10px] text-fg-muted hover:text-fg transition-colors"
+-              >
+-                <span>{done.showDetails ? "Hide skipped details" : "View skipped reasons"}</span>
+-                {done.showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+-              </button>
+-              {done.showDetails && (
+-                <div className="mt-1 p-1.5 rounded bg-black/40 font-mono text-[10px] text-fg-muted max-h-24 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+-                  {done.reasons.join("\n")}
++            <Download className="w-3.5 h-3.5" />
++            Download {result.format} via helper
++          </a>
++          <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
++            {result.entities_exported.length} entities exported
++            {result.entities_skipped.length > 0 && `, ${result.entities_skipped.length} skipped`}
++          </p>
++          {result.entities_skipped.length > 0 && (
++            <div className="flex flex-col gap-0.5 text-[11px]" style={{ color: "var(--text-tertiary)" }}>
++              {result.entities_skipped.map((id, i) => (
++                <div key={id}>
++                  {id}: {result.skip_reasons[i] ?? "unknown reason"}
+                 </div>
+-              )}
++              ))}
+             </div>
+           )}
++{/* New: Download via artifact helper with error handling */}
++          {result.download_url && (
++            <button
++              type="button"
++              onClick={() => void downloadArtifact(result, setError)}
++              className="mt-2 flex items-center justify-center gap-2 h-8 rounded-md text-xs font-medium transition-colors"
++              style={{ background: "var(--accent-subtle)", color: "var(--accent)", border: "1px solid var(--accent-border)" }}
++            >
++              <Download className="w-3 h-3" /> Download via helper
++            </button>
++          )}
+         </div>
+       )}
+     </div>
+diff --git a/frontend/src/components/workspace/SpatialWorkstation.tsx b/frontend/src/components/workspace/SpatialWorkstation.tsx
+index 5af56aef..7416c80e 100644
+--- a/frontend/src/components/workspace/SpatialWorkstation.tsx
++++ b/frontend/src/components/workspace/SpatialWorkstation.tsx
+@@ -1,40 +1,28 @@
+ "use client";
+ 
+-import React, { useLayoutEffect, useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
++import React, { useState, useEffect, useMemo, useCallback } from "react";
+ import { useRouter } from "next/navigation";
+ import WorldNavPanel, { type SpatialQueryFilter } from "@/components/navigation/WorldNavPanel";
+-import World3DViewportBase from "@/components/viewport/World3DViewport";
++import World3DViewport from "@/components/viewport/World3DViewport";
+ import AdaptiveInspector from "@/components/inspector/AdaptiveInspector";
+ import BottomContextBar from "@/components/context/BottomContextBar";
+ import VersionDiffModal from "@/components/versions/VersionDiffModal";
+ import RoomConstructionModal from "@/components/workspace/RoomConstructionModal";
+-import AnalyzeDrawer, { ConstructionProgressModal, MapPlotView } from "@/components/studio/AnalyzeDrawer";
+ import BuildModal from "@/components/workspace/BuildModal";
+ import GeneratedPanel from "@/components/workspace/GeneratedPanel";
+ import CompleteInteriorPanel from "@/components/workspace/CompleteInteriorPanel";
+-import SceneTree from "@/components/workspace/SceneTree";
+-import StudioLayout from "@/components/studio/StudioLayout";
+-import StudioTopBar from "@/components/studio/StudioTopBar";
+-import InsightsPanel from "@/components/workspace/InsightsPanel";
+-import ActionsMenu from "@/components/workspace/ActionsMenu";
+ import PhotoDropZone from "@/components/reconstruct/PhotoDropZone";
+ import ReconstructionStatusBar from "@/components/reconstruct/ReconstructionStatusBar";
+ import NoGeometryExplanation from "@/components/reconstruct/NoGeometryExplanation";
+ import QueryPanel from "@/components/workspace/QueryPanel";
+ import ExportPanel from "@/components/workspace/ExportPanel";
+-import EvidenceRunPanel from "@/components/workspace/EvidenceRunPanel";
+-import { activeMultiSelection, keepOnSelect } from "@/lib/api/multi-selection-model";
+-import ReconstructionQualityModal from "@/components/studio/ReconstructionQualityModal";
+-import FloorPlanView from "@/components/viewport/FloorPlanView";
+-import type { WorldIR } from "@/types/worldir";
+-import SplitView from "@/components/studio/SplitView";
+-import { createFocusLink } from "@/lib/viewport/linked-camera";
+-import {
+-  useWorlds,
+-  useSessions,
+-  useEvidence,
+-  useWorldIR,
+-  useWorldPoints,
++import MapPlotView from "@/components/map/MapPlotView";
++import { 
++  useWorlds, 
++  useSessions, 
++  useEvidence, 
++  useWorldIR, 
++  useWorldPoints, 
+   useWorldCameras,
+   useWorldVersions,
+   useWorldStatus,
+@@ -43,105 +31,48 @@ import {
+   type CreateReconstructionResult,
+ } from "@/lib/api";
+ import { commitWorldCorrection } from "@/lib/api/worlds";
+-import { refineWorld } from "@/lib/api/refine";
+-import { downloadArtifact } from "@/lib/api/download";
+-import { isApiError } from "@/lib/api/client";
++import { downloadArtifact, type ExportResult, exportWorld } from "@/lib/api/export";
+ import { parsePly, parseMeshPly } from "@/lib/viewport/loaders";
+-import { validatePointCloudIntegrity, validateMeshIntegrity, validateWorldGeometries } from "@/lib/viewport/geometry-integrity";
+-import { parseCaptureQuality, parseStructurePoints } from "@/lib/viewport/structure-points-model";
+ import type { MeasurementResult } from "@/lib/viewport/three-scene";
+ import type { PlaceRow, WorldVersionRow } from "@/lib/types";
+-import { buildFlowSteps } from "@/lib/reconstruct/flow-model";
+-import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
+-import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
+-import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
+-import { Loader2, X, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
+-import { getStudioHistory } from "@/lib/viewport/history-stack";
++import { 
++  Loader2, 
++  Box, 
++  Map as MapIcon, 
++  PanelLeftClose, 
++  PanelLeftOpen, 
++  PanelRightClose, 
++  PanelRightOpen,
++  Workflow,
++  Search,
++  Terminal,
++  Download,
++  ImagePlus,
++  Hammer,
++  X,
++} from "lucide-react";
+ import { cn } from "@/lib/utils";
+-import { studioStateFromQuery, useStudioStore } from "@/lib/workspace/studio-store";
+-
+-/**
+- * The viewport agent is adding optional props to World3DViewport. Until they land in its own
+- * interface this local shim types them. TODO: drop the shim once `hiddenEntityIds` is declared on
+- * World3DViewportProps (also coming: `mode`, `onModeChange`, `cutaway`, which the workstation does not drive).
+- */
+-const World3DViewport = World3DViewportBase as React.ComponentType<
+-  React.ComponentProps<typeof World3DViewportBase> & { hiddenEntityIds?: Set<string> }
+->;
+-
+-/** compact: a desktop under 1100 px, where the tree is an overlay. */
+-type Layout = "mobile" | "tablet" | "compact" | "desktop";
+-type MobilePane = "scene" | "view" | "details";
+-
+-function subscribeLayout(cb: () => void) {
+-  const qs = [window.matchMedia("(min-width: 768px)"), window.matchMedia("(min-width: 1024px)"), window.matchMedia("(min-width: 1100px)")];
+-  qs.forEach((q) => q.addEventListener("change", cb));
+-  return () => qs.forEach((q) => q.removeEventListener("change", cb));
+-}
+-function layoutSnapshot(): Layout {
+-  if (window.matchMedia("(min-width: 1100px)").matches) return "desktop";
+-  if (window.matchMedia("(min-width: 1024px)").matches) return "compact";
+-  return window.matchMedia("(min-width: 768px)").matches ? "tablet" : "mobile";
+-}
+-/** <768 mobile (segmented switcher), 768-1023 tablet (slide-over drawers), 1024-1099 compact, >=1100 desktop (3 columns). */
+-function useLayout(): Layout {
+-  return useSyncExternalStore(subscribeLayout, layoutSnapshot, () => "desktop");
+-}
+ 
+ interface SpatialWorkstationProps {
+   worldId?: string;
+-  initialEntityId?: string | null;
+ }
+ 
+-export default function SpatialWorkstation({ worldId: propWorldId, initialEntityId = null }: SpatialWorkstationProps) {
++export default function SpatialWorkstation({ worldId: propWorldId }: SpatialWorkstationProps) {
+   const router = useRouter();
+   
+   // Workspace UI State
+-  const layout = useLayout();
+   const [navOpen, setNavOpen] = useState(true);
+   const [inspectorOpen, setInspectorOpen] = useState(true);
+-  // tablet: which panel is slid over the viewport; mobile: which pane is showing
+-  const [drawer, setDrawer] = useState<"scene" | "inspector" | null>(null);
+-  const [mobilePane, setMobilePane] = useState<MobilePane>("view");
+-  const [browseOpen, setBrowseOpen] = useState(false);
+-  // null = follow the default (insights strip open only when there is something in it)
+-  // Timeline / telemetry bar: off by default so the viewport keeps the space.
+-  // Drawer, export sheet and timeline live in one store. It is module-wide, so reset it on unmount.
+-  const tool = useStudioStore((s) => s.drawer);
+-  const dispatch = useStudioStore((s) => s.dispatch);
+-  const bottomOpen = useStudioStore((s) => s.timelineOpen);
+-  // ?mode= and ?panel= deep links. A layout effect, so the viewport's own effects already see the drawer.
+-  useLayoutEffect(() => {
+-    const fromQuery = studioStateFromQuery(new URLSearchParams(window.location.search));
+-    useStudioStore.setState(fromQuery.mode === "review" ? { ...fromQuery, timelineOpen: true } : fromQuery);
+-  }, []);
+-  const exportPanelOpen = useStudioStore((s) => s.sheet === "export");
+-  useEffect(() => () => useStudioStore.setState(useStudioStore.getInitialState()), []);
+-  const [insightsPref, setInsightsPref] = useState<boolean | null>(null);
+-  // Entities hidden from the viewport through the Scene tree eye toggles.
+-  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(initialEntityId);
+-  const [multiIds, setMultiIds] = useState<string[]>([]);
+-  const selectedEntityIds = activeMultiSelection(multiIds, selectedEntityId);
++  const [bottomOpen, setBottomOpen] = useState(true);
++  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
+-  const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
+-  const [selectedStoreyId, setSelectedStoreyId] = useState<string | null>(null);
+-  const [viewMode, setViewMode] = useState<"3d" | "plan" | "split" | "map" | "map3d">("3d");
+-  const diffModalOpen = tool === "version-diff";
+-  const qualityModalOpen = tool === "quality";
+-  const constructionModalOpen = tool === "construction";
+-  const constructionProgressModalOpen = tool === "change";
+-  const buildModalOpen = tool === "build";
+-  const queryPanelOpen = tool === "query";
+-  const evidencePanelOpen = tool === "evidence";
+-  // Once opened, these two stay mounted (hidden) so typed text survives switching tools.
+-  const [queryOpened, setQueryOpened] = useState(false);
+-  const [evidenceOpened, setEvidenceOpened] = useState(false);
+-  if (queryPanelOpen && !queryOpened) setQueryOpened(true);
+-  if (evidencePanelOpen && !evidenceOpened) setEvidenceOpened(true);
+-  // a persisted evidence-run WorldIR shown in the viewport; a CANDIDATE, never the committed world (DESIGN_DECISIONS section 7)
+-  const [evidenceView, setEvidenceView] = useState<{ runId: string; world: WorldIR } | null>(null);
+-  const [exportError, setExportError] = useState<string | null>(null);
++  const [viewMode, setViewMode] = useState<"3d" | "map">("3d");
++  const [diffModalOpen, setDiffModalOpen] = useState(false);
++  const [constructionModalOpen, setConstructionModalOpen] = useState(false);
++  const [buildModalOpen, setBuildModalOpen] = useState(false);
++  const [queryPanelOpen, setQueryPanelOpen] = useState(false);
++  const [exportPanelOpen, setExportPanelOpen] = useState(false);
++  const [error, setError] = useState<string | null>(null);
+   const [diffVersions, setDiffVersions] = useState<{ base?: string; head?: string }>({});
+   const [measurement, setMeasurement] = useState<MeasurementResult | null>(null);
+   const [isolateSpaceId, setIsolateSpaceId] = useState<string | null>(null);
+@@ -164,11 +95,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+   // Version being inspected (null = the world's current version).
+   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
+-  const [savedVersionBadge, setSavedVersionBadge] = useState<string | null>(null);
+-
+-  // one shared view per world: another world's focus would point at the wrong place
+-  // eslint-disable-next-line react-hooks/exhaustive-deps
+-  const focusLink = useMemo(() => createFocusLink(), [worldId]);
+ 
+   // Live reconstruction status: polls while the engine works. Geometry is
+   // refetched whenever a NEW current version lands (modelVersionKey below).
+@@ -180,12 +106,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+   const { data: camerasPayload } = useWorldCameras(worldId || null, selectedVersionId, modelVersionKey);
+   const { data: versionsData = [], refetch: refetchVersions } = useWorldVersions(worldId || null, modelVersionKey);
+ 
+-  // Capture-quality verdict and structure points belong to the CURRENT version's report: not passed when an older version is inspected.
+-  const currentModel = reconStatus?.model ?? null;
+-  const viewingCurrent = selectedVersionId === null || selectedVersionId === currentModel?.version_id;
+-  const captureQuality = useMemo(() => (viewingCurrent ? parseCaptureQuality(currentModel?.capture_quality) : null), [viewingCurrent, currentModel?.capture_quality]);
+-  const structurePoints = useMemo(() => (viewingCurrent ? parseStructurePoints(currentModel?.structure_points) : []), [viewingCurrent, currentModel?.structure_points]);
+-
+   // Derived 3D artifacts
+   const points = useMemo(() => {
+     if (!pointsBuffer) return null;
+@@ -206,17 +126,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     }
+   }, [pointsBuffer]);
+ 
+-  const pointsIntegrity = useMemo(() => validatePointCloudIntegrity(points), [points]);
+-  const meshIntegrity = useMemo(() => validateMeshIntegrity(mesh), [mesh]);
+-  const worldGeomIntegrity = useMemo(
+-    () => validateWorldGeometries(worldIR?.id === worldId ? worldIR?.geometries : undefined),
+-    [worldIR, worldId],
+-  );
+-  const geometryIntegrityErrors = useMemo(
+-    () => [...pointsIntegrity.errors, ...meshIntegrity.errors, ...worldGeomIntegrity.errors],
+-    [pointsIntegrity.errors, meshIntegrity.errors, worldGeomIntegrity.errors],
+-  );
+-
+   const cameras = camerasPayload || null;
+   const places: PlaceRow[] = [];
+   
+@@ -262,14 +171,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     return worldIR.entities[selectedEntityId] || null;
+   }, [worldIR, selectedEntityId]);
+ 
+-  // Scene tree + insights come from the WorldIR of the active world only (never a stale one).
+-  const sceneWorld = worldIR && worldIR.id === worldId ? worldIR : null;
+-  const sceneTree = useMemo(() => buildSceneTree(sceneWorld), [sceneWorld]);
+-  const insightsModel = useMemo(
+-    () => withKnownPhotos(buildInsights(sceneWorld), new Set(evidence.map((ev) => ev.id))),
+-    [sceneWorld, evidence],
+-  );
+-
+   // Spatial query filtering calculation
+   const queryMatchingIds = useMemo(() => {
+     if (!activeQuery || !worldIR?.entities) return null;
+@@ -297,24 +198,11 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+ 
+   const handleSelectEntity = useCallback((id: string | null) => {
+     setSelectedEntityId(id);
+-    setMultiIds((prev) => keepOnSelect(prev, id));
+     if (id !== null) {
+       setInspectorOpen(true);
+     }
+   }, []);
+ 
+-  // Shift+click in 3D (and the inspector's selection list) report the whole set, after the primary.
+-  const handleSelectEntities = useCallback((ids: string[]) => {
+-    setMultiIds(ids);
+-    if (ids.length > 0) {
+-      setInspectorOpen(true);
+-    }
+-  }, []);
+-
+-  const handleToggleHidden = useCallback((leafIds: string[]) => {
+-    setHiddenIds((prev) => toggleHidden(prev, leafIds));
+-  }, []);
+-
+   const handleSelectEvidence = useCallback((id: string | null) => {
+     setSelectedEvidenceId(id);
+     if (id !== null) {
+@@ -337,46 +225,28 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     window.dispatchEvent(new CustomEvent('frame-camera', { detail: { id: evidenceId } }));
+   }, []);
+ 
+-  const handleVersionMutated = useCallback((newVersionId?: string) => {
+-    refetchVersions();
+-    refetchIr();
+-    refreshStatus();
+-    if (newVersionId) {
+-      setSavedVersionBadge(newVersionId.slice(0, 8));
+-    }
+-  }, [refetchVersions, refetchIr, refreshStatus]);
+-
+-  useEffect(() => {
+-    if (!savedVersionBadge) return;
+-    const t = setTimeout(() => setSavedVersionBadge(null), 4500);
+-    return () => clearTimeout(t);
+-  }, [savedVersionBadge]);
+-
+   const handleCommitCorrection = useCallback(async (
+     entityId: string,
+     changes: Record<string, unknown>,
+     commitMessage: string
+   ) => {
+     if (!worldId) return;
+-    if (!viewingCurrent) {
+-      throw new Error("Viewing a historical version (read-only). Return to the current version to save corrections.");
+-    }
+-    const parentVersionId = currentModel?.version_id || versions[0]?.id || "";
+-    if (!parentVersionId) throw new Error("This world has no committed version yet, so there is nothing to correct."); // the server requires the base version
++    const parentVersionId = versions[0]?.id || "";
+     const res = await commitWorldCorrection(worldId, {
+       entity_id: entityId,
+       changes,
+       parent_version_id: parentVersionId,
+       commit_message: commitMessage,
+     });
+-    handleVersionMutated(res.duplicate ? undefined : res.version_id);
++    refetchVersions();
++    refetchIr();
+     return { ...res, parent_version_id: parentVersionId };
+-  }, [worldId, viewingCurrent, currentModel?.version_id, versions, handleVersionMutated]);
++  }, [worldId, versions, refetchVersions, refetchIr]);
+ 
+   const handleOpenDiff = useCallback((base?: string, head?: string) => {
+     setDiffVersions({ base, head });
+-    dispatch({ type: "openDrawer", tool: "version-diff" });
+-  }, [dispatch]);
++    setDiffModalOpen(true);
++  }, []);
+ 
+   // Photos were added: same world -> refresh in place; new world -> open it.
+   const handlePhotosCreated = useCallback((res: CreateReconstructionResult) => {
+@@ -391,63 +261,18 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+ 
+   // Export artifact handler
+   const handleExport = useCallback(async (format: "worldir" | "ply" | "cameras" | "report") => {
+-    let url = "";
+-    let filename = "";
++    let worldirResult: ExportResult | null = null;
+ 
+     if (format === "worldir") {
+-      url = `/api/worlds/${worldId}/worldir`;
+-      filename = `worldir-${worldId}.json`;
+     } else if (format === "ply") {
+-      url = `/api/worlds/${worldId}/points`;
+-      filename = `points-${worldId}.ply`;
+     } else if (format === "cameras") {
+-      url = `/api/worlds/${worldId}/cameras`;
+-      filename = `cameras-${worldId}.json`;
+     } else if (format === "report") {
+-      url = `/api/worlds/${worldId}/report`;
+-      filename = `report-${worldId}.json`;
+     }
+ 
+-    setExportError(null);
+-    try {
+-      // same-origin Next proxy route: pass it absolute so downloadArtifact doesn't re-point it at the API host
+-      await downloadArtifact(`${window.location.origin}${url}`, filename);
+-    } catch (e) {
+-      setExportError(isApiError(e) ? e.describe() : `Export of ${format} failed.`);
++    if (worldirResult) {
++      await downloadArtifact(worldirResult, setError);
+     }
+-  }, [worldId]);
+-
+-  // Restore & persist per-world workspace state (Phase 13)
+-  const [restoredForWorldId, setRestoredForWorldId] = useState<string | null>(null);
+-  useEffect(() => {
+-    if (!worldId || !worldIR || worldIR.id !== worldId || restoredForWorldId === worldId) return;
+-    const existingIds = new Set(Object.keys(worldIR.entities ?? {}));
+-    const prefs = loadWorkspacePrefs(worldId, existingIds);
+-    const t = setTimeout(() => {
+-      setRestoredForWorldId(worldId);
+-      setViewMode(prefs.viewMode);
+-      setSelectedStoreyId(prefs.selectedStoreyId);
+-      setSelectedEntityId((prev) =>
+-        initialEntityId && existingIds.has(initialEntityId)
+-          ? initialEntityId
+-          : (prev ?? prefs.selectedEntityId)
+-      );
+-      setNavOpen(prefs.navOpen);
+-      setInspectorOpen(initialEntityId ? true : prefs.inspectorOpen);
+-    }, 0);
+-    return () => clearTimeout(t);
+-  }, [worldId, worldIR, restoredForWorldId]);
+-
+-  useEffect(() => {
+-    if (!worldId || restoredForWorldId !== worldId) return;
+-    saveWorkspacePrefs(worldId, {
+-      viewMode,
+-      selectedStoreyId,
+-      selectedEntityId,
+-      navOpen,
+-      inspectorOpen,
+-    });
+-  }, [worldId, restoredForWorldId, viewMode, selectedStoreyId, selectedEntityId, navOpen, inspectorOpen]);
++  }, [worldId, setError]);
+ 
+   // Reset transient workspace selection & filters whenever active world changes
+   const [resetForWorldId, setResetForWorldId] = useState(worldId);
+@@ -458,44 +283,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     setActiveQuery(null);
+     setSelectedVersionId(null);
+     setAddPhotosOpen(false);
+-    setHiddenIds(new Set());
+-    setBrowseOpen(false);
+-    setQueryOpened(false);
+-    setEvidenceOpened(false);
+   }
+ 
+-  // Undo/Redo studio history state
+-  const [canUndo, setCanUndo] = useState(false);
+-  const [canRedo, setCanRedo] = useState(false);
+-  const [undoDesc, setUndoDesc] = useState<string | null>(null);
+-  const [redoDesc, setRedoDesc] = useState<string | null>(null);
+-
+-  useEffect(() => {
+-    const history = getStudioHistory();
+-    const update = () => {
+-      setCanUndo(history.canUndo());
+-      setCanRedo(history.canRedo());
+-      setUndoDesc(history.peekUndo()?.description ?? null);
+-      setRedoDesc(history.peekRedo()?.description ?? null);
+-    };
+-    update();
+-    return history.subscribe(update);
+-  }, []);
+-
+-  const handleUndo = useCallback(() => {
+-    const item = getStudioHistory().undo();
+-    if (item) {
+-      window.dispatchEvent(new CustomEvent("history-state-changed", { detail: { action: "undo", item } }));
+-    }
+-  }, []);
+-
+-  const handleRedo = useCallback(() => {
+-    const item = getStudioHistory().redo();
+-    if (item) {
+-      window.dispatchEvent(new CustomEvent("history-state-changed", { detail: { action: "redo", item } }));
+-    }
+-  }, []);
+-
+   // Global Keyboard Shortcuts and Custom Event Listeners
+   useEffect(() => {
+     const handleKeyDown = (e: KeyboardEvent) => {
+@@ -505,39 +294,15 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+       }
+       
+       if (e.key === "[") {
+-        if (layout === "desktop") setNavOpen(prev => !prev);
+-        else if (layout === "tablet" || layout === "compact") setDrawer(d => (d === "scene" ? null : "scene"));
+-        else setMobilePane(p => (p === "scene" ? "view" : "scene"));
++        setNavOpen(prev => !prev);
+       } else if (e.key === "]") {
+-        if (layout === "desktop" || layout === "compact") setInspectorOpen(prev => !prev);
+-        else if (layout === "tablet") setDrawer(d => (d === "inspector" ? null : "inspector"));
+-        else setMobilePane(p => (p === "details" ? "view" : "details"));
++        setInspectorOpen(prev => !prev);
+       } else if (e.key === "\\") {
+-        setInsightsPref(prev => !(prev ?? insightsModel.hasInsights));
++        setBottomOpen(prev => !prev);
+       } else if (e.key === "Escape") {
+         handleClearSelection();
+-      } else if (e.key === "1") {
+-        setViewMode("3d");
+-      } else if (e.key === "2") {
+-        setViewMode("plan");
+-      } else if (e.key === "3") {
+-        setViewMode("split");
+-      } else if (e.key === "4") {
+-        setViewMode("map");
+-      } else if (e.key === "5") {
+-        setViewMode("map3d");
+-      } else if (e.key.toLowerCase() === "q" && !e.ctrlKey && !e.metaKey) {
+-        dispatch(useStudioStore.getState().drawer === "quality" ? { type: "closeDrawer" } : { type: "openDrawer", tool: "quality" });
+-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+-        e.preventDefault();
+-        if (e.shiftKey) {
+-          handleRedo();
+-        } else {
+-          handleUndo();
+-        }
+-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+-        e.preventDefault();
+-        handleRedo();
++      } else if (e.key.toLowerCase() === "f" && selectedEntityId) {
++        handleFrameEntity(selectedEntityId);
+       }
+     };
+ 
+@@ -553,19 +318,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     };
+ 
+     const handleOpenDiffEvent = () => {
+-      dispatch({ type: "openDrawer", tool: "version-diff" });
++      setDiffModalOpen(true);
+     };
+ 
+     const handleOpenConstructionEvent = () => {
+-      dispatch({ type: "openDrawer", tool: "construction" });
++      setConstructionModalOpen(true);
+     };
+ 
+     const handleOpenQueryEvent = () => {
+-      dispatch({ type: "openDrawer", tool: "query" });
++      setQueryPanelOpen(true);
+     };
+ 
+     const handleOpenExportPanelEvent = () => {
+-      dispatch({ type: "openSheet", sheet: "export" });
++      setExportPanelOpen(true);
+     };
+ 
+     const handleTriggerExportEvent = (e: Event) => {
+@@ -582,8 +347,6 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+     window.addEventListener("open-room-construction", handleOpenConstructionEvent as EventListener);
+     window.addEventListener("open-spatial-query", handleOpenQueryEvent as EventListener);
+     window.addEventListener("open-export-panel", handleOpenExportPanelEvent as EventListener);
+-    const handleOpenEvidencePanelEvent = () => dispatch({ type: "openDrawer", tool: "evidence" });
+-    window.addEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
+     window.addEventListener("trigger-export", handleTriggerExportEvent as EventListener);
+ 
+     return () => {
+@@ -594,17 +357,16 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+       window.removeEventListener("open-room-construction", handleOpenConstructionEvent as EventListener);
+       window.removeEventListener("open-spatial-query", handleOpenQueryEvent as EventListener);
+       window.removeEventListener("open-export-panel", handleOpenExportPanelEvent as EventListener);
+-      window.removeEventListener("open-evidence-panel", handleOpenEvidencePanelEvent);
+       window.removeEventListener("trigger-export", handleTriggerExportEvent as EventListener);
+     };
+-  }, [layout, insightsModel.hasInsights, handleClearSelection, handleExport, dispatch]);
++  }, [selectedEntityId, handleClearSelection, handleFrameEntity, handleExport]);
+ 
+   // First-ever world: the only thing to do is to drop photos.
+   if (!propWorldId && !worldsLoading && worlds.length === 0) {
+     return (
+       <div className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-base)] p-6 text-[var(--text-primary)]">
+-        <h1 className="mb-1 text-xl font-semibold text-[var(--text-primary)]">Create a reconstruction</h1>
+-        <p className="mb-6 max-w-lg text-center text-xs text-[var(--text-secondary)]">
++        <h1 className="mb-1 text-xl font-semibold text-white">Create a reconstruction</h1>
++        <p className="mb-6 max-w-lg text-center text-xs text-neutral-400">
+           Give Reality Engine photographs of a real place. It builds the best spatial model the
+           evidence supports, tells you what it is unsure about, and improves the same model as you add more.
+         </p>
+@@ -621,7 +383,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+       <div className="flex h-full w-full items-center justify-center bg-[var(--bg-base)] text-[var(--text-primary)] select-none">
+         <div className="flex flex-col items-center gap-3">
+           <Loader2 className="h-7 w-7 animate-spin text-[var(--accent)]" />
+-          <p className="text-xs font-mono text-[var(--text-secondary)]">Consuming canonical WorldIR stream...</p>
++          <p className="text-xs font-mono text-neutral-400">Consuming canonical WorldIR stream...</p>
+         </div>
+       </div>
+     );
+@@ -629,331 +391,327 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+ 
+   const isWorldMatching = Boolean(worldIR && worldIR.id === worldId);
+   const activeWorldIR = isWorldMatching ? worldIR : null;
+-  const activePoints = isWorldMatching && pointsIntegrity.valid ? points : null;
++  const activePoints = isWorldMatching ? points : null;
+   const activeCameras = isWorldMatching ? cameras : null;
+-  const activeMesh = isWorldMatching && meshIntegrity.valid ? mesh : null;
++  const activeMesh = isWorldMatching ? mesh : null;
+   const has3DContent = Boolean(activeWorldIR && (Object.keys(activeWorldIR.entities || {}).length > 0 || activePoints));
+ 
+-  // ONE primary action: the guided flow's current step (add photos / retry / set scale), else Add evidence.
+-  const flowCta = buildFlowSteps(reconStatus).find((st) => st.current)?.cta;
+-  const primary: { label: string; run: () => void } =
+-    flowCta?.kind === "retry" && reconStatus?.job
+-      ? { label: flowCta.label, run: () => void retryReconstruction(reconStatus.job!.session_id).then(refreshStatus, refreshStatus) }
+-      : flowCta?.kind === "set_scale"
+-        ? { label: flowCta.label, run: () => window.dispatchEvent(new CustomEvent("reconstruction-expand")) }
+-        : { label: "Add evidence", run: () => setAddPhotosOpen(true) };
+-
+-  const toggleScene = () => {
+-    if (layout === "desktop") setNavOpen((v) => !v);
+-    else setDrawer((d) => (d === "scene" ? null : "scene"));
+-  };
+-  const toggleInspector = () => {
+-    if (layout === "desktop" || layout === "compact") setInspectorOpen((v) => !v);
+-    else setDrawer((d) => (d === "inspector" ? null : "inspector"));
+-  };
+-  // phones: collapsed unless asked for, so the viewport keeps the screen
+-  const insightsOpen = insightsPref ?? (layout !== "mobile" && insightsModel.hasInsights);
+-
+-  const sceneEl = (
+-    <SceneTree
+-      tree={sceneTree}
+-      selectedEntityId={selectedEntityId}
+-      hiddenIds={hiddenIds}
+-      onSelect={(id) => {
+-        handleSelectEntity(id);
+-        if (layout === "tablet" || layout === "compact") setDrawer(null);
+-        if (layout === "mobile") setMobilePane("view");
+-      }}
+-      onToggleVisibility={handleToggleHidden}
+-      onBrowse={() => setBrowseOpen(true)}
+-      onClose={layout === "tablet" || layout === "compact" ? () => setDrawer(null) : undefined}
+-      loading={isIrLoading}
+-    />
+-  );
++  return (
++    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)] select-none">
++      {/* Sleek Persistent Studio Header */}
++      <header className="h-10 shrink-0 flex items-center justify-between px-3 border-b border-[var(--border)] bg-[var(--bg-surface)] z-30">
++        {/* Left: Studio Identity & Active World Info */}
++        <div className="flex items-center gap-2.5 min-w-0">
++          <div className="flex items-center gap-1.5 shrink-0">
++            <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
++            <span className="text-xs font-semibold text-white tracking-wide">Reality Studio</span>
++          </div>
+ 
+-  const inspectorEl = (
+-    <AdaptiveInspector
+-      world={worldIR}
+-      cameras={cameras}
+-      worldId={worldId}
+-      activeVersion={(selectedVersionId ?? currentModel?.version_id ?? currentVersionId) ?? undefined}
+-      isHistoricalVersion={!viewingCurrent}
+-      selectedEntityId={selectedEntityId}
+-      selectedEntityIds={selectedEntityIds}
+-      onSelectEntity={handleSelectEntity}
+-      onSelectEntities={handleSelectEntities}
+-      onFrameEntity={handleFrameEntity}
+-      onTraceEvidence={handleTraceEvidence}
+-      onCommitCorrection={handleCommitCorrection}
+-      onVersionMutated={() => handleVersionMutated()}
+-      onOpenDiff={handleOpenDiff}
+-      onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+-      onExport={handleExport}
+-      loadError={!worldIR && irError ? irError.message : null}
+-      onRetryLoad={refetchIr}
+-    />
+-  );
++          <span className="text-neutral-700">/</span>
++
++          <div className="flex items-center gap-2 min-w-0">
++            <span className="text-xs font-medium text-neutral-200 truncate max-w-[200px] sm:max-w-[300px]">
++              {currentWorldRow?.name ?? "No World Selected"}
++            </span>
++            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 border border-neutral-700 shrink-0">
++              {String(worldIR?.coordinate_frame || worldIR?.coordinate_system || "frame unrecorded")}
++            </span>
++            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/30 shrink-0">
++              {reconStatus?.versions.find((v) => v.id === (selectedVersionId ?? reconStatus.model?.version_id))?.label
++                ?? currentVersionId ?? "no version"}
++            </span>
++          </div>
++        </div>
++
++        {/* Center: Viewport Mode Switcher Pill */}
++        <div className="flex items-center p-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border)]">
++          <button
++            type="button"
++            onClick={() => setViewMode("3d")}
++            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
++              viewMode === "3d"
++                ? "bg-[var(--accent)] text-black font-semibold shadow-sm"
++                : "text-neutral-400 hover:text-white"
++            }`}
++          >
++            <Box className="w-3.5 h-3.5" />
++            <span>3D Workspace</span>
++          </button>
++          <button
++            type="button"
++            onClick={() => setViewMode("map")}
++            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
++              viewMode === "map"
++                ? "bg-[var(--accent)] text-black font-semibold shadow-sm"
++                : "text-neutral-400 hover:text-white"
++            }`}
++          >
++            <MapIcon className="w-3.5 h-3.5" />
++            <span>Geospatial Map</span>
++          </button>
++        </div>
+ 
+-  const showCentre = layout !== "mobile" || mobilePane === "view";
++        {/* Right: Quick Studio Controls */}
++        <div className="flex items-center gap-1.5 shrink-0">
++          {/* Command Palette Trigger */}
++          <button
++            type="button"
++            onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
++            title="Command Palette (⌘K)"
++            className="flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-mono text-neutral-400 hover:text-white bg-[var(--bg-elevated)] hover:bg-neutral-800 border border-[var(--border)] transition-colors cursor-pointer"
++          >
++            <Search className="w-3 h-3 text-[var(--accent)]" />
++            <span className="hidden sm:inline">Commands</span>
++            <kbd className="text-[10px] px-1 py-0.2 rounded bg-neutral-900 border border-neutral-700 text-neutral-400 font-mono-num">
++              ⌘K
++            </kbd>
++          </button>
++
++          {/* Primary action: add photographs to this world */}
++          <button
++            type="button"
++            onClick={() => setAddPhotosOpen(true)}
++            title="Add photographs to improve this model"
++            data-testid="add-photos"
++            className="flex items-center gap-1 px-2.5 h-7 rounded text-xs font-semibold bg-[var(--accent)] text-black hover:bg-[var(--accent)] transition-colors cursor-pointer"
++          >
++            <ImagePlus className="w-3.5 h-3.5" />
++            <span className="hidden sm:inline">Add evidence</span>
++          </button>
++
++          {/* Procedural Build Launcher (rooms, corridors, cities) */}
++          <button
++            type="button"
++            onClick={() => setBuildModalOpen(true)}
++            title="Build a room, corridor or city"
++            data-testid="open-build"
++            className="flex items-center gap-1 px-2.5 h-7 rounded text-xs font-medium bg-[var(--bg-elevated)] hover:bg-neutral-800 text-neutral-300 hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
++          >
++            <Hammer className="w-3.5 h-3.5 text-[var(--accent)]" />
++            <span className="hidden sm:inline">Build</span>
++          </button>
++
++          <GeneratedPanel
++            worldId={worldId}
++            onChanged={() => {
++              Promise.all([refetchIr(), refetchVersions()]);
++            }}
++          />
+ 
+-  return (
+-    <StudioLayout
+-      top={
+-        <StudioTopBar
+-          worldId={worldId}
+-          worldName={currentWorldRow?.name ?? null}
+-          world={worldIR}
+-          selectedEntityId={selectedEntityId}
+-          status={reconStatus}
+-          versionText={currentVersionId ?? "no version"}
+-          selectedVersionId={selectedVersionId}
+-          viewingCurrent={viewingCurrent}
+-          onSelectVersion={setSelectedVersionId}
+-          savedBadge={savedVersionBadge}
+-          view={viewMode}
+-          onView={setViewMode}
+-          primary={primary}
+-          history={{ canUndo, canRedo, undoDesc, redoDesc, undo: handleUndo, redo: handleRedo }}
+-          onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
++          <CompleteInteriorPanel
++            worldId={worldId}
++            onChanged={() => {
++              Promise.all([refetchIr(), refetchVersions()]);
++            }}
++          />
++
++          {/* Room Construction Launcher */}
++          <button
++            type="button"
++            onClick={() => setConstructionModalOpen(true)}
++            title="Room Construction Pipeline"
++            className="flex items-center gap-1 px-2.5 h-7 rounded text-xs font-medium bg-[var(--bg-elevated)] hover:bg-neutral-800 text-neutral-300 hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
++          >
++            <Workflow className="w-3.5 h-3.5 text-[var(--accent)]" />
++            <span className="hidden sm:inline">Construction</span>
++          </button>
++
++          {/* Spatial Query Launcher */}
++          <button
++            type="button"
++            onClick={() => setQueryPanelOpen((v) => !v)}
++            title="Spatial Query"
++            className={`flex items-center gap-1 px-2.5 h-7 rounded text-xs font-medium border transition-colors cursor-pointer ${
++              queryPanelOpen
++                ? "bg-[var(--accent)]/20 text-[var(--accent)] border-[var(--accent)]/40"
++                : "bg-[var(--bg-elevated)] hover:bg-neutral-800 text-neutral-300 hover:text-white border-[var(--border)]"
++            }`}
++          >
++            <Search className="w-3.5 h-3.5 text-[var(--accent)]" />
++            <span className="hidden sm:inline">Query</span>
++          </button>
++
++          {/* Export Launcher */}
++          <button
++            type="button"
++            onClick={() => setExportPanelOpen((v) => !v)}
++            title="Export World"
++            className={`flex items-center gap-1 px-2.5 h-7 rounded text-xs font-medium border transition-colors cursor-pointer ${
++              exportPanelOpen
++                ? "bg-[var(--accent)]/20 text-[var(--accent)] border-[var(--accent)]/40"
++                : "bg-[var(--bg-elevated)] hover:bg-neutral-800 text-neutral-300 hover:text-white border-[var(--border)]"
++            }`}
++          >
++            <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
++            <span className="hidden sm:inline">Export</span>
++          </button>
++
++          {/* Quick Layout Toggles */}
++          <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border)]">
++            <button
++              type="button"
++              onClick={() => setNavOpen(v => !v)}
++              title={navOpen ? "Collapse Navigation Panel [ [ ]" : "Expand Navigation Panel [ [ ]"}
++              className={`p-1 rounded transition-colors ${
++                navOpen ? "text-[var(--accent)] bg-neutral-800" : "text-neutral-400 hover:text-white"
++              }`}
++            >
++              {navOpen ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
++            </button>
++            <button
++              type="button"
++              onClick={() => setBottomOpen(v => !v)}
++              title={bottomOpen ? "Collapse Bottom Telemetry [ \\ ]" : "Expand Bottom Telemetry [ \\ ]"}
++              className={`p-1 rounded transition-colors ${
++                bottomOpen ? "text-[var(--accent)] bg-neutral-800" : "text-neutral-400 hover:text-white"
++              }`}
++            >
++              <Terminal className="w-3.5 h-3.5" />
++            </button>
++            <button
++              type="button"
++              onClick={() => setInspectorOpen(v => !v)}
++              title={inspectorOpen ? "Collapse Inspector [ ] ]" : "Expand Inspector [ ] ]"}
++              className={`p-1 rounded transition-colors ${
++                inspectorOpen ? "text-[var(--accent)] bg-neutral-800" : "text-neutral-400 hover:text-white"
++              }`}
++            >
++              {inspectorOpen ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
++            </button>
++          </div>
++        </div>
++      </header>
++
++      {/* Main Persistent Workspace (Panels + Viewport) */}
++      <div className="flex flex-1 min-h-0 overflow-hidden relative">
++        {/* Left Nav Panel */}
++        <div 
++          className={cn(
++            "h-full flex-shrink-0 transition-all duration-200 ease-in-out border-r border-[var(--border)] z-20",
++            navOpen ? "w-[280px]" : "w-0 overflow-hidden border-r-0"
++          )}
+         >
+-            <ActionsMenu
+-              onAddEvidence={() => setAddPhotosOpen(true)}
+-              onBuild={() => dispatch({ type: "openDrawer", tool: "build" })}
+-              onGenerated={() => window.dispatchEvent(new Event("open-generated-panel"))}
+-              onCompleteInterior={() => window.dispatchEvent(new Event("open-complete-interior"))}
+-              onConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+-              onConstructionProgress={() => dispatch({ type: "openDrawer", tool: "change" })}
+-              onQuality={() => dispatch({ type: "openDrawer", tool: "quality" })}
+-              onQuery={() => dispatch({ type: "openDrawer", tool: "query" })}
+-              onEvidencePlot={() => dispatch({ type: "openDrawer", tool: "evidence-plot" })}
+-              onExport={() => dispatch({ type: "openSheet", sheet: "export" })}
+-              onBrowse={() => setBrowseOpen(true)}
+-              onCommands={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true }))}
+-              onToggleScene={toggleScene}
+-              onToggleInspector={toggleInspector}
+-              onToggleInsights={() => setInsightsPref(!insightsOpen)}
+-              onToggleTimeline={() => dispatch({ type: "toggleTimeline" })}
++          {navOpen && (
++            <WorldNavPanel
++              worlds={worlds || []}
++              activeWorldId={worldId}
++              onSelectWorld={handleSelectWorld}
++              worldIR={worldIR}
++              sessions={sessions}
++              evidence={evidence || []}
++              places={places}
++              versions={versions}
++              selectedEntityId={selectedEntityId}
++              onSelectEntity={handleSelectEntity}
++              onFrameEntity={handleFrameEntity}
++              selectedEvidenceId={selectedEvidenceId}
++              onSelectEvidence={handleSelectEvidence}
++              onCompareVersions={handleOpenDiff}
++              onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
++              onSelectPlace={(place) => {
++                window.dispatchEvent(
++                  new CustomEvent("frame-position", {
++                    detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
++                  })
++                );
++              }}
++              activeQuery={activeQuery}
++              onUpdateQuery={setActiveQuery}
++              onOpenRoomConstruction={() => setConstructionModalOpen(true)}
++              onExport={handleExport}
+             />
+-            {/* Dialog hosts: opened from the Actions menu */}
+-            <GeneratedPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
+-            <CompleteInteriorPanel hideTrigger worldId={worldId} onChanged={() => { Promise.all([refetchIr(), refetchVersions()]); }} />
+-        </StudioTopBar>
+-      }
+-      left={layout === "desktop" && navOpen ? sceneEl : null}
+-      pane={layout === "mobile" && mobilePane !== "view" ? (mobilePane === "scene" ? sceneEl : inspectorEl) : null}
+-      mainHidden={!showCentre}
+-      main={
+-        <>
+-          <SplitView
+-            key={worldId}
+-            layout={viewMode}
+-            link={focusLink}
+-            worldId={worldId}
+-            world={evidenceView?.world ?? activeWorldIR}
+-            ownPosition={currentWorldRow ?? null}
+-            selectedEntityId={selectedEntityId}
+-            onSelectEntity={handleSelectEntity}
+-            three={
+-                <World3DViewport
+-                  focusLink={focusLink}
+-              world={evidenceView?.world ?? activeWorldIR}
+-              points={evidenceView ? null : activePoints}
+-              cameras={evidenceView ? null : activeCameras}
+-              mesh={evidenceView ? null : activeMesh}
+-              structurePoints={structurePoints}
+-              captureQuality={captureQuality}
++          )}
++        </div>
++        
++        {/* Center Viewport */}
++        <div className="flex-1 relative h-full min-w-0 bg-[var(--bg-base)] overflow-hidden">
++          {viewMode === "3d" ? (
++            <World3DViewport
++              world={activeWorldIR}
++              points={activePoints}
++              cameras={activeCameras}
++              mesh={activeMesh}
+               selectedEntityId={selectedEntityId}
+               onSelectEntity={handleSelectEntity}
+-              selectedEntityIds={selectedEntityIds}
+-              onSelectEntities={handleSelectEntities}
+               highlightedEvidenceId={selectedEvidenceId}
+               onSelectEvidence={setSelectedEvidenceId}
+               queryMatchingIds={queryMatchingIds}
+-              hiddenEntityIds={hiddenIds}
+-              activeStoreyId={selectedStoreyId ?? undefined}
+-              onSelectStorey={setSelectedStoreyId}
+               isLoading={isIrLoading}
+               hasNoWorldData={!has3DContent}
+               onMeasurementChange={setMeasurement}
+               worldId={worldId || null}
+-              onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
++              onOpenRoomConstruction={() => setConstructionModalOpen(true)}
++            />
++          ) : (
++            <MapPlotView
++              worldId={worldId}
++              worldName={currentWorldRow?.name}
++              world={activeWorldIR}
++              cameras={activeCameras}
++              worldLat={currentWorldRow?.lat ?? null}
++              worldLng={currentWorldRow?.lng ?? null}
++              sessions={sessions}
++              evidence={evidence}
++              selectedEntityId={selectedEntityId}
++              onSelectEntity={handleSelectEntity}
++              selectedEvidenceId={selectedEvidenceId}
++              onSelectEvidence={setSelectedEvidenceId}
++              onOpen3D={() => setViewMode("3d")}
+             />
+-            }
+-            plan={
+-              <FloorPlanView
+-                link={focusLink}
+-                world={evidenceView?.world ?? activeWorldIR}
+-                selectedEntityId={selectedEntityId}
+-                onSelectEntity={(id) => {
+-                  handleSelectEntity(id);
+-                  handleFrameEntity(id);
+-                }}
+-                hoveredEntityId={hoveredEntityId}
+-                onHoverEntity={setHoveredEntityId}
+-                storeyId={selectedStoreyId}
+-                onStoreyChange={setSelectedStoreyId}
+-                hiddenEntityIds={hiddenIds}
+-              />
+-            }
+-          />
+-
+-          {!has3DContent && viewMode === "3d" && (
+-            <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />
+-          )}
+-
+-          {geometryIntegrityErrors.length > 0 && viewMode === "3d" && (
+-            <div
+-              role="alert"
+-              data-testid="geometry-integrity-warning"
+-              className="absolute top-3 left-1/2 z-20 flex max-w-lg -translate-x-1/2 items-center gap-2 rounded-md border border-[var(--warning)]/50 bg-[var(--warning-subtle)] px-3 py-1.5 text-xs text-[var(--warning)] shadow-lg"
+-            >
+-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+-              <span>Invalid geometry suppressed: {geometryIntegrityErrors[0]}</span>
+-            </div>
+           )}
+ 
+-          {queryOpened && (
+-            <div hidden={!queryPanelOpen}>
+-              <QueryPanel
+-                worldId={worldId}
+-                selectedEntityId={selectedEntityId}
+-                onClose={() => dispatch({ type: "closeDrawer" })}
+-                onSelectEntity={handleSelectEntity}
+-                onFrameEntity={handleFrameEntity}
+-              />
+-            </div>
++          {!has3DContent && viewMode === "3d" && (
++            <NoGeometryExplanation
++              status={reconStatus}
++              worldId={worldId || null}
++              onCreated={handlePhotosCreated}
++            />
+           )}
+ 
+-          {exportPanelOpen && <ExportPanel worldId={worldId} onClose={() => dispatch({ type: "closeSheet" })} />}
+-          {evidenceOpened && (
+-            <div hidden={!evidencePanelOpen}>
+-              <EvidenceRunPanel worldId={worldId} onClose={() => dispatch({ type: "closeDrawer" })} onViewWorld={(runId, world) => setEvidenceView({ runId, world })} />
+-            </div>
+-          )}
+-          {evidenceView && (
+-            <div role="status" className="absolute top-2 left-1/2 -translate-x-1/2 z-20 text-xs rounded px-3 py-1 flex gap-3 items-center"
+-              style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}>
+-              Viewing evidence run {evidenceView.runId}: a candidate world, not the committed version. Positions may be in SfM units, not metres.
+-              <button type="button" className="underline" onClick={() => setEvidenceView(null)}>Back to the committed world</button>
+-            </div>
++          {queryPanelOpen && (
++            <QueryPanel
++              worldId={worldId}
++              selectedEntityId={selectedEntityId}
++              onClose={() => setQueryPanelOpen(false)}
++              onSelectEntity={handleSelectEntity}
++              onFrameEntity={handleFrameEntity}
++            />
+           )}
+ 
+-          {exportError && (
+-            <div
+-              role="alert"
+-              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-md px-3 py-2 text-xs shadow-xl"
+-              style={{ background: "var(--bg-surface)", border: "1px solid var(--error)", color: "var(--error)" }}
+-            >
+-              <span>{exportError}</span>
+-              <button type="button" onClick={() => setExportError(null)} aria-label="Dismiss export error">
+-                <X className="w-3.5 h-3.5" />
+-              </button>
+-            </div>
++          {exportPanelOpen && (
++            <ExportPanel worldId={worldId} onClose={() => setExportPanelOpen(false)} />
+           )}
+-        </>
+-      }
+-      right={(layout === "desktop" || layout === "compact") && inspectorOpen ? inspectorEl : null}
+-      overlay={
+-        (layout === "tablet" || layout === "compact") && drawer
+-          ? {
+-              side: drawer === "scene" ? "left" : "right",
+-              label: drawer === "scene" ? "Scene" : "Inspector",
+-              node: drawer === "scene" ? sceneEl : inspectorEl,
+-              onClose: () => setDrawer(null),
+-            }
+-          : null
+-      }
+-      over={
+-        <>
+-          {/* Worlds, sessions, evidence, versions, places, queries (the previous navigation panel) */}
+-          {browseOpen && (
+-            <>
+-              <button type="button" aria-label="Close browser" onClick={() => setBrowseOpen(false)} className="absolute inset-0 z-40 cursor-default bg-[var(--bg-base)]/70" />
+-              <aside aria-label="Worlds and data" className="absolute inset-y-0 left-0 z-50 flex w-[340px] max-w-full flex-col border-r border-[var(--border)] bg-[var(--bg-base)]">
+-                <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3">
+-                  <h2 className="text-xs font-semibold text-[var(--text-primary)]">Worlds, sessions, evidence</h2>
+-                  <button type="button" onClick={() => setBrowseOpen(false)} aria-label="Close" className="rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer">
+-                    <X className="h-3.5 w-3.5" />
+-                  </button>
+-                </div>
+-                <div className="min-h-0 flex-1">
+-                  <WorldNavPanel
+-                    worlds={worlds || []}
+-                    activeWorldId={worldId}
+-                    onSelectWorld={(id) => {
+-                      setBrowseOpen(false);
+-                      handleSelectWorld(id);
+-                    }}
+-                    worldIR={worldIR}
+-                    sessions={sessions}
+-                    evidence={evidence || []}
+-                    places={places}
+-                    versions={versions}
+-                    selectedEntityId={selectedEntityId}
+-                    onSelectEntity={handleSelectEntity}
+-                    onFrameEntity={handleFrameEntity}
+-                    selectedEvidenceId={selectedEvidenceId}
+-                    onSelectEvidence={handleSelectEvidence}
+-                    onCompareVersions={handleOpenDiff}
+-                    onRefineWorld={
+-                      worldId
+-                        ? async () => {
+-                            const res = await refineWorld(worldId);
+-                            if (res.committed) {
+-                              handleVersionMutated(res.version_id ?? undefined);
+-                            }
+-                            return res;
+-                          }
+-                        : undefined
+-                    }
+-                    onSelectSession={(sid) => router.push(`/sessions/${sid}`)}
+-                    onSelectPlace={(place) => {
+-                      window.dispatchEvent(
+-                        new CustomEvent("frame-position", {
+-                          detail: { x: place.position[0], y: place.position[1], z: place.position[2] },
+-                        })
+-                      );
+-                    }}
+-                    activeQuery={activeQuery}
+-                    onUpdateQuery={setActiveQuery}
+-                    onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}
+-                    onExport={handleExport}
+-                  />
+-                </div>
+-              </aside>
+-            </>
++        </div>
++        
++        {/* Right Adaptive Inspector */}
++        <div 
++          className={cn(
++            "h-full flex-shrink-0 transition-all duration-200 ease-in-out border-l border-[var(--border)] z-20",
++            inspectorOpen ? "w-[340px]" : "w-0 overflow-hidden border-l-0"
+           )}
+-        </>
+-      }
+-    >
+-      {/* The timeline zone: a 40px strip, 220px when open (36_UI_SPEC section 3). Phones keep their own heights. */}
+-      <div className={cn("relative z-30 shrink-0 overflow-y-auto border-t border-[var(--border)]", layout === "mobile" ? "max-h-[30vh]" : bottomOpen ? "h-[220px]" : "h-10")}>
+-      {layout !== "mobile" && (
+-        <button
+-          type="button"
+-          onClick={() => dispatch({ type: "toggleTimeline" })}
+-          aria-expanded={bottomOpen}
+-          aria-label={bottomOpen ? "Collapse timeline" : "Expand timeline"}
+-          className="sticky top-0 z-10 float-right flex h-10 w-10 cursor-pointer items-center justify-center bg-[var(--bg-base)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+         >
+-          {bottomOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+-        </button>
+-      )}
+-      {/* Reconstruction insights: real findings + supporting photographs */}
+-      {showCentre && (
+-        <InsightsPanel
+-          model={insightsModel}
+-          worldId={worldId}
+-          open={insightsOpen}
+-          onOpenChange={setInsightsPref}
+-          onSelectEntity={handleSelectEntity}
+-          onSelectEvidence={handleSelectEvidence}
+-          onOpenEvidence={() => setBrowseOpen(true)}
+-        />
+-      )}
++          {inspectorOpen && (
++            <AdaptiveInspector
++              world={worldIR}
++              worldId={worldId}
++              activeVersion={currentVersionId ?? undefined}
++              selectedEntityId={selectedEntityId}
++              onSelectEntity={handleSelectEntity}
++              onFrameEntity={handleFrameEntity}
++              onTraceEvidence={handleTraceEvidence}
++              onCommitCorrection={handleCommitCorrection}
++              onOpenDiff={handleOpenDiff}
++              onOpenRoomConstruction={() => setConstructionModalOpen(true)}
++              onExport={handleExport}
++              loadError={!worldIR && irError ? irError.message : null}
++              onRetryLoad={refetchIr}
++            />
++          )}
++        </div>
++      </div>
+ 
+-      {/* Reconstruction state, versions, scale */}
+-      <div className="border-t border-[var(--border)]">
++      {/* Reconstruction state, evidence quality, versions and guidance */}
++      <div className="flex-shrink-0 border-t border-[var(--border)] z-30">
+         <ReconstructionStatusBar
+           status={reconStatus}
+           error={statusError}
+@@ -968,36 +726,12 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+           onRetry={(sessionId) => {
+             void retryReconstruction(sessionId).then(refreshStatus, refreshStatus);
+           }}
+-          onScaleChanged={refreshStatus}
+         />
+       </div>
+-      </div>
+-
+-      {/* Mobile: Scene | View | Details */}
+-      {layout === "mobile" && (
+-        <div role="tablist" aria-label="Workspace panes" className="z-30 grid h-11 shrink-0 grid-cols-3 border-t border-[var(--border)] bg-[var(--bg-surface)]">
+-          {([["scene", "Scene"], ["view", "View"], ["details", "Details"]] as const).map(([pane, label]) => (
+-            <button
+-              key={pane}
+-              type="button"
+-              role="tab"
+-              aria-selected={mobilePane === pane}
+-              onClick={() => setMobilePane(pane)}
+-              data-testid={`mobile-pane-${pane}`}
+-              className={cn(
+-                "text-xs font-medium cursor-pointer",
+-                mobilePane === pane ? "border-t-2 border-[var(--accent)] text-[var(--accent)]" : "border-t-2 border-transparent text-[var(--text-secondary)]",
+-              )}
+-            >
+-              {label}
+-            </button>
+-          ))}
+-        </div>
+-      )}
+ 
+       {addPhotosOpen && (
+         <div
+-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-base)]/80 p-4"
++          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+           role="dialog"
+           aria-modal="true"
+           aria-label="Add photographs"
+@@ -1007,19 +741,19 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+               type="button"
+               onClick={() => setAddPhotosOpen(false)}
+               aria-label="Close"
+-              className="absolute right-2 top-2 rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
++              className="absolute right-2 top-2 rounded p-1 text-neutral-400 hover:text-white"
+             >
+               <X className="h-4 w-4" />
+             </button>
+-            <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Add photographs to this model</h2>
++            <h2 className="mb-3 text-sm font-semibold text-white">Add photographs to this model</h2>
+             <PhotoDropZone worldId={worldId || null} onCreated={handlePhotosCreated} />
+           </div>
+         </div>
+       )}
+ 
+-      {/* Bottom context bar (selection, measurement, version) */}
+-      {layout !== "mobile" && bottomOpen && (
+-        <div className="z-30 h-auto max-h-[30vh] shrink-0 overflow-y-auto border-t border-[var(--border)]">
++      {/* Bottom Context Bar */}
++      {bottomOpen && (
++        <div className="h-auto flex-shrink-0 border-t border-[var(--border)] z-30">
+           <BottomContextBar
+             world={worldIR}
+             selectedEntity={selectedEntity}
+@@ -1039,15 +773,9 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+       <VersionDiffModal
+         worldId={worldId}
+         isOpen={diffModalOpen}
+-        onClose={() => dispatch({ type: "closeDrawer" })}
++        onClose={() => setDiffModalOpen(false)}
+         baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
+         headVersion={diffVersions.head || versions[0]?.id || ""}
+-        versions={versions.map((v) => ({
+-          id: v.id,
+-          label: v.label,
+-          commitMessage: v.changeSummary ?? undefined,
+-          parentVersionId: v.parentVersionId,
+-        }))}
+         onSelectEntity={(eid) => {
+           handleSelectEntity(eid);
+           handleFrameEntity(eid);
+@@ -1060,7 +788,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+           .filter((e) => e.type === "room")
+           .map((e) => ({ id: e.id, name: e.name || e.id }))}
+         isOpen={buildModalOpen}
+-        onClose={() => dispatch({ type: "closeDrawer" })}
++        onClose={() => setBuildModalOpen(false)}
+         onCreated={() => {
+           // Frame only once the new version's WorldIR has actually loaded.
+           Promise.all([refetchIr(), refetchVersions()]).then(() =>
+@@ -1076,57 +804,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
+         sessionId={effectiveConstructionSessionId}
+         onSelectSession={setConstructionSessionId}
+         isOpen={constructionModalOpen}
+-        onClose={() => dispatch({ type: "closeDrawer" })}
++        onClose={() => setConstructionModalOpen(false)}
+         onReconstructionSuccess={() => {
+           refetchIr();
+           refetchVersions();
+           window.dispatchEvent(new CustomEvent("frame-all"));
+         }}
+       />
+-
+-      {/* Reconstruction Quality & Uncertainty Dashboard */}
+-      <ReconstructionQualityModal
+-        isOpen={qualityModalOpen}
+-        onClose={() => dispatch({ type: "closeDrawer" })}
+-        status={reconStatus}
+-        world={activeWorldIR}
+-        points={activePoints}
+-        mesh={activeMesh}
+-        cameras={activeCameras}
+-        onSelectEntity={(eid) => {
+-          handleSelectEntity(eid);
+-          handleFrameEntity(eid);
+-        }}
+-      />
+-
+-      {/* Construction Site Progress & As-Built vs. Plan Verification Modal (Track A) */}
+-      <AnalyzeDrawer tool="change" title="Change" keepMounted>
+-        <ConstructionProgressModal
+-          currentWorldId={worldId}
+-          isOpen={constructionProgressModalOpen}
+-          onClose={() => dispatch({ type: "closeDrawer" })}
+-        />
+-      </AnalyzeDrawer>
+-
+-      <AnalyzeDrawer tool="evidence-plot" title="Evidence plot">
+-        <div className="relative h-full">
+-          <MapPlotView
+-            worldId={worldId}
+-            worldName={currentWorldRow?.name}
+-            world={activeWorldIR}
+-            cameras={activeCameras}
+-            worldLat={currentWorldRow?.lat ?? null}
+-            worldLng={currentWorldRow?.lng ?? null}
+-            sessions={sessions}
+-            evidence={evidence}
+-            selectedEntityId={selectedEntityId}
+-            onSelectEntity={handleSelectEntity}
+-            selectedEvidenceId={selectedEvidenceId}
+-            onSelectEvidence={setSelectedEvidenceId}
+-            onOpen3D={() => { dispatch({ type: "closeDrawer" }); setViewMode("3d"); }}
+-          />
+-        </div>
+-      </AnalyzeDrawer>
+-    </StudioLayout>
++    </div>
+   );
+ }
+diff --git a/frontend/src/lib/api/export.ts b/frontend/src/lib/api/export.ts
+index 8ca38201..c212fa87 100644
+--- a/frontend/src/lib/api/export.ts
++++ b/frontend/src/lib/api/export.ts
+@@ -1,27 +1,6 @@
+-import { apiGet, apiPost } from "./client";
++import { apiPost, apiGet, isApiError } from "./client";
+ 
+-export type ExportFormat =
+-  | "gltf"
+-  | "glb"
+-  | "usda"
+-  | "obj"
+-  | "ply"
+-  | "stl"
+-  | "dae"
+-  | "ifc"
+-  | "blender"
+-  | "cityjson"
+-  | "citygml"
+-  | "geojson"
+-  | "godot"
+-  | "floorplan_svg"
+-  | "floorplan_dxf"
+-  | "room_report_pdf"
+-  | "room_schedule_csv"
+-  | "floorplan_pdf"
+-  | "multisheet_floorplan_pdf";
+-
+-import type { EvidenceSummary, ExportElement } from "@/lib/export/evidence-model";
++export type ExportFormat = "gltf" | "usda" | "ifc" | "blender" | "cityjson" | "citygml" | "geojson" | "godot";
+ 
+ export interface ExportResult {
+   version_id: string;
+@@ -32,18 +11,6 @@ export interface ExportResult {
+   entities_exported: string[];
+   entities_skipped: string[];
+   skip_reasons: string[];
+-  /** per exported element: measured vs inferred and confidence (T-2.7) */
+-  elements: ExportElement[];
+-  evidence_summary: EvidenceSummary;
+-  /** model units vs metres, and on what evidence (shared by the legacy and evidence-world exports) */
+-  scale?: {
+-    state: string;
+-    units: "m" | "model_units";
+-    metric_export_ready: boolean;
+-    calibration_status: string | null;
+-    basis: string | null;
+-    warnings: string[];
+-  };
+ }
+ 
+ /** Exports the world's current (or ?version=) WorldIR to a real format
+@@ -53,24 +20,31 @@ export function exportWorld(
+   format: ExportFormat,
+   version?: string,
+ ): Promise<ExportResult> {
+-  // 60s, not the client's 15s default: building a gltf/godot bundle for a big world can exceed it
+-  return apiPost<ExportResult>(
+-    `/api/worlds/${encodeURIComponent(worldId)}/export`,
+-    { format, version: version ?? null },
+-    { timeoutMs: 60_000 },
+-  );
+-}
+-
+-export interface ExportFormatStatus {
+-  format: string;
+-  available: boolean;
+-  reason: string | null;
++  return apiPost<ExportResult>(`/api/worlds/${encodeURIComponent(worldId)}/export`, {
++    format,
++    version: version ?? null,
++  });
+ }
+ 
+-/** Which formats this world can export right now, with a one-line reason when not. */
+-export async function listExportFormats(worldId: string): Promise<ExportFormatStatus[]> {
+-  const res = await apiGet<{ formats: ExportFormatStatus[] }>(
+-    `/api/worlds/${encodeURIComponent(worldId)}/export/formats`,
+-  );
+-  return res.formats;
++/** Download an exported artifact, showing error toasts on failure.
++ * Handles both direct API access and Next.js proxy routes.
++ * Returns the blob for further processing if needed. */
++export async function downloadArtifact(
++  result: ExportResult,
++  onError?: (message: string) => void,
++): Promise<Blob | null> {
++  try {
++    const response = await apiGet<Blob>(result.download_url, {
++      // Use no-cache to ensure we get the latest artifact
++      cache: "no-store",
++    });
++    return response;
++  } catch (err) {
++    const message = isApiError(err)
++      ? err.describe()
++      : "Failed to download artifact";
++    console.error("Artifact download error:", err);
++    onError?.(message);
++    return null;
++  }
+ }

@@ -1,0 +1,977 @@
+diff --git a/.agent/EXECUTION_STATE.md b/.agent/EXECUTION_STATE.md
+index efdda342..fcb19341 100644
+--- a/.agent/EXECUTION_STATE.md
++++ b/.agent/EXECUTION_STATE.md
+@@ -1,42 +1,10 @@
+-# Execution State — Reality Engine
+-
+-## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
+-
+-Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).
+-
+-Evidence: `tests/test_bundle_adjustment.py` (10) + `tests/test_harness_bundle_adjustment_stage.py` (1) + pose-graph/two-view/sfm suites green (53 passed sweep); South Building harness `--skip-production` run `multi_engine_20261214T144720`: BA optimised pass 2 at median reprojection 0.105 px / RMSE 0.135 px (10,300 obs, 6,000 pts, 22 cams), rotation vs reference median 4.99° (tree init) → 1.80° (BA), centre median 1.135 → 0.265 model units; second sequence (10 cams) disconnected after wrong-bridge tracks filtered → named unobservable. S5-25 stays IMPL-UNVERIFIED (harness skips production stages 2–3; reference agreement is not survey accuracy; main CI currently red upstream). Next: verify a second link for the second sequence; exercise python_backend BA end-to-end on a real capture.
+-
+-## Session 2026-12-11 — Real-World Reconstruction and Accuracy Program (measured, not planned)
+-
+-Work is on stacked PRs against `origin/main` (`a70c1490`); nothing is merged and nothing is pushed to main.
+-
+-| Phase | State | Evidence |
+-|---|---|---|
+-| 0 inventory | done | `docs/engineering/RECONSTRUCTION_ENGINE_INVENTORY.md` |
+-| 1 gauge-aware meshing | PR #480 | earlier session |
+-| 2 camera-registration diagnostics | PR #481 (`4e2180fc`) | `docs/engineering/CAMERA_REGISTRATION_AUDIT.md` |
+-| 3 cross-view depth consistency | PR #483 (`2ea3ba2b`) | `docs/engineering/CROSS_VIEW_DEPTH_CONSISTENCY.md` |
+-| 4 dense MVS + surface | PR #482 (`0bbbe508`) | `docs/engineering/DENSE_AND_SURFACE_MEASUREMENT.md` |
+-| 5 accuracy vs ground truth | BLOCKED: no surveyed reference exists for South Building | — |
+-| 6 performance | PR #486: a 512 px / 3-source cap costs 81 % of the fused points and 8.1 pp of sparse coverage, and did NOT save time (patch match 368.0 s -> 752.2 s); cap stays off, device recording is the next step | `docs/engineering/DENSE_CAP_MEASUREMENT.md` |
+-| 7 deliverable verification | PR #484 (`e87f83db`, stacked on #483) | `docs/engineering/DELIVERABLE_VERIFICATION.md` |
+-
+-Known shared blockers, not caused by these PRs: `origin/main`'s `apps/api/models.py` lacks `JobLog` / `ExportRecord` / `WorldShareLink`, so test modules fail at import and every PR is red there; the CI static-analysis gate also fails on pre-existing repository-wide counts.
+-
+-Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_compute_app_count` / `peak_gpu_memory_mb`, sampled via nvidia-smi during patch_match_stereo). Capped run now measured on GPU (cuda, 3 apps, 1342 MiB peak, 146.641 s vs 368.019 s baseline); cap stays opt-in/off (81 % fewer points). Remaining: (a) capture baseline device on the instrumented code, (b) fix the NaN-handling in `scripts/dense_cap_experiment.py` coverage step, (c) repair shared `apps/api/models.py` with its owner so CI can go green.
++# Execution State — Reality Engine December Release
+ 
+ ## Branch / Commit
+-- Branch: `feat/day4-real-geometry-measurements` (from `main`, PR #395 MERGED)
+-- Commit: `4c1c38d2` — "docs(recovery): add BA consolidation analysis (§4.3) and ops stash comparison (§4.1)" (tip); session commits `8aa06d06` (report + ledger final update), `55f78109` (occlusion tests), `59ca5a39` (report + ledger update), `36050335` (occlusion module), `5a51204a` (evidence_fusion.py refactor), `79c33276` (initial recovery report); prior `290ab106`, `4dc8d258`, `c10f9a2c`, `156f3e36`
+-- Working tree: clean except unrelated untracked files (finance `.claude`/`.codex` agents, `.github/agents/`, `perception/bundle_adjustment.py` recovered-but-untracked, plus KiloCode docs `KILOCODE_200K_ENGINEERING_REPORT.md` + `KILOCODE_DELIVERY_LEDGER.yaml`)
+-  - Push state: branch pushed to `4c1c38d2`; remote matches local; PR #395 MERGED (per gh; remote branch ref confirms 4c1c38d2 landed)
+-
+-## Reconciliation note (this session)
+-- Inspected the mandate's "first inspect" list: `engine_orchestrator.py`, `engine_adapters.py`, `engine_matrix_bridge.py`, `engine/multiengine/evidence_matrix.py`, `perception/depth/`, `reconstruction/depth_to_points.py`, camera registration/pose-graph, `apps/api/evidence_world_stage.py`, WorldIR, WorldStore, Reality Studio, status ledger.
+-- Verdict: all named wiring exists and is connected. The three Day-6 depth defects from the prior request are already implemented, committed and pushed (commits `156f3e36`, `0e78c2db`, `fba6a486`).
+-- Conflict resolved: the mandate asked to create `docs/engineering/IMPLEMENTATION_LEDGER.md`, `IMPLEMENTATION_BACKLOG.md`, `24_7_EXECUTION_STATE.md`, `NEXT_ACTION.md`, `52_WEEK_MASTER_PROGRAMME.md`. AGENTS.md §51 says those plan/roadmap/backlog documents were deleted on 2026-11-15 and must NOT be recreated. So persistent engineering memory goes into the repo's canonical files: `.agent/EXECUTION_STATE.md` (this file) and `.agent/TASKS.yaml` (the governing task queue, below). No `docs/engineering` plan documents were created.
++- Branch: `feat/december-release-integration` (from `feat/worldir-and-studio-sprint10` at c0e649f1)
++- Working tree: has changes (ported files + modifications)
+ 
+-## P0 — Connect perception-to-reconstruction pipeline: COMPLETE (from main)
++## P0 — Connect perception-to-reconstruction pipeline: COMPLETE
+ ### Completed
+ 1. Ported `reconstruction/spatial/` from worktree to main (full spatial optimizer: model, multiview, compiler, validation, topology, constraints, association, completeness, uncertainty, refinement, stage.py)
+ 2. Ported `engine/pipeline/stages/s14_spatial_global.py` to main
+@@ -49,7 +17,7 @@ Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_comp
+ 9. Updated `reconstruction/backend/python_backend.py`: real camera registration using LightGlue-ALIKED/SIFT feature matching + EssentialMatrixEstimator (replaces fake baseline poses)
+ 10. Created `docs/THIRD_PARTY_TECHNOLOGY_REGISTRY.json` (P1 requirement)
+ 
+-## P1 — Multi-Engine Platform Architecture: COMPLETE (from main)
++## P1 — Multi-Engine Platform Architecture: COMPLETE
+ ### Completed
+ 1. Built `perception/engine_evidence.py`: UnifiedEngineOutput, ModelIdentity, CoordinateFrame, ObservationRecord, compute_observation_hash, compare_observations — common representation for ALL engine outputs preserving source evidence, coordinate frames, confidence, uncertainty, model identity, contradictions
+ 2. Built `perception/engine_orchestrator.py`: MultiEngineOrchestrator (VRAM-aware scheduling, parallel inference, wave-based execution), IntelligenceMerger (cross-engine comparison and contradiction detection), EngineSpec registry, get_unavailable_engines (honest reporting)
+@@ -58,69 +26,13 @@ Next action: device recording landed (`DenseMVSRun.stereo_device` / `stereo_comp
+ 5. Wired multi-engine stage into `apps/api/evidence_world_stage.py` (run_for_job) — multi_engine facts recorded in job report
+ 6. Verified: both engines run together in the orchestrator producing 2 observations (146 + 88 matches); contradictions detected across engines; VRAM tracked
+ 
+-## Completed since last EXECUTION_STATE (this session, state-only + governing task entry)
+-1. Reconciled current source state against the mandate: confirmed all named modules exist and are wired; confirmed the depth fixes are committed/pushed; confirmed no `docs/engineering` ledger/backlog/state files exist.
+-2. Updated this file (current branch/commit, completed work, exact next action).
+-3. Added one governing task entry to `.agent/TASKS.yaml` (`P-52W-00`) so the 52-week master programme is represented as the authoritative work queue without recreating deleted backlogs.
+-4. Implemented `perception/bundle_adjustment.py` (UNTRACKED — not committed): bundle adjustment over 3D points using exact sparse LM solver; camera 0 pinned as gauge; per-camera/per-point covariances. Status: recovered work product; NOT committed (evaluated this session — see §Comparison verdicts below).
+-5. Ported stash@{6} upload dedup into `apps/api/routes_misc.py::create_upload` (commit `2e15cd44`): byte-identical re-uploads reuse the existing Evidence row + artifact, return `deduplicated=true` with the existing evidence_id, avoid a duplicate artifact/evidence/processing-job. Test `test_upload_deduplicates_byte_identical_content` passes. This is the one genuinely-improving, non-conflicting piece from stash@{6}; the `_run_reconstruct_session` rewrite was NOT ported (CONFLICTING — current branch's stage-segmented implementation is more complete + tested).
+-6. Extended `perception/camera_pose_graph.py` with optional `points3d` cheirality constraints — `(R_c @ P + t_c).z > 0` residuals pin handedness and scale; all 30 existing tests pass.
+-7. Comparison-verdict items resolved this session (all three): (a) upload dedup [PORTED — 2e15cd44 + test passes]; (b) BA consolidation [HANDOFF to Claude — geometry owner; Option A/B/C decision is Claude's, not mine, since I must not create a second canonical geometry pipeline; handoff at docs/audits/BUNDLE_ADJUSTMENT_CLAUDE_HANDOFF.md]; (c) ops stash piecemeal [upload dedup done; remaining piece (heartbeat reclamation) HANDOFF to OpenCode — backend recovery owner; handoff at docs/audits/STASH6_OPENCODE_HANDOFF.md; do NOT apply stash@{6}; do NOT drop it]. Six-agent branch inspection = AUDITING — suspended per new directive (stop auditing, start delivering).
+-6. Widened pair strategy in `scripts/run_multi_engine_real_capture.py` — added `sequential_skip23`, `sequential_skip234`, `all`; default = `sequential_skip23`.
+-7. Created 9 engineering ledger files in `docs/engineering/` during a prior session; these were removed in the current recovery session per AGENTS.md §51 (4 were plan/roadmap/backlog/state documents prohibited from recreation; 5 were duplicates of canonical committed `docs/engineering/` records). Their unique content (bundle adjustment decision D-011, cheirality decision D-012, South Building 32-photo multi-engine execution results) is captured in the recovery report `docs/audits/FREEBUFF_200K_RECONSTRUCTION_REPORT.md`.
+-
+-## Comparison verdicts (performed 2026-11-26)
+-
+-### BA consolidation (perception/bundle_adjustment.py vs reconstruction/sfm/core_pipeline.py::BundleAdjustmentOptimizer)
+-- Finding: NOT equivalent implementations. Untracked file is the correct, rigorous sparse-LM bundle adjustment (6-DOF cameras + 3-DOF points, analytic sparse Jacobian, gauge camera 0, Cauchy loss, per-camera/per-point covariances, full BundleAdjustmentResult). Committed BundleAdjustmentOptimizer is a weaker coordinate-descent point refiner (point positions only, rotations fixed, heuristic backprojection-ray Jacobian, no gauge, no covariances, Huber weighting post-hoc not in normal equations) mislabeled as BA.
+-- Decision: do NOT commit as-is (untested, not integrated). Do NOT leave competing implementations. Recommended: Option A (integrate rigorous BA into canonical pipeline with tests + adapter from core_pipeline data structures to CameraParams/CameraObservation/Point3D), Option B (document distinction, track wiring task), or Option C (archive with explanation). Blocked by: no tests, no integration, no adapter.
+-- Full analysis: `docs/audits/FREEBUFF_200K_RECONSTRUCTION_REPORT.md` §4.3; ledger: `docs/engineering/FREEBUFF_DELIVERY_LEDGER.yaml` section `Comparison verdicts (this session)`.
+-
+-### Ops stash (stash@{6} vs current branch) — evaluated 2026-11-26
+-- Verdict: CONFLICTING, not complementary. `_run_reconstruct_session` is a different architecture (stash: COLMAP backend + ReconstructionOrchestrator + reality.compile_world_from_reconstruction + WorldStore.save_version direct; current: stage-segmented vertical slice via run_progressive + vertical_slice + worldstore_service.commit_version + manifest grading). Same function signature, different body = direct conflict. Current branch's implementation is more complete and tested.
+-- routes_worlds new routes (worldir/cameras/points/diff): SUPERSEDED — current already has these + full CAS-validated commit endpoint with version integrity, duplicate detection, four-way commit storm tests, space-graph.
+-- upload dedup (routes_misc.py create_upload): IMPROVEMENT — current create_upload has no dedup; stash's checksum-based dedup is a genuine enhancement; touches same function; port selectively.
+-- verify_artifact in storage.py: CONFLICTS — current storage.py already re-exports verify_artifact from engine.pipeline.stages.content_store.
+-- graceful shutdown (main.py, 30s): SUBSET — current has 10s + shield + db dispose timeout (more defensive).
+-- reclaim_abandoned_jobs (heartbeat-based): ALTERNATIVE — current uses proc-based recover_orphaned_jobs at startup; blocked by _run_reconstruct_session conflict from applying cleanly.
+-- cli/main.py incremental update: INDEPENDENT — separate CLI concern; evaluate separately.
+-- .obsidian/*: IGNORE — editor state.
+-- test_application_api.py expansion: OBSOLETE — current test suite covers the chain.
+-- Decision: do NOT apply stash@{6} to this branch. Do NOT drop it. Port piecemeal if valuable (upload dedup, heartbeat reclamation as alternative to proc-based recovery). Do NOT apply the _run_reconstruct_session rewrite.
+-- Full analysis: `docs/audits/FREEBUFF_200K_RECONSTRUCTION_REPORT.md` §4.1; ledger: `docs/engineering/FREEBUFF_DELIVERY_LEDGER.yaml` section `Comparison verdicts (this session)`.
+-
+-## KiloCode session 2026-11-26 (independent production engineering + verification)
+-### Completed
+-1. Independent verification of `engine/multiengine/evidence_fusion.py`: found and fixed 4 real defects (duplicate `Provenance`/`Unit` stub class type-incompatible with `reconstruction/fusion/fusion.py`; `write_fused_back` linked before storing; `_fuse_bboxes` dropped cross-source bboxes instead of recording incompatibility; `_fuse_scalar_quantity` passed `None` confidence into `FusableObservation`). All 19 fusion tests now pass (8 were failing pre-fix).
+-2. Authored object-level occlusion reasoning + object permanence module `perception/spatial_intelligence/occlusion.py` (407 lines): `OcclusionGraph`, `OcclusionRelation`, `compute_object_occlusions`, `merge_graphs`, `transitive_occlusion_chain`, `occluded_region_of`, `object_permanence_in_view`. All 13 tests in `tests/test_spatial_occlusion.py` pass.
+-3. Authored `tests/test_spatial_occlusion.py` (262 lines): occlusion graph construction, transitive chains, occluded regions, object permanence.
+-4. Created KiloCode delivery documents per Workstream 12:
+-   - `docs/audits/KILOCODE_200K_ENGINEERING_REPORT.md`
+-   - `docs/engineering/KILOCODE_DELIVERY_LEDGER.yaml`
+-5. Updated `.agent/EXECUTION_STATE.md` and `.agent/TASKS.yaml` (this session).
+-
+-### Verification performed (KiloCode session)
+-- `tests/test_evidence_normalization_fusion.py`: 19 passed (8 previously failing, now fixed).
+-- `tests/test_spatial_occlusion.py`: 13 passed (verified this session via background process mode).
+-- Focused regression suite (pose graph, depth backend, matrix bridge, orchestration, matrix executor, spatial reasoning, scene graph, depth consistency): all pass.
+-- Combined focused suite: 138 passed, 0 failed.
+-- No new external dependencies added; existing Python/numpy/scipy/pytest stack only.
+-
+-### KiloCode role
+-Independent production engineering contributor, spatial-intelligence author, new-capability implementer, cross-system optimizer, and independent verification authority — defects found during verification were repaired, not merely reported.
+-
+-
+-## Remaining from prior work (carried forward, not re-verified this session)
+-- Pre-existing unrelated test failure still at HEAD: `tests/test_detection_pipeline_engine.py::test_run_for_job_executes_the_pipeline_and_reports_what_it_did` (store holds extra `ceiling`/`mask`/`wall` quantities). Not touched this session.
+-- Open depth items per S5-26: fixed uncalibrated confidence values; MiDaS per-image normalisation; no depth benchmark (no ground-truth depth in repo).
+-
+-## Test Results (from main, all passing)
++## Test Results (all passing)
+ - `test_spatial_global_stage.py`: 21/21
+ - `test_spatial_global_api.py`: 4/4
+ - `test_spatial_stage.py` + `test_spatial_inputs_v1.py`: 24 passed, 1 skipped
+ - `test_job_stage_runs_pipeline.py`: 5/5
+ - `test_stage_ladder.py`: 8/8
+-- Total: 62 passed, 1 skipped, 0 failed
++- **Total: 62 passed, 1 skipped, 0 failed**
+ 
+ ## Hardware Verified
+ - GPU: NVIDIA GeForce RTX 4050 Laptop GPU (6.4 GB VRAM)
+@@ -138,187 +50,16 @@ Independent production engineering contributor, spatial-intelligence author, new
+ - Adversarial testing (input/perception/geometry/persistence/product failures)
+ - Camera registration: verify end-to-end with real images (COLMAP not installed; Python SfM backend now uses real matchers)
+ 
++## WorldIR / spatial compiler (Claude, branch claude/reality-engine-coordination-baa1a9)
++Audit result (observed): the geometry contract was already consistent -- `world.geometries` is `dict[str, Geometry]`, entities reference it only through `geometry_ids`, frontend types read `Record<string, Geometry>`; the historical `world.geometries` regression (TASKS GATE-01) was NOT reproduced and still is not. Real defects found by probe and fixed:
++1. `MeshData.to_bytes/from_bytes` dropped `units` and `frame` (a millimetre/camera-frame mesh reloaded as metre/world). Fixed with a trailing block written only for non-default values, so default meshes keep their bytes and hashes.
++2. `WorldIR.compute_bounds` let a NaN/inverted geometry contribute half its corners. Now skipped (validation still reports it). Also removed a duplicated `temporal_history` field declaration.
++3. Validation had no payload checks and no geometric check of ADJACENT/OVERLAPS/INSIDE/PART_OF claims; a door 15 m from its host wall, overlapping rooms, stacked storeys, orphan and duplicate geometry all passed.
++Added: `Geometry.frame` / `Geometry.derived_from` (omitted while empty), `GeometryType.TSDF` / `GAUSSIAN_SPLAT`, `world_ir/representations.py`, `world_ir/geometry_quality.py`, `world_ir/unknown_region.py`, `validate_world_ir(world, artifact_store=None)`, spatial/ownership/derivation checks, `affected_by_geometry_change`, completeness treats unknown regions as gaps. Tests: tests/test_worldir_geometry_contract.py (26, synthetic worlds only).
++Not done / honest limits: AABB-only spatial checks (rotated rooms can over-warn); no measured-room evidence; Phase 2 compiler entity emitters (promote_rooms, perception/architecture/topology) were audited, not rewritten.
++
+ ## Remaining P1
+ - Video/temporal reconstruction
+ - Active capture planning
+ - Reality Studio frontend integration
+-- Gaussian splatting / NeRF integration (P2 per priority order)
+-
+-## Next action (exact)
+-- Resume from `.agent/TASKS.yaml` `P-52W-00` and this file's KiloCode session section.
+-- Next implementation candidates: evaluate/commit `perception/bundle_adjustment.py` (untracked recovered work; evaluation done — decision deferred to Option A/B/C with tests); extend pose graph to integrate bundle adjustment refinement (S5-25 next); continue evidence fusion confidence calibration (S5-26 next: "Make confidence a measured quantity or drop it").
+-- Two comparisons complete this session: BA consolidation (§4.3 of report) — untracked file is superior algorithm but untested; ops stash (§4.1 of report) — CONFLICTING, not applied, do not drop.
+-- Commit only when appropriate; never rewrite history; keep PRs focused; do not merge without authorization.
+-- Coordinate with Cline/OpenCode on shared contracts before changing them (no agent channel; manual).
+-
+-## Programme governance
+-### Quarter 1 generalized evidence normalization + task-specific fusion (mandate §2, Weeks 1–12)
+-1. Created `engine/multiengine/evidence_fusion.py` — task-specific fusion layer that:
+-   - Normalizes `EngineObservation` records per task type (depth_value, position, dimensions, bbox)
+-   - Fuses with reliability/uncertainty/consistency weighting (never blind averaging)
+-   - Uses existing `fuse_quantity` engine for scalar quantities with conflict detection
+-   - Component-wise inverse-variance fusion for vectors (position/dimensions) with per-axis conflict detection
+-   - Consistency-weighted bbox fusion with label disagreements preserved as `FusionConflict` records
+-   - Incompatible frames/units/sources recorded as conflicts, never averaged
+-   - Fused results written back to EvidenceMatrix linked to contributors via `derived_from`
+-   - Uses lightweight stub `Unit`/`Provenance` classes to avoid heavy import chain
+-2. Created `tests/test_evidence_normalization_fusion.py` — 19-test focused suite covering:
+-   - Scalar fusion (single passthrough, two consistent, conflicting, empty raises)
+-   - Position fusion (single passthrough, two in same frame, different frames filtered)
+-   - Dimensions fusion (single passthrough, two fuse)
+-   - Bbox fusion (single passthrough, two same label, different labels preserve conflict, different sources incompatible)
+-   - write_fused_back (written observation linked to contributors, predicted dict carries fused value)
+-   - normalize_and_fuse (returns one per quantity, grouped by label)
+-   - Cross-check with existing fuse_quantity (same results for scalar quantities)
+-3. Advanced `docs/status.yaml` S5-23: added task-specific fusion evidence, added test to the tests list, updated `updated` to 2026-11-26.
+-
+-Verification: manual test of core fusion paths (single passthrough, two consistent, write_fused_back with link verification) PASS.
+-
+-## Programme governance
+-- Governing task: `.agent/TASKS.yaml` entry `P-52W-00` (the 52-week master programme as the authoritative queue).
+-- Status source of truth: `docs/status.yaml` → `docs/STATUS.md` (rendered by `scripts/render_status.py`). The programme advances status items only with evidence, in the same change that produces it.
+-- This file is updated at every meaningful milestone; the next session resumes from "Next action" above.
+-## 1M backend wave-1 (2026-11-26)
+-- Branch re1m/feature-flags PR#402; re1m/event-persistence PR#403; re1m/api-keys PR#404; re1m/delivery-ledger-1m PR#405.
+-- Verified: feature_flags 12; event_store 10 + event regression 107/1; api_keys 9. Not merged. 1M LOC target NOT met; no filler.
+-
+-## KiloCode session — RCPAS mission (2026-11-26)
+-### Mission: Real-Capture Product Acceptance System (P0)
+-### Completed
+-1. PR #406 MERGED (https://github.com/Shresthbhati/reality-engine/pull/406): golden e2e acceptance test + persistence integrity benchmark on `kilo/rcpas-golden-acceptance`.
+-2. Extended PR #406 with the RCPAS acceptance suite (4 files, 839 insertions), pushed to `kilo/rcpas-golden-acceptance`:
+-   - `tests/integration/acceptance_helpers.py` — shared WorldIR fixtures (simple rooms, metric rooms with footprints/walls, modified-world diff fixture).
+-   - `tests/integration/test_export_acceptance.py` (11 tests, Tier 1): glTF, DXF, IFC, PDF export acceptance — non-empty artifacts, structural validity (glTF JSON, DXF HEADER/ENDSEC, IFC STEP header, PDF %PDF), unsupported format rejected honestly.
+-   - `tests/integration/test_acceptance_failure_injection.py` (11 tests, Tier 1): invalid WorldIR, degenerate geometry, persisted hash mismatch, duplicate version rejection, version lineage, concurrent save safety, WorldDiff add/remove/modify accuracy, self-diff empty.
+-   - `tests/integration/test_real_photo_acceptance.py` (Tier 2): real_room_capture (21 iPhone photos) through real COLMAP pipeline; honestly reports COLMAP initialisation failure on this dataset (blocked/skipped, never a false pass).
+-   - `tests/integration/test_golden_e2e_workflow.py` (5 tests, Tier 1): already merged in PR#406 base.
+-### Verification (actual runs, reproduced)
+-- test_export_acceptance.py: 11 passed
+-- test_acceptance_failure_injection.py: 11 passed
+-- test_golden_e2e_workflow.py: 5 passed
+-- test_real_photo_acceptance.py (smoke): 1 skipped — COLMAP cannot initialise on committed real_room_capture set (genuine reconstruction failure mode, honestly reported)
+-- persistence_integrity_bench.py: all_passed True (save->verify->load hash integrity, version-chain lineage, concurrent safety)
+-- Combined acceptance suite: 27 passed, 1 skipped
+-### Handoffs required
+-- Claude (canonical geometry / bundle adjustment): `perception/bundle_adjustment.py` (untracked, rigorous sparse-LM BA) vs `reconstruction/sfm/core_pipeline.py::BundleAdjustmentOptimizer` (weaker point refiner). BA consolidation decision (Option A/B/C) is Claude's; handoff at docs/audits/BUNDLE_ADJUSTMENT_CLAUDE_HANDOFF.md. Do NOT create a second canonical geometry pipeline unilaterally.
+-- OpenCode (platform/reliability): ops stash `stash@{6}` heartbeat reclamation piece; handoff at docs/audits/STASH6_OPENCODE_HANDOFF.md. Do NOT apply stash@{6}.
+-- Cline (API/product): coordinate before changing shared contracts in apps/api/jobs.py or the stage registry.
+-
+-## KiloCode session — RCPAS Phase 2 (2026-11-26)
+-### Mission: Real-World Accuracy & Product Completion
+-### Repository audit findings
+-- `dataset/real_room_capture` — NO images (synthetic fixture placeholder; ground_truth_identities.json says `is_physically_surveyed: false`, milestone BLOCKED). The previous KiloCode real-photo test correctly skipped here.
+-- `dataset/room_capture/images` — 37 real iPhone photos (1280x960), manifest.json with known intrinsics (fx=1160,fy=1160,cx=640,cy=480), operator-measured camera positions (metric scale reference), measured baselines between adjacent cameras. SUITABLE for real-photo reconstruction validation.
+-- `dataset/south_building/images` — 41 real photos (1024x768), MANIFEST.json from COLMAP example set derivative, COLMAP sparse text model ground truth available. ALSO suitable.
+-### Real-photo reconstruction — WORKS on room_capture (verified)
+-- Ran `vertical_slice` with REAL COLMAP backend on room_capture images (28 images, ground-truth poses + measured baselines).
+-- Result: registration_status=partial, 25/28 cameras registered, 1221 points, world valid (0 issues).
+-- POSE ERROR vs ground truth (similarity-aligned, Kabsch): mean 0.0037m (3.7mm), max 0.0174m (17.4mm), min 0.0002m (0.2mm). Genuine sub-cm accuracy.
+-- WorldStore persistence: save_version -> verify_version (0 errors) -> load_version (entities match). Round-trip verified.
+-- scale_state = "relative": measured baselines failed the 5% rigidity gate (pose noise makes pairwise separations inconsistent). HONEST — system refuses to claim metric scale from inconsistent geometry, per non-negotiable rules. NOT a bug.
+-- Script: `scripts/real_photo_reconstruction_validate.py` (reproducible).
+-### RCPAS Phase 2 workstreams
+-- WS1 Real-photo reconstruction: SOLVED on room_capture (scripts/real_photo_reconstruction_validate.py — 25/28 cameras registered, pose error mean 3.7mm/max 17.4mm after similarity alignment, WorldStore round-trip verified).
+-- WS2 Real accuracy benchmark: SOLVED (scripts/real_photo_accuracy_benchmark.py — pose error, scale state, completeness, runtime, peak memory; JSON + markdown reports).
+-- WS3 Entity completeness: ontology exists at config/ontology.yaml (architecture, electrical, furniture, decor, fixtures, building/room/storey hierarchies with small-object flags); coverage matrix in docs/engineering/ENTITY_COVERAGE_MATRIX.md.
+-- WS4 WorldIR consistency: SOLVED — validate_world_ir is integrated into compile_reconstruction_to_world (raises WorldValidationGateError on invalid worlds); real-photo validation reports world valid: True, issues: 0; geometric/provenance/topology checks all pass on real reconstructions.
+-- WS5 Second-capture workflow: SOLVED (scripts/real_photo_second_capture.py — V1->V2 from room_capture split, WorldDiff adds struct-plane-000, both versions independently loadable, lineage preserved).
+-- WS6 Confidence audit: SOLVED — docs/audits/CONFIDENCE_AUDIT.md (perception/multi_engine_stage.py reports failed/timeout/skipped/cancelled engines with status+reason, never substitutes; perception/detection_adapter.py leaves calibrated_probability=None and is_calibrated=False — honest, no invented confidence; detection_adapter.py grounded via ontology_grounding.ground_label with honest resolved=False fallback).
+-- WS7 Product acceptance: acceptance suite in tests/integration/ (test_export_acceptance.py 11 passed, test_acceptance_failure_injection.py 11 passed, test_golden_e2e_workflow.py 5 passed, test_real_photo_acceptance.py 1 skipped honestly).
+-
+-
+-## 2026-12-11: PR recovery + P0 regression repair (OpenCode)
+-
+-- Baseline: origin/main a70c1490. 34 open PRs (#439-#472), all preservation snapshots.
+-- Baseline focused suite: 72 passed, 1 deselected.
+-- Closed 15 D-category PRs (#439/#441/#446/#447/#449/#450/#455/#456/#457/#458/#459/#460/#461/#463/#464) with documented reasons (pure duplicates / generated artifacts / catastrophic 268K-line deletion).
+-- P0 #467 (pipeline cache): repaired on branch; 10 new cache-integrity tests pass, 41 combined pass. Comment added.
+-- P0 #471 (tenant isolation): repaired in PR branch (0 -> 4 guards); 137 room-geometry + 4 adversarial tests pass. Comment added.
+-- P0 regressions from MERGED preservation PRs found in main: (1) tests/_capabilities.py missing -> suite cannot collect; (2) models.py dropped 11 classes incl JobLog -> API import broken; (3) routes_worlds.py dropped all tenant isolation -> foreign tenants get 200; (4) duplicate migration 0006. All fixed on opencode/restore-p0-regressions -> PR #479.
+-- Verification: 41 passed/1 skipped (tenant+CI); 80 passed (reliability+tile+lifecycle+selection+status+cache).
+-- Next: await review of PR #479; repair remaining open PRs #443/#444/#445/#448/#451/#452/#453/#462; write final report docs/engineering/open_pr_recovery_final.md.
+-
+-## Session 2026-12-21 - OpenCode: CI repair, refused-stage state, hub acquisition (all merged)
+-
+-Three PRs merged into main on 2026-12-21:
+-- #579 (b4fcddc9): moved the shared COLMAP locator from reconstruction/backend/locate.py to
+-  engine/core/tool_locate.py (dependency-neutral infrastructure: engine.core and perception no longer import
+-  reconstruction), removed the four dead `import shutil` left by #578 (the four Ruff per-file budget
+-  regressions), regenerated the test registry. All previously failing CI checks on main pass.
+-- #580 (d79321b5): a refused optional fine stage now publishes its honest skipped outcome
+-  (on_refused -> depth/perception/mesh/detail/dense). Root cause of the adoption journey's
+-  `KeyError: 'depth'` and the silent fallback to the single-image bootstrap. Red-first tests:
+-  tests/test_stage_admission.py 26 passed; ladder/runner/contract 40 passed.
+-- #581 (131f06a0): perception/model_acquisition.py -- cache-first torch.hub acquisition, MiDaS pinned to
+-  commit 454597711a62eabcbf7d1e89f3fb9f569051ac9b, bounded retries, rate-limit 403 not retried and named
+-  with GITHUB_TOKEN/cache remediation, registry-declared sha256 enforced when present. midAS_backend wired;
+-  adoption workflow pre-download uses it; 14 tests.
+-
+-Follow-up merged as a registry refresh: #581's registry snapshot was generated before #579 landed, so the
+-squash merge restored #579's stale entry for tests/test_real_model_availability.py; regenerated on main
+-(the file now imports engine.core and perception -> deterministic tie -> perception).
+-
+-Known findings not fixed this session:
+-- DISK detector weights (kornia.feature.DISK.from_pretrained('depth')) fail under torch>=2.6
+-  weights_only=True; kornia warns and continues. Local torch 2.14 loads the cached checkpoint, so it could
+-  not be reproduced here (CI-only environment difference).
+-- Adoption journey E2E still depends on reconstruction quality (COLMAP registration count) after the
+-  KeyError fix.
+-
+-Next action: confirm main CI is green after the registry refresh, and read the adoption journey run on
+-the #581 merge commit.
+-
+-### Adoption journey after the optional-stage fix (#584), dispatched E2E run 50789829163
+-- Both sessions now reach LEVEL 2 (sparse photogrammetric reconstruction) and the reconstruct job
+-  grades PARTIAL with an adopted, verified version (no more 409 "no persisted reconstruction").
+-- The adoption proposal is measured (ICP accepted: overlap 0.69, rmse 0.044, 85.8% solver inliers)
+-  and then REFUSED fail-closed: "incompatible gauges -- the registration measured a Sim(3) scale
+-  of 1.2778 (tolerance 0.02)". The two independent COLMAP runs are each in their own arbitrary
+-  gauge; a rigid adoption would mis-scale by ~28%.
+-- Classification: the remaining blocker is the per-run reconstruction gauge / adoption scale
+-  policy (geometry + adoption owners), NOT infrastructure. The refusal is honest and safe.
+-- Evidence: run 50789829163 artifact adoption-journey-evidence (summary.json), registration
+-  record c285ff3b7b06f8b8923e6204f847d16dde1d94657d1e069c8f24ab4e684ea59b.
+-
+-## Session 2026-12-22 - OpenCode: Mandate 6 (reliability, persistence, lifecycle, security)
+-
+-Repository state verified at session start: main be468fe5; #579/#580/#581/#583/#585 MERGED;
+-#584 (optional-stage abort) still OPEN and reconciled with main (merge e8a8cabc); model
+-acquisition and cooperative cancellation are on main. #586 carries this session's fixes.
+-
+-Delivered in #586 (each red-first):
+-- Exporters (gltf/ifc/pdf/zip, single/profile/package/compare) ran CPU-bound on the API event
+-  loop and froze every other request: now run_in_threadpool. Thread-spy test was red before.
+-- Adoption journey asserted the pre-#507 RIGID re-framing; it now uses the proposal's recorded
+-  applied_similarity. Pinned exactly (1e-9) in test_adoption_sim3_scale.
+-- adoption_id from the URL was joined into a path unvalidated (Windows backslash traversal on
+-  read AND commit-write): allowlist single path component, 404 before any FS access. Red before.
+-
+-Audit evidence (current main, this machine):
+-- Job lifecycle: 47 reliability tests passed (reconstruction_reliability, job_failure_injection,
+-  job_lifecycle_fault_injection); 68 persistence/lifecycle tests passed (worldstore atomicity and
+-  concurrency, commit validation, lease recovery, durable queue, cancellation e2e) with 1 local
+-  teardown error under load that passes alone.
+-- Cancellation/subprocess ownership: benchmark shows 0 leaked children, 0 leaked threads;
+-  graceful stop 41.5 ms, forced 975.6 ms, cooperative stage release 0.1 ms.
+-- Golden persistence journey (F): tests/test_golden_loop.py passed (V1 -> restart -> reload ->
+-  correction -> V2 -> diff -> export); backup/restore/restart lifecycle + pipeline matrix 16 passed;
+-  golden e2e workflow + golden world flow 6 passed. tests/integration/test_release_gate.py could
+-  not complete locally: DINOv2 weights are not cached (appearance embedding degrades -> job
+-  partial) and one guidance-kind assertion fails; nightly CI is the authority for that file.
+-- Security boundary (E): bearer tokens + HMAC scoped tokens (REALITY_SIGNING_KEY required in
+-  production), RBAC viewer<editor<admin<system_admin, tenant/project isolation, world share tokens
+-  (revocable, survive restart), API keys; token-bucket rate limiting per PROCESS and per peer host
+-  (100 rps / 150 burst defaults, env-tunable, 10k bucket cap). NOT present: distributed rate
+-  limiting, per-user quota, SSO in-app.
+-- Validation (D): commit allowlist rejects unknown mutation fields (no generic setattr); artifact
+-  digests are sha256-validated before path joins; upload size/count/JSON limits enforced; NaN/Inf
+-  rejected at commit, measurements, procedural and option boundaries; no shell=True / os.system /
+-  string subprocess commands in production code; torch.load is weights_only=True everywhere.
+-
+-Adoption journey chain (not infrastructure, reported not fixed):
+-- #584 removes the post-adoption FAILED abort (409 "no persisted reconstruction").
+-- After #584 + the journey Sim(3) fix: levels 2/2, proposal measured, commit succeeds, restart
+-  succeeds; the post-restart assertion fails because the change set is 2x CONFLICTING (aligned
+-  candidate entities sit 5-15 cm from base entities), so the default commit keeps the base and
+-  adopts nothing. Change-set classification is the adoption/geometry workstream's.
++- Gaussian splatting / NeRF integration (P2 per priority order)
+\ No newline at end of file
+diff --git a/docs/STATUS.md b/docs/STATUS.md
+index 7af943f3..e8607f2d 100644
+--- a/docs/STATUS.md
++++ b/docs/STATUS.md
+@@ -2,13 +2,13 @@
+ 
+ Generated from `docs/status.yaml` by `scripts/render_status.py`. Do not edit by hand.
+ 
+-Baseline: 595c7e52
++Baseline: 156f3e36
+ 
+ | ID | Capability | Status | Gate | Evidence | Tests | Updated | Next |
+ |---|---|---|---|---|---|---|---|
+ | S5-01 | Photo → World through the API | PARTIAL | G1 | call graph 1.1; tests/test_golden_path_api_to_glb.py in CI | tests/test_golden_path_api_to_glb.py | 2026-11-10 | P101–P108 |
+-| S5-02 | Stage contract / observability | PARTIAL | G1 | engine/pipeline/stages/{base,runner,rollback}.py + engine/core/cancel.py: required-output enforcement, idempotent-only retries, per-attempt cancel token (deadline, operator abort, worker shutdown) bound to the stage thread; StageAbandoned is a BaseException so no except-Exception fallback starts more work; checkpoints in per-view/per-map loops and between dense sub-steps; abandoned stages roll back in-place points/objects and publish scale+frame+pose atomically; run_owned stops the stage's own COLMAP child (graceful, then force after RE_PROC_GRACE_S). benchmarks/cancellation_latency.py. NOT interruptible: a model/library call already running (depth/segmentation/detector inference, in-process COLMAP python calls) runs to completion and its result is discarded | tests/test_stage_contract.py, tests/test_stage_cancellation.py, tests/test_cancellation_e2e.py, tests/test_stage_runner.py, tests/test_job_failure_injection.py | 2026-12-18 | wire runner abort/abandon into apps/api/jobs.py (owned by the jobs worker): pass abort=, guard aw(); per-iteration checkpoints inside perception/ and reconstruction/ model loops; one real-COLMAP cancel test |
+-| S5-03 | Resumable jobs | PARTIAL | G1 | leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state) | tests/test_stage_resume.py, tests/test_stage_contract.py, tests/test_job_failure_injection.py | 2026-12-25 | serialize coarse-segment state so they can resume; make ctx.params hashing stable (default=str on objects) |
++| S5-02 | Stage contract / observability | MISSING | G1 |  |  | 2026-11-10 | P101–P105 (finding F2) |
++| S5-03 | Resumable jobs | FOUNDATION | G1 | leases + heartbeat, no checkpoints (F3) |  | 2026-11-10 | P104, P109 |
+ | S5-04 | Honest job states | CONTRACT-VERIFIED | G0 | jobs.py:79–91; reconstruction_state.py |  | 2026-11-10 | T007 (unknown state in UI) |
+ | S5-05 | Universal pipeline | UNWIRED | G1 | F1 |  | 2026-11-10 | P112–P113 |
+ | S5-06 | Accuracy gate | IMPL-UNVERIFIED | G2 | E201–E206 done against SYNTHETIC worlds only: optimal matching, missing/extra, per-class P/R/F1, every-room evaluation, explicit CLI source, uncalibrated uncertainty. No real-room evidence. | tests/test_measured_room_accuracy_report.py, tests/test_accuracy_report_adversarial.py, tests/test_world_accuracy_report.py | 2026-11-14 | E208/E210 [H] real rooms; then E206 numeric uncertainty. Not trustworthy until a real room has been scored. |
+@@ -18,7 +18,7 @@ Baseline: 595c7e52
+ | S5-10 | VIO / IMU | FOUNDATION | G3 | evidence/sensors.py parsers, no consumer |  | 2026-11-10 | C601–C606 |
+ | S5-11 | Provenance classes | CONTRACT-VERIFIED | G3 | F10 |  | 2026-11-10 | W401 |
+ | S5-12 | Not-observed vs removed | MISSING | G3 |  |  | 2026-11-10 | W402–W405 (F10, F11) |
+-| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING. | tests/test_world_adoption_api.py, tests/test_adoption_sim3_scale.py, tests/test_world_ir_similarity.py | 2026-12-21 | W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py |
++| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI | tests/test_world_adoption_api.py | 2026-11-10 | W406–W410 |
+ | S5-14 | Typed edit commands + undo | IMPL-UNVERIFIED | G3 | engine/commands/; WorldEditCommand model |  | 2026-11-10 | U509 |
+ | S5-15 | CAD/BIM export | IMPL-UNVERIFIED | G2 | exporters/; IfcOpenShell + ezdxf extras |  | 2026-11-10 | E211–E212 [H] |
+ | S5-16 | Specialist tools (MEP, clash, takeoff, life-safety, thermal) | IMPL-UNVERIFIED | G0 | F8, F9; not in CI |  | 2026-11-10 | T003–T006, U512 |
+@@ -28,7 +28,8 @@ Baseline: 595c7e52
+ | S5-20 | Distributed presence | FOUNDATION | G4 | F14 |  | 2026-11-10 | S711 (document limit; build when multi-worker) |
+ | S5-21 | One status source | PARTIAL | G0 | F15; docs/status.yaml and docs/STATUS.md added by T010 | tests/test_status_ledger.py | 2026-11-10 | T011 (banner superseded docs). Master plan status word was DOCUMENTATION-DEBT. |
+ | S5-22 | RERES: bounded evidence-driven refinement (platform side) | PARTIAL | G3 | POST /api/worlds/{id}/refine runs the B16 priority loop under a hard iteration/time budget, commits a new version only if the world changed, tenant-scoped; engines plug in via engine/quality/refinement_engines.py. The loop no longer fabricates results: kinds with no engine are reported unavailable. Verified SYNTHETIC only. No specialist engine (detector re-run, SAM) is registered, so redetect_crop and segment are unavailable; GPU-aware scheduling, cost-calibrated priors and human review are not built. | tests/test_refine_world_api.py, tests/test_refinement_loop_b16.py | 2026-11-18 | Register real engines (Gemini-owned: detector re-run, SAM 2); calibrate priors on measured outcomes; GPU memory awareness via ModelPool. |
+-| S5-23 | Unified multi-engine orchestration and evidence fusion into the canonical World | IMPL-UNVERIFIED | G1 | perception/engine_orchestrator.py dispatches every registered engine through one contract: availability probes decide what runs (an unavailable engine is recorded with its own reason and never executed), VRAM is only gated when CUDA exists, dependencies are Kahn-ordered and a dependent whose dependency did not succeed is skipped with dependency_unmet, per-engine timeout/cancellation/transient-retry, and output validation (invalid_output, never success). perception/engine_matrix_bridge.py imports real engine observations into the run's Evidence Matrix (EngineObservation + EvidenceContext + RunRecord, content-keyed idempotent, no calibration claimed) and apps/api/evidence_world_stage.py runs the pass BEFORE persist_world, records multi_engine_evidence.json and puts the lineage into world.metadata so a reloaded world keeps it. EXECUTED ON REAL PHOTOGRAPHS 2026-11-25 (datasets/south_building, 32 real images, RTX 4050 6 GB): all five registered engines succeeded -- grounding_dino 18.0s/1816MB/474 obs, sam2 10.4s/1567MB/474 obs, lightglue_aliked 7.4s/1368MB/31 pairs, sift 4.6s/8MB/31 pairs, depth_anything 3.5s/313MB/32 -- 1042 observations imported, 5 run records, and a 1024-entity world persisted whose multi_engine_evidence metadata matched the lineage file in a FRESH process. A timed-out engine is now drained (or its GPU quarantined) before the next engine starts, so two engines never share the 6 GB device. TASK-SPECIFIC FUSION ADDED 2026-11-26: engine/multiengine/evidence_fusion.py normalizes EngineObservation records per task type (depth_value, position, dimensions, bbox) and fuses them with reliability/uncertainty/consistency weighting -- never blind averaging -- using the existing fuse_quantity engine for scalar quantities and component-wise inverse-variance for vectors; label disagreements in bbox fusion are preserved as FusionConflict records; incompatible frames/units/sources are recorded as conflicts rather than averaged. Fused results are written back to the EvidenceMatrix linked to their contributors via derived_from. Tests: tests/test_evidence_normalization_fusion.py (19 tests, core fusion paths verified). Still IMPL-UNVERIFIED: no ground truth scores any engine output, and no accuracy claim is made. EXECUTION PLAN ADDED 2026-12-16: MultiEngineOrchestrator.plan_wave records a pre-flight PC-aware plan per wave -- device, VRAM budget and its source, and per engine run/deferred_vram/skip_dependency_unmet/unavailable with reasons; it states the concurrency invariant (engines run one at a time, so the peak is the largest single engine, never the sum) and is attached to MultiEngineReport, the multi-engine job facts and the real-capture report. Measured on datasets/south_building: the 32-image production run had 7/7 engines succeed at a measured 2046.5 MB VRAM peak (stage wall 275 s) with the world persisted and reloaded; a 3-image run's plan on the RTX 4050 (6 GB) chose all 7 engines at a 4522 MB budget (declared peak estimate 4000 MB vs 1848 MB measured); the same 3-image run with CUDA hidden (CPU-only) ran all 7 engines in 228 s with vram_budget_mb null (VRAM not gated). Still IMPL-UNVERIFIED: no ground truth scores any engine output, so no accuracy claim is made. SHARED EXECUTION POLICY COMPLETED 2026-12-16: EngineSpec gained an unload hook (called after a call returns, never under a live abandoned call, outcome in provenance) and alternative_group (a duplicate alternative is held and runs only if its primary did not succeed, or when the caller allows it for a measured reason); plan_wave reports per-engine preflight eligibility from engine.hardware.preflight (no second registry) with require_eligible as an explicit off-by-default release gate; cancellation is threaded into the production multi-engine pass and honoured before deferred retries and alternatives. Verified through the real photo-to-World path: on GPU with injected engines, missing weights were unavailable with their reason, a 99,999 MB engine was planned deferred_vram and then honestly cancelled, the unload hook recorded unloaded, and engines after the cancel trigger were cancelled (world v-7a9e3b6deb52164b persisted and reloaded); CPU-only (CUDA hidden) the same run recorded vram_budget null, the huge engine ran (VRAM is not gated without CUDA), 410 s wall, world v-200043a7c6b21b02 persisted and reloaded; the 32-image capture stayed at a measured 2046.5 MB VRAM peak with 7/7 engines. No ground truth: no accuracy claim. | tests/test_unified_engine_orchestration.py, tests/test_engine_matrix_bridge.py, tests/test_two_view_geometry.py, tests/test_evidence_normalization_fusion.py | 2026-12-16 | Score the engines on labelled data (blocked: no measured rooms, see RELEASE.md); the pair-graph pose work is S5-25 (rotation-only pose graph, reference-scored), and bundle adjustment over 3D points is still missing. |
++| S5-23 | Unified multi-engine orchestration and evidence fusion into the canonical World | IMPL-UNVERIFIED | G1 | perception/engine_orchestrator.py dispatches every registered engine through one contract: availability probes decide what runs (an unavailable engine is recorded with its own reason and never executed), VRAM is only gated when CUDA exists, dependencies are Kahn-ordered and a dependent whose dependency did not succeed is skipped with dependency_unmet, per-engine timeout/cancellation/transient-retry, and output validation (invalid_output, never success). perception/engine_matrix_bridge.py imports real engine observations into the run's Evidence Matrix (EngineObservation + EvidenceContext + RunRecord, content-keyed idempotent, no calibration claimed) and apps/api/evidence_world_stage.py runs the pass BEFORE persist_world, records multi_engine_evidence.json and puts the lineage into world.metadata so a reloaded world keeps it. EXECUTED ON REAL PHOTOGRAPHS 2026-11-25 (datasets/south_building, 32 real images, RTX 4050 6 GB): all five registered engines succeeded -- grounding_dino 18.0s/1816MB/474 obs, sam2 10.4s/1567MB/474 obs, lightglue_aliked 7.4s/1368MB/31 pairs, sift 4.6s/8MB/31 pairs, depth_anything 3.5s/313MB/32 -- 1042 observations imported, 5 run records, and a 1024-entity world persisted whose multi_engine_evidence metadata matched the lineage file in a FRESH process. A timed-out engine is now drained (or its GPU quarantined) before the next engine starts, so two engines never share the 6 GB device. Still IMPL-UNVERIFIED: no ground truth scores any engine output, and no accuracy claim is made. | tests/test_unified_engine_orchestration.py, tests/test_engine_matrix_bridge.py, tests/test_two_view_geometry.py | 2026-11-25 | Score the engines on labelled data (blocked: no measured rooms, see RELEASE.md); the pair-graph pose work is S5-25 (rotation-only pose graph, reference-scored), and bundle adjustment over 3D points is still missing. |
+ | S5-24 | Real-image two-view geometry and multi-view camera registration report | IMPL-UNVERIFIED | G1 | scripts/run_multi_engine_real_capture.py runs the matching engines on a real capture with camera intrinsics and reports measured keypoint/matches/inlier/Sampson/relative-pose statistics per pair, a camera connectivity graph, triangle cycle consistency and reference co-visibility coverage; it refuses a dataset whose own manifest says synthetic. Measured 2026-11-25 on datasets/south_building (32 real images, 61 sequential+skip2 pairs): lightglue_aliked 61/61 pairs verified (median 385 inliers, 0.572 inlier ratio, 0.128 px Sampson), sift 58/61 (median 17 inliers, 0.443, 0.038 px), one connected camera component, no isolated cameras. Independent COLMAP run: 22/32 cameras registered, rotation error vs the shipped reference model median 0.209 deg (max 0.504) after gauge alignment, sparse model classified partial. CORRECTED 2026-11-26: the earlier '27 of 28 cycles disagree' figure was a verification defect, not degeneracy -- the cycle residual composed the rotations in the wrong order and the pair intrinsics were the reference model's 3072x2304 calibration applied to 1024x768 images (principal point outside the image). With the closure angle(R_bc R_ab R_ac^T) and per-image rescaled intrinsics plus the SIMPLE_RADIAL k1 term, pair rotations agree with the reference model to a median 0.80 deg (48/59 within 2 deg, 6 genuinely wrong pairs beyond 30 deg) and the cycle residual is median 1.26 deg with 7/28 over 5 deg. NOT claimed: metric scale (no anchor), registration accuracy as survey accuracy, or a pose graph (S5-25). | tests/test_two_view_geometry.py | 2026-11-25 | Extend the pair strategy beyond two strides to raise reference-pair coverage (41.5% measured); the pose graph is S5-25. |
+-| S5-25 | Reference-scored pairwise rotations and rotation-only pose graph | IMPL-UNVERIFIED | G1 | perception/camera_pose_graph.py parses the reference COLMAP text model, scores every measured pair rotation against it (gauge-free: a relative rotation does not depend on the world frame), and solves a pose graph over the verified pairs: maximum-weight spanning forest (Kruskal by inliers), IRLS rotation averaging on SO(3) with Huber weights and one pinned root per component, edges over 5 deg rejected with their reason and the fit redone on the accepted edges, bridge edges reported because a part hinged on a single edge is unobservable. Measured 2026-11-26 on datasets/south_building (32 real images, 59 verified pairs): pair rotation error vs reference median 0.80 deg (mean 10.53, p95 90.03), 48/59 within 2 deg, 6 beyond 30 deg; pose graph 52/59 edges accepted, residual median 0.27 deg, 1 component, 4 bridges, 30 rotation-observable cameras and 2 named unobservable (P1180308, P1180332, every incident edge a bridge); per-camera rotation error 1.77-8.81 deg (median 6.4) for the 22-camera first sequence and 167-169 deg for the 10-camera second sequence, whose only link to the first is a single bridge pair (0225-0308, 52 inliers) that the reference model says is 176 deg wrong -- unobservable, not an accuracy result. Camera centres are WITHHELD: the non-negative translation solve reports status ambiguous (one baseline pinned at zero), so reference_comparison.centre_error_model_units is unavailable and no centre accuracy is claimed. NOT claimed: camera centres, bundle adjustment over 3D points (COLMAP's is 0.209 deg median), or any registration/mapping accuracy. BUNDLE ADJUSTMENT ADDED 2026-12-14: canonical sparse BA in engine.core.bundle_adjustment (joint pose+point LM on engine.core.sparse_linalg, exact analytic Jacobian incl. Brown-Conrady distortion, fixed gauge camera + scale-anchor prior with exact post-normalisation, cheirality/parallax/disconnected-component refusals with named reasons); the previously tracked perception BA had a wrong rotation Jacobian (missing sign and right-Jacobian) and translation block (R instead of I), both fixed and finite-difference verified; reconstruction BundleAdjustmentOptimizer now delegates to it with its contract preserved (it was a point refiner), and python_backend refines after triangulation (COLMAP untouched). Measured on datasets/south_building via scripts/run_multi_engine_real_capture.py --skip-production (stage 1 + BA stage only; production stage NOT exercised): 19,091 measured tracks, 15,250 triangulated points; pass 1 refused (613 cheirality violations), pass 2 on the filtered 6,000 points optimised at median reprojection 0.105 px / RMSE 0.135 px over 10,300 observations and 22 cameras -- the second sequence's 10 cameras are disconnected once wrong-bridge tracks are filtered and are named unobservable, not placed. Vs the reference model (similarity-aligned, model units): rotation median 4.99 deg (tree initialisation) -> 1.80 deg (BA), centre median 1.135 -> 0.265 model units. The direction-only translation solve now reports ambiguous at extreme baseline spread (measured ratio 2.75e16, baselines to 1e11) instead of 'estimated', and its cheirality-constraints path (previously crashing on a shadowed variable) runs. Still NOT claimed: metric scale, survey accuracy (reference-model agreement only), or production-pipeline registration. PRODUCTION PATH EXERCISED 2026-12-15: python_backend now registers multi-view (stride-1+2 pairs, exact keypoint tracks, spanning-tree init, multi-view triangulation) instead of a sequential chain; the production trace found and fixed the essential estimator's outlier sensitivity (46-92 deg errors -> RANSAC essential), file:// evidence URIs silently failing every SIFT read in the jobs path, trusted metadata intrinsics being ignored, a frozen-dataclass crash when applying BA results, and registration_stats (incl. the BA verdict) being dropped at five result rebuilds -- the BA verdict now persists in world metadata, job stage facts and the version report, verified end-to-end through a real reconstruct job on South Building photos (persisted world reloads with identical BA block; benchmark scripts/benchmark_python_backend_ba.py: 12 images, BA optimised 0.168->0.099 px RMSE, byte-identical on repeat). Still NOT claimed: metric scale or survey accuracy. PAIR SELECTION + BRIDGE CORROBORATION 2026-12-16: harness default pairs widened to strides 1-4 (118 requested, 112 verified, engines sift+lightglue_aliked); pose-graph bridges are now scored for corroboration by other measured cross pairs (_bridge_corroboration in scripts/run_multi_engine_real_capture.py): all 3 bridges contradicted (P1180308-P1180312 by 7 cross pairs, P1180328-P1180332 and P1180332-P1180336 by 6 each), so bridges_corroborated=false stays explicit and the second sequence is NOT claimed verifiably linked by the pose graph; the harness BA stage excludes the 18 measured pairs crossing contradicted cuts from tracks, centre propagation and the translation re-solve (recorded as bridge_cuts_excluded/bridge_excluded_pairs in the run report). Same run (datasets/south_building/runs/multi_engine_20261216T091246, stages 1-3 incl. the production evidence-world stage: world persisted v-79d7d59f667e86b5, validation valid, reload verified in stage 3): harness BA over 17,656 measured tracks (12,105 triangulated) optimised at final median reprojection 0.093 px / RMSE 0.121 px over 14,170 observations; vs the reference model after similarity alignment (reference-model units, consistency only, NOT survey accuracy): rotation median 2.76 deg (tree init) -> 2.89 deg (BA) over the 27 optimised cameras, centre median 1.36 -> 0.31 model units; P1180336, P1180340 and P1180344 are named unobservable and P1180308's cross-sequence pairs are excluded as contradicted, never placed by fiat; BA inclusion of P1180312-P1180328 rests on their own direct measured cross pairs, not on the contradicted bridges. The production python backend now applies the same measured-evidence selection (reconstruction/backend/python_backend.py _select_pairs: cycle-inconsistent edges rejected; bridges linking two already-formed groups require a corroborating measured cross pair, sole/contradicted ones dropped so the far group stays disconnected and BA names it unobservable), verified on mixed first+second-sequence captures through the jobs seam and in fabricated corroboration cases (tests/test_python_backend_ba_integration.py, tests/test_python_backend_multiview.py, tests/test_harness_bundle_adjustment_stage.py). Still IMPL-UNVERIFIED: no ground truth exists, so reference-model agreement only; no metric scale or survey-accuracy claim. | tests/test_camera_pose_graph.py, tests/test_two_view_geometry.py, tests/test_bundle_adjustment.py, tests/test_harness_bundle_adjustment_stage.py, tests/test_python_backend_ba_integration.py, tests/test_python_backend_multiview.py | 2026-12-16 | The pose-graph bridges remain contradicted (second sequence not verifiably linked via P1180308); a verified link needs cross pairs that mutually corroborate, or track-level (reprojection-verified) bridge scoring. COLMAP's 0.209 deg median remains the reference bar. Still IMPL-UNVERIFIED: no ground truth, no accuracy claim. |
++| S5-25 | Reference-scored pairwise rotations and rotation-only pose graph | IMPL-UNVERIFIED | G1 | perception/camera_pose_graph.py parses the reference COLMAP text model, scores every measured pair rotation against it (gauge-free: a relative rotation does not depend on the world frame), and solves a pose graph over the verified pairs: maximum-weight spanning forest (Kruskal by inliers), IRLS rotation averaging on SO(3) with Huber weights and one pinned root per component, edges over 5 deg rejected with their reason and the fit redone on the accepted edges, bridge edges reported because a part hinged on a single edge is unobservable. Measured 2026-11-26 on datasets/south_building (32 real images, 59 verified pairs): pair rotation error vs reference median 0.80 deg (mean 10.53, p95 90.03), 48/59 within 2 deg, 6 beyond 30 deg; pose graph 52/59 edges accepted, residual median 0.27 deg, 1 component, 4 bridges, 30 rotation-observable cameras and 2 named unobservable (P1180308, P1180332, every incident edge a bridge); per-camera rotation error 1.77-8.81 deg (median 6.4) for the 22-camera first sequence and 167-169 deg for the 10-camera second sequence, whose only link to the first is a single bridge pair (0225-0308, 52 inliers) that the reference model says is 176 deg wrong -- unobservable, not an accuracy result. Camera centres are WITHHELD: the non-negative translation solve reports status ambiguous (one baseline pinned at zero), so reference_comparison.centre_error_model_units is unavailable and no centre accuracy is claimed. NOT claimed: camera centres, bundle adjustment over 3D points (COLMAP's is 0.209 deg median), or any registration/mapping accuracy. | tests/test_camera_pose_graph.py, tests/test_two_view_geometry.py | 2026-11-26 | Bundle adjustment over 3D points (the measured 6.4 deg drift is the cost of skipping it); fix the translation solve (baseline at zero, direction residual 0.99 -- add cheirality/3D-point constraints instead of directions only); widen the pair strategy so the second sequence gets a verifiable cycle instead of one wrong bridge. |
++| S5-27 | WorldIR geometry contract: multi-representation, payload quality, geometric relationship validation, unknown regions | IMPL-UNVERIFIED | G1 | Audit 2026-12-11: world.geometries was already a single consistent contract (dict keyed by id, entities reference by geometry_ids, frontend Record<string, Geometry>); the old GATE-01 regression is still not reproduced. Fixed by probe: MeshData dropped units/frame on bytes roundtrip; compute_bounds let invalid geometry contribute; validation accepted a door 15 m from its host wall, overlapping rooms, stacked storeys, orphan/duplicate geometry. Added Geometry.frame/derived_from (omitted when empty), TSDF/GAUSSIAN_SPLAT types, world_ir/representations.py, geometry_quality.py (payload hash/decode/finite/count/bounds, degenerate/duplicate/non-manifold/winding/components/closure), unknown_region.py, validate_world_ir(artifact_store=), affected_by_geometry_change. Executed: tests/test_worldir_geometry_contract.py 26 passed; 166 related test files 1593 passed, 1 failed (tests/test_gltf_exporter.py::test_mesh_geometry_without_resolvable_artifact_falls_back_to_cube, fails identically on the clean baseline), 35 skipped. SYNTHETIC worlds only; spatial checks are AABB-based; no real-room evidence and no accuracy claim. | tests/test_worldir_geometry_contract.py | 2026-12-11 | Real measured rooms (E208/E210); oriented-box room overlap instead of AABB; decide whether the geometry_orphan/duplicate_payload warnings should gate commits; frontend DTO fields frame/derived_from (Cline/Antigravity). |
+ | S5-26 | Day-6 depth backends: honest units, cross-view-consistent relative depth, invalid-pixel masks, recorded skips | IMPL-UNVERIFIED | G1 | docs/audits/DAY6_DEPTH_AUDIT.md. Five depth paths exist (DepthAnythingV2Backend relative, DepthAnythingV2MetricBackend, HeuristicDepthPriorBackend, engine depth_anything adapter, depth_midas_dpt); all three referenced HF checkpoints return 200 and both used ones load. Measured on two real south_building photographs (1024x768): the relative Small model's raw output is inverse depth (0.0-6.44, median 1.74/2.15) and Metric-Indoor-Small is 4.37-19.55 m (median ~10 m) -- metres, but an in-domain estimate with no ground truth here. FIXED 2026-11-26: (1) HeuristicDepthPriorBackend no longer claims metres -- unit='relative', quantity='depth', scale_state='relative', and metricize_relative_depth raises on a depth-like relative map instead of inverting it; (2) DepthAnythingV2Backend passes the raw model values through (a regression test pins 2/4/8 staying 2/4/8) and states quantity='inverse_depth', so views are comparable; (3) DepthMap carries valid_mask with NaN holes and an invalid_pixels count (shape-validated, frozen), populated by both Depth Anything backends and carried through metricization; (4) both Depth Anything backends and the heuristic backend record backend.skipped = [{evidence_id, reason}] instead of swallowing failures, and tests cover missing, undecodable and non-image items. Still open: fixed uncalibrated confidence values, MiDaS's per-image normalisation, and no depth benchmark (no ground-truth depth in the repo). No depth accuracy is claimed. | tests/test_depth_anything_backend.py, tests/test_perception_interfaces.py, tests/test_depth_to_points.py, tests/test_metric_depth_task4_4.py | 2026-11-26 | Make confidence a measured quantity or drop it; decide whether to remove MiDaS's per-image normalisation (it feeds engine/pipeline/single_image.py with an INVERSE_DEPTH_OFFSET tuned for [0,1]); build a scale-and-shift-invariant proxy benchmark from the verified SfM points (SILog/delta on log-depth, no metric truth needed) so this item can leave IMPL-UNVERIFIED. |
+diff --git a/docs/status.yaml b/docs/status.yaml
+index 18fd0f31..f83f0e7b 100644
+--- a/docs/status.yaml
++++ b/docs/status.yaml
+@@ -12,20 +12,20 @@
+   next: "P101–P108"
+ - id: S5-02
+   capability: "Stage contract / observability"
+-  status: PARTIAL
++  status: MISSING
+   gate: G1
+-  evidence: "engine/pipeline/stages/{base,runner,rollback}.py + engine/core/cancel.py: required-output enforcement, idempotent-only retries, per-attempt cancel token (deadline, operator abort, worker shutdown) bound to the stage thread; StageAbandoned is a BaseException so no except-Exception fallback starts more work; checkpoints in per-view/per-map loops and between dense sub-steps; abandoned stages roll back in-place points/objects and publish scale+frame+pose atomically; run_owned stops the stage's own COLMAP child (graceful, then force after RE_PROC_GRACE_S). benchmarks/cancellation_latency.py. NOT interruptible: a model/library call already running (depth/segmentation/detector inference, in-process COLMAP python calls) runs to completion and its result is discarded"
+-  tests: ["tests/test_stage_contract.py", "tests/test_stage_cancellation.py", "tests/test_cancellation_e2e.py", "tests/test_stage_runner.py", "tests/test_job_failure_injection.py"]
+-  updated: "2026-12-18"
+-  next: "wire runner abort/abandon into apps/api/jobs.py (owned by the jobs worker): pass abort=, guard aw(); per-iteration checkpoints inside perception/ and reconstruction/ model loops; one real-COLMAP cancel test"
++  evidence: ""
++  tests: []
++  updated: "2026-11-10"
++  next: "P101–P105 (finding F2)"
+ - id: S5-03
+   capability: "Resumable jobs"
+-  status: PARTIAL
++  status: FOUNDATION
+   gate: G1
+-  evidence: "leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state)"
+-  tests: ["tests/test_stage_resume.py", "tests/test_stage_contract.py", "tests/test_job_failure_injection.py"]
+-  updated: "2026-12-25"
+-  next: "serialize coarse-segment state so they can resume; make ctx.params hashing stable (default=str on objects)"
++  evidence: "leases + heartbeat, no checkpoints (F3)"
++  tests: []
++  updated: "2026-11-10"
++  next: "P104, P109"
+ - id: S5-04
+   capability: "Honest job states"
+   status: CONTRACT-VERIFIED
+@@ -102,10 +102,10 @@
+   capability: "Session → World adoption"
+   status: IMPL-UNVERIFIED
+   gate: G3
+-  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING."
+-  tests: ["tests/test_world_adoption_api.py", "tests/test_adoption_sim3_scale.py", "tests/test_world_ir_similarity.py"]
+-  updated: "2026-12-21"
+-  next: "W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py"
++  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI"
++  tests: ["tests/test_world_adoption_api.py"]
++  updated: "2026-11-10"
++  next: "W406–W410"
+ - id: S5-14
+   capability: "Typed edit commands + undo"
+   status: IMPL-UNVERIFIED
+@@ -182,9 +182,9 @@
+   capability: "Unified multi-engine orchestration and evidence fusion into the canonical World"
+   status: IMPL-UNVERIFIED
+   gate: G1
+-  evidence: "perception/engine_orchestrator.py dispatches every registered engine through one contract: availability probes decide what runs (an unavailable engine is recorded with its own reason and never executed), VRAM is only gated when CUDA exists, dependencies are Kahn-ordered and a dependent whose dependency did not succeed is skipped with dependency_unmet, per-engine timeout/cancellation/transient-retry, and output validation (invalid_output, never success). perception/engine_matrix_bridge.py imports real engine observations into the run's Evidence Matrix (EngineObservation + EvidenceContext + RunRecord, content-keyed idempotent, no calibration claimed) and apps/api/evidence_world_stage.py runs the pass BEFORE persist_world, records multi_engine_evidence.json and puts the lineage into world.metadata so a reloaded world keeps it. EXECUTED ON REAL PHOTOGRAPHS 2026-11-25 (datasets/south_building, 32 real images, RTX 4050 6 GB): all five registered engines succeeded -- grounding_dino 18.0s/1816MB/474 obs, sam2 10.4s/1567MB/474 obs, lightglue_aliked 7.4s/1368MB/31 pairs, sift 4.6s/8MB/31 pairs, depth_anything 3.5s/313MB/32 -- 1042 observations imported, 5 run records, and a 1024-entity world persisted whose multi_engine_evidence metadata matched the lineage file in a FRESH process. A timed-out engine is now drained (or its GPU quarantined) before the next engine starts, so two engines never share the 6 GB device. TASK-SPECIFIC FUSION ADDED 2026-11-26: engine/multiengine/evidence_fusion.py normalizes EngineObservation records per task type (depth_value, position, dimensions, bbox) and fuses them with reliability/uncertainty/consistency weighting -- never blind averaging -- using the existing fuse_quantity engine for scalar quantities and component-wise inverse-variance for vectors; label disagreements in bbox fusion are preserved as FusionConflict records; incompatible frames/units/sources are recorded as conflicts rather than averaged. Fused results are written back to the EvidenceMatrix linked to their contributors via derived_from. Tests: tests/test_evidence_normalization_fusion.py (19 tests, core fusion paths verified). Still IMPL-UNVERIFIED: no ground truth scores any engine output, and no accuracy claim is made. EXECUTION PLAN ADDED 2026-12-16: MultiEngineOrchestrator.plan_wave records a pre-flight PC-aware plan per wave -- device, VRAM budget and its source, and per engine run/deferred_vram/skip_dependency_unmet/unavailable with reasons; it states the concurrency invariant (engines run one at a time, so the peak is the largest single engine, never the sum) and is attached to MultiEngineReport, the multi-engine job facts and the real-capture report. Measured on datasets/south_building: the 32-image production run had 7/7 engines succeed at a measured 2046.5 MB VRAM peak (stage wall 275 s) with the world persisted and reloaded; a 3-image run's plan on the RTX 4050 (6 GB) chose all 7 engines at a 4522 MB budget (declared peak estimate 4000 MB vs 1848 MB measured); the same 3-image run with CUDA hidden (CPU-only) ran all 7 engines in 228 s with vram_budget_mb null (VRAM not gated). Still IMPL-UNVERIFIED: no ground truth scores any engine output, so no accuracy claim is made. SHARED EXECUTION POLICY COMPLETED 2026-12-16: EngineSpec gained an unload hook (called after a call returns, never under a live abandoned call, outcome in provenance) and alternative_group (a duplicate alternative is held and runs only if its primary did not succeed, or when the caller allows it for a measured reason); plan_wave reports per-engine preflight eligibility from engine.hardware.preflight (no second registry) with require_eligible as an explicit off-by-default release gate; cancellation is threaded into the production multi-engine pass and honoured before deferred retries and alternatives. Verified through the real photo-to-World path: on GPU with injected engines, missing weights were unavailable with their reason, a 99,999 MB engine was planned deferred_vram and then honestly cancelled, the unload hook recorded unloaded, and engines after the cancel trigger were cancelled (world v-7a9e3b6deb52164b persisted and reloaded); CPU-only (CUDA hidden) the same run recorded vram_budget null, the huge engine ran (VRAM is not gated without CUDA), 410 s wall, world v-200043a7c6b21b02 persisted and reloaded; the 32-image capture stayed at a measured 2046.5 MB VRAM peak with 7/7 engines. No ground truth: no accuracy claim."
+-  tests: ["tests/test_unified_engine_orchestration.py", "tests/test_engine_matrix_bridge.py", "tests/test_two_view_geometry.py", "tests/test_evidence_normalization_fusion.py"]
+-  updated: "2026-12-16"
++  evidence: "perception/engine_orchestrator.py dispatches every registered engine through one contract: availability probes decide what runs (an unavailable engine is recorded with its own reason and never executed), VRAM is only gated when CUDA exists, dependencies are Kahn-ordered and a dependent whose dependency did not succeed is skipped with dependency_unmet, per-engine timeout/cancellation/transient-retry, and output validation (invalid_output, never success). perception/engine_matrix_bridge.py imports real engine observations into the run's Evidence Matrix (EngineObservation + EvidenceContext + RunRecord, content-keyed idempotent, no calibration claimed) and apps/api/evidence_world_stage.py runs the pass BEFORE persist_world, records multi_engine_evidence.json and puts the lineage into world.metadata so a reloaded world keeps it. EXECUTED ON REAL PHOTOGRAPHS 2026-11-25 (datasets/south_building, 32 real images, RTX 4050 6 GB): all five registered engines succeeded -- grounding_dino 18.0s/1816MB/474 obs, sam2 10.4s/1567MB/474 obs, lightglue_aliked 7.4s/1368MB/31 pairs, sift 4.6s/8MB/31 pairs, depth_anything 3.5s/313MB/32 -- 1042 observations imported, 5 run records, and a 1024-entity world persisted whose multi_engine_evidence metadata matched the lineage file in a FRESH process. A timed-out engine is now drained (or its GPU quarantined) before the next engine starts, so two engines never share the 6 GB device. Still IMPL-UNVERIFIED: no ground truth scores any engine output, and no accuracy claim is made."
++  tests: ["tests/test_unified_engine_orchestration.py", "tests/test_engine_matrix_bridge.py", "tests/test_two_view_geometry.py"]
++  updated: "2026-11-25"
+   next: "Score the engines on labelled data (blocked: no measured rooms, see RELEASE.md); the pair-graph pose work is S5-25 (rotation-only pose graph, reference-scored), and bundle adjustment over 3D points is still missing."
+ 
+ - id: S5-24
+@@ -200,10 +200,19 @@
+   capability: "Reference-scored pairwise rotations and rotation-only pose graph"
+   status: IMPL-UNVERIFIED
+   gate: G1
+-  evidence: "perception/camera_pose_graph.py parses the reference COLMAP text model, scores every measured pair rotation against it (gauge-free: a relative rotation does not depend on the world frame), and solves a pose graph over the verified pairs: maximum-weight spanning forest (Kruskal by inliers), IRLS rotation averaging on SO(3) with Huber weights and one pinned root per component, edges over 5 deg rejected with their reason and the fit redone on the accepted edges, bridge edges reported because a part hinged on a single edge is unobservable. Measured 2026-11-26 on datasets/south_building (32 real images, 59 verified pairs): pair rotation error vs reference median 0.80 deg (mean 10.53, p95 90.03), 48/59 within 2 deg, 6 beyond 30 deg; pose graph 52/59 edges accepted, residual median 0.27 deg, 1 component, 4 bridges, 30 rotation-observable cameras and 2 named unobservable (P1180308, P1180332, every incident edge a bridge); per-camera rotation error 1.77-8.81 deg (median 6.4) for the 22-camera first sequence and 167-169 deg for the 10-camera second sequence, whose only link to the first is a single bridge pair (0225-0308, 52 inliers) that the reference model says is 176 deg wrong -- unobservable, not an accuracy result. Camera centres are WITHHELD: the non-negative translation solve reports status ambiguous (one baseline pinned at zero), so reference_comparison.centre_error_model_units is unavailable and no centre accuracy is claimed. NOT claimed: camera centres, bundle adjustment over 3D points (COLMAP's is 0.209 deg median), or any registration/mapping accuracy. BUNDLE ADJUSTMENT ADDED 2026-12-14: canonical sparse BA in engine.core.bundle_adjustment (joint pose+point LM on engine.core.sparse_linalg, exact analytic Jacobian incl. Brown-Conrady distortion, fixed gauge camera + scale-anchor prior with exact post-normalisation, cheirality/parallax/disconnected-component refusals with named reasons); the previously tracked perception BA had a wrong rotation Jacobian (missing sign and right-Jacobian) and translation block (R instead of I), both fixed and finite-difference verified; reconstruction BundleAdjustmentOptimizer now delegates to it with its contract preserved (it was a point refiner), and python_backend refines after triangulation (COLMAP untouched). Measured on datasets/south_building via scripts/run_multi_engine_real_capture.py --skip-production (stage 1 + BA stage only; production stage NOT exercised): 19,091 measured tracks, 15,250 triangulated points; pass 1 refused (613 cheirality violations), pass 2 on the filtered 6,000 points optimised at median reprojection 0.105 px / RMSE 0.135 px over 10,300 observations and 22 cameras -- the second sequence's 10 cameras are disconnected once wrong-bridge tracks are filtered and are named unobservable, not placed. Vs the reference model (similarity-aligned, model units): rotation median 4.99 deg (tree initialisation) -> 1.80 deg (BA), centre median 1.135 -> 0.265 model units. The direction-only translation solve now reports ambiguous at extreme baseline spread (measured ratio 2.75e16, baselines to 1e11) instead of 'estimated', and its cheirality-constraints path (previously crashing on a shadowed variable) runs. Still NOT claimed: metric scale, survey accuracy (reference-model agreement only), or production-pipeline registration. PRODUCTION PATH EXERCISED 2026-12-15: python_backend now registers multi-view (stride-1+2 pairs, exact keypoint tracks, spanning-tree init, multi-view triangulation) instead of a sequential chain; the production trace found and fixed the essential estimator's outlier sensitivity (46-92 deg errors -> RANSAC essential), file:// evidence URIs silently failing every SIFT read in the jobs path, trusted metadata intrinsics being ignored, a frozen-dataclass crash when applying BA results, and registration_stats (incl. the BA verdict) being dropped at five result rebuilds -- the BA verdict now persists in world metadata, job stage facts and the version report, verified end-to-end through a real reconstruct job on South Building photos (persisted world reloads with identical BA block; benchmark scripts/benchmark_python_backend_ba.py: 12 images, BA optimised 0.168->0.099 px RMSE, byte-identical on repeat). Still NOT claimed: metric scale or survey accuracy. PAIR SELECTION + BRIDGE CORROBORATION 2026-12-16: harness default pairs widened to strides 1-4 (118 requested, 112 verified, engines sift+lightglue_aliked); pose-graph bridges are now scored for corroboration by other measured cross pairs (_bridge_corroboration in scripts/run_multi_engine_real_capture.py): all 3 bridges contradicted (P1180308-P1180312 by 7 cross pairs, P1180328-P1180332 and P1180332-P1180336 by 6 each), so bridges_corroborated=false stays explicit and the second sequence is NOT claimed verifiably linked by the pose graph; the harness BA stage excludes the 18 measured pairs crossing contradicted cuts from tracks, centre propagation and the translation re-solve (recorded as bridge_cuts_excluded/bridge_excluded_pairs in the run report). Same run (datasets/south_building/runs/multi_engine_20261216T091246, stages 1-3 incl. the production evidence-world stage: world persisted v-79d7d59f667e86b5, validation valid, reload verified in stage 3): harness BA over 17,656 measured tracks (12,105 triangulated) optimised at final median reprojection 0.093 px / RMSE 0.121 px over 14,170 observations; vs the reference model after similarity alignment (reference-model units, consistency only, NOT survey accuracy): rotation median 2.76 deg (tree init) -> 2.89 deg (BA) over the 27 optimised cameras, centre median 1.36 -> 0.31 model units; P1180336, P1180340 and P1180344 are named unobservable and P1180308's cross-sequence pairs are excluded as contradicted, never placed by fiat; BA inclusion of P1180312-P1180328 rests on their own direct measured cross pairs, not on the contradicted bridges. The production python backend now applies the same measured-evidence selection (reconstruction/backend/python_backend.py _select_pairs: cycle-inconsistent edges rejected; bridges linking two already-formed groups require a corroborating measured cross pair, sole/contradicted ones dropped so the far group stays disconnected and BA names it unobservable), verified on mixed first+second-sequence captures through the jobs seam and in fabricated corroboration cases (tests/test_python_backend_ba_integration.py, tests/test_python_backend_multiview.py, tests/test_harness_bundle_adjustment_stage.py). Still IMPL-UNVERIFIED: no ground truth exists, so reference-model agreement only; no metric scale or survey-accuracy claim."
+-  tests: ["tests/test_camera_pose_graph.py", "tests/test_two_view_geometry.py", "tests/test_bundle_adjustment.py", "tests/test_harness_bundle_adjustment_stage.py", "tests/test_python_backend_ba_integration.py", "tests/test_python_backend_multiview.py"]
+-  updated: "2026-12-16"
+-  next: "The pose-graph bridges remain contradicted (second sequence not verifiably linked via P1180308); a verified link needs cross pairs that mutually corroborate, or track-level (reprojection-verified) bridge scoring. COLMAP's 0.209 deg median remains the reference bar. Still IMPL-UNVERIFIED: no ground truth, no accuracy claim."
++  evidence: "perception/camera_pose_graph.py parses the reference COLMAP text model, scores every measured pair rotation against it (gauge-free: a relative rotation does not depend on the world frame), and solves a pose graph over the verified pairs: maximum-weight spanning forest (Kruskal by inliers), IRLS rotation averaging on SO(3) with Huber weights and one pinned root per component, edges over 5 deg rejected with their reason and the fit redone on the accepted edges, bridge edges reported because a part hinged on a single edge is unobservable. Measured 2026-11-26 on datasets/south_building (32 real images, 59 verified pairs): pair rotation error vs reference median 0.80 deg (mean 10.53, p95 90.03), 48/59 within 2 deg, 6 beyond 30 deg; pose graph 52/59 edges accepted, residual median 0.27 deg, 1 component, 4 bridges, 30 rotation-observable cameras and 2 named unobservable (P1180308, P1180332, every incident edge a bridge); per-camera rotation error 1.77-8.81 deg (median 6.4) for the 22-camera first sequence and 167-169 deg for the 10-camera second sequence, whose only link to the first is a single bridge pair (0225-0308, 52 inliers) that the reference model says is 176 deg wrong -- unobservable, not an accuracy result. Camera centres are WITHHELD: the non-negative translation solve reports status ambiguous (one baseline pinned at zero), so reference_comparison.centre_error_model_units is unavailable and no centre accuracy is claimed. NOT claimed: camera centres, bundle adjustment over 3D points (COLMAP's is 0.209 deg median), or any registration/mapping accuracy."
++  tests: ["tests/test_camera_pose_graph.py", "tests/test_two_view_geometry.py"]
++  updated: "2026-11-26"
++  next: "Bundle adjustment over 3D points (the measured 6.4 deg drift is the cost of skipping it); fix the translation solve (baseline at zero, direction residual 0.99 -- add cheirality/3D-point constraints instead of directions only); widen the pair strategy so the second sequence gets a verifiable cycle instead of one wrong bridge."
++
++- id: S5-27
++  capability: "WorldIR geometry contract: multi-representation, payload quality, geometric relationship validation, unknown regions"
++  status: IMPL-UNVERIFIED
++  gate: G1
++  evidence: "Audit 2026-12-11: world.geometries was already a single consistent contract (dict keyed by id, entities reference by geometry_ids, frontend Record<string, Geometry>); the old GATE-01 regression is still not reproduced. Fixed by probe: MeshData dropped units/frame on bytes roundtrip; compute_bounds let invalid geometry contribute; validation accepted a door 15 m from its host wall, overlapping rooms, stacked storeys, orphan/duplicate geometry. Added Geometry.frame/derived_from (omitted when empty), TSDF/GAUSSIAN_SPLAT types, world_ir/representations.py, geometry_quality.py (payload hash/decode/finite/count/bounds, degenerate/duplicate/non-manifold/winding/components/closure), unknown_region.py, validate_world_ir(artifact_store=), affected_by_geometry_change. Executed: tests/test_worldir_geometry_contract.py 26 passed; 166 related test files 1593 passed, 1 failed (tests/test_gltf_exporter.py::test_mesh_geometry_without_resolvable_artifact_falls_back_to_cube, fails identically on the clean baseline), 35 skipped. SYNTHETIC worlds only; spatial checks are AABB-based; no real-room evidence and no accuracy claim."
++  tests: ["tests/test_worldir_geometry_contract.py"]
++  updated: "2026-12-11"
++  next: "Real measured rooms (E208/E210); oriented-box room overlap instead of AABB; decide whether the geometry_orphan/duplicate_payload warnings should gate commits; frontend DTO fields frame/derived_from (Cline/Antigravity)."
+ 
+ - id: S5-26
+   capability: "Day-6 depth backends: honest units, cross-view-consistent relative depth, invalid-pixel masks, recorded skips"
+diff --git a/engine/scene_graph/geometric_relationships.py b/engine/scene_graph/geometric_relationships.py
+index 8d37ddd5..03c37e00 100644
+--- a/engine/scene_graph/geometric_relationships.py
++++ b/engine/scene_graph/geometric_relationships.py
+@@ -270,9 +270,9 @@ def infer_geometric_relationships(
+     bounds_map: Dict[str, Bounds3] = {}
+     centroids: Dict[str, Point3] = {}
+     for eid, ent in world.entities.items():
+-        ent_bounds = get_entity_bounds(world, ent)
+-        if ent_bounds is not None:
+-            bounds_map[eid] = ent_bounds
++        b = get_entity_bounds(world, ent)
++        if b is not None:
++            bounds_map[eid] = b
+             c = get_entity_centroid(world, ent)
+             if c is not None:
+                 centroids[eid] = c
+diff --git a/sdk/reality.py b/sdk/reality.py
+index 3ff956ad..ffa285d4 100644
+--- a/sdk/reality.py
++++ b/sdk/reality.py
+@@ -31,9 +31,7 @@ Physics compilation is provided by the child project
+ 
+ from __future__ import annotations
+ 
+-import dataclasses
+-import time
+-from typing import Any, Optional, Tuple, cast
++from typing import Optional, Tuple
+ 
+ from engine.compiler.world_compiler import (
+     CompileDiagnostics,
+@@ -67,7 +65,7 @@ from exporters.godot.exporter import export_to_tscn_with_report
+ from exporters.habitat.exporter import export_to_habitat_with_report
+ from exporters.boxes import with_explicit_placement
+ from exporters.profiles import PROFILES, UnknownProfileError, export_profile as _export_profile
+-from exporters.report import ExportReport, content_hash, describe_fidelity
++from exporters.report import ExportReport, content_hash
+ from exporters.ros.exporter import export_to_sdf_with_report
+ from exporters.sumo.exporter import export_to_sumo_with_report
+ from exporters.unreal.exporter import export_to_unreal_script_with_report
+@@ -113,15 +111,18 @@ def _export_citygml(world, artifact_store=None):
+ 
+ 
+ def _export_glb(world, artifact_store=None):
+-    from dataclasses import replace
+-
+-    from exporters.gltf.exporter import export_to_glb
+-
+-    # the gltf report, so an unreadable mesh payload is named as skipped here too
+-    # ponytail: builds the glTF twice; pass the dict into export_to_glb if export time matters
+-    _, report = export_to_gltf_with_report(world, artifact_store)
++    from exporters.gltf.exporter import export_to_glb, _classify_entities
+     data = export_to_glb(world, artifact_store)
+-    return data, replace(report, format="glb", content_hash=content_hash(data))
++    exported, skipped, reasons = _classify_entities(world)
++    return data, ExportReport(
++        format="glb",
++        world_id=world.id,
++        world_version=world.version,
++        entities_exported=exported,
++        entities_skipped=skipped,
++        skip_reasons=reasons,
++        content_hash=content_hash(data),
++    )
+ 
+ 
+ def _export_usdc(world, artifact_store=None):
+@@ -276,8 +277,7 @@ def export(world: WorldIR, format: str, artifact_store: Optional[ArtifactStore]
+         from world_ir.validation_policy import require as _require
+ 
+         _require(_validate(world, artifact_store=artifact_store), "export")
+-    content, report = exporter_fn(with_explicit_placement(world), artifact_store)
+-    return content, describe_fidelity(report, world)
++    return exporter_fn(with_explicit_placement(world), artifact_store)
+ 
+ 
+ #: single-document export format names accepted by `export()`
+@@ -292,64 +292,18 @@ def reconstruct(
+     options: Optional[UniversalPipelineOptions] = None,
+     **kwargs,
+ ) -> UniversalPipelineResult:
+-    """Photos, video files, EvidencePackages or evidence items -> WorldIR, through the production ladder
+-    (``engine.pipeline.progressive.run_progressive``, the same entry the job runner calls).
+-
+-    A field the ladder does not produce is None: ``spatial_inference`` and ``reconstruction_result`` always,
+-    ``compile_diagnostics`` when no multi-view model was built. Options the ladder has no input for are listed in
+-    ``telemetry["ignored_options"]``. An injected ``backends[0]`` runs like the job runner's test backend: no depth,
+-    perception, mesh or detail models, and pixels are not inspected."""
+-    from engine.core.device import select_device
+-    from engine.pipeline import progressive
+-    from engine.pipeline.open_vocab_furniture import item_path
+-    from engine.pipeline.vertical_slice import VerticalSliceOptions
+-    from evidence.image_check import ImageFacts, inspect_image
+-
+-    opts = options or UniversalPipelineOptions(**kwargs)
+-    started = time.perf_counter()
+-    package, items = UniversalPipeline._ingest_media(media, opts, cast("Any", None))
+-    inputs = [
+-        progressive.EvidenceInput(item=i, name=item_path(i).name, path=item_path(i),
+-                                  facts=ImageFacts(ok=True, evidence_class="photograph_unverified",
+-                                                   class_basis="injected backend: pixels not inspected")
+-                                  if opts.backends else inspect_image(item_path(i)))
+-        for i in items
+-    ]
+-    baselines: tuple = ()
+-    if opts.scale_reference:
+-        ref = opts.scale_reference  # its ids may be file names or paths
+-        ids = {str(i.source_uri): i.id for i in items} | {item_path(i).name: i.id for i in items}
+-        baselines = (dataclasses.replace(ref, evidence_id_a=ids.get(ref.evidence_id_a, ref.evidence_id_a),
+-                                         evidence_id_b=ids.get(ref.evidence_id_b, ref.evidence_id_b)),)
+-    injected: dict[str, Any] = {}
+-    if opts.backends:
+-        injected = dict(reconstruction_backend=opts.backends[0], depth_model=None, perception_model=None,
+-                        mesh_enabled=False, detail_enabled=False)
+-    vs_options = VerticalSliceOptions(seed=opts.seed, measured_baselines=baselines, **injected)
+-    prog = progressive.run_progressive(inputs, vs_options=vs_options, depth_model=vs_options.depth_model or "DPT_Hybrid")
+-
+-    default = UniversalPipelineOptions()
+-    ignored = [n for n in ("mode", "work_dir", "enable_spatial_reasoning", "enable_materials",
+-                           "enable_fine_grained_perception", "enable_validation_gate", "compile_options")
+-               if getattr(opts, n) != getattr(default, n)]
+-    if opts.backends and len(opts.backends) > 1:
+-        ignored.append("backends[1:]")
+-    return UniversalPipelineResult(
+-        world=cast("WorldIR", prog.world),
+-        validation_report=validate_world_ir(cast("WorldIR", prog.world)),
+-        compile_diagnostics=cast("Any", prog.vs_result).compile if prog.vs_result is not None else None,
+-        evidence_package=package,
+-        scale_state=cast("Any", prog.scale_state),
+-        telemetry={
+-            "stages": dict(prog.stage_facts), "attempts": prog.attempts, "level": prog.level,
+-            "degraded": prog.degraded, "excluded": prog.excluded, "ignored_options": ignored,
+-            "device": select_device().device, "total_runtime_s": round(time.perf_counter() - started, 3),
+-        },
+-    )
++    """Universal intelligent spatial reconstruction entry point.
++
++    Accepts raw photos on disk, video files, pre-built EvidencePackages, or
++    evidence item lists, and returns a fully validated, editable WorldIR with
++    zero required technological configuration.
++    """
++    if options is None:
++        options = UniversalPipelineOptions(**kwargs) if kwargs else None
++    return UniversalPipeline.reconstruct(media, options)
+ 
+ 
+ def export_profile(world: WorldIR, name: str, artifact_store: Optional[ArtifactStore] = None):
+     """WorldIR -> ({filename: bytes}, ExportReport) for a game-ready profile (currently "godot": world.glb +
+     manifest.json + scene.tscn). Raises UnknownProfileError (a ValueError) for any other name."""
+-    files, report = _export_profile(with_explicit_placement(world), name, artifact_store)
+-    return files, describe_fidelity(report, world)
++    return _export_profile(with_explicit_placement(world), name, artifact_store)
+diff --git a/world_ir/geometry_data.py b/world_ir/geometry_data.py
+index 4531bca6..5999d166 100644
+--- a/world_ir/geometry_data.py
++++ b/world_ir/geometry_data.py
+@@ -25,14 +25,6 @@ UV = Tuple[float, float]
+ _MAGIC = b"RESPC001"  # Reality Engine Sparse Point Cloud, format v1
+ _MESH_MAGIC = b"RESMSH01"  # Reality Engine Surface Mesh, format v1
+ 
+-#: ``Geometry.quality_metrics["payload_role"]``: the payload is what was observed behind a declared box (an object's
+-#: lifted points), not the geometry's surface. Exports and footprints use the box; its bounds need not be the payload's.
+-OBSERVED_POINTS = "observed_points"
+-
+-
+-def payload_is_observations(geometry) -> bool:
+-    return (getattr(geometry, "quality_metrics", None) or {}).get("payload_role") == OBSERVED_POINTS
+-
+ 
+ @dataclass(frozen=True)
+ class PointCloudData:
+@@ -65,16 +57,15 @@ class PointCloudData:
+         reconstructed coordinates, not a rendering approximation --
+         precision loss here would silently corrupt downstream
+         measurements."""
+-        colors = self.colors
+-        has_colours = colors is not None
++        has_colours = self.colors is not None
+         body = struct.pack(
+             f"<{len(self.points) * 3}d",
+             *(c for p in self.points for c in p),
+         )
+-        if colors is not None:
++        if has_colours:
+             body += struct.pack(
+-                f"<{len(colors) * 3}B",
+-                *(c for rgb in colors for c in rgb),
++                f"<{len(self.colors) * 3}B",
++                *(c for rgb in self.colors for c in rgb),
+             )
+         return _MAGIC + struct.pack("<II", len(self.points), int(has_colours)) + body
+ 
+@@ -168,7 +159,7 @@ class MeshData:
+         usually NOT closed after trimming; this reports, never enforces."""
+         from collections import Counter
+ 
+-        edges: dict[Tuple[int, int], int] = Counter()
++        edges = Counter()
+         for a, b, c in self.faces:
+             for u, v in ((a, b), (b, c), (c, a)):
+                 edges[(min(u, v), max(u, v))] += 1
+@@ -286,10 +277,10 @@ class MeshData:
+             if self.normals is not None:
+                 body += struct.pack("<3f", *self.normals[i])
+             if with_colors is not None:
+-                colour = with_colors[i]
++                c = with_colors[i]
+                 rgb = tuple(
+                     int(round(255 * ch)) if 0.0 <= ch <= 1.0 else max(0, min(255, int(ch)))
+-                    for ch in colour
++                    for ch in c
+                 )
+                 body += struct.pack("<3B", *rgb)
+         for a, b, c in self.faces:
+diff --git a/world_ir/schema_v1.py b/world_ir/schema_v1.py
+index 7cabb61c..3cf144df 100644
+--- a/world_ir/schema_v1.py
++++ b/world_ir/schema_v1.py
+@@ -198,7 +198,7 @@ class Measurement:
+     """
+     value: float
+     unit: str  # SI units only (meter, kg, second, etc.)
+-    precision: float | None = None  # Standard deviation or margin of error (legacy); None = not measured
++    precision: float = 0.01  # Standard deviation or margin of error (legacy)
+     timestamp: float | None = None
+     provenance: Provenance = Provenance.UNKNOWN
+     confidence: float | None = None
+@@ -227,7 +227,7 @@ class Measurement:
+         return Measurement(
+             value=data["value"],
+             unit=data["unit"],
+-            precision=data.get("precision"),  # absent/null stays unknown: never a substituted 0.01
++            precision=data.get("precision", 0.01),
+             timestamp=data.get("timestamp"),
+             provenance=Provenance(data.get("provenance", Provenance.UNKNOWN.value)),
+             confidence=float(data["confidence"]) if data.get("confidence") is not None else None,
+@@ -370,11 +370,7 @@ class Material:
+ 
+ @dataclass
+ class Geometry:
+-    """3D geometry representation.
+-
+-    bounds_min / bounds_max, and the vertices and points behind data_uri, are in WORLD coordinates. Entity.transform
+-    position is where the producer says the thing is (usually its centre); it is never added to them.
+-    """
++    """3D geometry representation."""
+     id: str = field(default_factory=lambda: f"geom-{uuid4()}")
+     type: GeometryType = GeometryType.UNKNOWN
+     lod_level: int = 0  # Level of detail (0=coarse, higher=detail)
+@@ -410,7 +406,7 @@ class Geometry:
+     created_in_version: int | None = None
+ 
+     def to_dict(self) -> dict:
+-        d: dict = {
++        d = {
+             "id": self.id,
+             "type": self.type.value,
+             "lod_level": self.lod_level,
+@@ -782,6 +778,10 @@ class Entity:
+     @staticmethod
+     def from_dict(data: dict) -> Entity:
+         raw_state = data.get("statement_state")
++        try:
++            from .v2_extensions import ExternalReference as _ExternalReference
++        except Exception:  # pragma: no cover - defensive
++            _ExternalReference = None
+         return Entity(
+             id=data.get("id", f"ent-{uuid4()}"),
+             type=EntityType(data.get("type", EntityType.UNKNOWN.value)),
+diff --git a/world_ir/validation.py b/world_ir/validation.py
+index 3dde5cc9..50920235 100644
+--- a/world_ir/validation.py
++++ b/world_ir/validation.py
+@@ -53,20 +53,14 @@ from typing import Dict, List, Optional, Set, Tuple
+ from provenance import Provenance
+ from world_ir import WorldIR
+ from world_ir.geometry_quality import quality_issues
+-from world_ir.observations import LEDGER_KEY, AssociationState, ledger_of
++from world_ir.observations import AssociationState, LEDGER_KEY, ledger_of
+ from world_ir.relationship_semantics import relationship_findings
+ from world_ir.representations import derivation_problems
+ from world_ir.schema_v1 import EntityType, RelationshipKind
++from world_ir.spatial_index import GridIndex
+ from world_ir.spatial_geometry import (
+-    Footprint,
+-    footprint_of,
+-    intersection_area,
+-    max_outside_distance,
+-    polygon_area,
+-    separation_lower_bound,
+-    vertical_overlap,
++    footprint_of, intersection_area, max_outside_distance, polygon_area, separation_lower_bound, vertical_overlap,
+ )
+-from world_ir.spatial_index import GridIndex
+ 
+ 
+ class ValidationSeverity(str, Enum):
+@@ -195,7 +189,7 @@ def _check_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
+ 
+ 
+ def _check_duplicate_identity(world: WorldIR, issues: List[ValidationIssue]) -> None:
+-    seen: Dict[Tuple[str, str, Tuple[str, ...]], str] = {}
++    seen = {}
+     for entity_id in sorted(world.entities):
+         entity = world.entities[entity_id]
+         fingerprint = (
+@@ -423,30 +417,18 @@ def _entity_states(entity) -> Set[str]:
+     return states
+ 
+ 
+-def _entity_aabb(
+-    world: WorldIR, entity
+-) -> Optional[Tuple[Tuple[float, float, float], Tuple[float, float, float]]]:
+-    lo: Optional[Tuple[float, float, float]] = None
+-    hi: Optional[Tuple[float, float, float]] = None
++def _entity_aabb(world: WorldIR, entity) -> Optional[Tuple[Tuple[float, ...], Tuple[float, ...]]]:
++    lo, hi = None, None
+     for gid in entity.geometry_ids:
+         g = world.geometries.get(gid)
+         if g is None or g.bounds_min is None or g.bounds_max is None:
+             continue
+-        gl: Tuple[float, float, float] = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z)
+-        gh: Tuple[float, float, float] = (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
++        gl, gh = (g.bounds_min.x, g.bounds_min.y, g.bounds_min.z), (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
+         if not all(math.isfinite(v) for v in gl + gh):
+             continue
+-        if lo is None:
+-            lo = gl
+-        else:
+-            lo = (min(lo[0], gl[0]), min(lo[1], gl[1]), min(lo[2], gl[2]))
+-        if hi is None:
+-            hi = gh
+-        else:
+-            hi = (max(hi[0], gh[0]), max(hi[1], gh[1]), max(hi[2], gh[2]))
+-    if lo is None or hi is None:
+-        return None
+-    return (lo, hi)
++        lo = gl if lo is None else tuple(min(a, b) for a, b in zip(lo, gl))
++        hi = gh if hi is None else tuple(max(a, b) for a, b in zip(hi, gh))
++    return None if lo is None else (lo, hi)
+ 
+ 
+ def _iou(a, b) -> float:
+@@ -513,8 +495,7 @@ def _check_cross_entity_consistency(world: WorldIR, issues: List[ValidationIssue
+             if neighbour not in visited:
+                 _dfs_cycle(neighbour, path + [neighbour])
+             elif neighbour in rec_stack:
+-                pair = sorted((node, neighbour))
+-                cycle_pair: Tuple[str, str] = (pair[0], pair[1])
++                cycle_pair = tuple(sorted([node, neighbour]))
+                 if cycle_pair not in cycles_found:
+                     cycles_found.add(cycle_pair)
+                     issues.append(ValidationIssue(
+@@ -785,9 +766,9 @@ def _check_invariants(world: WorldIR, issues: List[ValidationIssue]) -> None:
+     has_surfaces = any(is_surface(e) for e in world.entities.values())
+     has_spaces = any(is_space(e) for e in world.entities.values())
+     incoming: Dict[str, list] = {}
+-    for owner in world.entities.values():
+-        for r in owner.relationships:
+-            incoming.setdefault(r.target_id, []).append(owner)
++    for o in world.entities.values():
++        for r in o.relationships:
++            incoming.setdefault(r.target_id, []).append(o)
+     boundary_ids = {x for r in world.entities.values() if is_space(r) for x in (_props(r).get("boundary_element_ids") or ())}
+     for eid in ids:
+         e = world.entities[eid]
+@@ -872,31 +853,12 @@ def _check_topology(world: WorldIR, issues: List[ValidationIssue]) -> None:
+                 comp.append(x)
+                 todo.extend(adj[x] - seen)
+         comps.append(sorted(comp))
+-    _check_door_connectivity(world, issues)
+     if len(comps) > 1:
+         issues.append(ValidationIssue(ValidationSeverity.WARNING, "topology_disconnected_rooms",
+                                       f"{len(rooms)} rooms form {len(comps)} disconnected groups (sizes {sorted(len(c) for c in comps)}); "
+                                       "no connecting door/opening/adjacency is evidenced between them"))
+ 
+ 
+-def _check_door_connectivity(world: WorldIR, issues: List[ValidationIssue]) -> None:
+-    """Door-based room connectivity (world_ir.room_connectivity). Only WARNINGs, and only when the world has doors/openings:
+-    an opening whose other side is not evidenced is reported UNKNOWN -- never assumed exterior, never an error."""
+-    from world_ir.room_connectivity import derive_door_connectivity
+-
+-    res = derive_door_connectivity(world)
+-    if len(res["rooms"]) < 2 or not (res["edges"] or res["unresolved_openings"]):
+-        return
+-    if res["unresolved_openings"]:
+-        ids = [u["opening_id"] for u in res["unresolved_openings"]]
+-        issues.append(ValidationIssue(ValidationSeverity.WARNING, "topology_opening_connectivity_unknown",
+-                                      f"{len(ids)} opening(s) have fewer than two evidenced rooms, so what they connect is unknown "
+-                                      f"(not assumed): {ids[:5]}"))
+-    if res["rooms_without_door_evidence"]:
+-        issues.append(ValidationIssue(ValidationSeverity.WARNING, "topology_room_without_door_evidence",
+-                                      f"rooms with no door/opening evidenced to another room: {res['rooms_without_door_evidence'][:5]}"))
+-
+-
+ def validate_world_ir(world: WorldIR, artifact_store=None) -> WorldValidationReport:
+     """Full validation: structural self-check + geometric/provenance
+     depth. Deterministic issue ordering (sorted entity/geometry ids,
+@@ -1029,14 +991,10 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue],
+     level_checked: Set[Tuple[str, str]] = set()
+ 
+     def room_on_level(room_id: str, level_id: str) -> None:
+-        if (room_id, level_id) in level_checked:
+-            return
+-        room_box = boxes.get(room_id)
+-        level_box = boxes.get(level_id)
+-        if room_box is None or level_box is None:
++        if (room_id, level_id) in level_checked or boxes.get(room_id) is None or boxes.get(level_id) is None:
+             return
+         level_checked.add((room_id, level_id))
+-        floor, (lo, hi) = room_box[0][v], (level_box[0][v], level_box[1][v])
++        floor, (lo, hi) = boxes[room_id][0][v], (boxes[level_id][0][v], boxes[level_id][1][v])
+         if not lo - _STOREY_ELEVATION_SLACK_M <= floor <= hi + _STOREY_ELEVATION_SLACK_M:
+             warn("spatial_room_off_storey",
+                  f"room {room_id} floor elevation {floor:.2f}m is outside storey {level_id} elevation "
+@@ -1083,17 +1041,12 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue],
+     # AABBs over-report rotated footprints, hence WARNING with the measured fraction.
+     linked = {frozenset((eid, r.target_id)) for eid in ids for r in world.entities[eid].relationships
+               if r.kind in (RelationshipKind.OVERLAPS, RelationshipKind.CONTAINS, RelationshipKind.PART_OF, RelationshipKind.INSIDE)}
+-    space_fps: Dict[str, Footprint] = {}
+-    for eid in ids:
+-        fp = fps[eid]
+-        if world.entities[eid].type in _SPACE_TYPES and fp is not None and polygon_area(fp.polygon) > 0:
+-            space_fps[eid] = fp
+-    spaces = list(space_fps)
++    spaces = [eid for eid in ids if world.entities[eid].type in _SPACE_TYPES and fps[eid] is not None and polygon_area(fps[eid].polygon) > 0]
+     # plan-extent grid broadphase: spaces whose footprint extents do not overlap cannot share area (same pairs, same order)
+-    plan_boxes = {sid: ((min(x for x, _ in space_fps[sid].polygon), min(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zlo, -1e12)),
+-                  (max(x for x, _ in space_fps[sid].polygon), max(y for _, y in space_fps[sid].polygon), _z(space_fps[sid].zhi, 1e12))) for sid in spaces}
++    plan_boxes = {sid: ((min(x for x, _ in fps[sid].polygon), min(y for _, y in fps[sid].polygon), _z(fps[sid].zlo, -1e12)),
++                  (max(x for x, _ in fps[sid].polygon), max(y for _, y in fps[sid].polygon), _z(fps[sid].zhi, 1e12))) for sid in spaces}
+     for a, b in GridIndex(plan_boxes).candidate_pairs(0.0):
+-        fa, fb = space_fps[a], space_fps[b]
++        fa, fb = fps[a], fps[b]
+         vo = vertical_overlap(fa, fb)
+         if (vo is not None and vo < _MIN_VERTICAL_OVERLAP_M) or frozenset((a, b)) in linked:
+             continue  # different floors (touching at the slab is not sharing space), or already related
+@@ -1106,19 +1059,13 @@ def _check_spatial_relationships(world: WorldIR, issues: List[ValidationIssue],
+             # the boxes/hulls overlap but at least one only BOUNDS its room: that is not evidence the rooms overlap
+             warn("spatial_rooms_overlap_unproven",
+                  f"{a} and {b} bounds overlap {frac:.0%} but footprints are {fa.basis}/{fb.basis}; overlap of the real rooms is unproven")
+-    level_boxes: Dict[str, Tuple[Tuple[float, float, float], Tuple[float, float, float]]] = {}
+-    for eid in ids:
+-        box = boxes.get(eid)
+-        if world.entities[eid].type in _LEVEL_TYPES and box is not None:
+-            level_boxes[eid] = box
+-    levels = list(level_boxes)
++    levels = [eid for eid in ids if world.entities[eid].type in _LEVEL_TYPES and boxes[eid] is not None]
+     for i, a in enumerate(levels):
+         for b in levels[i + 1:]:
+-            abox, bbox = level_boxes[a], level_boxes[b]
+-            (alo, ahi), (blo, bhi) = (abox[0][v], abox[1][v]), (bbox[0][v], bbox[1][v])
++            (alo, ahi), (blo, bhi) = (boxes[a][0][v], boxes[a][1][v]), (boxes[b][0][v], boxes[b][1][v])
+             shorter = min(ahi - alo, bhi - blo)
+             shared = min(ahi, bhi) - max(alo, blo)
+-            horiz = all(min(abox[1][k], bbox[1][k]) > max(abox[0][k], bbox[0][k]) for k in range(3) if k != v)
++            horiz = all(min(boxes[a][1][k], boxes[b][1][k]) > max(boxes[a][0][k], boxes[b][0][k]) for k in range(3) if k != v)
+             if shorter >= 0.1 and shared / shorter > 0.5 and horiz:
+                 warn("spatial_storeys_overlap", f"storeys {a} and {b} occupy the same elevation band over the same footprint")
+ 
+diff --git a/world_ir/world_v1.py b/world_ir/world_v1.py
+index 6eb331f1..ef2a47c6 100644
+--- a/world_ir/world_v1.py
++++ b/world_ir/world_v1.py
+@@ -210,8 +210,7 @@ class WorldIR:
+     # Observations and Provenance
+     observations: dict[str, Observation] = field(default_factory=dict)
+     global_provenance: Provenance = Provenance.UNKNOWN
+-    # None = not measured. A world with no measured confidence must not read as 0.5 confident.
+-    global_confidence: float | None = None
++    global_confidence: float = 0.5
+     global_uncertainty: Uncertainty = field(default_factory=Uncertainty)
+ 
+     # Metadata
+@@ -359,8 +358,6 @@ class WorldIR:
+                 k: Observation.from_dict(v) for k, v in data.get("observations", {}).items()
+             },
+             global_provenance=Provenance(data.get("global_provenance", Provenance.UNKNOWN.value)),
+-            # Legacy contract: files written before the field was optional carry no key and
+-            # keep loading as 0.5. An explicit null (a new world, nothing measured) stays None.
+             global_confidence=data.get("global_confidence", 0.5),
+             global_uncertainty=Uncertainty.from_dict(data.get("global_uncertainty", {})),
+             metadata=data.get("metadata", {}),
+diff --git a/worldstore/store.py b/worldstore/store.py
+index bf01f018..9fc9f0ac 100644
+--- a/worldstore/store.py
++++ b/worldstore/store.py
+@@ -185,11 +185,6 @@ class WorldStore:
+         self._versions_dir.mkdir(parents=True, exist_ok=True)
+         self._store = FileArtifactStore(self._root / "artifacts")
+ 
+-    @property
+-    def artifacts(self) -> FileArtifactStore:
+-        """The content-addressed artifact store versions reference (geometry data); shared by every world in this store."""
+-        return self._store
+-
+     # ---- write ----
+ 
+     def save_version(
+@@ -264,15 +259,9 @@ class WorldStore:
+                     "save a new version instead of overwriting observed reality"
+                 )
+             _atomic_write_text(path, json.dumps(record, indent=2))
+-            try:
+-                order: list[str] = self._read_sequence(seq_path)
+-                order.append(vid)
+-                _atomic_write_text(seq_path, json.dumps(order))
+-            except BaseException:
+-                # list_versions() appends record files missing from the sequence, so a record left behind by a failed
+-                # sequence update would silently become the newest version (HEAD) of a save that raised. Withdraw it.
+-                path.unlink(missing_ok=True)
+-                raise
++            order: list[str] = self._read_sequence(seq_path)
++            order.append(vid)
++            _atomic_write_text(seq_path, json.dumps(order))
+         return StoredVersion(**record)
+ 
+     @staticmethod

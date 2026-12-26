@@ -1,0 +1,123 @@
+diff --git a/world_ir/observations.py b/world_ir/observations.py
+index dfd962c0..ff86308c 100644
+--- a/world_ir/observations.py
++++ b/world_ir/observations.py
+@@ -17,29 +17,12 @@ with an empty ledger. Optional fields are None when not measured -- never a made
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import dataclass
+-from enum import Enum
+-from typing import Optional, Tuple
+-
+-Vec = Tuple[float, float, float]
+-
+-
+-def _vec3(value, field: str) -> Vec:
+-    if not isinstance(value, (list, tuple)) or len(value) != 3:
+-        raise ValueError(f"{field} must be a sequence of 3 numbers")
+-    return (float(value[0]), float(value[1]), float(value[2]))
+-
+-
+-def _optional_vec3(value, field: str) -> Optional[Vec]:
+-    return None if value is None else _vec3(value, field)
++from dataclasses import dataclass, field
++from typing import Any, Dict, List, Optional, Tuple
+ 
++from provenance import Provenance, Uncertainty
+ 
+-def _optional_bbox_px(value, field: str) -> Optional[Tuple[float, float, float, float]]:
+-    if value is None:
+-        return None
+-    if not isinstance(value, (list, tuple)) or len(value) != 4:
+-        raise ValueError(f"{field} must be a sequence of 4 numbers")
+-    return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
++Vec = Tuple[float, float, float]
+ 
+ 
+ class DepthSource(str, Enum):
+@@ -123,17 +106,14 @@ class Observation:
+ 
+     @staticmethod
+     def from_dict(d: dict) -> "Observation":
++        vec = lambda v: tuple(float(x) for x in v) if v else None
+         vis = d.get("visibility")
+         return Observation(
+             observation_id=d["observation_id"], image_id=d["image_id"], label=d["label"],
+-            world_pos=_vec3(d["world_pos"], "world_pos"), sigma_m=float(d["sigma_m"]),
+-            depth_source=DepthSource(d["depth_source"]),
++            world_pos=vec(d["world_pos"]), sigma_m=float(d["sigma_m"]), depth_source=DepthSource(d["depth_source"]),
+             model=d.get("model", "unknown@unknown"), license=d.get("license", "unknown"),
+-            normal=_optional_vec3(d.get("normal"), "normal"),
+-            bounds_min=_optional_vec3(d.get("bounds_min"), "bounds_min"),
+-            bounds_max=_optional_vec3(d.get("bounds_max"), "bounds_max"),
+-            confidence=d.get("confidence"), mask_uri=d.get("mask_uri"),
+-            bbox_px=_optional_bbox_px(d.get("bbox_px"), "bbox_px"),
++            normal=vec(d.get("normal")), bounds_min=vec(d.get("bounds_min")), bounds_max=vec(d.get("bounds_max")),
++            confidence=d.get("confidence"), mask_uri=d.get("mask_uri"), bbox_px=vec(d.get("bbox_px")),
+             visibility=Visibility(vis) if vis else None, embedding_ref=d.get("embedding_ref"),
+             session_id=d.get("session_id"), created_at=d.get("created_at"),
+         )
+@@ -198,3 +178,62 @@ def ledger_of(world) -> Tuple[Tuple[Observation, ...], Tuple[AssociationDecision
+     raw = (getattr(world, "metadata", None) or {}).get(LEDGER_KEY) or {}
+     return (tuple(Observation.from_dict(o) for o in raw.get("observations", ())),
+             tuple(AssociationDecision.from_dict(d) for d in raw.get("decisions", ())))
++
++
++
++# ---------------------------------------------------------------------------
++# EvidenceItem and EvidenceKind (moved from evidence.session to break the
++# perception -> evidence import cycle; both perception and evidence layers
++# import from world_ir.observations, which is allowed for both).
++# ---------------------------------------------------------------------------
++
++class EvidenceKind(str, Enum):
++    """Evidence kind (photo, video, point_cloud, depth, ...)."""
++    PHOTO = "photo"
++    IMAGE = "photo"  # alias: some perception call sites use IMAGE; canonical value stays "photo"
++    VIDEO = "video"
++    POINT_CLOUD = "point_cloud"
++    DEPTH = "depth"
++    LIDAR = "lidar"
++    GPS_TRACK = "gps_track"
++    IMU = "imu"
++    MANUAL_MEASUREMENT = "manual_measurement"
++    OTHER = "other"
++
++
++@dataclass(frozen=True)
++class EvidenceItem:
++    """One immutable piece of captured evidence. Never mutated after creation."""
++    id: str
++    kind: EvidenceKind
++    source_uri: str  # where the raw evidence lives (file://, s3://, etc.) -- never copied/rewritten here
++    captured_at: Optional[float] = None  # explicit; None means "not recorded", not "now"
++    sha256: Optional[str] = None  # content hash, when available, to detect tampering/duplication
++    metadata: Dict[str, Any] = field(default_factory=dict)
++    provenance: Provenance = Provenance.OBSERVED
++    uncertainty: Uncertainty = field(default_factory=Uncertainty)
++
++    def to_dict(self) -> dict:
++        return {
++            "id": self.id,
++            "kind": self.kind.value,
++            "source_uri": self.source_uri,
++            "captured_at": self.captured_at,
++            "sha256": self.sha256,
++            "metadata": self.metadata,
++            "provenance": self.provenance.value,
++            "uncertainty": self.uncertainty.to_dict(),
++        }
++
++    @staticmethod
++    def from_dict(data: dict) -> "EvidenceItem":
++        return EvidenceItem(
++            id=data["id"],
++            kind=EvidenceKind(data["kind"]),
++            source_uri=data["source_uri"],
++            captured_at=data.get("captured_at"),
++            sha256=data.get("sha256"),
++            metadata=data.get("metadata", {}),
++            provenance=Provenance(data.get("provenance", Provenance.OBSERVED.value)),
++            uncertainty=Uncertainty.from_dict(data.get("uncertainty", {})),
++        )

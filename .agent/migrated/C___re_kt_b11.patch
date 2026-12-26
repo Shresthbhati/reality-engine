@@ -1,0 +1,67 @@
+diff --git a/reconstruction/fusion/voxel_cloud.py b/reconstruction/fusion/voxel_cloud.py
+index 6c500d9d..df0bc141 100644
+--- a/reconstruction/fusion/voxel_cloud.py
++++ b/reconstruction/fusion/voxel_cloud.py
+@@ -26,12 +26,14 @@ class VoxelCloud:
+     voxel_m: float = 0.02
+     key: np.ndarray = field(default_factory=lambda: np.empty(0, np.int64))
+     mean: np.ndarray = field(default_factory=lambda: np.empty((0, 3), np.float32))
++    normal: np.ndarray = field(default_factory=lambda: np.empty((0, 3), np.float32))
+     rgb: np.ndarray = field(default_factory=lambda: np.empty((0, 3), np.uint8))
+     count: np.ndarray = field(default_factory=lambda: np.empty(0, np.uint32))
+     sources: np.ndarray = field(default_factory=lambda: np.empty(0, np.uint8))
+     var_m2: np.ndarray = field(default_factory=lambda: np.empty(0, np.float32))
+     _wsum: np.ndarray = field(default_factory=lambda: np.empty(0, np.float64), repr=False)
+     _wpos: np.ndarray = field(default_factory=lambda: np.empty((0, 3), np.float64), repr=False)
++    _s2: np.ndarray = field(default_factory=lambda: np.empty((0, 3, 3), np.float64), repr=False)
+     _crgb: np.ndarray = field(default_factory=lambda: np.empty((0, 3), np.float64), repr=False)
+ 
+     def integrate(self, points: np.ndarray, rgb: np.ndarray, sigma_m: float, source_bit: int) -> None:
+@@ -43,19 +45,44 @@ class VoxelCloud:
+         allk = np.concatenate([self.key, _keys(p, self.voxel_m)])
+         uk, inv = np.unique(allk, return_inverse=True)
+         n_old = len(self.key)
+-        wsum = np.zeros(len(uk)); wpos = np.zeros((len(uk), 3)); crgb = np.zeros((len(uk), 3))
++        wsum = np.zeros(len(uk)); wpos = np.zeros((len(uk), 3)); s2 = np.zeros((len(uk), 3, 3))
++        crgb = np.zeros((len(uk), 3))
+         cnt = np.zeros(len(uk), np.uint32); src = np.zeros(len(uk), np.uint8)
+         if n_old:
+             np.add.at(wsum, inv[:n_old], self._wsum); np.add.at(wpos, inv[:n_old], self._wpos)
+-            np.add.at(crgb, inv[:n_old], self._crgb); np.add.at(cnt, inv[:n_old], self.count)
++            np.add.at(s2, inv[:n_old], self._s2); np.add.at(crgb, inv[:n_old], self._crgb)
++            np.add.at(cnt, inv[:n_old], self.count)
+             np.bitwise_or.at(src, inv[:n_old], self.sources)
+         np.add.at(wsum, inv[n_old:], w); np.add.at(wpos, inv[n_old:], p * w[:, None])
++        np.add.at(s2, inv[n_old:], p[:, :, None] * p[:, None, :] * w[:, None, None])
+         np.add.at(crgb, inv[n_old:], c); np.add.at(cnt, inv[n_old:], 1)
+         np.bitwise_or.at(src, inv[n_old:], np.uint8(source_bit))
+-        self.key, self._wsum, self._wpos, self._crgb, self.count, self.sources = uk, wsum, wpos, crgb, cnt, src
++        self.key, self._wsum, self._wpos, self._s2, self._crgb, self.count, self.sources = uk, wsum, wpos, s2, crgb, cnt, src
+         self.mean = (wpos / wsum[:, None]).astype(np.float32)
+         self.rgb = np.clip(crgb / cnt[:, None], 0, 255).astype(np.uint8)
+         self.var_m2 = (1.0 / wsum).astype(np.float32)
++        self.normal = self._compute_normals()
++
++    def _compute_normals(self) -> np.ndarray:
++        n = len(self.key)
++        normal = np.full((n, 3), np.nan, np.float32)
++        idx = np.flatnonzero(self.count >= MIN_OBSERVED)
++        if idx.size == 0:
++            return normal
++        wsum = self._wsum[idx]
++        mean64 = self._wpos[idx] / wsum[:, None]
++        s2 = self._s2[idx]
++        cov = s2 / wsum[:, None, None] - np.einsum("ni,nj->nij", mean64, mean64)
++        cov = 0.5 * (cov + np.swapaxes(cov, 1, 2))
++        rows = np.empty((idx.size, 3), np.float32)
++        for i in range(idx.size):
++            try:
++                evals, evecs = np.linalg.eigh(cov[i])
++                rows[i] = evecs[:, int(np.argmin(evals))]
++            except np.linalg.LinAlgError:
++                rows[i] = np.nan
++        normal[idx] = rows
++        return normal
+ 
+     def lookup(self, points: np.ndarray) -> np.ndarray:
+         """Row of each point's voxel, or -1 when that voxel is not observed."""

@@ -1,0 +1,630 @@
+diff --git a/apps/api/jobs.py b/apps/api/jobs.py
+index 874dba2d..58d982fa 100644
+--- a/apps/api/jobs.py
++++ b/apps/api/jobs.py
+@@ -35,6 +35,7 @@ from apps.api.models import (
+     new_id,
+     utcnow,
+ )
++from engine.hardware import model_gate
+ from engine.pipeline import world_delta
+ from engine.pipeline.dense_gate import dense_auto_enabled
+ from engine.pipeline.open_vocab_furniture import (
+@@ -1092,11 +1093,18 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+             holder["session"] = colmap_session
+             intr_kwargs, intrinsics_record = _intrinsics_options(
+                 [ei.facts for ei in run_inputs], colmap_session, worldstore_service.get_camera_declaration(world.id))
++            # the most accurate model per stage that this PC is allowed to run AND has downloaded
++            stack = model_gate.select_stack()
+             options = VerticalSliceOptions(
+                 artifact_store=artifact_store, colmap_session=colmap_session,
+                 # scene objects from open-vocabulary detection (sofa, TV stand, rug, plants ...); REALITY_OPEN_VOCAB=0
+                 # keeps the COCO Mask R-CNN stage (the same opt-out as the single-image furniture detector below)
+-                perception_model="maskrcnn" if os.environ.get("REALITY_OPEN_VOCAB") == "0" else "grounded",
++                perception_model=("maskrcnn" if os.environ.get("REALITY_OPEN_VOCAB") == "0"
++                                  or stack["detection"]["model"] == "maskrcnn_resnet50_fpn" else "grounded"),
++                depth_model={"depth_anything_v2": "depth_anything_v2_small", "midas_small": "MiDaS_small"}.get(
++                    stack["depth"]["model"], "DPT_Hybrid"),
++                # a second detector is another model load: dev mode only
++                perception_second_opinion=model_gate.dev_mode() and stack["second_opinion"]["model"] is not None,
+                 **intr_kwargs,
+                 measured_baselines=tuple(baselines),
+                 # Level 3 is part of the normal path: dense MVS is attempted only when the measured sparse model justifies
+@@ -1127,7 +1135,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+             prog = _inline(
+                 lambda: run_progressive(
+                     run_inputs, vs_options=options, prior_ids=prior_ids, artifact_store=artifact_store,
+-                    depth_model=(getattr(options, "depth_model", None) or "DPT_Hybrid"),
++                    # the single-photo ladder has a MiDaS adapter only
++                    depth_model=("MiDaS_small" if test_backend is None
++                                 and stack["single_image_depth"]["model"] == "midas_small" else "DPT_Hybrid"),
+                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
+                                         else combined_furniture_detector),
+                     layout_analyzer=layout_analyzer,
+@@ -1142,6 +1152,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         ctx.state["ladder"] = Ladder(prog=prog, fine=fine)
+         ctx.state["artifact_store"] = artifact_store        # quality_report resolves the mesh bytes through it
+         world_ir = prog.world
++        if test_backend is None:
++            world_ir.metadata["model_selection"] = stack  # which models were chosen; stage facts record what actually ran
+         unload_furniture_model()  # idle API must not keep the detector resident between jobs
+         unload_open_vocab_furniture()
+         return SegmentReport(warnings=[*prog.degraded, *_stage_facts_degraded(prog.stage_facts)])
+diff --git a/apps/api/main.py b/apps/api/main.py
+index 95bc7843..d14e065a 100644
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -190,6 +190,16 @@ async def _startup() -> None:
+     except Exception:
+         import logging
+         logging.getLogger("reality.api.startup").exception("startup adoption recovery failed")
++    # first start on this PC: measure it, so only the models it can handle are offered and run (nothing is downloaded here)
++    if os.environ.get("REALITY_ENV") != "test":
++        try:
++            from engine.hardware import model_gate
++
++            if model_gate.load_benchmark() is None:
++                await asyncio.to_thread(model_gate.run_benchmark)
++        except Exception:
++            import logging
++            logging.getLogger("reality.api.startup").exception("hardware benchmark failed")
+     enable_worker = (
+         not os.environ.get("REALITY_DISABLE_IN_PROCESS_WORKER")
+         and os.environ.get("ENABLE_WORKER", "true").lower() in ("true", "1", "yes")
+diff --git a/apps/api/routes_engines.py b/apps/api/routes_engines.py
+index dc703a6c..6f92e170 100644
+--- a/apps/api/routes_engines.py
++++ b/apps/api/routes_engines.py
+@@ -16,7 +16,8 @@ from typing import Any
+ from fastapi import APIRouter, Depends, HTTPException
+ from pydantic import BaseModel, Field
+ 
+-from apps.api.auth import AuthContext, get_auth_context, is_global_admin
++from apps.api.auth import AuthContext, Role, get_auth_context, is_global_admin
++from engine.hardware import model_gate
+ from engine.multiengine.catalogue import (
+     IntegrationStatus,
+     ModelDomain,
+@@ -185,6 +186,38 @@ def get_engine_recommendations(vram_mb: int | None = None, commercial_only: bool
+     return recommend(vram_mb, commercial_only)
+ 
+ 
++def _require_admin(auth: AuthContext) -> None:
++    if auth.role < Role.ADMIN:
++        raise HTTPException(status_code=403, detail="Only an administrator can benchmark or download models")
++
++
++@engines_router.get("/models")
++def get_models() -> dict[str, Any]:
++    """Which models this machine is allowed to run, which are downloaded, and what a confirmed download would fetch."""
++    return model_gate.status()
++
++
++@engines_router.post("/models/benchmark")
++def benchmark_models(auth: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
++    _require_admin(auth)
++    model_gate.run_benchmark()
++    return model_gate.status()
++
++
++class DownloadRequest(BaseModel):
++    confirm_mb: int = Field(description="the pending_mb total the user was shown and confirmed")
++
++
++@engines_router.post("/models/download", status_code=202)
++def download_models(req: DownloadRequest, auth: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
++    _require_admin(auth)
++    try:
++        names = model_gate.start_download(req.confirm_mb)
++    except RuntimeError as exc:
++        raise HTTPException(status_code=409, detail=str(exc)) from exc
++    return {"downloading": names}
++
++
+ @engines_router.get("/catalogue/{slot_id}")
+ def get_catalogue_slot(slot_id: str) -> dict[str, Any]:
+     cat = get_catalogue()
+diff --git a/conftest.py b/conftest.py
+index 3a0b40c6..a7ee3970 100644
+--- a/conftest.py
++++ b/conftest.py
+@@ -23,6 +23,9 @@ import os
+ 
+ # Test-only seams (e.g. REALITY_TEST_BACKEND) are honoured only under this env.
+ os.environ.setdefault("REALITY_ENV", "test")
++# Tests must not be gated by (or write) this developer's saved hardware benchmark: see engine.hardware.model_gate.
++os.environ.setdefault("REALITY_BENCHMARK_PATH", os.path.join(os.path.dirname(__file__), ".pytest_cache", "no-benchmark.json"))
++os.environ.pop("REALITY_DEV_MODE", None)
+ # Measure stage memory but never refuse a stage because the dev machine is busy (tests that exercise refusal pass an explicit mode).
+ os.environ.setdefault("RE_MEMORY_ADMISSION", "record")
+ 
+diff --git a/docs/engineering/CI_TEST_REGISTRY.md b/docs/engineering/CI_TEST_REGISTRY.md
+index 0c536f48..79cc85ec 100644
+--- a/docs/engineering/CI_TEST_REGISTRY.md
++++ b/docs/engineering/CI_TEST_REGISTRY.md
+@@ -2,8 +2,8 @@
+ 
+ Generated by `scripts/ci_test_registry.py` from real test discovery. **Do not edit by hand**; run the script (`--check` is enforced by `tests/test_ci_test_registry.py`; `--verify-collection` proves it equals what pytest collects).
+ 
+-- Test files: **913**  |  every file runs in exactly one of **8** deterministic size-weighted `full` shards (`python scripts/ci_shard_tests.py --shard N --of 8`; per-file counts and shard numbers are NOT committed: they churn on every edit)
+-- Slow (nightly lane only): 15  |  GPU: 61  |  native engine (COLMAP): 47  |  physical dataset: 29  |  declare optional deps: 162
++- Test files: **914**  |  every file runs in exactly one of **8** deterministic size-weighted `full` shards (`python scripts/ci_shard_tests.py --shard N --of 8`; per-file counts and shard numbers are NOT committed: they churn on every edit)
++- Slow (nightly lane only): 15  |  GPU: 62  |  native engine (COLMAP): 47  |  physical dataset: 29  |  declare optional deps: 162
+ - Files named by the `core` allowlist job: 107  |  by the fidelity gate: 8  |  every file also runs in its `full` shard (core/fidelity are extra gates, not the only coverage).
+ - Excluded from default collection (downstream physics repo, `conftest.py::PHYSICS_TEST_MODULES`): 18
+ 
+@@ -15,7 +15,7 @@ Generated by `scripts/ci_test_registry.py` from real test discovery. **Do not ed
+ | physics-excluded | 18 |
+ | physical-data | 28 |
+ | native | 38 |
+-| gpu | 56 |
++| gpu | 57 |
+ | integration | 14 |
+ | e2e | 2 |
+ | unit | 756 |
+@@ -488,6 +488,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
+ | `tests/test_mobile_bridge.py` | @Shresthbhati | evidence | unit |  |  |  |  |  |  | full |
+ | `tests/test_model_acquisition.py` | @Shresthbhati | perception | unit |  |  |  |  |  |  | full |
+ | `tests/test_model_catalogue_125.py` | @Shresthbhati | engine | unit |  |  |  |  |  |  | full |
++| `tests/test_model_gate.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
+ | `tests/test_model_licence_gate.py` | @Shresthbhati | perception | unit |  |  |  |  |  |  | core, full |
+ | `tests/test_model_lifecycle.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  |  | full |
+ | `tests/test_model_pool.py` | @Shresthbhati | engine | gpu |  | yes |  |  |  |  | full |
+diff --git a/docs/engineering/ci_test_registry.json b/docs/engineering/ci_test_registry.json
+index 5ee35952..e3057eda 100644
+--- a/docs/engineering/ci_test_registry.json
++++ b/docs/engineering/ci_test_registry.json
+@@ -7871,6 +7871,22 @@
+    "requires": [],
+    "slow": false
+   },
++  {
++   "area": "perception",
++   "category": "gpu",
++   "collected_in_default_run": true,
++   "datasets": [],
++   "file": "tests/test_model_gate.py",
++   "gpu": true,
++   "lanes": [
++    "full"
++   ],
++   "native_engine": false,
++   "optional_deps": [],
++   "owner": "@Shresthbhati",
++   "requires": [],
++   "slow": false
++  },
+   {
+    "area": "perception",
+    "category": "unit",
+diff --git a/engine/pipeline/open_vocab_furniture.py b/engine/pipeline/open_vocab_furniture.py
+index 4f53f1fc..b833822c 100644
+--- a/engine/pipeline/open_vocab_furniture.py
++++ b/engine/pipeline/open_vocab_furniture.py
+@@ -76,6 +76,8 @@ def _load():
+ 
+         dev = "cuda" if torch.cuda.is_available() else "cpu"
+         try:
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(MODEL_ID)
+             proc = AutoProcessor.from_pretrained(MODEL_ID, local_files_only=True)
+             model = AutoModelForZeroShotObjectDetection.from_pretrained(MODEL_ID, local_files_only=True).to(dev).eval()
+             # Plain fp32 on purpose. An fp16 variant (.half() weights) crashed grid_sample inside the API job (half values vs a
+diff --git a/engine/pipeline/single_image_layout.py b/engine/pipeline/single_image_layout.py
+index e4bc8d08..92a5568b 100644
+--- a/engine/pipeline/single_image_layout.py
++++ b/engine/pipeline/single_image_layout.py
+@@ -350,7 +350,15 @@ def make_layout_analyzer():
+     from urllib.request import url2pathname
+ 
+     # Metric-Indoor depth checkpoint has no declared licence: keep out of default path (RE-SEC-000002)
+-    if os.environ.get("REALITY_LAYOUT_MODELS", "0") != "1":
++    forced = os.environ.get("REALITY_LAYOUT_MODELS")
++    if forced is None:
++        from engine.hardware import model_gate
++
++        stack = model_gate.select_stack() if model_gate.dev_mode() else None
++        enabled = bool(stack and stack["layout_depth"]["model"] and stack["layout_surfaces"]["model"])
++    else:
++        enabled = forced == "1"
++    if not enabled:
+         return None, (lambda: None)
+     from perception.layout.learned_models import LayoutModels, analyze_path
+ 
+diff --git a/frontend/src/components/shell/AppShell.tsx b/frontend/src/components/shell/AppShell.tsx
+index 1f88a0d4..c776bff9 100644
+--- a/frontend/src/components/shell/AppShell.tsx
++++ b/frontend/src/components/shell/AppShell.tsx
+@@ -8,6 +8,7 @@ import TopBar from "./TopBar";
+ import Sidebar, { MobileTabBar } from "./Sidebar";
+ import StatusFooter from "./StatusFooter";
+ import CommandPalette from "./CommandPalette";
++import ModelSetup from "./ModelSetup";
+ 
+ /**
+  * One shell for every desktop route (including the 3D workspace at
+@@ -77,6 +78,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
+       <StatusFooter worldName={worldName} connection={connectionState(health)} />
+       <MobileTabBar />
+       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
++      <ModelSetup />
+     </div>
+   );
+ }
+diff --git a/perception/depth/depth_anything_backend.py b/perception/depth/depth_anything_backend.py
+index 65ea3ed1..674d0649 100644
+--- a/perception/depth/depth_anything_backend.py
++++ b/perception/depth/depth_anything_backend.py
+@@ -144,6 +144,8 @@ class DepthAnythingV2Backend(IDepthBackend):
+         if self._model is not None:
+             return
+ 
++        from engine.hardware.model_gate import require_allowed
++        require_allowed(self._checkpoint)
+         _ensure_dependencies()
+         import torch
+         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+diff --git a/perception/depth/midAS_backend.py b/perception/depth/midAS_backend.py
+index 57668ad4..b9cb2952 100644
+--- a/perception/depth/midAS_backend.py
++++ b/perception/depth/midAS_backend.py
+@@ -142,6 +142,9 @@ class MiDaSDepthBackend(IDepthBackend):
+         if self._model is not None:
+             return
+ 
++        from engine.hardware.model_gate import require_allowed
++        require_allowed({"DPT_Hybrid": "midas_dpt_hybrid", "MiDaS_small": "midas_small"}.get(self._model_type, self._model_type))
++
+         # Load model via torch.hub (cache first; downloads only on first use, through the pinned ref with bounded
+         # retries) or from local checkpoint. intel-isl/MiDaS is the official Intel ISL repository (MIT license; see
+         # docs/TECHNOLOGY_REGISTRY.md) -- the trust decision is made once, in perception.model_acquisition.
+diff --git a/perception/detection/backends.py b/perception/detection/backends.py
+index f8e7edbf..f154f0cd 100644
+--- a/perception/detection/backends.py
++++ b/perception/detection/backends.py
+@@ -81,6 +81,8 @@ class OwlVitDetector:
+         from transformers import OwlViTForObjectDetection, OwlViTProcessor
+         from engine.core.device import select_device
+         if self._model is None:  # local_files_only: never triggers a download
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(self.repo)
+             self._device = select_device().device
+             self._proc = OwlViTProcessor.from_pretrained(self.repo, local_files_only=True)
+             self._model = OwlViTForObjectDetection.from_pretrained(self.repo, local_files_only=True).to(self._device).eval()
+diff --git a/perception/detection/florence2_detector.py b/perception/detection/florence2_detector.py
+index ac134a64..49991dff 100644
+--- a/perception/detection/florence2_detector.py
++++ b/perception/detection/florence2_detector.py
+@@ -29,6 +29,8 @@ class Florence2Detector:
+             import torch
+             from transformers import AutoProcessor, Florence2ForConditionalGeneration
+ 
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(self.model_id)
+             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+             processor = AutoProcessor.from_pretrained(self.model_id, local_files_only=True)
+             model = Florence2ForConditionalGeneration.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()
+diff --git a/perception/detection/grounded_arch.py b/perception/detection/grounded_arch.py
+index c33baeae..b19b34e4 100644
+--- a/perception/detection/grounded_arch.py
++++ b/perception/detection/grounded_arch.py
+@@ -119,6 +119,8 @@ class GroundingDinoDetector:
+             import torch
+             from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
+ 
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(self.model_id)
+             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+             processor = AutoProcessor.from_pretrained(self.model_id, local_files_only=True)
+             model = (
+diff --git a/perception/detection/maskrcnn_backend.py b/perception/detection/maskrcnn_backend.py
+index af724913..b5a18bae 100644
+--- a/perception/detection/maskrcnn_backend.py
++++ b/perception/detection/maskrcnn_backend.py
+@@ -96,6 +96,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
+ 
+         try:
+             weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(MODEL_NAME)
+             if weights_download_root:
+                 import torchvision.models.detection as _det
+                 # Route the download through an explicit root so operators
+diff --git a/perception/instances/dinov2_hf.py b/perception/instances/dinov2_hf.py
+index 42365aac..07a9ae6f 100644
+--- a/perception/instances/dinov2_hf.py
++++ b/perception/instances/dinov2_hf.py
+@@ -56,6 +56,8 @@ class Dinov2Embedder:
+             import torch
+             from transformers import AutoModel
+ 
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(self.model_id)
+             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+             model = AutoModel.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()
+         except Exception as exc:  # noqa: BLE001 -- re-raised with the fix
+diff --git a/perception/layout/learned_models.py b/perception/layout/learned_models.py
+index 6097a467..ef8ba6ec 100644
+--- a/perception/layout/learned_models.py
++++ b/perception/layout/learned_models.py
+@@ -63,6 +63,9 @@ class LayoutModels:
+         try:
+             from transformers import AutoImageProcessor, AutoModelForDepthEstimation, UperNetForSemanticSegmentation
+ 
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(DEPTH_MODEL)
++            require_allowed(SEG_MODEL)
+             dev = self._dev()
+             self._depth_proc = AutoImageProcessor.from_pretrained(DEPTH_MODEL, local_files_only=True)
+             depth_model: Any = AutoModelForDepthEstimation.from_pretrained(DEPTH_MODEL, local_files_only=True)
+diff --git a/perception/model_acquisition.py b/perception/model_acquisition.py
+index 5194c314..4fd1da46 100644
+--- a/perception/model_acquisition.py
++++ b/perception/model_acquisition.py
+@@ -46,6 +46,7 @@ __all__ = [
+     "verify_declared_checkpoint",
+     "resolve_urls",
+     "unresolved",
++    "download_model",
+     "main",
+ ]
+ 
+@@ -268,14 +269,139 @@ def unresolved(fetch: Callable[[str], int] = _http_status) -> dict[str, str]:
+     return failed
+ 
+ 
++# ------------------------------------------------------------------ download: declared official sources only
++
++_GH = "https://github.com"
++_META = "https://dl.fbaipublicfiles.com"
++#: weight files of entries whose declared source is a code repository: the URL that repository itself points at.
++DIRECT_URLS: dict[str, str] = {
++    "midas_dpt_hybrid": f"{_GH}/isl-org/MiDaS/releases/download/v3/dpt_hybrid_384.pt",
++    "midas_small": f"{_GH}/isl-org/MiDaS/releases/download/v2_1/midas_v21_small_256.pt",
++    "xfeat": f"{_GH}/verlab/accelerated_features/raw/main/weights/xfeat.pt",
++    "mast3r_vitlarge": "https://download.europe.naverlabs.com/ComputerVision/MASt3R/"
++                       "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth",
++    "dinov2_vits14": f"{_META}/dinov2/dinov2_vits14/dinov2_vits14_pretrain.pth",
++    "dinov2_vitb14": f"{_META}/dinov2/dinov2_vitb14/dinov2_vitb14_pretrain.pth",
++    **{f"sam2_hiera_{size}": f"{_META}/segment_anything_2/072824/sam2_hiera_{size}.pt"
++       for size in ("tiny", "small", "base_plus", "large")},
++}
++_HF_SKIP = ["*.bin", "*.pt", "*.pth", "*.h5", "*.msgpack", "*.onnx", "*.ot"]
++
++
++def weight_url(spec: Any) -> str | None:
++    """The single file URL for a file-checkpoint entry, or None when there is no declared way to fetch it."""
++    if spec.name in DIRECT_URLS:
++        return DIRECT_URLS[spec.name]
++    if spec.source.startswith(("url:", "torchvision:", "manual:meta/")):
++        urls = resolve_urls(spec)
++        return urls[0] if urls else None
++    return None
++
++
++def fetch_file(url: str, dest: Path, sha256: str | None = None, opener: Callable[..., Any] = urllib.request.urlopen) -> None:
++    """Download ``url`` to ``dest`` through ``dest.part`` (resumed by HTTP Range), verified before it takes the name."""
++    part = dest.with_name(dest.name + ".part")
++    dest.parent.mkdir(parents=True, exist_ok=True)
++    have = part.stat().st_size if part.exists() else 0
++    headers = {"User-Agent": "model-download", **({"Range": f"bytes={have}-"} if have else {})}
++    try:
++        with opener(urllib.request.Request(url, headers=headers), timeout=60) as resp:
++            resumed = have > 0 and resp.status == 206
++            length = resp.headers.get("Content-Length")
++            total = int(length) + (have if resumed else 0) if length else None
++            with part.open("ab" if resumed else "wb") as out:
++                while chunk := resp.read(1 << 20):
++                    out.write(chunk)
++    except urllib.error.HTTPError as exc:
++        if not (exc.code == 416 and have):  # 416: the .part already holds every byte
++            raise
++        total = None
++    if total is not None and part.stat().st_size != total:
++        raise ModelAcquisitionError(f"incomplete: {part.stat().st_size} of {total} bytes (run again to resume)")
++    if sha256:
++        from perception import model_registry
++
++        if not model_registry._hash_matches(part, sha256):
++            part.unlink()
++            raise ModelAcquisitionError(f"sha256 mismatch for {url}; the downloaded bytes were discarded")
++    part.replace(dest)
++
++
++def _fetch_hf(spec: Any) -> Path:
++    from huggingface_hub import HfApi, snapshot_download
++
++    repo, _, revision = spec.source.partition(":")[2].partition("@")
++    files = HfApi().list_repo_files(repo, revision=revision or None)
++    skip = _HF_SKIP if any(f.endswith(".safetensors") for f in files) else None
++    path = Path(snapshot_download(repo, revision=revision or None, ignore_patterns=skip,
++                                  cache_dir=spec.checkpoint.parent))
++    ref = spec.checkpoint / "refs" / "main"
++    if revision and not ref.exists():  # loaders ask for the default branch; point it at the pinned commit
++        ref.parent.mkdir(parents=True, exist_ok=True)
++        ref.write_text(revision, encoding="utf-8")
++    return path
++
++
++_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth")
++
++
++def downloaded_bytes(spec: Any) -> int:
++    """Bytes of the weights on this machine; 0 when they are not there."""
++    p = spec.checkpoint
++    if p is None:
++        return 0
++    if spec.source.startswith("huggingface:"):
++        revision = spec.source.partition("@")[2] or "*"
++        return sum(f.stat().st_size for f in Path(p).glob(f"snapshots/{revision}/*")
++                   if f.is_file() and f.suffix in _WEIGHT_SUFFIXES)
++    return Path(p).stat().st_size if Path(p).is_file() else 0
++
++
++def download_model(name: str) -> dict:
++    """Fetch one declared model into the place its loader reads. Never raises: the record says what happened."""
++    from perception import model_registry
++
++    spec = model_registry.DECLARED.get(name)
++    rec: dict = {"model": name, "status": "failed", "bytes": 0, "note": ""}
++    if spec is None:
++        return {**rec, "note": "not in the model registry"}
++    if spec.source.startswith("internal:") or spec.checkpoint is None:
++        return {**rec, "status": "skipped", "note": "internal, nothing to download"}
++    try:
++        if spec.source.startswith("huggingface:"):
++            had = downloaded_bytes(spec) > 0
++            _fetch_hf(spec)  # also completes a partial snapshot
++            status = "present" if had else "downloaded"
++        else:
++            if spec.checkpoint.is_file():
++                status = "present"
++                if spec.sha256 and not model_registry._hash_matches(spec.checkpoint, spec.sha256):
++                    return {**rec, "note": f"{spec.checkpoint} does not match its sha256; left untouched"}
++            else:
++                url = weight_url(spec)
++                if url is None:
++                    return {**rec, "status": "manual", "note": f"no direct download for source {spec.source!r}"}
++                fetch_file(url, spec.checkpoint, spec.sha256)
++                status = "downloaded"
++    except Exception as exc:  # noqa: BLE001 -- one model's failure is a report line, not the end of the run
++        return {**rec, "note": f"{type(exc).__name__}: {exc}"}
++    note = "sha256 verified" if spec.sha256 and not spec.source.startswith("huggingface:") else "no sha256 declared"
++    return {**rec, "status": status, "bytes": downloaded_bytes(spec), "note": note}
++
++
+ def main(argv: list[str] | None = None) -> int:
+     """``python -m perception.model_acquisition midas [--model DPT_Hybrid]`` -- pre-download into the hub cache."""
+     import argparse
+ 
+     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+-    ap.add_argument("target", choices=["midas", "check"], help="pre-download midas, or check every registered id resolves")
++    ap.add_argument("target", choices=["midas", "check", "download"],
++                    help="pre-download midas, check every registered id resolves, or download weights")
++    ap.add_argument("names", nargs="*", help="registry names for download")
++    ap.add_argument("--all", action="store_true", help="download: every registry entry this machine is allowed")
+     ap.add_argument("--model", default="DPT_Hybrid", help="torch.hub model entry (MiDaS model type)")
+     args = ap.parse_args(argv)
++    if args.target == "download":
++        return _download_cli(args.names, args.all)
+     if args.target == "check":
+         failed = unresolved()
+         for name, why in failed.items():
+@@ -289,5 +415,23 @@ def main(argv: list[str] | None = None) -> int:
+     return 0
+ 
+ 
++def _download_cli(names: list[str], every: bool) -> int:
++    from engine.hardware import model_gate
++    from perception import model_registry
++
++    if every == bool(names):
++        print("give model names, or --all")
++        return 2
++    failed = total = 0
++    for name in names or list(model_registry.DECLARED):
++        why = model_gate.refusal(name) if name in model_registry.DECLARED else None
++        rec: dict = {"model": name, "status": "refused", "bytes": 0, "note": why} if why else download_model(name)
++        failed += rec["status"] in ("failed", "refused")
++        total += rec["bytes"]
++        print(f"{rec['status']:<10} {name:<32} {rec['bytes'] / 1e6:>8.1f} MB  {rec['note']}", flush=True)
++    print(f"{total / 1e6:.1f} MB on disk, {failed} failed or refused")
++    return 1 if failed else 0
++
++
+ if __name__ == "__main__":  # pragma: no cover
+     raise SystemExit(main())
+diff --git a/perception/model_registry.py b/perception/model_registry.py
+index 7daf6223..966fda68 100644
+--- a/perception/model_registry.py
++++ b/perception/model_registry.py
+@@ -33,7 +33,7 @@ from __future__ import annotations
+ import hashlib
+ import json
+ from collections.abc import Iterable
+-from dataclasses import dataclass, field
++from dataclasses import dataclass, field, replace
+ from functools import cache
+ from pathlib import Path
+ from typing import Dict, NamedTuple, Optional
+@@ -70,6 +70,10 @@ class ModelSpec:
+     inference_cost_s: Optional[float] = None
+     integration_status: str = "implemented_and_tested"
+     known_limitations: str = ""
++    #: declared planning figures (NOT measurements) used by engine.hardware.model_gate; None = unknown = not allowed
++    vram_need_mb: int | None = None
++    ram_need_mb: int | None = None
++    size_mb: int | None = None  # download size in MB
+ 
+     def to_dict(self) -> dict:
+         d = {
+@@ -84,6 +88,9 @@ class ModelSpec:
+             "commercial_ok": self.commercial_ok,
+             "device_compatibility": list(self.device_compatibility),
+             "measured_vram_mb": self.measured_vram_mb,
++            "vram_need_mb": self.vram_need_mb,
++            "ram_need_mb": self.ram_need_mb,
++            "size_mb": self.size_mb,
+             "init_cost_s": self.init_cost_s,
+             "inference_cost_s": self.inference_cost_s,
+             "status": self.status,
+@@ -595,3 +602,33 @@ def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
+     if spec.status == "active":
+         return Lifecycle("APPROVED", "weights not on this machine")
+     return Lifecycle("EVALUATED", "a candidate: not selected for the production path")
++
++
++_REGISTRY["upernet_convnext_tiny"] = ModelSpec(
++    name="upernet_convnext_tiny",
++    task="semantic_segmentation",
++    source="huggingface:openmmlab/upernet-convnext-tiny",
++    checkpoint=_HF_HOME / "models--openmmlab--upernet-convnext-tiny",
++    license="MIT",
++    architecture="UperNet ConvNeXt-Tiny (ADE20K)",
++    known_limitations="surface masks for the single-image layout stage",
++)
++
++#: name -> (VRAM MB, system RAM MB, download MB). Conservative planning estimates, not benchmarks of this machine.
++_NEEDS: dict[str, tuple[int, int, int]] = {
++    "midas_dpt_hybrid": (1200, 4000, 493), "midas_small": (350, 2000, 86), "maskrcnn_resnet50_fpn": (900, 4000, 178),
++    "sam_vit_h": (5600, 8000, 2565), "sam_vit_b": (3000, 4000, 375), "lightglue_aliked": (450, 2000, 3),
++    "dedode": (1000, 4000, 58), "xfeat": (350, 2000, 6), "heuristic_depth_prior": (0, 512, 0),
++    "depth_anything_v2": (1100, 4000, 99), "depth_anything_v2_metric_indoor": (1100, 4000, 99),
++    "owlvit_base_patch32": (1500, 4000, 613), "owlv2_base_patch16": (3000, 6000, 620),
++    "grounding_dino_tiny": (2500, 6000, 691), "sam2_hiera_tiny": (450, 4000, 156), "sam2_hiera_small": (650, 4000, 184),
++    "sam2_hiera_base_plus": (900, 4000, 323), "sam2_hiera_large": (1750, 6000, 898),
++    "sam2_1_hiera_small_hf": (1670, 4000, 184), "florence2_base_hf": (1000, 4000, 466),
++    "dinov2_small_hf": (500, 2000, 88), "mast3r_vitlarge": (4000, 8000, 2755), "dinov2_vits14": (350, 2000, 88),
++    "dinov2_vitb14": (700, 4000, 346), "upernet_convnext_tiny": (1000, 4000, 240),
++}
++for _name, (_vram, _ram, _size) in _NEEDS.items():
++    _REGISTRY[_name] = replace(_REGISTRY[_name], vram_need_mb=_vram, ram_need_mb=_ram, size_mb=_size)
++
++#: the declarations as written here; record_pretrained() overwrites _REGISTRY entries at load time, gating must not move
++DECLARED: dict[str, ModelSpec] = dict(_REGISTRY)
+diff --git a/perception/segmentation/sam2_box_prompter.py b/perception/segmentation/sam2_box_prompter.py
+index be2156a0..9c21e69f 100644
+--- a/perception/segmentation/sam2_box_prompter.py
++++ b/perception/segmentation/sam2_box_prompter.py
+@@ -39,6 +39,8 @@ class Sam2BoxPrompter:
+             import torch
+             from transformers import Sam2Model, Sam2Processor
+ 
++            from engine.hardware.model_gate import require_allowed
++            require_allowed(self.model_id)
+             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+             processor = Sam2Processor.from_pretrained(self.model_id, local_files_only=True)
+             model = Sam2Model.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()
+diff --git a/perception/segmentation/sam_backend.py b/perception/segmentation/sam_backend.py
+index d3a8d292..7a981342 100644
+--- a/perception/segmentation/sam_backend.py
++++ b/perception/segmentation/sam_backend.py
+@@ -204,6 +204,8 @@ class SAMSegmentationBackend(ISegmentationBackend):
+         # is not a valid alternative -- that repo has no hubconf.py (verified
+         # upstream, 0 commits touching it), so source="github" loads are
+         # structurally broken for every consumer.
++        from engine.hardware.model_gate import require_allowed
++        require_allowed(f"sam_{self._model_type}")
+         ckpt = self._resolve_checkpoint()
+         self._model = sam_model_registry[self._model_type](checkpoint=ckpt)
+         self._model.to(self._device)

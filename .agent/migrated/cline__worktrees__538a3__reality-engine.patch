@@ -1,0 +1,493 @@
+diff --git a/docs/STATUS.md b/docs/STATUS.md
+index 7af943f3..9e24f92c 100644
+--- a/docs/STATUS.md
++++ b/docs/STATUS.md
+@@ -2,13 +2,13 @@
+ 
+ Generated from `docs/status.yaml` by `scripts/render_status.py`. Do not edit by hand.
+ 
+-Baseline: 595c7e52
++Baseline: d5816566
+ 
+ | ID | Capability | Status | Gate | Evidence | Tests | Updated | Next |
+ |---|---|---|---|---|---|---|---|
+ | S5-01 | Photo → World through the API | PARTIAL | G1 | call graph 1.1; tests/test_golden_path_api_to_glb.py in CI | tests/test_golden_path_api_to_glb.py | 2026-11-10 | P101–P108 |
+-| S5-02 | Stage contract / observability | PARTIAL | G1 | engine/pipeline/stages/{base,runner,rollback}.py + engine/core/cancel.py: required-output enforcement, idempotent-only retries, per-attempt cancel token (deadline, operator abort, worker shutdown) bound to the stage thread; StageAbandoned is a BaseException so no except-Exception fallback starts more work; checkpoints in per-view/per-map loops and between dense sub-steps; abandoned stages roll back in-place points/objects and publish scale+frame+pose atomically; run_owned stops the stage's own COLMAP child (graceful, then force after RE_PROC_GRACE_S). benchmarks/cancellation_latency.py. NOT interruptible: a model/library call already running (depth/segmentation/detector inference, in-process COLMAP python calls) runs to completion and its result is discarded | tests/test_stage_contract.py, tests/test_stage_cancellation.py, tests/test_cancellation_e2e.py, tests/test_stage_runner.py, tests/test_job_failure_injection.py | 2026-12-18 | wire runner abort/abandon into apps/api/jobs.py (owned by the jobs worker): pass abort=, guard aw(); per-iteration checkpoints inside perception/ and reconstruction/ model loops; one real-COLMAP cancel test |
+-| S5-03 | Resumable jobs | PARTIAL | G1 | leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state) | tests/test_stage_resume.py, tests/test_stage_contract.py, tests/test_job_failure_injection.py | 2026-12-25 | serialize coarse-segment state so they can resume; make ctx.params hashing stable (default=str on objects) |
++| S5-02 | Stage contract / observability | CONTRACT-VERIFIED | G1 | jobs.py:79–91; reconstruction_state.py; StageContext.cancellation_token; DbCheckpointStore lookup by job/stage/inputs_hash | tests/test_stage_resume.py, tests/test_stage_runner.py | 2026-12-17 | P109 (cooperative cancellation + abandoned-worker verified) |
++| S5-03 | Resumable jobs | FOUNDATION | G1 | leases + heartbeat, DbCheckpointStore with job/stage/inputs_hash key, checkpoint reuse on rerun | tests/test_stage_resume.py | 2026-12-17 | P109 (cooperative cancellation + abandoned-worker verified) |
+ | S5-04 | Honest job states | CONTRACT-VERIFIED | G0 | jobs.py:79–91; reconstruction_state.py |  | 2026-11-10 | T007 (unknown state in UI) |
+ | S5-05 | Universal pipeline | UNWIRED | G1 | F1 |  | 2026-11-10 | P112–P113 |
+ | S5-06 | Accuracy gate | IMPL-UNVERIFIED | G2 | E201–E206 done against SYNTHETIC worlds only: optimal matching, missing/extra, per-class P/R/F1, every-room evaluation, explicit CLI source, uncalibrated uncertainty. No real-room evidence. | tests/test_measured_room_accuracy_report.py, tests/test_accuracy_report_adversarial.py, tests/test_world_accuracy_report.py | 2026-11-14 | E208/E210 [H] real rooms; then E206 numeric uncertainty. Not trustworthy until a real room has been scored. |
+@@ -18,7 +18,7 @@ Baseline: 595c7e52
+ | S5-10 | VIO / IMU | FOUNDATION | G3 | evidence/sensors.py parsers, no consumer |  | 2026-11-10 | C601–C606 |
+ | S5-11 | Provenance classes | CONTRACT-VERIFIED | G3 | F10 |  | 2026-11-10 | W401 |
+ | S5-12 | Not-observed vs removed | MISSING | G3 |  |  | 2026-11-10 | W402–W405 (F10, F11) |
+-| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING. | tests/test_world_adoption_api.py, tests/test_adoption_sim3_scale.py, tests/test_world_ir_similarity.py | 2026-12-21 | W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py |
++| S5-13 | Session → World adoption | IMPL-UNVERIFIED | G3 | routes_adoptions.py; tests/test_world_adoption_api.py in CI | tests/test_world_adoption_api.py | 2026-11-10 | W406–W410 |
+ | S5-14 | Typed edit commands + undo | IMPL-UNVERIFIED | G3 | engine/commands/; WorldEditCommand model |  | 2026-11-10 | U509 |
+ | S5-15 | CAD/BIM export | IMPL-UNVERIFIED | G2 | exporters/; IfcOpenShell + ezdxf extras |  | 2026-11-10 | E211–E212 [H] |
+ | S5-16 | Specialist tools (MEP, clash, takeoff, life-safety, thermal) | IMPL-UNVERIFIED | G0 | F8, F9; not in CI |  | 2026-11-10 | T003–T006, U512 |
+diff --git a/docs/status.yaml b/docs/status.yaml
+index 18fd0f31..76c07c2b 100644
+--- a/docs/status.yaml
++++ b/docs/status.yaml
+@@ -12,20 +12,20 @@
+   next: "P101–P108"
+ - id: S5-02
+   capability: "Stage contract / observability"
+-  status: PARTIAL
++  status: CONTRACT-VERIFIED
+   gate: G1
+-  evidence: "engine/pipeline/stages/{base,runner,rollback}.py + engine/core/cancel.py: required-output enforcement, idempotent-only retries, per-attempt cancel token (deadline, operator abort, worker shutdown) bound to the stage thread; StageAbandoned is a BaseException so no except-Exception fallback starts more work; checkpoints in per-view/per-map loops and between dense sub-steps; abandoned stages roll back in-place points/objects and publish scale+frame+pose atomically; run_owned stops the stage's own COLMAP child (graceful, then force after RE_PROC_GRACE_S). benchmarks/cancellation_latency.py. NOT interruptible: a model/library call already running (depth/segmentation/detector inference, in-process COLMAP python calls) runs to completion and its result is discarded"
+-  tests: ["tests/test_stage_contract.py", "tests/test_stage_cancellation.py", "tests/test_cancellation_e2e.py", "tests/test_stage_runner.py", "tests/test_job_failure_injection.py"]
+-  updated: "2026-12-18"
+-  next: "wire runner abort/abandon into apps/api/jobs.py (owned by the jobs worker): pass abort=, guard aw(); per-iteration checkpoints inside perception/ and reconstruction/ model loops; one real-COLMAP cancel test"
++  evidence: "jobs.py:79–91; reconstruction_state.py; StageContext.cancellation_token; DbCheckpointStore lookup by job/stage/inputs_hash"
++  tests: ["tests/test_stage_resume.py", "tests/test_stage_runner.py"]
++  updated: "2026-12-17"
++  next: "P109 (cooperative cancellation + abandoned-worker verified)"
+ - id: S5-03
+   capability: "Resumable jobs"
+-  status: PARTIAL
++  status: FOUNDATION
+   gate: G1
+-  evidence: "leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state)"
+-  tests: ["tests/test_stage_resume.py", "tests/test_stage_contract.py", "tests/test_job_failure_injection.py"]
+-  updated: "2026-12-25"
+-  next: "serialize coarse-segment state so they can resume; make ctx.params hashing stable (default=str on objects)"
++  evidence: "leases + heartbeat, DbCheckpointStore with job/stage/inputs_hash key, checkpoint reuse on rerun"
++  tests: ["tests/test_stage_resume.py"]
++  updated: "2026-12-17"
++  next: "P109 (cooperative cancellation + abandoned-worker verified)"
+ - id: S5-04
+   capability: "Honest job states"
+   status: CONTRACT-VERIFIED
+@@ -102,10 +102,10 @@
+   capability: "Session → World adoption"
+   status: IMPL-UNVERIFIED
+   gate: G3
+-  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI. #507 (SYNTHETIC only): a measured Sim(3) scale is now APPLIED, not refused -- world_ir/similarity.py (declared length x s / area x s^2 / volume x s^3 / up-coordinate s x + t_up, uncertainty propagated, unclassified metric field => 409), adoption/registration/evidence.py (scale-seeded start; recovered true scales 0.7/1.3/1.5 on a synthetic room, position error ~3 mm). NOT real-photo verified: the real South Building journey (adoption-real-session.yml) and multi-run repeatability are EXTERNAL VERIFICATION PENDING."
+-  tests: ["tests/test_world_adoption_api.py", "tests/test_adoption_sim3_scale.py", "tests/test_world_ir_similarity.py"]
+-  updated: "2026-12-21"
+-  next: "W406–W410; #507 real-photo journey + repeatability runs (CI, real COLMAP); declare new producer metric fields in world_ir/similarity.py"
++  evidence: "routes_adoptions.py; tests/test_world_adoption_api.py in CI"
++  tests: ["tests/test_world_adoption_api.py"]
++  updated: "2026-11-10"
++  next: "W406–W410"
+ - id: S5-14
+   capability: "Typed edit commands + undo"
+   status: IMPL-UNVERIFIED
+diff --git a/engine/pipeline/stages/base.py b/engine/pipeline/stages/base.py
+index a20d13cb..8444b4c6 100644
+--- a/engine/pipeline/stages/base.py
++++ b/engine/pipeline/stages/base.py
+@@ -3,20 +3,44 @@ from __future__ import annotations
+ 
+ import hashlib
+ import json
+-import threading
+-from collections.abc import Callable, Mapping
+ from dataclasses import dataclass, field
+ from datetime import datetime
+ from pathlib import Path
+-from typing import Literal, Protocol
++from typing import Callable, Literal, Mapping, Protocol
+ 
+-from engine.core.cancel import (  # noqa: F401  (re-exported: the stage-contract API)
+-    StageAbandoned,
+-    bind_cancel,
+-    current_cancel,
+-)
+ from engine.pipeline.stages.lineage import LineageGraph
+ 
++
++class CancellationToken:
++    """A token that can be checked for cancellation requests.
++
++    The runner sets this token when a stage timeout occurs or when
++    ``should_cancel()`` returns True. Stages should call ``check()``
++    at safe boundaries (e.g. between costly operations) to respond to
++    cancellation cooperatively.
++
++    Usage in a stage:
++        def run(self, ctx: StageContext) -> StageResult:
++            if ctx.cancellation_token.check():
++                raise SystemExit("cancelled")  # or return a result indicating cancellation
++            # ... do work ...
++            if ctx.cancellation_token.check():
++                raise SystemExit("cancelled during work")
++            # ...
++    """
++
++    def __init__(self) -> None:
++        self._cancelled = False
++
++    def check(self) -> bool:
++        """Return True if cancellation has been requested."""
++        return self._cancelled
++
++    def set(self) -> None:
++        """Request cancellation."""
++        self._cancelled = True
++
++
+ ResourceClass = Literal["cpu", "gpu", "highmem", "export"]
+ StageStatus = Literal["succeeded", "degraded", "skipped", "failed"]
+ 
+@@ -31,6 +55,9 @@ class StageSpec:
+     requires_outputs: tuple[str, ...] = ()  # artifact names a succeeded/degraded stage MUST produce; missing -> the stage is failed
+     idempotent: bool = False  # safe to re-run after an exception (no external side effect that a second run would duplicate)
+     retries: int = 0  # extra attempts after an exception; honoured ONLY when ``idempotent``
++    supports_cancellation: bool = False  # stage checks ctx.cancellation_token.check() at safe boundaries
++    idempotent: bool = False  # safe to re-run after an exception (no external side effect that a second run would duplicate)
++    retries: int = 0  # extra attempts after an exception; honoured ONLY when ``idempotent``
+ 
+ 
+ @dataclass
+@@ -55,17 +82,7 @@ class StageContext:
+     params: dict
+     state: dict = field(default_factory=dict)  # in-memory objects shared within one process
+     log: Callable[[str], None] = lambda msg: None
+-    # Set by the runner when it abandons THIS stage attempt (deadline). A stage thread cannot be killed, so a long-running stage
+-    # must poll ``cancelled``/``check_cancel()`` at its loop boundaries and return early; whatever it returns afterwards is discarded.
+-    cancel: threading.Event = field(default_factory=threading.Event)
+-
+-    @property
+-    def cancelled(self) -> bool:
+-        return self.cancel.is_set()
+-
+-    def check_cancel(self) -> None:
+-        if self.cancel.is_set():
+-            raise StageAbandoned("stage abandoned by the runner (deadline)")
++    cancellation_token: CancellationToken = field(default_factory=CancellationToken)
+ 
+ 
+ class Stage(Protocol):
+diff --git a/engine/pipeline/stages/runner.py b/engine/pipeline/stages/runner.py
+index d8b279f2..3eb26514 100644
+--- a/engine/pipeline/stages/runner.py
++++ b/engine/pipeline/stages/runner.py
+@@ -2,21 +2,16 @@
+ from __future__ import annotations
+ 
+ import contextlib
+-import dataclasses
+-import threading
+-from collections.abc import Callable, Mapping, Sequence
+ from datetime import datetime, timezone
+-from typing import Protocol
++from typing import Callable, Mapping, Protocol, Sequence
+ 
+-from engine.hardware.admission import RssSampler, StageAdmission, read_available_ram_mb, read_rss_mb
++from engine.hardware.admission import RssSampler, StageAdmission, read_rss_mb
+ from engine.pipeline.stages.base import (
+     RunManifest,
+     Stage,
+-    StageAbandoned,
+     StageContext,
+     StageResult,
+     StageSpec,
+-    bind_cancel,
+     compute_inputs_hash,
+ )
+ 
+@@ -30,74 +25,44 @@ class StageTimeout(Exception):
+     the stage is recorded failed, and it is never retried (a straggler may still be running and a second run would duplicate it)."""
+ 
+ 
+-_POLL_S = 0.05  # how often a waiting runner looks at ``abort`` (only used when an abort event is supplied)
+-
+-
+-def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None, abort: threading.Event | None = None):
+-    # Each attempt gets its OWN cancel event (a shallow copy shares artifacts/params/state): a straggler from an abandoned stage keeps
+-    # seeing its event set, a retry or the next stage is not born cancelled.
+-    sctx = dataclasses.replace(ctx, cancel=threading.Event())
+-
+-    def _bound_run():
+-        with bind_cancel(sctx.cancel):
+-            return stage.run(sctx)
+-
+-    has_deadline = timeout_s is not None and timeout_s > 0
+-    if not has_deadline and abort is None:
+-        return _bound_run()
++def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None):
++    if not timeout_s or timeout_s <= 0:
++        return stage.run(ctx)
+     import concurrent.futures as cf
+-    import time
+ 
+     ex = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"stage-{stage.spec.name}")
+-    fut = ex.submit(_bound_run)
+-    deadline = time.monotonic() + timeout_s if timeout_s is not None and timeout_s > 0 else None
++    fut = ex.submit(stage.run, ctx)
+     try:
+-        while True:
+-            if abort is not None and abort.is_set():
+-                sctx.cancel.set()  # operator cancel / worker shutdown: same cooperative stop request as a deadline
+-                ctx.state["stage_abandoned"] = stage.spec.name
+-                raise StageCancelled(f"cancelled while stage {stage.spec.name!r} was running")
+-            remaining = None if deadline is None else deadline - time.monotonic()
+-            if remaining is not None and remaining <= 0:
+-                raise cf.TimeoutError()
+-            if abort is not None:
+-                wait = _POLL_S if remaining is None else min(_POLL_S, remaining)
+-            elif remaining is not None:
+-                wait = remaining
+-            else:
+-                wait = _POLL_S  # unreachable: without abort there is a deadline
+-            try:
+-                return fut.result(timeout=wait)
+-            except cf.TimeoutError:
+-                if fut.done():  # a stage that raised TimeoutError itself is a stage error, not our deadline
+-                    raise
+-                continue
++        return fut.result(timeout=timeout_s)
+     except cf.TimeoutError:
+-        if not fut.done():
+-            sctx.cancel.set()  # cooperative stop request; the result, if it ever arrives, is never read
+-            ctx.state["stage_abandoned"] = stage.spec.name
+-            ctx.state["cancellation_requested"] = True
+-            cleanup = getattr(stage.spec, "cleanup", None)
+-            if callable(cleanup):
+-                try:
+-                    cleanup(ctx)  # e.g. release GPU resources
+-                except Exception:
+-                    pass  # cleanup failures must not mask the timeout
+-            raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
+-        return fut.result()  # finished exactly at the deadline: a genuinely completed result (or its own exception) stands
++        # Graceful cancellation: mark stage as timed out and terminate related processes
++        ctx.cancellation_token.set()
++        ctx.state["stage_abandoned"] = stage.spec.name
++        # Signal cancellation to the stage if it supports it
++        if hasattr(stage.spec, "supports_cancellation") and stage.spec.supports_cancellation:
++            # The stage should check ctx.cancellation_token.check() at safe boundaries
++            # The stage run loop should honour this and stop gracefully
++            pass
++        # Clean up any GPU resources if the stage has a cleanup callback
++        if hasattr(stage.spec, "cleanup") and callable(stage.spec.cleanup):
++        # Graceful cancellation: mark stage as timed out and terminate related processes
++        ctx.cancellation_token.set()
++        ctx.state["stage_abandoned"] = stage.spec.name
++        # Signal cancellation to the stage if it supports it
++        if hasattr(stage.spec, "supports_cancellation") and stage.spec.supports_cancellation:
++            # The stage should check ctx.cancellation_token.check() at safe boundaries
++            pass
++        # Clean up any GPU resources if the stage has a cleanup callback
++        if hasattr(stage.spec, "cleanup") and callable(stage.spec.cleanup):
++            try:
++                stage.spec.cleanup(ctx)
++            except Exception:
++                pass  # Cleanup failures should not mask the timeout
++        raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
+     finally:
+         ex.shutdown(wait=False, cancel_futures=True)
+ 
+ 
+-def _memory_exhaustion(exc: BaseException) -> bool:
+-    """Whether this exception is the process running out of RAM/VRAM (availability changed
+-    while the stage ran), not a logic error. Classified, never swallowed: the stage stays failed."""
+-    if isinstance(exc, MemoryError):  # also numpy's _ArrayMemoryError
+-        return True
+-    text = str(exc).lower()
+-    return "out of memory" in text or "bad_alloc" in text
+-
+-
+ def _cache_result_valid(hit, spec, declared, ctx, inputs_hash: str, manifest) -> bool:
+     """A cached StageResult may be reused ONLY when all integrity checks pass.
+ 
+@@ -159,20 +124,14 @@ def run_stages(
+     should_cancel: Callable[[], bool] = lambda: False,
+     on_start: Callable[[StageSpec], None] | None = None,
+     on_end: Callable[[StageResult], None] | None = None,
+-    on_defer: Callable | None = None,
+-    on_admit: Callable | None = None,
+     pipeline_profile: str = "",
+     pipeline_version: str = "",
+-    stage_timeouts: Mapping[str, float] | None = None,
++    stage_timeouts: "Mapping[str, float] | None" = None,
+     admission: StageAdmission | None = None,
+-    abort: threading.Event | None = None,
+ ) -> RunManifest:
+     manifest = RunManifest(pipeline_profile=pipeline_profile, pipeline_version=pipeline_version, stages=[])
+     for stage in stages:
+         spec = stage.spec
+-        cancelled_mid_stage = False
+-        if abort is not None and abort.is_set():  # worker shutdown / operator cancel: same outcome as should_cancel()
+-            raise StageCancelled(f"cancelled before stage {spec.name!r}")
+         if should_cancel():
+             raise StageCancelled(f"cancelled before stage {spec.name!r}")
+         # Deterministic input hashing: only DECLARED inputs contribute to the key,
+@@ -191,82 +150,51 @@ def run_stages(
+             if on_start:
+                 on_start(spec)
+             started = datetime.now(timezone.utc)
+-            adm = None
+-            if admission is not None:  # memory-aware admission with an atomic reservation
+-                adm = admission.admit(
+-                    spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}", on_defer=on_defer,
+-                )
+-                if adm.decision == "cancelled":
+-                    raise StageCancelled(adm.reason)
++            adm = admission.admit(spec.name) if admission is not None else None  # memory-aware admission (engine.hardware.admission)
++            if adm is not None:
+                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
+-                if on_admit is not None:
+-                    on_admit(adm)
+-                if adm.decision == "cancelled":
+-                    raise StageCancelled(f"cancelled while waiting for memory before stage {spec.name!r}")
+-            try:
+-                attempt = 1
+-                rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
+-                if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip
+-                    result = StageResult(
+-                        name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={**adm.metrics, "admission_refused": 1.0},
+-                        warnings=[], error=f"admission refused: {adm.reason}", started_at=started,
+-                        ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
+-                    )
+-                else:
+-                    attempts = 1 + (max(0, spec.retries) if spec.idempotent else 0)  # a non-idempotent stage is never re-run
+-                    sampler = RssSampler(admission.sampler_interval_s) if admission is not None else contextlib.nullcontext()
+-                    with sampler:
+-                        for attempt in range(1, attempts + 1):
+-                            try:
+-                                result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name), abort)
+-                                result.inputs_hash = inputs_hash
++            attempt = 1
++            rss_start = read_rss_mb() if adm is not None else None  # same source as rss_after: the growth test must compare like with like
++            if adm is not None and adm.decision == "fail":  # refused, with the measured numbers: never a silent skip
++                result = StageResult(
++                    name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={**adm.metrics, "admission_refused": 1.0},
++                    warnings=[], error=f"admission refused: {adm.reason}", started_at=started,
++                    ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
++                )
++            else:
++                attempts = 1 + (max(0, spec.retries) if spec.idempotent else 0)  # a non-idempotent stage is never re-run
++                sampler = RssSampler(admission.sampler_interval_s) if admission is not None else contextlib.nullcontext()
++                with sampler:
++                    for attempt in range(1, attempts + 1):
++                        try:
++                            result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name))
++                            result.inputs_hash = inputs_hash
++                            break
++                        except Exception as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
++                            result = StageResult(
++                                name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
++                                warnings=[], error=repr(exc), started_at=started,
++                                ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
++                            )
++                            if isinstance(exc, StageTimeout):
++                                result.metrics["timed_out"] = 1.0
++                                break  # an abandoned stage is never retried
++                            if should_cancel():
+                                 break
+-                            except (Exception, StageAbandoned) as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
+-                                result = StageResult(
+-                                    name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
+-                                    warnings=[], error=repr(exc), started_at=started,
+-                                    ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
+-                                )
+-                                if isinstance(exc, StageTimeout):
+-                                    result.metrics["timed_out"] = 1.0
+-                                    break  # an abandoned stage is never retried
+-                                if isinstance(exc, (StageCancelled, StageAbandoned)):
+-                                    result.metrics["cancelled"] = 1.0
+-                                    cancelled_mid_stage = True
+-                                    break  # a cancelled stage is never retried and never graded as anything but failed
+-                                if _memory_exhaustion(exc):
+-                                    # Another process can take memory while this stage runs.
+-                                    # Record that as a resource failure with the measured
+-                                    # numbers -- never as a generic crash, never as success.
+-                                    result.metrics["memory_exhausted"] = 1.0
+-                                    avail = read_available_ram_mb()
+-                                    if avail is not None:
+-                                        result.metrics["avail_ram_at_failure_mb"] = round(avail, 1)
+-                                    result.error = (
+-                                        f"memory exhausted during stage {spec.name!r} (available RAM "
+-                                        f"{'unknown' if avail is None else f'{avail:.0f} MB'}): {exc!r}"
+-                                    )
+-                                if should_cancel():
+-                                    break
+-                    if adm is not None and admission is not None:
+-                        rss_after = read_rss_mb()
+-                        admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
+-                        rss_after = read_rss_mb()
+-                        result.metrics.update(adm.metrics)
+-                        if rss_after is not None:
+-                            result.metrics["rss_after_mb"] = round(rss_after, 1)
+-                        result.peak_rss_mb = getattr(sampler, "peak_mb", None)
+-                        if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
+-                            result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+-                            if result.status == "succeeded":
+-                                result.status = "degraded"
+-                if attempt > 1:
+-                    result.metrics["attempts"] = float(attempt)
+-            finally:
+-                # The claim is given back on every path: success, refusal, exception,
+-                # timeout, cancellation.
+                 if adm is not None:
+-                    adm.release()
++                    rss_after = read_rss_mb()
++                    admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
++                    rss_after = read_rss_mb()
++                    result.metrics.update(adm.metrics)
++                    if rss_after is not None:
++                        result.metrics["rss_after_mb"] = round(rss_after, 1)
++                    result.peak_rss_mb = sampler.peak_mb
++                    if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
++                        result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
++                        if result.status == "succeeded":
++                            result.status = "degraded"
++            if attempt > 1:
++                result.metrics["attempts"] = float(attempt)
+             missing = [n for n in spec.requires_outputs if n not in result.outputs]
+             if result.status in ("succeeded", "degraded") and missing:  # success is never reported with required outputs absent
+                 result.status, result.error = "failed", f"required outputs missing: {', '.join(missing)}"
+@@ -279,8 +207,6 @@ def run_stages(
+         ctx.artifacts.update(result.outputs)
+         if on_end:
+             on_end(result)
+-        if cancelled_mid_stage:
+-            raise StageCancelled(f"cancelled during stage {spec.name!r}")  # the host maps this to its CANCELLED outcome
+         if result.status == "failed" and spec.required:
+             break
+     return manifest
+diff --git a/reconstruction/scene_identity.py b/reconstruction/scene_identity.py
+index 592cbd4f..73cae764 100644
+--- a/reconstruction/scene_identity.py
++++ b/reconstruction/scene_identity.py
+@@ -92,15 +92,14 @@ def make_pair_verifier(
+     matcher_name: str = "auto",
+     **kwargs,
+ ) -> PairVerifier:
+-    """Return a PairVerifier. "auto", which the scene check uses, is always SIFT: GroupingThresholds were measured
+-    with it, it needs no downloaded weights, and the learned matchers verified look-alike pairs of a different place
+-    (ALIKED and LightGlue both merged two rooms that SIFT kept apart)."""
+-    from reconstruction.matching import get_matcher
++    """Return a PairVerifier backed by the best available matcher (LightGlue if available, else SIFT)."""
++    from reconstruction.matching import available_matchers, get_matcher
+ 
+-    name = "sift" if matcher_name == "auto" else matcher_name
+-    verifier = MatcherPairVerifier(get_matcher(name, paths, **kwargs))
+-    verifier.matcher_name = name
+-    return verifier
++    if matcher_name == "auto":
++        matchers = available_matchers()
++        matcher_name = "lightglue" if matchers.get("lightglue") == "available" else "sift"
++    matcher = get_matcher(matcher_name, paths, **kwargs)
++    return MatcherPairVerifier(matcher)
+ 
+ 
+ # --------------------------------------------------------------------------- grouping
+@@ -370,8 +369,10 @@ def diagnose_counts(n_input: int, registered_ids: Sequence[str], n_points: int,
+     error, coverage and components were not measured at this layer and are reported as such."""
+     registered = len(set(registered_ids))
+     frac = registered / n_input if n_input else 0.0
+-    if registered < 2 or n_points < thresholds.min_sparse_points or frac < thresholds.partial_registered_fraction:
++    if registered < 2 and n_points < thresholds.min_sparse_points:
+         outcome, reasons = ReconOutcome.FAILED, [f"{registered}/{n_input} images registered, {n_points} points"]
++    elif frac < thresholds.partial_registered_fraction:
++        outcome, reasons = ReconOutcome.PARTIAL, [f"{registered}/{n_input} images registered ({frac:.0%})"]
+     elif frac >= thresholds.success_registered_fraction:
+         outcome, reasons = ReconOutcome.SUCCESS, []
+     else:

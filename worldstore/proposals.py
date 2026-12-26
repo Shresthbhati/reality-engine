@@ -34,6 +34,7 @@ from typing import Iterable, List, Optional, Sequence
 
 from provenance import Provenance
 from world_ir.diff import ChangeKind, diff_worlds
+from world_ir.hypotheses import carried_hypotheses
 from world_ir.validation import validate_world_ir
 from world_ir.validation_policy import blocking_issues
 from world_ir.world_v1 import WorldIR
@@ -287,6 +288,9 @@ def prepare_acceptance(store: WorldStore, proposal_id: str, entity_ids: Optional
                     merged.geometries.pop(gid, None)
         else:
             entity = cand.entities[eid]
+            cp = carried_hypotheses(entity, [merged.entities[eid]]) if eid in merged.entities else None
+            if cp is not None:
+                entity.custom_properties = cp
             merged.entities[eid] = entity
             for gid in entity.geometry_ids:
                 if gid in cand.geometries:

@@ -4,6 +4,7 @@ Distinguishes epistemic states without ever converting UNKNOWN into 0.0 or 1.0:
   - DIRECTLY_OBSERVED
   - GEOMETRICALLY_INFERRED
   - SEMANTICALLY_INFERRED
+  - GENERATED
   - WEAKLY_SUPPORTED
   - CONFLICTING
   - UNKNOWN
@@ -26,6 +27,7 @@ class EpistemicState(str, Enum):
     DIRECTLY_OBSERVED = "directly_observed"
     GEOMETRICALLY_INFERRED = "geometrically_inferred"
     SEMANTICALLY_INFERRED = "semantically_inferred"
+    GENERATED = "generated"
     WEAKLY_SUPPORTED = "weakly_supported"
     CONFLICTING = "conflicting"
     UNKNOWN = "unknown"
@@ -94,7 +96,9 @@ def _base_state(ent: Entity, has_conflict: bool) -> EpistemicState:
         if len(ent.observations) == 0 and not (ent.custom_properties or {}).get("observation_ids"):
             return EpistemicState.GEOMETRICALLY_INFERRED
         return EpistemicState.WEAKLY_SUPPORTED if (conf is not None and conf < 0.5) else EpistemicState.DIRECTLY_OBSERVED
-    if prov in (Provenance.INFERRED, Provenance.GENERATED):
+    if prov is Provenance.GENERATED:
+        return EpistemicState.GENERATED
+    if prov is Provenance.INFERRED:
         return EpistemicState.GEOMETRICALLY_INFERRED if ent.geometry_ids else EpistemicState.SEMANTICALLY_INFERRED
     return EpistemicState.UNKNOWN
 
@@ -177,7 +181,7 @@ def propagate_entity_uncertainty(world: WorldIR, entity_id: str) -> EntityUncert
     if ent.semantic_labels:
         is_fallback = any("unknown" in lbl.lower() or "fallback" in lbl.lower() for lbl in ent.semantic_labels)
         sem_state = EpistemicState.WEAKLY_SUPPORTED if is_fallback else (
-            EpistemicState.SEMANTICALLY_INFERRED if ent.provenance in (Provenance.INFERRED, Provenance.GENERATED) else base
+            EpistemicState.SEMANTICALLY_INFERRED if ent.provenance is Provenance.INFERRED else base
         )
         sem_facet = UncertaintyFacet(sem_state, ent_conf, ", ".join(ent.semantic_labels[:3]))
     else:

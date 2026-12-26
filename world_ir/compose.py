@@ -440,4 +440,7 @@ def compose_worlds(sources: Sequence[tuple], *, name: str, kind: str, connectors
         "compiled_from": {"up": list(_VEC[tgt]), "composed": True},
         "compose_warnings": warn,
     }
+    runs = {f"{s[0]}:{rid}": run for s in sources for rid, run in (s[2].metadata.get("ensemble_runs") or {}).items()}
+    if runs:
+        out.metadata["ensemble_runs"] = runs
     return out

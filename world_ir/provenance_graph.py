@@ -9,6 +9,7 @@ Node ids are namespaced strings:
   geometry:<id>  entity:<id>  relationship:<source>|<kind>|<target>
   correction:<n>       metadata["user_corrections"] / ["user_decisions"] records (by position in their registry)
   version:<n>          Geometry.created_in_version (world versions the world itself stamped)
+  output:<sha256>      a model or fused output of metadata["ensemble_runs"]; its inputs are evidence:sha256:<hex>
 
 Edges point from the thing depended on to the thing derived (evidence -> geometry). `upstream(x)` = everything x
 derives from; `downstream(x)` = everything derived from x (what becomes stale if x changes).
@@ -90,7 +91,7 @@ class ProvenanceGraph:
         return {k: self._of_kind(down, k) for k in ("camera", "geometry", "entity", "relationship", "correction")}
 
     def _resolve(self, ident: str) -> str:
-        if ":" in ident and ident.split(":", 1)[0] in {"evidence", "camera", "stage", "geometry", "entity", "relationship", "correction", "version"}:
+        if ":" in ident and ident.split(":", 1)[0] in {"evidence", "camera", "stage", "geometry", "entity", "relationship", "correction", "version", "output"}:
             return ident
         for prefix in ("entity", "camera", "geometry"):
             if f"{prefix}:{ident}" in self.nodes:
@@ -175,6 +176,15 @@ def build_provenance_graph(world) -> ProvenanceGraph:
         if e.type is EntityType.SENSOR and not e.observations:
             g.incomplete.append((en, "camera has no recorded image"))
 
+    for _, run in sorted((world.metadata.get("ensemble_runs") or {}).items()):
+        for m in run["members"]:
+            out = node(f"output:{m['output_sha256']}", "output")
+            for sha in m["input_sha256"]:
+                edge(node(f"evidence:sha256:{sha}", "evidence"), out, "evidence_of")
+        if "fused" in run:
+            out = node(f"output:{run['fused']['output_sha256']}", "output")
+            for sha in run["fused"]["member_output_sha256"]:
+                edge(f"output:{sha}", out, "derived_from")
     for i, rec in enumerate(world.metadata.get("user_corrections") or []):
         _correction(world, g, node, edge, f"correction:{i}", rec, "corrected_by")
     for i, rec in enumerate(world.metadata.get("user_decisions") or []):

@@ -93,6 +93,9 @@ Log:
 3. Alternative hypotheses survive fusion; observed, inferred and generated stay distinguishable.
 
 Log:
+- Done (branch night/L4-hypotheses): `world_ir.hypotheses.record_ensemble_run` records model, revision, input and output hashes in `world.metadata["ensemble_runs"]`, outputs in the artifact store; `verify_version` checks those outputs; the provenance graph traces inputs to members to fused; compose keeps the runs; user merge, incremental update and scan adoption no longer drop alternative hypotheses; `generated` is its own uncertainty state; unrecognised hypothesis provenance loads as unknown, not inferred.
+- Verified: tests/test_ensemble_world_versions.py, 12 passed (restart is a new WorldStore on the same folder). Related world/store tests: 1123 passed, 24 skipped, 5 failed in test_evidence_world_job.py and test_refine_world_api.py; the same 5 fail on origin/main.
+- Not done: no pipeline calls `record_ensemble_run` yet (`engine/multiengine/ensemble.py` belongs to L3: pass it each HypothesisStore record plus its bytes). No API or Studio view (L5).
 
 **L5 — Studio** (CPU). Owns `frontend/`, `apps/api/routes_engines.py`. Read `frontend/AGENTS.md` first.
 1. An Engines page from the `/api/engines` catalogue: registry groups, each model's real status and licence.

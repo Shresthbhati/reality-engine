@@ -1236,10 +1236,19 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         _views = _views_error = None
 
         # ---- L10: captured appearance and sun direction, read from the original photo bytes ----
-        from engine.pipeline.photo_records import record_lighting
+        from engine.pipeline.photo_records import ENV_WATER_SEGMENTER, record_lighting, record_water
 
         photo_paths = {ei.item.id: ei.path for ei in run_inputs if ei.facts.geometry_eligible}
         record_lighting(world_ir, photo_paths)
+
+        # ---- L8: water, opt-in (loads a model, under the GPU lock) ----
+        if water_model := os.environ.get(ENV_WATER_SEGMENTER):
+            observations, _ = _evidence_observations(holder.get("session"), _registered_camera_poses(prog), photo_paths)
+            metric = prog.scale_state == "metric"
+            # "up" is known only when a canonical frame was estimated from this reconstruction
+            up = (world_ir.metadata.get("compiled_from") or {}).get("up") if world_ir.metadata.get("frame") else None
+            record_water(world_ir, photo_paths, observations, model_key=water_model, up=up,
+                         units="m" if metric else "sfm_units", metric_status="metric" if metric else "relative")
 
 
         # Provenance + determinism record: stamp every reconstructed entity

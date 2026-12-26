@@ -22,7 +22,8 @@ def test_sparse_points_are_saved_in_sfm_units_and_owned_when_scale_is_unknown(tm
 
     store = FileArtifactStore(tmp_path)
     points = [NS(position=(0.0, 1.0, 2.0), track_id="7", source_evidence_ids=["ev-a"]),
-              NS(position=(3.0, 1.0, 0.0), track_id="depth-1", source_evidence_ids=["ev-b"])]
+              NS(position=(3.0, 1.0, 0.0), track_id="depth-1", source_evidence_ids=["ev-b"]),
+              NS(position=(1.0, 1.0, 1.0), track_id="plane_sweep:v:0", source_evidence_ids=["ev-c"])]
     world = WorldIR()
     _persist_sparse_cloud(NS(points=points), world, NS(artifact_store=store), "relative")
     _own_point_clouds(world)

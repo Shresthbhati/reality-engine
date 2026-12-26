@@ -1991,7 +1991,7 @@ def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
     from world_ir import Vector3 as _Vector3
     from world_ir.geometry_data import PointCloudData
 
-    sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:"))]
+    sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:", "plane_sweep:"))]
     if options.artifact_store is None or not sparse:
         return
     positions = [tuple(float(c) for c in p.position) for p in sparse]
@@ -2019,7 +2019,8 @@ def _own_point_clouds(world) -> None:
     if not loose:
         return
     entity = world.entities.get("entity-point-clouds") or _Entity(
-        id="entity-point-clouds", type=_EntityType.STRUCTURE, name="Reconstructed point clouds",
+        id="entity-point-clouds", type=_EntityType.UNKNOWN,   # STRUCTURE would be drawn as a wall
+        name="Reconstructed point clouds",
         semantic_labels=["pointcloud"], provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
     )
     entity.geometry_ids += [g for g in loose if g not in entity.geometry_ids]

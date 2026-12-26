@@ -344,6 +344,10 @@ def main(argv: list[str] | None = None) -> int:
                 failed += 1
                 print(f"FAILED {key}: {type(exc).__name__}: {exc}", flush=True)
         else:
+            if not downloaded(key):   # keep what an earlier run recorded
+                failed += 1
+                print(f"{key:34} weights not downloaded", flush=True)
+                continue
             record = smoke(key)
             EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
             EVIDENCE.write_text(json.dumps({**_evidence(), key: record}, indent=2, sort_keys=True) + "\n", encoding="utf-8")

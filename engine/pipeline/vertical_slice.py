@@ -622,6 +622,7 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
     _cancel_checkpoint("dense: before fusion")
     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
     fusion_facts = _fusion_stage(result, world, options, scale_state)
+    _persist_sparse_cloud(result, world, options, scale_state)   # without it a sparse-only world has no points to show
     _own_point_clouds(world)   # dense/fused clouds are added as bare geometry; an unowned one grades the job partial
 
     lap("plane_sweep_and_fusion")
@@ -1980,6 +1981,30 @@ def _fusion_stage(result, world, options, scale_state: str):
         "artifact_sha256": data_hash,
         "geometry_id": geometry.id,
     }
+
+
+def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
+    """Keep the triangulated points themselves: they are the evidence, and what the viewer and exporters read."""
+    from provenance import Provenance as _Provenance
+    from world_ir import Geometry as _Geometry
+    from world_ir import GeometryType as _GeometryType
+    from world_ir import Vector3 as _Vector3
+    from world_ir.geometry_data import PointCloudData
+
+    sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:"))]
+    if options.artifact_store is None or not sparse:
+        return
+    positions = [tuple(float(c) for c in p.position) for p in sparse]
+    data_uri, data_hash = options.artifact_store.put(PointCloudData.from_positions(positions).to_bytes())
+    low, high = (tuple(pick(axis) for axis in zip(*positions)) for pick in (min, max))
+    metric = scale_state == "metric"
+    world.geometries["geom-sparse-pointcloud"] = _Geometry(
+        id="geom-sparse-pointcloud", type=_GeometryType.POINTCLOUD, vertex_count=len(positions),
+        data_uri=data_uri, data_hash=data_hash, bounds_min=_Vector3(*low), bounds_max=_Vector3(*high),
+        provenance=_Provenance.RECONSTRUCTED, units="m" if metric else "sfm_units",
+        metric_status="metric" if metric else "relative",
+        evidence_ids=sorted({e for p in sparse for e in p.source_evidence_ids}),
+    )
 
 
 def _own_point_clouds(world) -> None:

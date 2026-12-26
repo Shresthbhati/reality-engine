@@ -12,3 +12,22 @@ def test_an_unowned_cloud_gets_one_owner_entity():
     _own_point_clouds(world)
     assert world.entities["entity-point-clouds"].geometry_ids == ["geom-dense"]
     assert not [i for i in validate_world_ir(world).warnings if i.code == "geometry_orphan"]
+
+
+def test_sparse_points_are_saved_in_sfm_units_and_owned_when_scale_is_unknown(tmp_path):
+    from types import SimpleNamespace as NS
+
+    from engine.pipeline.vertical_slice import _persist_sparse_cloud
+    from world_ir.artifact_store import FileArtifactStore
+
+    store = FileArtifactStore(tmp_path)
+    points = [NS(position=(0.0, 1.0, 2.0), track_id="7", source_evidence_ids=["ev-a"]),
+              NS(position=(3.0, 1.0, 0.0), track_id="depth-1", source_evidence_ids=["ev-b"])]
+    world = WorldIR()
+    _persist_sparse_cloud(NS(points=points), world, NS(artifact_store=store), "relative")
+    _own_point_clouds(world)
+    cloud = world.geometries["geom-sparse-pointcloud"]
+    assert (cloud.vertex_count, cloud.units, cloud.metric_status, cloud.evidence_ids) == (1, "sfm_units", "relative", ["ev-a"])
+    assert store.get(cloud.data_uri).startswith(b"RESPC001")
+    assert "geom-sparse-pointcloud" in world.entities["entity-point-clouds"].geometry_ids
+    assert not validate_world_ir(world).errors

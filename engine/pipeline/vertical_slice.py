@@ -1994,8 +1994,10 @@ def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
     sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:", "plane_sweep:"))]
     if options.artifact_store is None or not sparse:
         return
-    positions = [tuple(float(c) for c in p.position) for p in sparse]
+    positions = [(float(p.position[0]), float(p.position[1]), float(p.position[2])) for p in sparse]
     data_uri, data_hash = options.artifact_store.put(PointCloudData.from_positions(positions).to_bytes())
+    if any(g.data_hash == data_hash for g in world.geometries.values()):
+        return   # these exact points are already a geometry of this world
     low, high = (tuple(pick(axis) for axis in zip(*positions)) for pick in (min, max))
     metric = scale_state == "metric"
     world.geometries["geom-sparse-pointcloud"] = _Geometry(
@@ -2024,6 +2026,11 @@ def _own_point_clouds(world) -> None:
             name="Reconstructed point cloud", semantic_labels=["pointcloud"], geometry_ids=[gid],
             provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
         )
+    # the clouds overlap by construction (each samples the same scene): say they are different things, or the
+    # duplicate-entity invariant rejects the world
+    holders = sorted(i for i, e in world.entities.items() if e.semantic_labels == ["pointcloud"])
+    for holder in holders:
+        world.entities[holder].custom_properties["distinct_from"] = [i for i in holders if i != holder]
 
 
 def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,

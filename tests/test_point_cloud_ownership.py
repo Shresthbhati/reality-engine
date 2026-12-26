@@ -1,7 +1,7 @@
 """A dense or fused cloud must have an owner, or every job that makes one is graded partial."""
 
 from engine.pipeline.vertical_slice import _own_point_clouds
-from world_ir import Geometry, GeometryType, WorldIR
+from world_ir import Geometry, GeometryType, Vector3, WorldIR
 from world_ir.validation import validate_world_ir
 
 
@@ -13,6 +13,15 @@ def test_each_unowned_cloud_gets_its_own_owner_entity():
     _own_point_clouds(world)
     assert [e.geometry_ids for e in world.entities.values()] == [["geom-dense"], ["geom-other"]]
     assert not [i for i in validate_world_ir(world).warnings if i.code == "geometry_orphan"]
+
+
+def test_overlapping_clouds_are_not_reported_as_duplicate_entities():
+    world = WorldIR()
+    for gid in ("geom-a", "geom-b"):
+        world.geometries[gid] = Geometry(id=gid, type=GeometryType.POINTCLOUD,
+                                         bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 1, 1))
+    _own_point_clouds(world)
+    assert not validate_world_ir(world).errors
 
 
 def test_sparse_points_are_saved_in_sfm_units_and_owned_when_scale_is_unknown(tmp_path):

@@ -1,0 +1,10 @@
+name: calibration
+version: "1.0.0"
+discipline: camera_calibration
+description: Camera calibration and coordinate system engine group.
+group_adapter: calibration_group_adapter
+ports:
+  - calibration_port_001
+  - calibration_port_002
+models:
+  - opencv_calibration

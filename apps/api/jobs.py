@@ -1235,6 +1235,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         _depth.clear()                                  # per-photo maps are large: release them with the measurement
         _views = _views_error = None
 
+        # ---- L10: captured appearance and sun direction, read from the original photo bytes ----
+        from engine.pipeline.photo_records import record_lighting
+
+        photo_paths = {ei.item.id: ei.path for ei in run_inputs if ei.facts.geometry_eligible}
+        record_lighting(world_ir, photo_paths)
+
+
         # Provenance + determinism record: stamp every reconstructed entity
         # with the session, backend, and pipeline configuration it was built
         # from, before anything is validated or persisted.

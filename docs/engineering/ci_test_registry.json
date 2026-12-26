@@ -4530,6 +4530,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_ensemble.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -5911,6 +5927,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_guidance_failure_kind.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "geometry",
    "category": "unit",
    "collected_in_default_run": true,
@@ -6016,6 +6048,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_horizontal_consolidation.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_hub_models.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -7291,6 +7339,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_mast3r_dinov2_task13_9.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_master_registry.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -9969,6 +10033,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_platform_boundary.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_point_cloud_ownership.py",
    "gpu": false,
    "lanes": [
     "full"

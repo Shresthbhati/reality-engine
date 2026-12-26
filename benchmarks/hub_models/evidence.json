@@ -1,0 +1,92 @@
+{
+  "depth_anything_v1_small": {
+    "detail": "depth (768, 1024), range -0.68 to 19.52",
+    "device": "cuda",
+    "infer_seconds": 0.06,
+    "load_seconds": 0.2,
+    "measured_at": "2026-12-26T12:52:23.087268+00:00",
+    "peak_vram_mb": 247,
+    "status": "runs"
+  },
+  "depth_anything_v2_base": {
+    "detail": "depth (768, 1024), range -1.89 to 11.43",
+    "device": "cuda",
+    "infer_seconds": 0.18,
+    "load_seconds": 0.8,
+    "measured_at": "2026-12-26T12:52:18.336974+00:00",
+    "peak_vram_mb": 614,
+    "status": "runs"
+  },
+  "depth_anything_v2_large": {
+    "detail": "depth (768, 1024), range -53.86 to 433.91",
+    "device": "cuda",
+    "infer_seconds": 0.37,
+    "load_seconds": 2.6,
+    "measured_at": "2026-12-26T12:52:19.380499+00:00",
+    "peak_vram_mb": 1703,
+    "status": "runs"
+  },
+  "depth_anything_v2_metric_indoor": {
+    "detail": "depth (768, 1024), range 4.20 to 19.55",
+    "device": "cuda",
+    "infer_seconds": 0.07,
+    "load_seconds": 0.2,
+    "measured_at": "2026-12-26T12:52:22.426069+00:00",
+    "peak_vram_mb": 247,
+    "status": "runs"
+  },
+  "depth_anything_v2_metric_outdoor": {
+    "detail": "depth (768, 1024), range 9.04 to 71.66",
+    "device": "cuda",
+    "infer_seconds": 0.06,
+    "load_seconds": 0.2,
+    "measured_at": "2026-12-26T12:52:22.752433+00:00",
+    "peak_vram_mb": 247,
+    "status": "runs"
+  },
+  "depth_anything_v2_small": {
+    "detail": "depth (768, 1024), range -0.34 to 5.96",
+    "device": "cuda",
+    "infer_seconds": 0.53,
+    "load_seconds": 5.1,
+    "measured_at": "2026-12-26T12:52:12.397411+00:00",
+    "peak_vram_mb": 246,
+    "status": "runs"
+  },
+  "depth_pro": {
+    "detail": "depth (768, 1024), range 2.39 to 10000.00",
+    "device": "cuda",
+    "infer_seconds": 1.97,
+    "load_seconds": 4.2,
+    "measured_at": "2026-12-26T12:52:23.438674+00:00",
+    "peak_vram_mb": 3775,
+    "status": "runs"
+  },
+  "dpt_hybrid": {
+    "detail": "depth (768, 1024), range -198.09 to 2738.07",
+    "device": "cuda",
+    "infer_seconds": 0.18,
+    "load_seconds": 1.1,
+    "measured_at": "2026-12-26T12:52:33.254509+00:00",
+    "peak_vram_mb": 658,
+    "status": "runs"
+  },
+  "oneformer_ade": {
+    "detail": "15 regions: bench, building, car, earth, ground, grass, path",
+    "device": "cuda",
+    "infer_seconds": 0.49,
+    "load_seconds": 1.5,
+    "measured_at": "2026-12-26T12:52:34.535360+00:00",
+    "peak_vram_mb": 902,
+    "status": "runs"
+  },
+  "zoedepth": {
+    "detail": "depth (768, 1024), range 8.43 to 50.16",
+    "device": "cuda",
+    "infer_seconds": 0.77,
+    "load_seconds": 6.7,
+    "measured_at": "2026-12-26T12:53:43.828176+00:00",
+    "peak_vram_mb": 1790,
+    "status": "runs"
+  }
+}

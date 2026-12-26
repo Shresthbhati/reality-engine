@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from apps.api.auth import AuthContext, Role, get_auth_context, is_global_admin
 from engine.hardware import model_gate
-from engine.multiengine import image_to_3d_triposr
+from engine.multiengine import hub_models, image_to_3d_triposr, master_registry
 from engine.multiengine.candidates import CANDIDATES
 from engine.multiengine.catalogue import (
     IntegrationStatus,
@@ -184,6 +184,9 @@ def get_target_model_catalogue(
         "total_slots": len(entries),
         "catalogue_summary": summary,
         "entries": [e.to_dict() for e in entries],
+        # runnable adapters, each with the furthest state observed on this machine's last recorded run
+        "hub_models": [] if domain or status else [m for m in hub_models.status() if m["commercial"] is True or not commercial_only],
+        "registry": master_registry.registry(),
         # Registered only, not installed. They have no slot domain or status, so those filters leave them out.
         "candidates": [] if domain or status else [c.to_dict() for c in CANDIDATES if c.commercial is True or not commercial_only],
     }

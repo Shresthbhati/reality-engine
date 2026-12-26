@@ -1,0 +1,176 @@
+{
+  "reference": "COLMAP sparse points (multi-view geometry, not surveyed ground truth)",
+  "metric": "median absolute relative depth error on held-out points, averaged over photos",
+  "status": "complete",
+  "failed_branches": {},
+  "photos": 8,
+  "models": {
+    "depth_anything_v2_small": 0.0136,
+    "depth_anything_v2_base": 0.0112,
+    "depth_anything_v2_large": 0.011,
+    "depth_anything_v2_metric_indoor": 0.0199,
+    "depth_anything_v2_metric_outdoor": 0.0231,
+    "depth_anything_v1_small": 0.0166,
+    "depth_pro": 0.0229,
+    "zoedepth": 0.0301,
+    "dpt_hybrid": 0.0209
+  },
+  "best_single_chosen_on_fit_points": 0.01,
+  "fused_median": 0.0133,
+  "fused_weighted": 0.0119,
+  "fusion_beats_best_single": false,
+  "per_photo": {
+    "P1180141.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.02309972955952827,
+        "depth_anything_v2_base": 0.020154141349686225,
+        "depth_anything_v2_large": 0.020742323887150166,
+        "depth_anything_v2_metric_indoor": 0.03602830383171078,
+        "depth_anything_v2_metric_outdoor": 0.04694016138205679,
+        "depth_anything_v1_small": 0.03699372903234975,
+        "depth_pro": 0.03496153542718265,
+        "zoedepth": 0.05553288811853509,
+        "dpt_hybrid": 0.045349532960350575
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.020154141349686225,
+      "fused_median_error": 0.027899625516378566,
+      "fused_weighted_error": 0.02675287573232099,
+      "points": 1739,
+      "share_of_pixels_disagreeing_over_10pct": 0.3687
+    },
+    "P1180157.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.019079138581320286,
+        "depth_anything_v2_base": 0.01910374915960912,
+        "depth_anything_v2_large": 0.01972396155047699,
+        "depth_anything_v2_metric_indoor": 0.02100855400029695,
+        "depth_anything_v2_metric_outdoor": 0.02383379334211632,
+        "depth_anything_v1_small": 0.019811793838477497,
+        "depth_pro": 0.02615092694352615,
+        "zoedepth": 0.050645362171101584,
+        "dpt_hybrid": 0.042111122764759736
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.01910374915960912,
+      "fused_median_error": 0.023774335677382206,
+      "fused_weighted_error": 0.020659593490608853,
+      "points": 808,
+      "share_of_pixels_disagreeing_over_10pct": 0.2584
+    },
+    "P1180173.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.012461160211781844,
+        "depth_anything_v2_base": 0.008442795796414125,
+        "depth_anything_v2_large": 0.006728086251254398,
+        "depth_anything_v2_metric_indoor": 0.02812959539295856,
+        "depth_anything_v2_metric_outdoor": 0.01900022730309075,
+        "depth_anything_v1_small": 0.021546483916702785,
+        "depth_pro": 0.004714103988618423,
+        "zoedepth": 0.01824617985038407,
+        "dpt_hybrid": 0.014114669536536893
+      },
+      "best_model_by_fit": "depth_pro",
+      "best_model_by_fit_error": 0.004714103988618423,
+      "fused_median_error": 0.007308425282766821,
+      "fused_weighted_error": 0.004714103988618423,
+      "points": 1769,
+      "share_of_pixels_disagreeing_over_10pct": 0.3503
+    },
+    "P1180189.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.003931325495486984,
+        "depth_anything_v2_base": 0.0030466228534605927,
+        "depth_anything_v2_large": 0.004908136693170679,
+        "depth_anything_v2_metric_indoor": 0.007366507384405211,
+        "depth_anything_v2_metric_outdoor": 0.017197054862244227,
+        "depth_anything_v1_small": 0.007214590217900425,
+        "depth_pro": 0.0060627500092483785,
+        "zoedepth": 0.02251503908313731,
+        "dpt_hybrid": 0.006546663947061861
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.0030466228534605927,
+      "fused_median_error": 0.0053933421852092826,
+      "fused_weighted_error": 0.002906972892055439,
+      "points": 3250,
+      "share_of_pixels_disagreeing_over_10pct": 0.2861
+    },
+    "P1180205.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.008189982181371493,
+        "depth_anything_v2_base": 0.005193914722324185,
+        "depth_anything_v2_large": 0.005061326799954363,
+        "depth_anything_v2_metric_indoor": 0.017857959798616745,
+        "depth_anything_v2_metric_outdoor": 0.014570107470715483,
+        "depth_anything_v1_small": 0.0067128814529775396,
+        "depth_pro": 0.012705661157757555,
+        "zoedepth": 0.020901299090608706,
+        "dpt_hybrid": 0.014380744499754
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.005193914722324185,
+      "fused_median_error": 0.00994350367208362,
+      "fused_weighted_error": 0.0061656616643252045,
+      "points": 4172,
+      "share_of_pixels_disagreeing_over_10pct": 0.1398
+    },
+    "P1180221.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.016573953852533033,
+        "depth_anything_v2_base": 0.016766260955319065,
+        "depth_anything_v2_large": 0.013059481770842554,
+        "depth_anything_v2_metric_indoor": 0.015264102050877358,
+        "depth_anything_v2_metric_outdoor": 0.018647221194232486,
+        "depth_anything_v1_small": 0.012539913498763426,
+        "depth_pro": 0.014066501621530746,
+        "zoedepth": 0.0326105731725952,
+        "dpt_hybrid": 0.01069878902095647
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.01069878902095647,
+      "fused_median_error": 0.0077722160864572894,
+      "fused_weighted_error": 0.009403190071425363,
+      "points": 2554,
+      "share_of_pixels_disagreeing_over_10pct": 0.3043
+    },
+    "P1180316.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.009517838180195725,
+        "depth_anything_v2_base": 0.006170965976645678,
+        "depth_anything_v2_large": 0.006146574521372609,
+        "depth_anything_v2_metric_indoor": 0.013312956946571652,
+        "depth_anything_v2_metric_outdoor": 0.014585856774881766,
+        "depth_anything_v1_small": 0.00985484307553454,
+        "depth_pro": 0.016029666162490134,
+        "zoedepth": 0.01645624005126969,
+        "dpt_hybrid": 0.010580277579405157
+      },
+      "best_model_by_fit": "depth_anything_v2_large",
+      "best_model_by_fit_error": 0.006146574521372609,
+      "fused_median_error": 0.008374955804464582,
+      "fused_weighted_error": 0.009134633867509505,
+      "points": 3554,
+      "share_of_pixels_disagreeing_over_10pct": 0.1789
+    },
+    "P1180332.JPG": {
+      "models": {
+        "depth_anything_v2_small": 0.01621818952817627,
+        "depth_anything_v2_base": 0.01080359600866294,
+        "depth_anything_v2_large": 0.011850906433201469,
+        "depth_anything_v2_metric_indoor": 0.019973895557030562,
+        "depth_anything_v2_metric_outdoor": 0.029993622144268074,
+        "depth_anything_v1_small": 0.017752229093097312,
+        "depth_pro": 0.06819838402207495,
+        "zoedepth": 0.02401864258964488,
+        "dpt_hybrid": 0.023113916420334515
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.01080359600866294,
+      "fused_median_error": 0.015815958448139447,
+      "fused_weighted_error": 0.015067340449898417,
+      "points": 910,
+      "share_of_pixels_disagreeing_over_10pct": 0.2669
+    }
+  }
+}

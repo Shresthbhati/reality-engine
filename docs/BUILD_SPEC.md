@@ -1849,3 +1849,24 @@ Industry uses (surveying, insurance, mining and the rest) get no cards: each is 
 | Geometry kernel (VS09) | Open CASCADE; own curve types only; commercial kernel | Open CASCADE, after licence review |
 | Hosting (VS23) | stay local-first; hosted workers | local-first until P6 |
 | Capture hardware (VS15) | phone only; phone with LiDAR; add drone | phone with LiDAR first |
+
+## 21. Engine assembly line and depth ensemble
+
+**Registry.** `engine/multiengine/master_registry.py` holds every named technology in 24 groups, each with its ordered internal steps, and the 27 global stages with their prerequisites (`--mermaid` draws them). A job runs only the stages its inputs call for. Status is read from records elsewhere; a `listed` entry has had no licence read and must not ship.
+
+**Ensemble.** `engine/multiengine/ensemble.py` covers depth only, as the first family:
+
+| Stage | State |
+|---|---|
+| Independent branches, immutable content-addressed hypotheses, partial-failure reporting | built |
+| Alignment to COLMAP sparse points, per-model error on held-out points | built |
+| Family-collapsed weighted-median fusion, per-pixel disagreement maps | built |
+| Scored against surveyed ground truth | MISSING: no survey dataset; COLMAP points are multi-view evidence, not truth |
+| Geometry, pose, semantic and mesh ensembles | MISSING |
+| Hypotheses and provenance in WorldIR | MISSING |
+| Studio ensemble inspection view | MISSING |
+| Iterative refinement and next-best-view | MISSING |
+
+Fusion is called better only when it beats, on held-out points, the single model chosen on the fitting points. Order of work: run depth, then feature matching and poses (RANSAC residuals are a measurable score), then carry hypotheses into WorldIR, then the Studio view.
+
+First run (8 South Building photos, 9 depth models, `benchmarks/ensemble/south_building_depth.json`): median held-out depth error 1.1% to 3.0% per model; the weighted fusion scored 1.19% and did **not** beat the single model chosen on the fitting points (1.00%).

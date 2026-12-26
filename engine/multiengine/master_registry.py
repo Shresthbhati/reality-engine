@@ -14,6 +14,10 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
+from pathlib import Path
+
+# Licence records for entries that are only listed, read from official sources (see .agent/LICENSES.yaml).
+LICENCES = Path(__file__).resolve().parents[2] / ".agent" / "LICENSES.yaml"
 
 # (number, name, ordered internal steps, engines). Steps are ">"-separated, engines ";"-separated.
 _GROUPS = (
@@ -145,9 +149,27 @@ def statuses() -> dict[str, str]:
     return {e: found.get(_key(e), "listed") for g in GROUPS for e in g["engines"]}
 
 
+def listed_records() -> dict[str, dict]:
+    """``{engine name: record}`` from the ``listed_entries`` section of .agent/LICENSES.yaml."""
+    import yaml
+
+    data = yaml.safe_load(LICENCES.read_text(encoding="utf-8")) or {}
+    return {record["name"]: record for record in data.get("listed_entries", [])}
+
+
 def registry() -> list[dict]:
+    """Groups with each engine's status, kind and code licence (``None`` where no record exists)."""
     known = statuses()
-    return [{**g, "engines": [{"name": e, "status": known[e]} for e in g["engines"]]} for g in GROUPS]
+    records = listed_records()
+
+    def describe(name: str) -> dict:
+        record = records.get(name)
+        if record is None:
+            return {"name": name, "status": known[name], "kind": None, "licence": None}
+        code = record.get("code") or {}
+        return {"name": name, "status": known[name], "kind": record["kind"], "licence": code.get("licence")}
+
+    return [{**g, "engines": [describe(e) for e in g["engines"]]} for g in GROUPS]
 
 
 def mermaid() -> str:

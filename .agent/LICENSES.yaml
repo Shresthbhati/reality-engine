@@ -1364,7 +1364,7 @@ listed_entries:
   weights:
     id: stabilityai/stable-fast-3d
     exists: true
-    licence: other
+    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
     use_terms: unknown
     licence_source: https://huggingface.co/stabilityai/stable-fast-3d
     gated: auto
@@ -1404,7 +1404,7 @@ listed_entries:
   weights:
     id: tencent/Hunyuan3D-2
     exists: true
-    licence: other
+    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
     use_terms: unknown
     licence_source: https://huggingface.co/tencent/Hunyuan3D-2
     gated: false
@@ -1424,7 +1424,7 @@ listed_entries:
   weights:
     id: tencent/Hunyuan3D-2.1
     exists: true
-    licence: other
+    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
     use_terms: unknown
     licence_source: https://huggingface.co/tencent/Hunyuan3D-2.1
     gated: false
@@ -1444,7 +1444,7 @@ listed_entries:
   weights:
     id: facebook/sam-3d-objects
     exists: true
-    licence: other
+    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
     use_terms: unknown
     licence_source: https://huggingface.co/facebook/sam-3d-objects
     gated: manual

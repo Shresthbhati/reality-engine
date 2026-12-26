@@ -20,12 +20,17 @@ Strategy
 from __future__ import annotations
 
 import os
+import tempfile
 
 # Test-only seams (e.g. REALITY_TEST_BACKEND) are honoured only under this env.
 os.environ.setdefault("REALITY_ENV", "test")
 # Tests must not be gated by (or write) this developer's saved hardware benchmark: see engine.hardware.model_gate.
 os.environ.setdefault("REALITY_BENCHMARK_PATH", os.path.join(os.path.dirname(__file__), ".pytest_cache", "no-benchmark.json"))
 os.environ.pop("REALITY_DEV_MODE", None)
+# Checkpoint hashes are cached across runs, outside the developer's home.
+os.environ.setdefault("REALITY_HASH_CACHE", os.path.join(os.path.dirname(__file__), ".pytest_cache", "sha256-cache.json"))
+# A test that sets no database must not share ./data/app.db (and its worker queue) with other pytest processes.
+os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{tempfile.mkdtemp(prefix='re-test-db-').replace(os.sep, '/')}/app.db")
 # Measure stage memory but never refuse a stage because the dev machine is busy (tests that exercise refusal pass an explicit mode).
 os.environ.setdefault("RE_MEMORY_ADMISSION", "record")
 

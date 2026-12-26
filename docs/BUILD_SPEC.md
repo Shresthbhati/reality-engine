@@ -144,6 +144,11 @@ Log:
 4. Test on real photos that contain water if the repository has them; if it has none, say so and report real-photo behaviour as not verified.
 
 Log:
+- Done (branch night/L8-water): `perception/water.py` (water mask and outline from `oneformer_ade`, labelled prediction, no confidence), `geometry/water.py` (level from points seen in the water or on its shore; unknown with a reason otherwise), `world_ir/water.py` (record on a new or existing WATER entity; PLANE geometry only when the level is known; captured colour; depth, volume and area unknown). Called directly: no pipeline stage uses it yet.
+- Verified: tests/test_water_body.py on synthetic arrays (reload and box export included); on all 32 South Building photos (no water in them) the detector reported none.
+- Not verified: the repository has no photo of water, so detection, shoreline and level on real water are untested. The level thresholds are chosen, not calibrated.
+- Requests: (L1) a pipeline stage that runs detection and records the body; (owner of `engine/compiler`) OSM water bodies get a box from `city_compiler`, not this record.
+- Note: `tests/test_water.py` is ignored by conftest (physics module name), hence `test_water_body.py`.
 
 **L9 — Materials** (GPU for any learned model). Owns `perception/materials/` except `lighting_estimator.py`, plus `engine/materials/`, `tests/test_material*.py`. Read section 25 "Group 21".
 `world_ir.schema_v1.Material` and `perception/materials/` (classifier, colour accuracy, hypotheses, mesh appearance, room surfaces) already exist: read them first and extend.

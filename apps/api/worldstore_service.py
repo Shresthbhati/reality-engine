@@ -609,8 +609,9 @@ def purge_world_store(world_id: str) -> dict:
 
     Versions are matched by the ``world_id`` inside each record (live and quarantined). A blob (the world JSON or an
     ``artifact://<sha256>`` geometry it names) is deleted only if no remaining record -- of any world, live or
-    quarantined -- still names it, so a duplicated world's shared geometry survives. Runs under the store's sequence
-    lock. Returns ``{"versions_removed", "blobs_removed", "blobs_kept_shared"}``."""
+    quarantined -- still names it, so a duplicated world's shared geometry survives. If a remaining record's world
+    cannot be read, no blob is deleted: it may name any of them. Runs under the store's sequence lock.
+    Returns ``{"versions_removed", "blobs_removed", "blobs_kept_shared", "unreadable_versions"}``."""
     import re
     import shutil
 
@@ -624,12 +625,14 @@ def purge_world_store(world_id: str) -> dict:
     def read(p: Path) -> dict:
         return json.loads(p.read_text(encoding="utf-8"))
 
+    unreadable: set[str] = set()
+
     def blob_refs(rec: dict) -> set[str]:
         refs = {rec["artifact_hash"]}
         try:
             refs.update(m.decode() for m in _ARTIFACT_URI_RE.findall(store._store.get(rec["artifact_uri"])))
-        except Exception:   # noqa: BLE001 -- unreadable world: its own digest is still protected / collected
-            pass
+        except Exception:   # noqa: BLE001 -- reported; a surviving one blocks every blob deletion
+            unreadable.add(rec["version_id"])
         return refs
 
     qdir = root / "quarantine"
@@ -652,12 +655,13 @@ def purge_world_store(world_id: str) -> dict:
         if removed_ids:
             seq = root / "sequence.json"
             _atomic_write_text(seq, json.dumps([v for v in store._read_sequence(seq) if v not in set(removed_ids)]))
+        unreadable -= set(removed_ids)  # a doomed world that cannot be read only leaks its geometry
         blobs_removed = []
-        for digest in sorted(candidates - keep):
+        for digest in sorted(set() if unreadable else candidates - keep):
             store._store._path_for(digest).unlink(missing_ok=True)
             blobs_removed.append(digest)
     shutil.rmtree(root / "colmap-sessions" / world_id, ignore_errors=True)
     (root / "scale-references" / f"{world_id}.json").unlink(missing_ok=True)
     (root / "scale-references" / f"{world_id}.rejected.json").unlink(missing_ok=True)
     return {"versions_removed": removed_ids, "blobs_removed": blobs_removed,
-            "blobs_kept_shared": sorted(candidates & keep)}
+            "blobs_kept_shared": sorted(candidates & keep), "unreadable_versions": sorted(unreadable)}

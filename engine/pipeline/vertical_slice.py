@@ -2131,6 +2131,7 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
 
     # Parse fused.ply into ReconstructedPoint objects for cross-source fusion
     # Track IDs are prefixed with "dense_mvs:" to distinguish from sparse/depth points
+    fusion_note = ""
     try:
         from reconstruction.backend.dense_output import parse_fused_ply
         dense_points = parse_fused_ply(
@@ -2140,9 +2141,9 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         # Prefix track_ids to identify dense MVS points in fusion
         dense_points = _place_points(dense_points, scale_factor, frame_rotation, track_prefix="dense_mvs:")
         result.points.extend(dense_points)
-    except Exception:
-        # Parsing failure is logged but doesn't fail the stage - geometry is still ingested
-        pass
+    except Exception as exc:  # noqa: BLE001 -- the geometry is still ingested; the gap is logged and reported
+        logging.getLogger(__name__).warning("dense points not added to fusion", exc_info=True)
+        fusion_note = f"dense points not used in fusion: {type(exc).__name__}: {exc}"
 
     # The run's own facts (timings, filters, device) are recorded on the
     # geometry's observation so the dense claim stays auditable next to
@@ -2174,6 +2175,7 @@ def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,
         "artifact_sha256": geometry.data_hash,
         "geometry_id": geometry.id,
         "dense_points_added": len(dense_points) if 'dense_points' in locals() else 0,
+        "fusion_note": fusion_note,
         "judge": judged,
     }
 

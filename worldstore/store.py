@@ -411,7 +411,8 @@ class WorldStore:
         retained record (live or quarantined) references -- by ``artifact_uri`` or by an ``artifact://<sha256>``
         geometry uri inside a retained world -- and that are also older than ``max_age`` are deleted (the age floor
         protects a blob ``put()`` just before its record is written). ``dry_run`` (the default) reports only.
-        Idempotent. Returns ``{"quarantine_removed", "blobs_removed", "dry_run"}``."""
+        If any retained world cannot be read, what it names is unknown, so NO blob is deleted.
+        Idempotent. Returns ``{"quarantine_removed", "blobs_removed", "unreadable_versions", "dry_run"}``."""
         if max_age < 0 or keep_last < 0:
             raise WorldStoreError("max_age and keep_last must be >= 0")
         now = time.time() if now is None else now
@@ -431,14 +432,15 @@ class WorldStore:
             records = list(live.values()) + [
                 json.loads(p.read_text(encoding="utf-8")) for _, p in quarantined if p.stem not in removable_ids]
             referenced: set[str] = set()
+            unreadable: list[str] = []
             for rec in records:
                 referenced.add(rec["artifact_hash"])
                 try:
                     referenced.update(m.decode() for m in _ARTIFACT_URI_RE.findall(self._store.get(rec["artifact_uri"])))
-                except Exception:   # noqa: BLE001 -- an unreadable retained world: its own digest stays protected
-                    pass
+                except Exception:   # noqa: BLE001 -- reported; blocks every blob deletion below
+                    unreadable.append(rec["version_id"])
             blobs = []
-            for f in self._store.root.glob("??/*.bin"):
+            for f in [] if unreadable else self._store.root.glob("??/*.bin"):
                 if f.stem not in referenced and now - f.stat().st_mtime >= max_age:
                     blobs.append(f)
             if not dry_run:
@@ -447,7 +449,7 @@ class WorldStore:
                 for f in blobs:
                     f.unlink(missing_ok=True)
         return {"quarantine_removed": sorted(removable_ids), "blobs_removed": sorted(f.stem for f in blobs),
-                "dry_run": dry_run}
+                "unreadable_versions": sorted(unreadable), "dry_run": dry_run}
 
     # ---- integrity ----
 

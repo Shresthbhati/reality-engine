@@ -115,6 +115,9 @@ Log:
 2. Done when a new compatible model is added by a manifest and adapter file alone, with no orchestrator edit, proven by a test.
 
 Log:
+- Done (branch night/L7-adapter-contract): a module in `engine/multiengine/adapters/` that defines `ENGINE_SPEC` (the manifest) and `ENGINE_ADAPTER` is registered and built with no other edit. Half-declared or unimportable modules are logged and left out; a second engine with a taken id is refused.
+- Verified: tests/test_multiengine_dropin.py (3 tests, run through ExecutionManager) with the adapter, foundation, refinement and segmentation-mask tests: 76 passed. No real model was added this way.
+- Not done: the built-in engines are still listed by hand in `registry.py` and `adapters/__init__.py`; `catalogue.py` and `master_registry.py` (L6) do not list drop-ins; `contract.py`, `executor.py`, `lifecycle.py` and `engine/hardware/` were not changed.
 
 **L8 — Water** (mostly CPU; GPU only to run a segmenter). Owns new files `perception/water*.py`, `geometry/water*.py`, `world_ir/water*.py`, `tests/test_water*.py`. Read section 25 "Group 23" and priority P5.
 `EntityType.WATER` (`world_ir/schema_v1.py`) and water polygons from OSM (`engine/compiler/osm_features.py`, `city_compiler.py`) already exist: extend them.

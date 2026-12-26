@@ -26,7 +26,7 @@ from typing import Dict, List, Optional, Tuple
 from exporters.boxes import MIN_DIMENSION_M, collect_boxes
 from exporters.godot.profile import _glb
 from exporters.gltf.exporter import _CUBE_INDICES, _CUBE_POSITIONS
-from exporters.report import ExportReport, content_hash
+from exporters.report import ExportReport, content_hash, scale_statement
 
 _WGS84_A = 6378137.0
 _WGS84_E2 = 0.00669437999014
@@ -120,7 +120,7 @@ def export_3dtiles_profile(
         "asset": {"version": "1.1", "generator": "reality-engine 3dtiles profile",
                   "extras": {"worldir": {"world_id": world.id, "world_version": getattr(world, "version", 0) or 0,
                                          "tile_size_m": tile_size_m, "min_dimension_floor": MIN_DIMENSION_M,
-                                         "levels_of_detail": 1, **georef,
+                                         "levels_of_detail": 1, **georef, "scale": scale_statement(world),
                                          "skipped": [{"id": i, "reason": r} for i, r in zip(skipped, reasons)]}}},
         "geometricError": diag, "root": root,
     }

@@ -69,19 +69,19 @@ class ExportReport:
 
 #: format -> (units the file states, file states its frame, evidence the file carries, up axis the format/writer
 #: assumes). Each row describes what is IN THE FILE today; tests/test_export_fidelity.py reads the files back.
-#: units: "world_scale" = says what the world's scale really is; "metres" = says metres whatever the scale is.
+#: units: "world_scale" = says what the world's scale really is; None = says nothing about its length unit.
 #: evidence: per-entity provenance, per-dimension evidence states, or nothing.
 _PROV, _DIM = "entity_provenance", "dimension_state"
 FORMAT_FIDELITY = {
-    "3dtiles": ("metres", True, _PROV, "Z"),
+    "3dtiles": ("world_scale", True, _PROV, "Z"),
     "blender-script": (None, False, _PROV, "Z"),   # the report's format name for "blender"
     "citygml": (None, False, _PROV, "Z"),
     "cityjson": (None, False, _PROV, "Z"),
-    "dae": ("metres", True, None, "Z"),
+    "dae": ("world_scale", True, None, "Z"),
     "floorplan_dxf": ("world_scale", False, _DIM, None),
     "floorplan_pdf": ("world_scale", False, _DIM, None),
     "floorplan_svg": ("world_scale", False, _DIM, None),
-    "geojson": ("metres", True, _PROV, "Z"),
+    "geojson": ("world_scale", True, _PROV, "Z"),
     "glb": ("world_scale", False, None, "Y"),
     "gltf": ("world_scale", False, None, "Y"),
     "godot": ("world_scale", True, _PROV, "Y"),
@@ -97,9 +97,21 @@ FORMAT_FIDELITY = {
     "sumo": (None, False, None, "Z"),
     "tscn": (None, False, _PROV, "Z"),
     "unreal": (None, True, None, "Z"),
-    "usda": (None, False, None, "Y"),
-    "usdc": (None, False, None, "Y"),
+    "usda": ("world_scale", False, None, "Y"),
+    "usdc": ("world_scale", False, None, "Y"),
 }
+
+
+#: formats whose schema can only mean metres: they also carry scale_statement(), but an importer still reads metres
+_METRE_SCHEMA = frozenset({"3dtiles", "dae", "geojson", "usda", "usdc"})
+
+
+def scale_statement(world) -> str:
+    """One line for inside an exported file: what its lengths really are."""
+    from engine.multiengine.world_scale import scale_block
+
+    s = scale_block(world)
+    return f"units={s['units']}; scale_kind={s['scale_kind']}; physically_measured={s['physically_measured']}"
 
 
 def _declared_up(world):
@@ -123,7 +135,7 @@ def describe_fidelity(report: ExportReport, world) -> ExportReport:
     warnings = []
     if scale["units"] != "m":
         warnings.append(f"lengths are model units, not measured metres (scale_kind={scale['scale_kind']})"
-                        + ("; the file says metres anyway" if units_in_file == "metres" else ""))
+                        + ("; an importing application will read them as metres" if report.format in _METRE_SCHEMA else ""))
     if units_in_file is None:
         warnings.append(f"the {report.format} file does not state its length unit")
     if not frame_in_file:

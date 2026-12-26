@@ -19,6 +19,7 @@ import math
 from typing import Optional, Tuple
 
 from exporters.boxes import collect_boxes, make_report
+from exporters.report import scale_statement
 
 _EARTH_RADIUS_M = 6378137.0
 
@@ -62,6 +63,7 @@ def _build(world, origin_lonlat):
                            "assumption": "local +x = east, +y = north",
                            "approximation": "small-area equirectangular; accuracy degrades with distance from the origin"},
                "features": features}
+    doc["worldir"]["scale"] = scale_statement(world)
     return doc, boxes, skipped, reasons
 
 

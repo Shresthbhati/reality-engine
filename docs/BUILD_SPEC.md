@@ -76,6 +76,9 @@ Log:
 3. Add further transformers-native models only with a pinned revision and a read licence.
 
 Log:
+- Done: all 36 adapters have weights and a recorded run on real photos (benchmarks/hub_models/evidence.json).
+- Result: 34 `runs`. `owlvit` loads but returns no boxes. `lightglue_disk` fails to load: the installed transformers has no DISK model type.
+- Not verified: output quality; `runs` is only a sanity check.
 
 **L3 — Ensemble beyond depth** (GPU). Owns `engine/multiengine/ensemble*.py`, `tests/test_ensemble*.py`, `benchmarks/ensemble/`. Read section 22.
 1. Matching ensemble: every matcher on the same South Building pairs; score epipolar inlier ratio and residual against the COLMAP poses; keep every hypothesis.

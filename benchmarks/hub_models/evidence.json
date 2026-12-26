@@ -1,4 +1,22 @@
 {
+  "clip": {
+    "detail": "512-d vector",
+    "device": "cuda",
+    "infer_seconds": 0.05,
+    "load_seconds": 1.8,
+    "measured_at": "2026-12-26T14:15:01.697342+00:00",
+    "peak_vram_mb": 661,
+    "status": "runs"
+  },
+  "deformable_detr": {
+    "detail": "2 boxes: bench, car",
+    "device": "cuda",
+    "infer_seconds": 0.3,
+    "load_seconds": 1.2,
+    "measured_at": "2026-12-26T14:14:54.517314+00:00",
+    "peak_vram_mb": 1309,
+    "status": "runs"
+  },
   "depth_anything_v1_small": {
     "detail": "depth (768, 1024), range -0.68 to 19.52",
     "device": "cuda",
@@ -62,6 +80,15 @@
     "peak_vram_mb": 3775,
     "status": "runs"
   },
+  "dinov2_base": {
+    "detail": "768-d vector",
+    "device": "cuda",
+    "infer_seconds": 0.07,
+    "load_seconds": 0.8,
+    "measured_at": "2026-12-26T14:14:56.965105+00:00",
+    "peak_vram_mb": 414,
+    "status": "runs"
+  },
   "dinov2_small": {
     "detail": "384-d vector",
     "device": "cuda",
@@ -89,6 +116,15 @@
     "peak_vram_mb": 1517,
     "status": "runs"
   },
+  "efficientloftr": {
+    "detail": "844 matches",
+    "device": "cuda",
+    "infer_seconds": 1.44,
+    "load_seconds": 0.6,
+    "measured_at": "2026-12-26T14:15:06.122861+00:00",
+    "peak_vram_mb": 1050,
+    "status": "runs"
+  },
   "florence2": {
     "detail": "A large brick building with trees in front of it.",
     "device": "cuda",
@@ -98,6 +134,15 @@
     "peak_vram_mb": 697,
     "status": "runs"
   },
+  "grounding_dino_base": {
+    "detail": "49 boxes: building, roof, tree, window",
+    "device": "cuda",
+    "infer_seconds": 0.92,
+    "load_seconds": 2.6,
+    "measured_at": "2026-12-26T14:14:49.114252+00:00",
+    "peak_vram_mb": 2065,
+    "status": "runs"
+  },
   "grounding_dino_tiny": {
     "detail": "27 boxes: building, car, door, roof, tree, window",
     "device": "cuda",
@@ -105,6 +150,20 @@
     "load_seconds": 1.7,
     "measured_at": "2026-12-26T12:58:11.585583+00:00",
     "peak_vram_mb": 1830,
+    "status": "runs"
+  },
+  "lightglue_disk": {
+    "detail": "ValueError: Unrecognized model type for subconfig: disk. Should contain one of gpt-sw3, afmoe, aimv2, aimv2_text_model, aimv2_vision_model, albert, align, align_text_model, align_vision_model, altclip, altclip_text_model, altclip_vision_model, apertus, arcee, aria, aria_text, audio-spectrogram-transformer, audi",
+    "measured_at": "2026-12-26T14:15:06.051700+00:00",
+    "status": "downloaded"
+  },
+  "lightglue_superpoint": {
+    "detail": "116 matches",
+    "device": "cuda",
+    "infer_seconds": 0.88,
+    "load_seconds": 0.3,
+    "measured_at": "2026-12-26T14:15:04.770542+00:00",
+    "peak_vram_mb": 433,
     "status": "runs"
   },
   "mask2former_ade": {
@@ -146,11 +205,47 @@
   "owlvit": {
     "detail": "0 boxes: ",
     "device": "cuda",
-    "infer_seconds": 0.16,
-    "load_seconds": 1.2,
-    "measured_at": "2026-12-26T12:58:13.876022+00:00",
-    "peak_vram_mb": 695,
+    "infer_seconds": 0.23,
+    "load_seconds": 1.5,
+    "measured_at": "2026-12-26T14:14:52.734749+00:00",
+    "peak_vram_mb": 692,
     "status": "loads"
+  },
+  "raft_large": {
+    "detail": "mean motion 58.8 px",
+    "device": "cuda",
+    "infer_seconds": 0.14,
+    "load_seconds": 0.2,
+    "measured_at": "2026-12-26T14:15:08.888658+00:00",
+    "peak_vram_mb": 239,
+    "status": "runs"
+  },
+  "raft_small": {
+    "detail": "mean motion 56.5 px",
+    "device": "cuda",
+    "infer_seconds": 0.36,
+    "load_seconds": 0.2,
+    "measured_at": "2026-12-26T14:15:08.276832+00:00",
+    "peak_vram_mb": 195,
+    "status": "runs"
+  },
+  "rtdetr": {
+    "detail": "1 boxes: bench",
+    "device": "cuda",
+    "infer_seconds": 0.14,
+    "load_seconds": 0.7,
+    "measured_at": "2026-12-26T14:14:56.047613+00:00",
+    "peak_vram_mb": 361,
+    "status": "runs"
+  },
+  "sam2_large": {
+    "detail": "mask areas [0.015, 0.096, 0.049]",
+    "device": "cuda",
+    "infer_seconds": 0.52,
+    "load_seconds": 2.1,
+    "measured_at": "2026-12-26T14:14:46.396701+00:00",
+    "peak_vram_mb": 1357,
+    "status": "runs"
   },
   "sam2_small": {
     "detail": "mask areas [0.011, 0.047, 0.229]",
@@ -159,6 +254,15 @@
     "load_seconds": 0.6,
     "measured_at": "2026-12-26T12:58:10.814626+00:00",
     "peak_vram_mb": 465,
+    "status": "runs"
+  },
+  "sam2_tiny": {
+    "detail": "mask areas [0.061, 0.011, 0.045]",
+    "device": "cuda",
+    "infer_seconds": 0.98,
+    "load_seconds": 6.5,
+    "measured_at": "2026-12-26T14:14:38.743945+00:00",
+    "peak_vram_mb": 434,
     "status": "runs"
   },
   "sam_vit_base": {
@@ -177,6 +281,33 @@
     "load_seconds": 0.6,
     "measured_at": "2026-12-26T12:58:07.907904+00:00",
     "peak_vram_mb": 586,
+    "status": "runs"
+  },
+  "siglip2": {
+    "detail": "768-d vector",
+    "device": "cuda",
+    "infer_seconds": 0.13,
+    "load_seconds": 3.7,
+    "measured_at": "2026-12-26T14:14:57.864879+00:00",
+    "peak_vram_mb": 1513,
+    "status": "runs"
+  },
+  "superglue": {
+    "detail": "245 matches",
+    "device": "cuda",
+    "infer_seconds": 0.54,
+    "load_seconds": 0.3,
+    "measured_at": "2026-12-26T14:15:03.893321+00:00",
+    "peak_vram_mb": 431,
+    "status": "runs"
+  },
+  "superpoint": {
+    "detail": "612 keypoints",
+    "device": "cuda",
+    "infer_seconds": 0.14,
+    "load_seconds": 0.1,
+    "measured_at": "2026-12-26T14:15:03.592329+00:00",
+    "peak_vram_mb": 234,
     "status": "runs"
   },
   "zoedepth": {

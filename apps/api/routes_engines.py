@@ -8,6 +8,7 @@ Shared Evidence Matrix, and 14-Stage Universal Fusion Pipeline.
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import tempfile
 import threading
@@ -190,6 +191,23 @@ def get_target_model_catalogue(
         # Registered only, not installed. They have no slot domain or status, so those filters leave them out.
         "candidates": [] if domain or status else [c.to_dict() for c in CANDIDATES if c.commercial is True or not commercial_only],
     }
+
+
+_ENSEMBLE_DIR = Path(__file__).resolve().parents[2] / "benchmarks" / "ensemble"
+
+
+@engines_router.get("/ensemble")
+def get_ensemble_runs() -> dict[str, Any]:
+    """Recorded ensemble runs on this machine's repository, exactly as written; an unreadable one is named, not hidden."""
+    runs, unreadable = [], []
+    for path in sorted(_ENSEMBLE_DIR.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            unreadable.append(path.name)
+            continue
+        runs.append({"run": path.stem, **{k: v for k, v in data.items() if k != "per_photo"}})
+    return {"runs": runs, "unreadable": unreadable}
 
 
 @engines_router.get("/recommendations")

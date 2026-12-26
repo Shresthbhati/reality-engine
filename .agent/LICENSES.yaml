@@ -3588,3 +3588,171 @@ listed_entries:
   code: null
   weights: null
   note: dataset type used for evaluation; not software, so no licence applies; evaluation dataset type; not software
+- name: Synthetic datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies
+- name: Real-capture datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies
+- name: Reprojection error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Absolute trajectory error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Relative pose error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Depth error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Chamfer distance
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: F-score
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Hausdorff distance
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Normal consistency
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Completeness
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Accuracy
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Semantic IoU
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Instance metrics
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Topological correctness
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Geospatial accuracy
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Runtime
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Peak RAM
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Peak VRAM
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Failure rate
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Repeatability
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies

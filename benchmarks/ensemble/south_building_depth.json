@@ -1,185 +1,854 @@
 {
   "reference": "COLMAP sparse points (multi-view geometry, not surveyed ground truth)",
-  "metric": "median absolute relative depth error on held-out points, averaged over photos",
+  "metric": "median absolute relative depth error on held-out points, averaged over 5 splits and over photos",
   "status": "complete",
   "failed_branches": {},
-  "photos": 8,
+  "photos": 32,
   "models": {
-    "depth_anything_v2_small": 0.0136,
-    "depth_anything_v2_base": 0.0112,
-    "depth_anything_v2_large": 0.011,
-    "depth_anything_v2_metric_indoor": 0.0199,
-    "depth_anything_v2_metric_outdoor": 0.0231,
-    "depth_anything_v1_small": 0.0166,
-    "depth_pro": 0.0229,
-    "zoedepth": 0.0301,
-    "dpt_large": 0.0276,
-    "dpt_hybrid": 0.0209
+    "depth_anything_v2_small": 0.0169,
+    "depth_anything_v2_base": 0.0128,
+    "depth_anything_v2_large": 0.013,
+    "depth_anything_v2_metric_indoor": 0.0204,
+    "depth_anything_v2_metric_outdoor": 0.022,
+    "depth_anything_v1_small": 0.0178,
+    "depth_pro": 0.0194,
+    "zoedepth": 0.029,
+    "dpt_large": 0.0256,
+    "dpt_hybrid": 0.0244
   },
-  "best_single_chosen_on_fit_points": 0.01,
-  "fused_median": 0.0147,
-  "fused_weighted": 0.0111,
+  "best_single_chosen_on_fit_points": 0.0107,
+  "fused_median": 0.0138,
+  "fused_weighted": 0.0113,
   "fusion_beats_best_single": false,
+  "fused_region": 0.011,
+  "region_model": "oneformer_ade",
+  "region_fusion_beats_best_single": false,
+  "subsets": {
+    "scored_before": {
+      "photos": 8,
+      "best_single_chosen_on_fit_points": 0.0101,
+      "fused_weighted": 0.0109,
+      "fused_region": 0.0104
+    },
+    "never_scored_before": {
+      "photos": 24,
+      "best_single_chosen_on_fit_points": 0.0108,
+      "fused_weighted": 0.0114,
+      "fused_region": 0.0111
+    }
+  },
   "per_photo": {
     "P1180141.JPG": {
+      "fused_region_error": 0.022947372300705655,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "dpt_hybrid",
+        "plant": "depth_anything_v2_base"
+      },
       "models": {
-        "depth_anything_v2_small": 0.02309972955952827,
-        "depth_anything_v2_base": 0.020154141349686225,
-        "depth_anything_v2_large": 0.020742323887150166,
-        "depth_anything_v2_metric_indoor": 0.03602830383171078,
-        "depth_anything_v2_metric_outdoor": 0.04694016138205679,
-        "depth_anything_v1_small": 0.03699372903234975,
-        "depth_pro": 0.03496153542718265,
-        "zoedepth": 0.05553288811853509,
-        "dpt_large": 0.04144235485343724,
-        "dpt_hybrid": 0.045349532960350575
+        "depth_anything_v2_small": 0.023731627673827374,
+        "depth_anything_v2_base": 0.020253187751505232,
+        "depth_anything_v2_large": 0.02085438670638301,
+        "depth_anything_v2_metric_indoor": 0.037412807525609305,
+        "depth_anything_v2_metric_outdoor": 0.04656323031688691,
+        "depth_anything_v1_small": 0.03738548517738927,
+        "depth_pro": 0.030785541951804513,
+        "zoedepth": 0.05523219570594642,
+        "dpt_large": 0.04106779874711251,
+        "dpt_hybrid": 0.04664607316744525
       },
       "best_model_by_fit": "depth_anything_v2_base",
-      "best_model_by_fit_error": 0.020154141349686225,
-      "fused_median_error": 0.027536813351157464,
-      "fused_weighted_error": 0.026690935189264218,
+      "best_model_by_fit_error": 0.0209628840498104,
+      "fused_median_error": 0.026840431218642564,
+      "fused_weighted_error": 0.025716223743228617,
       "points": 1739,
       "share_of_pixels_disagreeing_over_10pct": 0.3585
     },
-    "P1180157.JPG": {
+    "P1180145.JPG": {
+      "fused_region_error": 0.04194462717417817,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_large",
+        "tree": "depth_anything_v2_base",
+        "plant": "depth_pro"
+      },
       "models": {
-        "depth_anything_v2_small": 0.019079138581320286,
-        "depth_anything_v2_base": 0.01910374915960912,
-        "depth_anything_v2_large": 0.01972396155047699,
-        "depth_anything_v2_metric_indoor": 0.02100855400029695,
-        "depth_anything_v2_metric_outdoor": 0.02383379334211632,
-        "depth_anything_v1_small": 0.019811793838477497,
-        "depth_pro": 0.02615092694352615,
-        "zoedepth": 0.050645362171101584,
-        "dpt_large": 0.05669131903093684,
-        "dpt_hybrid": 0.042111122764759736
+        "depth_anything_v2_small": 0.060421502443755805,
+        "depth_anything_v2_base": 0.04192671680712571,
+        "depth_anything_v2_large": 0.0428510804019963,
+        "depth_anything_v2_metric_indoor": 0.0875496135911027,
+        "depth_anything_v2_metric_outdoor": 0.06299121789796419,
+        "depth_anything_v1_small": 0.08092195907618135,
+        "depth_pro": 0.059345381761232184,
+        "zoedepth": 0.05646766187571552,
+        "dpt_large": 0.09883865310468401,
+        "dpt_hybrid": 0.13352373893722266
       },
       "best_model_by_fit": "depth_anything_v2_base",
-      "best_model_by_fit_error": 0.01910374915960912,
-      "fused_median_error": 0.023860708718813607,
-      "fused_weighted_error": 0.015445253726471877,
+      "best_model_by_fit_error": 0.041579381529267975,
+      "fused_median_error": 0.04936611556035742,
+      "fused_weighted_error": 0.04237460922735912,
+      "points": 562,
+      "share_of_pixels_disagreeing_over_10pct": 0.5101
+    },
+    "P1180149.JPG": {
+      "fused_region_error": 0.009365761205549862,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_base",
+        "plant": "depth_anything_v2_base"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.012453846496780926,
+        "depth_anything_v2_base": 0.007026390291861603,
+        "depth_anything_v2_large": 0.009562131306998555,
+        "depth_anything_v2_metric_indoor": 0.01589459625362848,
+        "depth_anything_v2_metric_outdoor": 0.024303314950231556,
+        "depth_anything_v1_small": 0.012447421392626255,
+        "depth_pro": 0.043191886312871235,
+        "zoedepth": 0.018881413210923507,
+        "dpt_large": 0.030611921555685494,
+        "dpt_hybrid": 0.022996158578604254
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.007026390291861603,
+      "fused_median_error": 0.014562042698585187,
+      "fused_weighted_error": 0.009664120280111885,
+      "points": 985,
+      "share_of_pixels_disagreeing_over_10pct": 0.3394
+    },
+    "P1180153.JPG": {
+      "fused_region_error": 0.02586696022255531,
+      "best_model_per_region": {
+        "building": "depth_anything_v1_small",
+        "tree": "depth_anything_v2_base",
+        "plant": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.040426444636912355,
+        "depth_anything_v2_base": 0.0300572202363949,
+        "depth_anything_v2_large": 0.030677912591815605,
+        "depth_anything_v2_metric_indoor": 0.04855662329868547,
+        "depth_anything_v2_metric_outdoor": 0.050626168189521405,
+        "depth_anything_v1_small": 0.03952085674804737,
+        "depth_pro": 0.036842956518166395,
+        "zoedepth": 0.052128430230282075,
+        "dpt_large": 0.06358327812032116,
+        "dpt_hybrid": 0.07782415918825572
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.02919307466896256,
+      "fused_median_error": 0.03547541345933673,
+      "fused_weighted_error": 0.02742415450737632,
+      "points": 396,
+      "share_of_pixels_disagreeing_over_10pct": 0.3219
+    },
+    "P1180157.JPG": {
+      "fused_region_error": 0.01565407472855558,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_small",
+        "plant": "depth_anything_v2_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.019466177288091753,
+        "depth_anything_v2_base": 0.01964511166869318,
+        "depth_anything_v2_large": 0.019805314939612323,
+        "depth_anything_v2_metric_indoor": 0.021011317161390784,
+        "depth_anything_v2_metric_outdoor": 0.025603506042659423,
+        "depth_anything_v1_small": 0.019957515053863156,
+        "depth_pro": 0.019963472093733614,
+        "zoedepth": 0.05165987158956766,
+        "dpt_large": 0.06229116696682344,
+        "dpt_hybrid": 0.045197098922060495
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.01967446288164602,
+      "fused_median_error": 0.021172620334175017,
+      "fused_weighted_error": 0.016828023894678586,
       "points": 808,
       "share_of_pixels_disagreeing_over_10pct": 0.3977
     },
-    "P1180173.JPG": {
+    "P1180161.JPG": {
+      "fused_region_error": 0.00854680761314882,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_metric_indoor",
+        "tree": "depth_anything_v2_small"
+      },
       "models": {
-        "depth_anything_v2_small": 0.012461160211781844,
-        "depth_anything_v2_base": 0.008442795796414125,
-        "depth_anything_v2_large": 0.006728086251254398,
-        "depth_anything_v2_metric_indoor": 0.02812959539295856,
-        "depth_anything_v2_metric_outdoor": 0.01900022730309075,
-        "depth_anything_v1_small": 0.021546483916702785,
-        "depth_pro": 0.004714103988618423,
-        "zoedepth": 0.01824617985038407,
-        "dpt_large": 0.019418176024070546,
-        "dpt_hybrid": 0.014114669536536893
+        "depth_anything_v2_small": 0.01933830586261458,
+        "depth_anything_v2_base": 0.010933156701577271,
+        "depth_anything_v2_large": 0.01312105483120273,
+        "depth_anything_v2_metric_indoor": 0.00763460295798628,
+        "depth_anything_v2_metric_outdoor": 0.020650329869155333,
+        "depth_anything_v1_small": 0.00778627781462504,
+        "depth_pro": 0.009042315630456144,
+        "zoedepth": 0.031545459948995394,
+        "dpt_large": 0.0207747865276078,
+        "dpt_hybrid": 0.02478184491442917
+      },
+      "best_model_by_fit": "depth_anything_v2_metric_indoor",
+      "best_model_by_fit_error": 0.007682969595342292,
+      "fused_median_error": 0.014133302610541363,
+      "fused_weighted_error": 0.009042315630456144,
+      "points": 2192,
+      "share_of_pixels_disagreeing_over_10pct": 0.1755
+    },
+    "P1180165.JPG": {
+      "fused_region_error": 0.003630464519936912,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.005028926162281121,
+        "depth_anything_v2_base": 0.0027787808052581508,
+        "depth_anything_v2_large": 0.00602388791360391,
+        "depth_anything_v2_metric_indoor": 0.006161692495499002,
+        "depth_anything_v2_metric_outdoor": 0.010781589177622059,
+        "depth_anything_v1_small": 0.007822707896535191,
+        "depth_pro": 0.005048408069786851,
+        "zoedepth": 0.009459783004005417,
+        "dpt_large": 0.009875106674387235,
+        "dpt_hybrid": 0.05268773429604277
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.0027787808052581508,
+      "fused_median_error": 0.005639905476794898,
+      "fused_weighted_error": 0.003630464519936912,
+      "points": 3795,
+      "share_of_pixels_disagreeing_over_10pct": 0.2039
+    },
+    "P1180169.JPG": {
+      "fused_region_error": 0.002562760172754491,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_small"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.002796975360877425,
+        "depth_anything_v2_base": 0.0038889610031768865,
+        "depth_anything_v2_large": 0.0031897923213521683,
+        "depth_anything_v2_metric_indoor": 0.010497813122266964,
+        "depth_anything_v2_metric_outdoor": 0.01427132168790409,
+        "depth_anything_v1_small": 0.006065392361034142,
+        "depth_pro": 0.00677608750358283,
+        "zoedepth": 0.016228720171954522,
+        "dpt_large": 0.011198620865393997,
+        "dpt_hybrid": 0.009013971767530281
+      },
+      "best_model_by_fit": "depth_anything_v2_small",
+      "best_model_by_fit_error": 0.002796975360877425,
+      "fused_median_error": 0.003720533987601607,
+      "fused_weighted_error": 0.002562760172754491,
+      "points": 2936,
+      "share_of_pixels_disagreeing_over_10pct": 0.1302
+    },
+    "P1180173.JPG": {
+      "fused_region_error": 0.0048292748004176034,
+      "best_model_per_region": {
+        "building": "depth_pro"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.01248545630674679,
+        "depth_anything_v2_base": 0.009281513425364147,
+        "depth_anything_v2_large": 0.006768361826999941,
+        "depth_anything_v2_metric_indoor": 0.02899806201056084,
+        "depth_anything_v2_metric_outdoor": 0.01922281324445451,
+        "depth_anything_v1_small": 0.021806143823846248,
+        "depth_pro": 0.0048292748004176034,
+        "zoedepth": 0.01812523377097456,
+        "dpt_large": 0.020901166977914595,
+        "dpt_hybrid": 0.014473135812869103
       },
       "best_model_by_fit": "depth_pro",
-      "best_model_by_fit_error": 0.004714103988618423,
-      "fused_median_error": 0.009000002937745223,
-      "fused_weighted_error": 0.004714103988618423,
+      "best_model_by_fit_error": 0.0048292748004176034,
+      "fused_median_error": 0.00957685112486455,
+      "fused_weighted_error": 0.0048292748004176034,
       "points": 1769,
       "share_of_pixels_disagreeing_over_10pct": 0.3282
     },
-    "P1180189.JPG": {
+    "P1180177.JPG": {
+      "fused_region_error": 0.007160114561519782,
+      "best_model_per_region": {
+        "building": "dpt_hybrid"
+      },
       "models": {
-        "depth_anything_v2_small": 0.003931325495486984,
-        "depth_anything_v2_base": 0.0030466228534605927,
-        "depth_anything_v2_large": 0.004908136693170679,
-        "depth_anything_v2_metric_indoor": 0.007366507384405211,
-        "depth_anything_v2_metric_outdoor": 0.017197054862244227,
-        "depth_anything_v1_small": 0.007214590217900425,
-        "depth_pro": 0.0060627500092483785,
-        "zoedepth": 0.02251503908313731,
-        "dpt_large": 0.005001794219993694,
-        "dpt_hybrid": 0.006546663947061861
+        "depth_anything_v2_small": 0.0067039946979390325,
+        "depth_anything_v2_base": 0.00659149792746086,
+        "depth_anything_v2_large": 0.007971731576360453,
+        "depth_anything_v2_metric_indoor": 0.00945109438604736,
+        "depth_anything_v2_metric_outdoor": 0.01597820745512158,
+        "depth_anything_v1_small": 0.0058951004060770595,
+        "depth_pro": 0.007135195650155701,
+        "zoedepth": 0.005491677087266371,
+        "dpt_large": 0.016215093548093553,
+        "dpt_hybrid": 0.0034392264408980057
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.0034392264408980057,
+      "fused_median_error": 0.006898224835096063,
+      "fused_weighted_error": 0.007160114561519782,
+      "points": 3226,
+      "share_of_pixels_disagreeing_over_10pct": 0.0417
+    },
+    "P1180181.JPG": {
+      "fused_region_error": 0.004078263671966264,
+      "best_model_per_region": {
+        "building": "depth_pro"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.014654603111014037,
+        "depth_anything_v2_base": 0.010037195947432674,
+        "depth_anything_v2_large": 0.008154400675854804,
+        "depth_anything_v2_metric_indoor": 0.0114543330816181,
+        "depth_anything_v2_metric_outdoor": 0.011869117147521141,
+        "depth_anything_v1_small": 0.017815970185055728,
+        "depth_pro": 0.004078263671966264,
+        "zoedepth": 0.025627668425647464,
+        "dpt_large": 0.007480790553915523,
+        "dpt_hybrid": 0.004945691821191938
+      },
+      "best_model_by_fit": "depth_pro",
+      "best_model_by_fit_error": 0.004078263671966264,
+      "fused_median_error": 0.004031393931596284,
+      "fused_weighted_error": 0.004078263671966264,
+      "points": 3084,
+      "share_of_pixels_disagreeing_over_10pct": 0.1878
+    },
+    "P1180185.JPG": {
+      "fused_region_error": 0.007811324312452435,
+      "best_model_per_region": {
+        "building": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.014951556252380687,
+        "depth_anything_v2_base": 0.011475990188782394,
+        "depth_anything_v2_large": 0.012543000327807936,
+        "depth_anything_v2_metric_indoor": 0.011052947717525971,
+        "depth_anything_v2_metric_outdoor": 0.014870180045543326,
+        "depth_anything_v1_small": 0.009332732955779773,
+        "depth_pro": 0.010406723911291483,
+        "zoedepth": 0.023325872395604304,
+        "dpt_large": 0.01605174657503487,
+        "dpt_hybrid": 0.0075770477085824895
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.0075770477085824895,
+      "fused_median_error": 0.008752569326047068,
+      "fused_weighted_error": 0.007811324312452435,
+      "points": 2232,
+      "share_of_pixels_disagreeing_over_10pct": 0.1218
+    },
+    "P1180189.JPG": {
+      "fused_region_error": 0.0026834011763058148,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.003986345480918764,
+        "depth_anything_v2_base": 0.00307688384215085,
+        "depth_anything_v2_large": 0.004997829447826831,
+        "depth_anything_v2_metric_indoor": 0.0074285858468449055,
+        "depth_anything_v2_metric_outdoor": 0.016967817162955232,
+        "depth_anything_v1_small": 0.007045648881498107,
+        "depth_pro": 0.00586435322777725,
+        "zoedepth": 0.022255774370423552,
+        "dpt_large": 0.005051105328924247,
+        "dpt_hybrid": 0.006836118976224685
       },
       "best_model_by_fit": "depth_anything_v2_base",
-      "best_model_by_fit_error": 0.0030466228534605927,
-      "fused_median_error": 0.004739194476526884,
-      "fused_weighted_error": 0.0026690377686195907,
+      "best_model_by_fit_error": 0.00307688384215085,
+      "fused_median_error": 0.00431607382015641,
+      "fused_weighted_error": 0.0026834011763058148,
       "points": 3250,
       "share_of_pixels_disagreeing_over_10pct": 0.283
     },
-    "P1180205.JPG": {
+    "P1180193.JPG": {
+      "fused_region_error": 0.005044028289125152,
+      "best_model_per_region": {
+        "building": "depth_pro",
+        "tree": "depth_anything_v2_large",
+        "sidewalk, pavement": "depth_anything_v2_base"
+      },
       "models": {
-        "depth_anything_v2_small": 0.008189982181371493,
-        "depth_anything_v2_base": 0.005193914722324185,
-        "depth_anything_v2_large": 0.005061326799954363,
-        "depth_anything_v2_metric_indoor": 0.017857959798616745,
-        "depth_anything_v2_metric_outdoor": 0.014570107470715483,
-        "depth_anything_v1_small": 0.0067128814529775396,
-        "depth_pro": 0.012705661157757555,
-        "zoedepth": 0.020901299090608706,
-        "dpt_large": 0.024306316121911996,
-        "dpt_hybrid": 0.014380744499754
+        "depth_anything_v2_small": 0.009651882694066926,
+        "depth_anything_v2_base": 0.008696433685760452,
+        "depth_anything_v2_large": 0.007979419371287754,
+        "depth_anything_v2_metric_indoor": 0.014635467991051167,
+        "depth_anything_v2_metric_outdoor": 0.017362192262484068,
+        "depth_anything_v1_small": 0.009948232051388358,
+        "depth_pro": 0.00972788602919938,
+        "zoedepth": 0.02550513459042475,
+        "dpt_large": 0.0060538425973630395,
+        "dpt_hybrid": 0.007220624111425189
+      },
+      "best_model_by_fit": "depth_pro",
+      "best_model_by_fit_error": 0.006141584549936831,
+      "fused_median_error": 0.006049346164858706,
+      "fused_weighted_error": 0.005039689078846356,
+      "points": 3578,
+      "share_of_pixels_disagreeing_over_10pct": 0.3725
+    },
+    "P1180197.JPG": {
+      "fused_region_error": 0.009919855388948438,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_large",
+        "tree": "depth_anything_v1_small",
+        "plant": "depth_anything_v2_base"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.012700188159185246,
+        "depth_anything_v2_base": 0.013009696269769593,
+        "depth_anything_v2_large": 0.011080451860503673,
+        "depth_anything_v2_metric_indoor": 0.019124631050126517,
+        "depth_anything_v2_metric_outdoor": 0.0214200266280899,
+        "depth_anything_v1_small": 0.014090430390760873,
+        "depth_pro": 0.023264626403143605,
+        "zoedepth": 0.03683504089462457,
+        "dpt_large": 0.01752578427572756,
+        "dpt_hybrid": 0.02914167182906539
+      },
+      "best_model_by_fit": "depth_anything_v2_large",
+      "best_model_by_fit_error": 0.011080451860503673,
+      "fused_median_error": 0.012650096918573434,
+      "fused_weighted_error": 0.01004097724716507,
+      "points": 3081,
+      "share_of_pixels_disagreeing_over_10pct": 0.3444
+    },
+    "P1180201.JPG": {
+      "fused_region_error": 0.0053228655036799905,
+      "best_model_per_region": {
+        "building": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.019747091866507853,
+        "depth_anything_v2_base": 0.01909567665011324,
+        "depth_anything_v2_large": 0.017428176335434677,
+        "depth_anything_v2_metric_indoor": 0.01792403434896991,
+        "depth_anything_v2_metric_outdoor": 0.012841570947602307,
+        "depth_anything_v1_small": 0.014654268884407245,
+        "depth_pro": 0.01268909729265782,
+        "zoedepth": 0.02477473048216757,
+        "dpt_large": 0.012897668186728634,
+        "dpt_hybrid": 0.008153909147224506
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.008153909147224506,
+      "fused_median_error": 0.0081907971765977,
+      "fused_weighted_error": 0.0053228655036799905,
+      "points": 1300,
+      "share_of_pixels_disagreeing_over_10pct": 0.1301
+    },
+    "P1180205.JPG": {
+      "fused_region_error": 0.006428051341201528,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "plant": "depth_anything_v2_large",
+        "stairs": "depth_anything_v1_small"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.008326537159633393,
+        "depth_anything_v2_base": 0.005337070511410135,
+        "depth_anything_v2_large": 0.005190809945422992,
+        "depth_anything_v2_metric_indoor": 0.018346926628609456,
+        "depth_anything_v2_metric_outdoor": 0.01469759013627132,
+        "depth_anything_v1_small": 0.006893974855119446,
+        "depth_pro": 0.012423608238227172,
+        "zoedepth": 0.021073796898004787,
+        "dpt_large": 0.024281497893726696,
+        "dpt_hybrid": 0.01449788204328365
       },
       "best_model_by_fit": "depth_anything_v2_base",
-      "best_model_by_fit_error": 0.005193914722324185,
-      "fused_median_error": 0.010293630165537509,
-      "fused_weighted_error": 0.0061656616643252045,
+      "best_model_by_fit_error": 0.005217327529896955,
+      "fused_median_error": 0.01036905437770344,
+      "fused_weighted_error": 0.0063665890066538595,
       "points": 4172,
       "share_of_pixels_disagreeing_over_10pct": 0.1332
     },
-    "P1180221.JPG": {
+    "P1180209.JPG": {
+      "fused_region_error": 0.009333110299106074,
+      "best_model_per_region": {
+        "building": "dpt_hybrid",
+        "tree": "depth_anything_v1_small",
+        "plant": "depth_anything_v2_base"
+      },
       "models": {
-        "depth_anything_v2_small": 0.016573953852533033,
-        "depth_anything_v2_base": 0.016766260955319065,
-        "depth_anything_v2_large": 0.013059481770842554,
-        "depth_anything_v2_metric_indoor": 0.015264102050877358,
-        "depth_anything_v2_metric_outdoor": 0.018647221194232486,
-        "depth_anything_v1_small": 0.012539913498763426,
-        "depth_pro": 0.014066501621530746,
-        "zoedepth": 0.0326105731725952,
-        "dpt_large": 0.020658223090049683,
-        "dpt_hybrid": 0.01069878902095647
+        "depth_anything_v2_small": 0.011386412970986609,
+        "depth_anything_v2_base": 0.009596158958871195,
+        "depth_anything_v2_large": 0.010288688085218343,
+        "depth_anything_v2_metric_indoor": 0.018433691221931905,
+        "depth_anything_v2_metric_outdoor": 0.01125909028585317,
+        "depth_anything_v1_small": 0.01066191038559133,
+        "depth_pro": 0.009491174505699373,
+        "zoedepth": 0.01640808672156966,
+        "dpt_large": 0.017840803772106107,
+        "dpt_hybrid": 0.00886704108185644
       },
       "best_model_by_fit": "dpt_hybrid",
-      "best_model_by_fit_error": 0.01069878902095647,
-      "fused_median_error": 0.010178262950149754,
-      "fused_weighted_error": 0.01081801512689773,
+      "best_model_by_fit_error": 0.00886704108185644,
+      "fused_median_error": 0.008702625003260533,
+      "fused_weighted_error": 0.009772925276289517,
+      "points": 4535,
+      "share_of_pixels_disagreeing_over_10pct": 0.1587
+    },
+    "P1180213.JPG": {
+      "fused_region_error": 0.0063301856198485235,
+      "best_model_per_region": {
+        "building": "dpt_large",
+        "plant": "dpt_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.014130246568442442,
+        "depth_anything_v2_base": 0.011194705114629177,
+        "depth_anything_v2_large": 0.01034468809135761,
+        "depth_anything_v2_metric_indoor": 0.02447772587358272,
+        "depth_anything_v2_metric_outdoor": 0.010332529628067444,
+        "depth_anything_v1_small": 0.017936317431220632,
+        "depth_pro": 0.011364884238838063,
+        "zoedepth": 0.018017949136583465,
+        "dpt_large": 0.007268566414046837,
+        "dpt_hybrid": 0.009322768475084087
+      },
+      "best_model_by_fit": "dpt_large",
+      "best_model_by_fit_error": 0.007268566414046837,
+      "fused_median_error": 0.008675207602456058,
+      "fused_weighted_error": 0.006447834407672337,
+      "points": 4047,
+      "share_of_pixels_disagreeing_over_10pct": 0.1789
+    },
+    "P1180217.JPG": {
+      "fused_region_error": 0.007880280167362724,
+      "best_model_per_region": {
+        "building": "depth_pro",
+        "tree": "dpt_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.013652292271323158,
+        "depth_anything_v2_base": 0.010293898997934066,
+        "depth_anything_v2_large": 0.011727959698352107,
+        "depth_anything_v2_metric_indoor": 0.01230968612223986,
+        "depth_anything_v2_metric_outdoor": 0.018022032311908655,
+        "depth_anything_v1_small": 0.02020005484209015,
+        "depth_pro": 0.008511110568253998,
+        "zoedepth": 0.026125382895504513,
+        "dpt_large": 0.013742362775910968,
+        "dpt_hybrid": 0.010985873161183993
+      },
+      "best_model_by_fit": "depth_pro",
+      "best_model_by_fit_error": 0.008511110568253998,
+      "fused_median_error": 0.0077512525197410125,
+      "fused_weighted_error": 0.007579740663341192,
+      "points": 3725,
+      "share_of_pixels_disagreeing_over_10pct": 0.1838
+    },
+    "P1180221.JPG": {
+      "fused_region_error": 0.010280889180663085,
+      "best_model_per_region": {
+        "building": "dpt_hybrid",
+        "plant": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.016082372194806,
+        "depth_anything_v2_base": 0.017378739181142584,
+        "depth_anything_v2_large": 0.013083809113395933,
+        "depth_anything_v2_metric_indoor": 0.015199415714087741,
+        "depth_anything_v2_metric_outdoor": 0.018907084121659576,
+        "depth_anything_v1_small": 0.01235715862650075,
+        "depth_pro": 0.013968442857220986,
+        "zoedepth": 0.033332811944114096,
+        "dpt_large": 0.021611424758882815,
+        "dpt_hybrid": 0.010975983200624746
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.010975983200624746,
+      "fused_median_error": 0.010290964917046671,
+      "fused_weighted_error": 0.010602943365475471,
       "points": 2554,
       "share_of_pixels_disagreeing_over_10pct": 0.2869
     },
-    "P1180316.JPG": {
+    "P1180225.JPG": {
+      "fused_region_error": 0.020753750083584637,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_metric_outdoor",
+        "plant": "depth_anything_v2_large"
+      },
       "models": {
-        "depth_anything_v2_small": 0.009517838180195725,
-        "depth_anything_v2_base": 0.006170965976645678,
-        "depth_anything_v2_large": 0.006146574521372609,
-        "depth_anything_v2_metric_indoor": 0.013312956946571652,
-        "depth_anything_v2_metric_outdoor": 0.014585856774881766,
-        "depth_anything_v1_small": 0.00985484307553454,
-        "depth_pro": 0.016029666162490134,
-        "zoedepth": 0.01645624005126969,
-        "dpt_large": 0.021586680573552317,
-        "dpt_hybrid": 0.010580277579405157
+        "depth_anything_v2_small": 0.03235341074256239,
+        "depth_anything_v2_base": 0.016047566776071068,
+        "depth_anything_v2_large": 0.01872157326241526,
+        "depth_anything_v2_metric_indoor": 0.03524652920944183,
+        "depth_anything_v2_metric_outdoor": 0.03237353513193782,
+        "depth_anything_v1_small": 0.03230653550621824,
+        "depth_pro": 0.04305851750603125,
+        "zoedepth": 0.04315734981183797,
+        "dpt_large": 0.03325108396841763,
+        "dpt_hybrid": 0.038326713687652766
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.016047566776071068,
+      "fused_median_error": 0.02358286106728301,
+      "fused_weighted_error": 0.02130273677461526,
+      "points": 1376,
+      "share_of_pixels_disagreeing_over_10pct": 0.2799
+    },
+    "P1180308.JPG": {
+      "fused_region_error": 0.008500909708576674,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v1_small"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.01054883784912503,
+        "depth_anything_v2_base": 0.008849270523122548,
+        "depth_anything_v2_large": 0.009326373648432822,
+        "depth_anything_v2_metric_indoor": 0.020135646662388085,
+        "depth_anything_v2_metric_outdoor": 0.021488486286634984,
+        "depth_anything_v1_small": 0.012032137173770208,
+        "depth_pro": 0.032215992748998425,
+        "zoedepth": 0.0318244501778311,
+        "dpt_large": 0.012439165485633192,
+        "dpt_hybrid": 0.009057462827846698
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.008485194687195202,
+      "fused_median_error": 0.009966306586888638,
+      "fused_weighted_error": 0.008774879043849347,
+      "points": 3116,
+      "share_of_pixels_disagreeing_over_10pct": 0.394
+    },
+    "P1180312.JPG": {
+      "fused_region_error": 0.009165616192495143,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_large",
+        "tree": "depth_anything_v2_large",
+        "plant": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.010651157479303553,
+        "depth_anything_v2_base": 0.009934200947948432,
+        "depth_anything_v2_large": 0.009238267723037704,
+        "depth_anything_v2_metric_indoor": 0.014981733149287857,
+        "depth_anything_v2_metric_outdoor": 0.016127559639299224,
+        "depth_anything_v1_small": 0.010586738068058859,
+        "depth_pro": 0.02298389432650526,
+        "zoedepth": 0.03298408846782656,
+        "dpt_large": 0.01692147569220189,
+        "dpt_hybrid": 0.010797846029145877
       },
       "best_model_by_fit": "depth_anything_v2_large",
-      "best_model_by_fit_error": 0.006146574521372609,
-      "fused_median_error": 0.011045813523891725,
-      "fused_weighted_error": 0.006587580841633363,
+      "best_model_by_fit_error": 0.009238267723037704,
+      "fused_median_error": 0.014947821760998209,
+      "fused_weighted_error": 0.009368845667796605,
+      "points": 2463,
+      "share_of_pixels_disagreeing_over_10pct": 0.273
+    },
+    "P1180316.JPG": {
+      "fused_region_error": 0.008175974003914762,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_small",
+        "plant": "depth_anything_v2_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.009584926261484588,
+        "depth_anything_v2_base": 0.006137947663157991,
+        "depth_anything_v2_large": 0.006061012486884029,
+        "depth_anything_v2_metric_indoor": 0.013366647047428609,
+        "depth_anything_v2_metric_outdoor": 0.014629139682301756,
+        "depth_anything_v1_small": 0.009894731857346527,
+        "depth_pro": 0.015611909383552452,
+        "zoedepth": 0.016652150559000257,
+        "dpt_large": 0.02107861977044881,
+        "dpt_hybrid": 0.010081316845334146
+      },
+      "best_model_by_fit": "depth_anything_v2_large",
+      "best_model_by_fit_error": 0.0060448739534747845,
+      "fused_median_error": 0.010882808664586907,
+      "fused_weighted_error": 0.007100175709312148,
       "points": 3554,
       "share_of_pixels_disagreeing_over_10pct": 0.1947
     },
-    "P1180332.JPG": {
+    "P1180320.JPG": {
+      "fused_region_error": 0.010037646600934081,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_base",
+        "plant": "depth_anything_v2_base"
+      },
       "models": {
-        "depth_anything_v2_small": 0.01621818952817627,
-        "depth_anything_v2_base": 0.01080359600866294,
-        "depth_anything_v2_large": 0.011850906433201469,
-        "depth_anything_v2_metric_indoor": 0.019973895557030562,
-        "depth_anything_v2_metric_outdoor": 0.029993622144268074,
-        "depth_anything_v1_small": 0.017752229093097312,
-        "depth_pro": 0.06819838402207495,
-        "zoedepth": 0.02401864258964488,
-        "dpt_large": 0.03195100228026572,
-        "dpt_hybrid": 0.023113916420334515
+        "depth_anything_v2_small": 0.011448140329224993,
+        "depth_anything_v2_base": 0.0069599178046874976,
+        "depth_anything_v2_large": 0.00922671162932832,
+        "depth_anything_v2_metric_indoor": 0.021737273817507598,
+        "depth_anything_v2_metric_outdoor": 0.009752681397067647,
+        "depth_anything_v1_small": 0.010124034295396326,
+        "depth_pro": 0.009719654766824529,
+        "zoedepth": 0.01850691930386355,
+        "dpt_large": 0.014922493998485237,
+        "dpt_hybrid": 0.013060869660835136
       },
       "best_model_by_fit": "depth_anything_v2_base",
-      "best_model_by_fit_error": 0.01080359600866294,
-      "fused_median_error": 0.021280067977435927,
-      "fused_weighted_error": 0.015584118622658497,
+      "best_model_by_fit_error": 0.0069599178046874976,
+      "fused_median_error": 0.011038584066553605,
+      "fused_weighted_error": 0.00999225210347001,
+      "points": 3793,
+      "share_of_pixels_disagreeing_over_10pct": 0.2448
+    },
+    "P1180324.JPG": {
+      "fused_region_error": 0.009362076279468728,
+      "best_model_per_region": {
+        "building": "dpt_hybrid",
+        "tree": "dpt_hybrid",
+        "plant": "dpt_hybrid"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.027775326370371767,
+        "depth_anything_v2_base": 0.020220107510528117,
+        "depth_anything_v2_large": 0.014418597705828495,
+        "depth_anything_v2_metric_indoor": 0.015490532510285746,
+        "depth_anything_v2_metric_outdoor": 0.02185110282851792,
+        "depth_anything_v1_small": 0.022998128271045415,
+        "depth_pro": 0.01925034912974944,
+        "zoedepth": 0.028866823312427636,
+        "dpt_large": 0.01853782732846898,
+        "dpt_hybrid": 0.008802644786557687
+      },
+      "best_model_by_fit": "dpt_hybrid",
+      "best_model_by_fit_error": 0.008802644786557687,
+      "fused_median_error": 0.012893182266315728,
+      "fused_weighted_error": 0.009402708568697524,
+      "points": 2755,
+      "share_of_pixels_disagreeing_over_10pct": 0.2509
+    },
+    "P1180328.JPG": {
+      "fused_region_error": 0.01792110726721962,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_metric_outdoor",
+        "plant": "depth_anything_v2_base"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.021743858681460674,
+        "depth_anything_v2_base": 0.016991039669613888,
+        "depth_anything_v2_large": 0.018288659957252942,
+        "depth_anything_v2_metric_indoor": 0.024706330171873795,
+        "depth_anything_v2_metric_outdoor": 0.027141004704298487,
+        "depth_anything_v1_small": 0.033660018248468856,
+        "depth_pro": 0.041492784260015285,
+        "zoedepth": 0.03640066311682179,
+        "dpt_large": 0.02786748790496888,
+        "dpt_hybrid": 0.02106318647438573
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.016991039669613888,
+      "fused_median_error": 0.02099454487270968,
+      "fused_weighted_error": 0.01882883108824541,
+      "points": 1345,
+      "share_of_pixels_disagreeing_over_10pct": 0.3533
+    },
+    "P1180332.JPG": {
+      "fused_region_error": 0.012315508724698606,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v1_small",
+        "plant": "depth_anything_v2_base"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.015546972006605602,
+        "depth_anything_v2_base": 0.010679477961043793,
+        "depth_anything_v2_large": 0.011742023002643955,
+        "depth_anything_v2_metric_indoor": 0.019818322873692652,
+        "depth_anything_v2_metric_outdoor": 0.032361917031765546,
+        "depth_anything_v1_small": 0.01707567880487552,
+        "depth_pro": 0.0478779439749764,
+        "zoedepth": 0.02174715390569059,
+        "dpt_large": 0.030048445647705296,
+        "dpt_hybrid": 0.02270645423848846
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.010057353424452152,
+      "fused_median_error": 0.018830012387525113,
+      "fused_weighted_error": 0.01273775790519915,
       "points": 910,
       "share_of_pixels_disagreeing_over_10pct": 0.2437
+    },
+    "P1180336.JPG": {
+      "fused_region_error": 0.0203146980513837,
+      "best_model_per_region": {
+        "building": "depth_anything_v1_small",
+        "tree": "depth_anything_v2_small",
+        "plant": "depth_anything_v2_small"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.026008490636181235,
+        "depth_anything_v2_base": 0.023262600258362225,
+        "depth_anything_v2_large": 0.023141499188357915,
+        "depth_anything_v2_metric_indoor": 0.02435140751700498,
+        "depth_anything_v2_metric_outdoor": 0.03826730814131648,
+        "depth_anything_v1_small": 0.02023604693742492,
+        "depth_pro": 0.023087396830798006,
+        "zoedepth": 0.060861950528006414,
+        "dpt_large": 0.07700537628642454,
+        "dpt_hybrid": 0.05955535381134919
+      },
+      "best_model_by_fit": "depth_anything_v1_small",
+      "best_model_by_fit_error": 0.02136425956964902,
+      "fused_median_error": 0.02158584900895516,
+      "fused_weighted_error": 0.022279568633008763,
+      "points": 716,
+      "share_of_pixels_disagreeing_over_10pct": 0.2692
+    },
+    "P1180340.JPG": {
+      "fused_region_error": 0.012191946886735054,
+      "best_model_per_region": {
+        "building": "depth_pro",
+        "tree": "depth_anything_v2_base",
+        "plant": "dpt_large"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.025470198189715337,
+        "depth_anything_v2_base": 0.014744455183787756,
+        "depth_anything_v2_large": 0.01447829338814118,
+        "depth_anything_v2_metric_indoor": 0.012195457956194616,
+        "depth_anything_v2_metric_outdoor": 0.02280836932533991,
+        "depth_anything_v1_small": 0.014372187337398635,
+        "depth_pro": 0.012304238711379617,
+        "zoedepth": 0.03721822827489012,
+        "dpt_large": 0.03182419817099576,
+        "dpt_hybrid": 0.03314319073350864
+      },
+      "best_model_by_fit": "depth_pro",
+      "best_model_by_fit_error": 0.01166245410052263,
+      "fused_median_error": 0.01665063853244181,
+      "fused_weighted_error": 0.012349686171969059,
+      "points": 2133,
+      "share_of_pixels_disagreeing_over_10pct": 0.1734
+    },
+    "P1180344.JPG": {
+      "fused_region_error": 0.004468297367210163,
+      "best_model_per_region": {
+        "building": "depth_anything_v2_base",
+        "tree": "depth_anything_v2_large",
+        "plant": "depth_pro"
+      },
+      "models": {
+        "depth_anything_v2_small": 0.007740502913907097,
+        "depth_anything_v2_base": 0.004404424684446628,
+        "depth_anything_v2_large": 0.0063566853603716665,
+        "depth_anything_v2_metric_indoor": 0.008091837466015184,
+        "depth_anything_v2_metric_outdoor": 0.006271281827336002,
+        "depth_anything_v1_small": 0.0054239104748953475,
+        "depth_pro": 0.0069309114837992625,
+        "zoedepth": 0.011465228570052274,
+        "dpt_large": 0.009536979014004776,
+        "dpt_hybrid": 0.005762873007592718
+      },
+      "best_model_by_fit": "depth_anything_v2_base",
+      "best_model_by_fit_error": 0.004404424684446628,
+      "fused_median_error": 0.004121470560242259,
+      "fused_weighted_error": 0.004499005477163344,
+      "points": 3659,
+      "share_of_pixels_disagreeing_over_10pct": 0.0968
     }
   }
 }

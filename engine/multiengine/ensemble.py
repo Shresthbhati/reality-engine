@@ -8,7 +8,7 @@ Rules this module holds to:
   looked best on the fitting points. Agreement between models is never counted as accuracy.
 * The reference is COLMAP's sparse multi-view points: independent of the depth models, but not a survey.
 
-    REALITY_DEV_MODE=1 python -m engine.multiengine.ensemble --photos 8
+    REALITY_DEV_MODE=1 python -m engine.multiengine.ensemble
 """
 
 from __future__ import annotations
@@ -30,6 +30,10 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "datasets" / "south_building"
 REPORT = ROOT / "benchmarks" / "ensemble" / "south_building_depth.json"
 _MIN_POINTS = 40
+# Fixed before any score was seen: a region needs this many fit points to get its own weights.
+_MIN_REGION_POINTS = 30
+_REGION_MODEL = "oneformer_ade"
+_SEEDS = range(5)
 
 
 def family(key: str) -> str:
@@ -100,6 +104,19 @@ def run_branches(store: HypothesisStore, keys: list[str], photos: list[Path]) ->
     return out, failed
 
 
+def region_map(store: HypothesisStore, photo: Path, loaded: list) -> tuple[np.ndarray, dict]:
+    """(semantic class id per pixel, ``{id: name}``) of one photo, kept as a hypothesis like the depth maps."""
+    revision, sha = hub.BY_KEY[_REGION_MODEL].revision, hashlib.sha256(photo.read_bytes()).hexdigest()
+    record = store.find(_REGION_MODEL, revision, sha)
+    if record is None:
+        if not loaded:
+            loaded.append(hub.load(_REGION_MODEL))
+        out = hub.infer(_REGION_MODEL, loaded[0], [Image.open(photo).convert("RGB")])
+        ids = [int(i) for i in np.unique(out["segmentation"])]
+        record = store.put(_REGION_MODEL, revision, sha, out["segmentation"], labels=dict(zip(map(str, ids), out["labels"])))
+    return store.depth(record).astype(int), {int(k): v for k, v in record["labels"].items()}
+
+
 def _free() -> None:
     import torch
 
@@ -149,7 +166,25 @@ def fuse(aligned: Mapping[str, np.ndarray], weights: Mapping[str, float] | None 
     return fused, np.median(np.abs(values - fused) / fused, 0)
 
 
-def evaluate(depths: Mapping[str, np.ndarray], uv: np.ndarray, z: np.ndarray, seed: int = 0) -> dict:
+def fuse_by_region(aligned: Mapping[str, np.ndarray], z: np.ndarray, region: np.ndarray, fit: np.ndarray,
+                   held: np.ndarray, weights: Mapping[str, float]) -> tuple[np.ndarray, dict]:
+    """(fused held points, ``{region id: best model on its fit points}``). Each region large enough to judge is
+    weighted by the errors inside it; the rest keep the global ``weights``. Only ``fit`` points set weights."""
+    fused, best = np.empty(len(held)), {}
+    for value in np.unique(region[held]):
+        inside = region[held] == value
+        here = fit[region[fit] == value]
+        local = weights
+        if len(here) >= _MIN_REGION_POINTS:
+            errors = {k: abs_rel(v[here], z[here]) for k, v in aligned.items()}
+            local = {k: 1.0 / max(e, 1e-3) ** 2 for k, e in errors.items()}
+            best[int(value)] = min(errors, key=errors.get)
+        fused[inside] = fuse({k: v[held[inside]] for k, v in aligned.items()}, local)[0]
+    return fused, best
+
+
+def evaluate(depths: Mapping[str, np.ndarray], uv: np.ndarray, z: np.ndarray, seed: int = 0,
+             regions: np.ndarray | None = None) -> dict:
     """Align every model on half the reference points and score it, and the fusions, on the other half."""
     order = np.random.default_rng(seed).permutation(len(z))
     fit, held = order[: len(z) // 2], order[len(z) // 2 :]
@@ -166,28 +201,33 @@ def evaluate(depths: Mapping[str, np.ndarray], uv: np.ndarray, z: np.ndarray, se
     median, _ = fuse({k: v[held] for k, v in aligned.items()})
     weighted, _ = fuse({k: v[held] for k, v in aligned.items()}, weights)
     chosen = min(fit_error, key=fit_error.get)
-    return {"models": held_error, "best_model_by_fit": chosen, "best_model_by_fit_error": held_error[chosen],
+    extra = {}
+    if regions is not None:
+        fused, best = fuse_by_region(aligned, z, regions[row, col].astype(int), fit, held, weights)
+        extra = {"fused_region_error": abs_rel(fused, z[held]), "best_model_per_region": best}
+    return {**extra, "models": held_error, "best_model_by_fit": chosen, "best_model_by_fit_error": held_error[chosen],
             "fused_median_error": abs_rel(median, z[held]), "fused_weighted_error": abs_rel(weighted, z[held]),
             "points": len(z), "disagreement_map": fuse(maps, weights)[1]}
 
 
 # ---------------------------------------------------------------- reference and report
+def colmap_rows(name: str) -> list[str]:
+    return [line for line in (DATASET / "sparse" / name).read_text().splitlines() if not line.startswith("#")]
+
+
 def reference_points(photo: Path) -> tuple[np.ndarray, np.ndarray]:
     """(pixel, camera depth) of the COLMAP points observed in this photo, in the photo's own pixel size.
 
     Read from the text model directly: this dataset keeps 32 of the images, so its point tracks name
     images that are absent and pycolmap refuses the whole model.
     """
-    def rows(name: str) -> list[str]:
-        return [line for line in (DATASET / "sparse" / name).read_text().splitlines() if not line.startswith("#")]
-
-    images = rows("images.txt")
+    images = colmap_rows("images.txt")
     head, observed = next((images[i].split(), images[i + 1].split()) for i in range(0, len(images), 2)
                           if images[i].split()[-1].lower() == photo.name.lower())
     w, x, y, z_, *translation = map(float, head[1:8])
     third_row = np.array([2 * (x * z_ - w * y), 2 * (y * z_ + w * x), 1 - 2 * (x * x + y * y)])
-    camera_width = {c.split()[0]: int(c.split()[2]) for c in rows("cameras.txt")}[head[8]]
-    points = {p.split()[0]: np.array(p.split()[1:4], float) for p in rows("points3D.txt")}
+    camera_width = {c.split()[0]: int(c.split()[2]) for c in colmap_rows("cameras.txt")}[head[8]]
+    points = {p.split()[0]: np.array(p.split()[1:4], float) for p in colmap_rows("points3D.txt")}
     width, height = Image.open(photo).size
     scale = width / camera_width
     uv, depths = [], []
@@ -204,20 +244,27 @@ def reference_points(photo: Path) -> tuple[np.ndarray, np.ndarray]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--photos", type=int, default=8)
+    ap.add_argument("--photos", type=int, default=32)
     ap.add_argument("--store", type=Path, default=Path.home() / ".reality_engine" / "hypotheses")
     args = ap.parse_args(argv)
     photos = sorted((DATASET / "images").glob("*.[Jj][Pp][Gg]"))[:: max(1, 32 // args.photos)][: args.photos]
     allowed = [m.key for m in hub.MODELS if m.task == "depth" and hub.downloaded(m.key) and (m.commercial or hub.dev_mode())]
     store = HypothesisStore(args.store)
     records, failed = run_branches(store, allowed, photos)
-    per_photo = {}
+    per_photo, segmenter = {}, []
     for photo in photos:
         uv, z = reference_points(photo)
         if len(z) < _MIN_POINTS or len(records[photo.name]) < 2:
             continue
-        result = evaluate({k: store.depth(r) for k, r in records[photo.name].items()}, uv, z)
+        regions, names = region_map(store, photo, segmenter)
+        depths = {k: store.depth(r) for k, r in records[photo.name].items()}
+        runs = [evaluate(depths, uv, z, seed, regions) for seed in _SEEDS]
+        result = runs[0]
         disagreement = result.pop("disagreement_map")
+        for name in ("best_model_by_fit_error", "fused_median_error", "fused_weighted_error", "fused_region_error"):
+            result[name] = float(np.mean([r[name] for r in runs]))
+        result["models"] = {k: float(np.mean([r["models"][k] for r in runs])) for k in depths}
+        result["best_model_per_region"] = {names[k]: v for k, v in result["best_model_per_region"].items()}
         result["share_of_pixels_disagreeing_over_10pct"] = round(float((disagreement > 0.1).mean()), 4)
         heat = (np.clip(disagreement / 0.3, 0, 1) * 255).astype(np.uint8)
         Image.fromarray(heat).save(store.root / f"disagreement_{photo.stem}.png")
@@ -225,19 +272,30 @@ def main(argv: list[str] | None = None) -> int:
     if not per_photo:
         raise SystemExit(f"nothing to score (models: {allowed}, failed: {failed})")
 
-    def mean(name: str) -> float:
-        return round(float(np.mean([r[name] for r in per_photo.values()])), 4)
+    def mean(name: str, rows: list | None = None) -> float:
+        return round(float(np.mean([r[name] for r in (rows if rows is not None else per_photo.values())])), 4)
+
+    # The first run of this module scored every fourth photo; the others had never been scored when the
+    # region rule was written, so they are reported on their own as well.
+    first_eight = {p.name for p in sorted((DATASET / "images").glob("*.[Jj][Pp][Gg]"))[::4]}
+    subsets = {label: {"photos": len(rows), "best_single_chosen_on_fit_points": mean("best_model_by_fit_error", rows),
+                       "fused_weighted": mean("fused_weighted_error", rows), "fused_region": mean("fused_region_error", rows)}
+               for label, seen in (("scored_before", True), ("never_scored_before", False))
+               if (rows := [r for n, r in per_photo.items() if (n in first_eight) is seen])}
 
     best_single = mean("best_model_by_fit_error")
     summary = {
         "reference": "COLMAP sparse points (multi-view geometry, not surveyed ground truth)",
-        "metric": "median absolute relative depth error on held-out points, averaged over photos",
+        "metric": f"median absolute relative depth error on held-out points, averaged over {len(_SEEDS)} splits and over photos",
         "status": "partial" if failed else "complete", "failed_branches": failed, "photos": len(per_photo),
         "models": {k: round(float(np.mean([r["models"][k] for r in per_photo.values() if k in r["models"]])), 4)
                    for k in allowed if k not in failed},
         "best_single_chosen_on_fit_points": best_single,
         "fused_median": mean("fused_median_error"), "fused_weighted": mean("fused_weighted_error"),
         "fusion_beats_best_single": mean("fused_weighted_error") < best_single,
+        "fused_region": mean("fused_region_error"), "region_model": _REGION_MODEL,
+        "region_fusion_beats_best_single": mean("fused_region_error") < best_single,
+        "subsets": subsets,
         "per_photo": per_photo,
     }
     REPORT.parent.mkdir(parents=True, exist_ok=True)

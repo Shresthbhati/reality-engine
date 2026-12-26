@@ -12,7 +12,7 @@ import pytest
 from perception import model_registry as mr
 
 ROOT = Path(__file__).resolve().parents[1]
-ALL = ("test_run", "benchmark", "integration", "approval")
+RUN = {"artifact": "tests/test_model_lifecycle.py", "cites": "one lifecycle word per engine"}
 
 
 @pytest.fixture
@@ -23,12 +23,12 @@ def engine(tmp_path, monkeypatch):
     weights.write_bytes(b"weights")
     sha = hashlib.sha256(b"weights").hexdigest()
 
-    def make(license="MIT", checkpoint=weights, sha256=sha, records=()):
-        mr.record_pretrained("fake", "t", "manual", checkpoint, sha256=sha256, license=license)
+    def make(license="MIT", checkpoint=weights, sha256=sha, records=(), source="manual", status="active", **body):
+        mr.record_pretrained("fake", "t", source, checkpoint, sha256=sha256, license=license, status=status)
         for kind in records:
-            body = {"model": "fake", "sha256": sha, "passed": True, "approved_by": "owner"}
+            record = {"model": "fake", "identity": sha256 or source, "passed": True, **RUN, **body}
             (tmp_path / "fake").mkdir(exist_ok=True)
-            (tmp_path / "fake" / f"{kind}.json").write_text(json.dumps(body))
+            (tmp_path / "fake" / f"{kind}.json").write_text(json.dumps(record))
         return mr.lifecycle("fake", records_dir=tmp_path)
 
     make.dir = tmp_path
@@ -36,55 +36,59 @@ def engine(tmp_path, monkeypatch):
 
 
 def test_states_follow_the_evidence(engine):
-    assert mr.LIFECYCLE == ("discovered", "audited", "installed", "operational", "validated", "integrated", "approved")
-    for n, expected in enumerate(("installed", "operational", "validated", "integrated", "approved")):
-        assert engine(records=ALL[:n]).state == expected
-    assert engine(records=ALL).missing == ""
+    assert engine(status="candidate", checkpoint=engine.dir / "absent").state == "EVALUATED"
+    assert engine(checkpoint=engine.dir / "absent").state == "APPROVED"
+    assert engine().state == "INTEGRATING"
+    assert engine(records=("integration",)).state == "INTEGRATED"
+    assert engine(records=("test_run",)).state == "VALIDATING"
+    got = engine(records=("inference",))
+    assert (got.state, got.missing) == ("ACTIVE", "")
+    assert engine(records=("inference",), status="deprecated").state == "DEPRECATED"
+    assert engine(records=("inference",), passed=False).state == "FAILED"
 
 
 @pytest.mark.parametrize("licence", ["", "  ", "undeclared", "unknown"])
 def test_no_recorded_licence_is_discovered(engine, licence):
-    assert engine(license=licence, records=ALL).state == "discovered"
+    assert engine(license=licence, records=("inference",)).state == "DISCOVERED"
 
 
-def test_missing_evidence_stops_and_never_skips(engine):
-    assert engine(records=("benchmark", "integration", "approval")).state == "installed"
-    assert engine(checkpoint=engine.dir / "absent", records=ALL).state == "audited"
-    assert engine(checkpoint=None, records=ALL).state == "audited"
-    assert engine(sha256=None, records=ALL).state == "audited"
-    assert engine(sha256="0" * 64, records=ALL).state == "audited"
-
-
-def test_no_benchmark_file_means_not_validated(engine):
-    got = engine(records=("test_run", "integration", "approval"))
-    assert got.state == "operational"
-    assert "benchmark.json" in got.missing
+def test_a_missing_or_wrong_checkpoint_is_never_active(engine):
+    absent = engine.dir / "absent"
+    assert engine(checkpoint=absent, records=("inference",)).state == "UNAVAILABLE"
+    assert engine(checkpoint=None, records=("inference",)).state == "UNAVAILABLE"
+    assert engine(sha256="0" * 64, records=("inference",)).state == "FAILED"
+    # a Hugging Face id that never downloaded has no snapshot; neither has another revision
+    hf = engine.dir / "hf"
+    (hf / "snapshots" / "other").mkdir(parents=True)
+    (hf / "snapshots" / "other" / "config.json").write_text("{}")
+    source = "huggingface:org/name@abc"
+    assert engine(checkpoint=hf, sha256=None, source=source, records=("inference",)).state == "UNAVAILABLE"
 
 
 @pytest.mark.parametrize("body", [
-    "not json", "[]", '{"model": "other"}', '{"model": "fake", "sha256": "stale", "passed": true}',
-    '{"model": "fake", "passed": false}',
+    {"model": "other"}, {"identity": "stale"}, {"artifact": "no/such/file.json"}, {"artifact": ""},
+    {"cites": ""}, {"cites": "no such " + "string"}, {"artifact": "../outside"},
 ])
-def test_a_record_that_does_not_prove_it_is_ignored(engine, body):
-    (engine.dir / "fake").mkdir()
-    (engine.dir / "fake" / "test_run.json").write_text(body)
-    assert engine().state == "installed"
+def test_an_inference_record_that_does_not_prove_it_is_ignored(engine, body):
+    assert engine(records=("inference",), **body).state == "INTEGRATING"
 
 
-def test_non_commercial_weights_never_reach_the_default_path(engine):
-    got = engine(license="CC-BY-NC-4.0", records=ALL)
-    assert got.state == "validated"
+def test_non_commercial_weights_are_blocked(engine):
+    got = engine(license="CC-BY-NC-4.0", records=("inference",))
+    assert got.state == "BLOCKED"
     assert "licence" in got.missing
     for name, spec in mr.all_specs().items():
         if spec.status == "active" and name != "fake":
             mr.assert_production_licences([name])
 
 
-def test_state_cannot_be_set_by_hand_and_no_engine_is_approved_today():
+def test_committed_evidence_is_valid_and_nothing_else_can_be_active():
     assert not {"state", "lifecycle"} & {f.name for f in dataclasses.fields(mr.ModelSpec)}
-    for name in mr.all_specs():
-        assert mr.lifecycle(name).state in ("discovered", "audited", "installed"), name
-    assert mr.lifecycle("no_such_engine").state == "discovered"
+    recorded = {p.parent.name for p in mr.EVIDENCE_DIR.glob("*/inference.json")}
+    states = {name: mr.lifecycle(name).state for name in mr.all_specs()}
+    assert {n for n, s in states.items() if s in ("ACTIVE", "UNAVAILABLE")} == recorded  # which of the two is per machine
+    assert set(states.values()) <= set(mr.LIFECYCLE)
+    assert mr.lifecycle("no_such_engine").state == "DISCOVERED"
 
 
 def test_weights_are_hashed_once_until_they_change(engine, monkeypatch):
@@ -96,7 +100,7 @@ def test_weights_are_hashed_once_until_they_change(engine, monkeypatch):
     mr.get("fake").to_dict()
     assert len(calls) == 1
     (engine.dir / "w.pth").write_bytes(b"other weights")
-    assert engine().state == "audited"
+    assert engine().state == "FAILED"
     assert len(calls) == 2
 
 
@@ -119,9 +123,9 @@ def test_the_other_lists_show_the_same_word():
     from engine.technologies.catalog import ALL_50_TECHNOLOGIES
     from reconstruction.backend.registry import DEFAULT_REGISTRY
 
-    slot = get_catalogue().get("det-05").to_dict()  # Mask R-CNN: matched by name, no sha256 recorded
-    assert slot["lifecycle"] == "audited"
-    assert get_catalogue().get("seg-10").to_dict()["lifecycle"] == "discovered"  # not in the one list
+    slot = get_catalogue().get("det-05").to_dict()  # Mask R-CNN: matched by checkpoint name
+    assert slot["lifecycle"] in ("ACTIVE", "UNAVAILABLE")
+    assert get_catalogue().get("seg-10").to_dict()["lifecycle"] == "DISCOVERED"  # not in the one list
     assert {t.lifecycle for t in ALL_50_TECHNOLOGIES} <= set(mr.LIFECYCLE)
     # reconstruction may not import perception, so its backends are looked up by name.
-    assert {mr.lifecycle(b.name).state for b in DEFAULT_REGISTRY} == {"discovered"}
+    assert {mr.lifecycle(b.name).state for b in DEFAULT_REGISTRY} == {"DISCOVERED"}

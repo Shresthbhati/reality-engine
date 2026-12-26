@@ -400,7 +400,7 @@ def _scale_extras(world: "WorldIR") -> dict:
     from engine.multiengine.world_scale import scale_block
 
     sb = scale_block(world)
-    return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "warnings")}
+    return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "scale_sigma_rel", "warnings")}
 def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
                    _unresolved: list | None = None, _warnings: list | None = None) -> dict:
     """Build a glTF 2.0 JSON structure (as a plain dict) from `world`.

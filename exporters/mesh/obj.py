@@ -197,7 +197,7 @@ def export_to_obj_with_report(
         has_geom = False
         for gid in entity.geometry_ids:
             g = world.geometries.get(gid)
-            if g and (g.type is GeometryType.MESH or (g.type in _EXPORTABLE and g.bounds_min and g.bounds_max)):
+            if g and ((g.type is GeometryType.MESH and _resolve_real_mesh(artifact_store, g)) or (g.type in _EXPORTABLE and g.bounds_min and g.bounds_max)):
                 has_geom = True
                 break
 

@@ -242,7 +242,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="lightglue_aliked",
         task="feature_matching",
-        source="torch.hub:cvg/LightGlue",
+        # the file kornia's ALIKED.from_pretrained("aliked-n16") downloads (perception/engine_adapters.py)
+        source="url:https://huggingface.co/kornia/aliked/resolve/main/aliked-n16.pth",
         checkpoint=_TORCH_HOME / "aliked-n16.pth",
         license="Apache-2.0",
         commercial_ok=True,
@@ -254,7 +255,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="dedode",
         task="feature_matching",
-        source="torch.hub:Parskatt/DeDoDe",
+        # the detector kornia's DeDoDe.from_pretrained("L-upright", ...) downloads (reconstruction/matching/dedode.py)
+        source="url:https://github.com/Parskatt/DeDoDe/releases/download/dedode_pretrained_models/dedode_detector_L.pth",
         checkpoint=_TORCH_HOME / "dedode_detector_L.pth",
         license="MIT",
         commercial_ok=True,
@@ -290,8 +292,8 @@ _DEFAULT_MODELS = [
     ModelSpec(
         name="depth_anything_v2",
         task="monocular_depth",
-        source="torch.hub:Depth-Anything/Depth-Anything-V2",
-        checkpoint=_TORCH_HOME / "depth_anything_v2_vits.pth",
+        source="huggingface:depth-anything/Depth-Anything-V2-Small-hf",  # perception/depth/depth_anything_backend.py
+        checkpoint=_HF_HOME / "models--depth-anything--Depth-Anything-V2-Small-hf",
         license="Apache-2.0",
         commercial_ok=True,
         measured_vram_mb=1100.0,
@@ -498,16 +500,20 @@ def assert_production_licences(model_names: Iterable[str]) -> None:
 
 # ------------------------------------------------------------------ lifecycle: computed from evidence, never stored
 
-LIFECYCLE = ("discovered", "audited", "installed", "operational", "validated", "integrated", "approved")
+LIFECYCLE = ("DISCOVERED", "EVALUATED", "APPROVED", "INTEGRATING", "INTEGRATED", "VALIDATING", "ACTIVE",
+             "DEPRECATED", "BLOCKED", "FAILED", "UNAVAILABLE")
 
-#: Written by whatever ran the check: ``<name>/{test_run,benchmark,integration,approval}.json``. A record counts only when
-#: its "model" is that name and its "sha256" is the declared weights hash. None exist yet, approvals included.
-EVIDENCE_DIR = Path(__file__).resolve().parents[1] / "benchmarks" / "model_evidence"
+_ROOT = Path(__file__).resolve().parents[1]
+
+#: ``<name>/{test_run,integration,inference}.json``. A record counts only when its "model" is that name and its
+#: "identity" is the declared sha256 (the declared source when no hash exists), so changing a checkpoint id voids it.
+#: inference.json also names an "artifact" (a repo file written by a real run) and a string it "cites" from it.
+EVIDENCE_DIR = _ROOT / "benchmarks" / "model_evidence"
 
 
 class Lifecycle(NamedTuple):
     state: str
-    missing: str  # the evidence that would advance it; "" once approved
+    missing: str  # the evidence that would advance it (or why it is stopped); "" when ACTIVE
 
 
 @cache
@@ -524,39 +530,68 @@ def _hash_matches(path: Path, sha256: str) -> bool:
         return False
 
 
-def _record(path: Path, name: str, sha256: str) -> dict:
+def _weights_present(spec: ModelSpec) -> bool:
+    """A file, or for Hugging Face a downloaded snapshot (of the pinned revision): a failed download leaves none."""
+    p = spec.checkpoint
+    if p is None:
+        return False
+    if spec.source.startswith("huggingface:"):
+        revision = spec.source.partition("@")[2] or "*"
+        return any(f.is_file() for f in Path(p).glob(f"snapshots/{revision}/*"))
+    return Path(p).is_file()
+
+
+def _record(path: Path, name: str, identity: str) -> dict:
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return d if isinstance(d, dict) and d.get("model") == name and d.get("sha256") == sha256 else {}
+    return d if isinstance(d, dict) and d.get("model") == name and d.get("identity") == identity else {}
+
+
+def _cites_real_artifact(record: dict) -> bool:
+    artifact, cites = record.get("artifact"), record.get("cites")
+    if not artifact or not cites:
+        return False
+    path = (_ROOT / artifact).resolve()
+    if not path.is_relative_to(_ROOT) or not path.is_file():
+        return False
+    return cites in path.read_text(encoding="utf-8", errors="ignore")
 
 
 def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
-    """How far the evidence for `name` (a registry name, or its checkpoint's file stem) reaches. Stops at the first
-    missing piece. Never loads a model or touches the network."""
+    """The state the evidence for `name` (a registry name, or its checkpoint's file stem) supports. ACTIVE needs a
+    recorded inference AND the weights on this machine. Never loads a model or touches the network."""
     spec = get(name) or next((s for s in _REGISTRY.values() if s.checkpoint and s.checkpoint.stem == name), None)
     if spec is None:
-        return Lifecycle("discovered", "not declared in perception/model_registry.py")
+        return Lifecycle("DISCOVERED", "not declared in perception/model_registry.py")
+    if spec.status == "deprecated":
+        return Lifecycle("DEPRECATED", "declared deprecated")
     if spec.license.strip().lower() in ("", "undeclared", "unknown"):
-        return Lifecycle("discovered", "no recorded weights licence")
-    if not spec.sha256:
-        return Lifecycle("audited", "no sha256 recorded for the weights")
-    if spec.checkpoint is None or not _hash_matches(spec.checkpoint, spec.sha256):
-        return Lifecycle("audited", "weights file absent or not matching its sha256")
-    base, sha256 = (records_dir or EVIDENCE_DIR) / spec.name, spec.sha256
+        return Lifecycle("DISCOVERED", "no recorded weights licence")
+    if spec.license not in ALLOWED_PRODUCTION_LICENCES:
+        return Lifecycle("BLOCKED", f"licence {spec.license!r} is not allowed in production")
+    base, identity = (records_dir or EVIDENCE_DIR) / spec.name, spec.sha256 or spec.source
 
     def rec(kind: str) -> dict:
-        return _record(base / f"{kind}.json", spec.name, sha256)
+        return _record(base / f"{kind}.json", spec.name, identity)
 
-    if rec("test_run").get("passed") is not True:
-        return Lifecycle("installed", "no passing test_run.json")
-    if not rec("benchmark"):
-        return Lifecycle("operational", "no benchmark.json")
-    if spec.license not in ALLOWED_PRODUCTION_LICENCES:
-        return Lifecycle("validated", f"licence {spec.license!r} is not allowed in production")
-    if rec("integration").get("passed") is not True:
-        return Lifecycle("validated", "no passing integration.json")
-    if not rec("approval").get("approved_by"):
-        return Lifecycle("integrated", "no recorded approval (approval.json)")
-    return Lifecycle("approved", "")
+    present = _weights_present(spec)
+    if present and spec.checkpoint and spec.sha256 and not _hash_matches(spec.checkpoint, spec.sha256):
+        return Lifecycle("FAILED", "weights file does not match its sha256")
+    for kind in ("test_run", "integration", "inference"):
+        if rec(kind).get("passed") is False:
+            return Lifecycle("FAILED", f"{kind}.json records a failure")
+    if _cites_real_artifact(rec("inference")):
+        if not present:
+            return Lifecycle("UNAVAILABLE", "inference recorded, but the weights are not on this machine")
+        return Lifecycle("ACTIVE", "")
+    if rec("integration").get("passed") is True:
+        if rec("test_run").get("passed") is True:
+            return Lifecycle("VALIDATING", "no recorded real inference (inference.json)")
+        return Lifecycle("INTEGRATED", "no passing test_run.json")
+    if present:
+        return Lifecycle("INTEGRATING", "no passing integration.json")
+    if spec.status == "active":
+        return Lifecycle("APPROVED", "weights not on this machine")
+    return Lifecycle("EVALUATED", "a candidate: not selected for the production path")

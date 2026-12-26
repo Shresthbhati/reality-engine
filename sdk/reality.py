@@ -67,7 +67,7 @@ from exporters.godot.exporter import export_to_tscn_with_report
 from exporters.habitat.exporter import export_to_habitat_with_report
 from exporters.boxes import with_explicit_placement
 from exporters.profiles import PROFILES, UnknownProfileError, export_profile as _export_profile
-from exporters.report import ExportReport, content_hash
+from exporters.report import ExportReport, content_hash, describe_fidelity
 from exporters.ros.exporter import export_to_sdf_with_report
 from exporters.sumo.exporter import export_to_sumo_with_report
 from exporters.unreal.exporter import export_to_unreal_script_with_report
@@ -113,18 +113,15 @@ def _export_citygml(world, artifact_store=None):
 
 
 def _export_glb(world, artifact_store=None):
-    from exporters.gltf.exporter import export_to_glb, _classify_entities
+    from dataclasses import replace
+
+    from exporters.gltf.exporter import export_to_glb
+
+    # the gltf report, so an unreadable mesh payload is named as skipped here too
+    # ponytail: builds the glTF twice; pass the dict into export_to_glb if export time matters
+    _, report = export_to_gltf_with_report(world, artifact_store)
     data = export_to_glb(world, artifact_store)
-    exported, skipped, reasons = _classify_entities(world)
-    return data, ExportReport(
-        format="glb",
-        world_id=world.id,
-        world_version=world.version,
-        entities_exported=exported,
-        entities_skipped=skipped,
-        skip_reasons=reasons,
-        content_hash=content_hash(data),
-    )
+    return data, replace(report, format="glb", content_hash=content_hash(data))
 
 
 def _export_usdc(world, artifact_store=None):
@@ -279,7 +276,8 @@ def export(world: WorldIR, format: str, artifact_store: Optional[ArtifactStore] 
         from world_ir.validation_policy import require as _require
 
         _require(_validate(world, artifact_store=artifact_store), "export")
-    return exporter_fn(with_explicit_placement(world), artifact_store)
+    content, report = exporter_fn(with_explicit_placement(world), artifact_store)
+    return content, describe_fidelity(report, world)
 
 
 #: single-document export format names accepted by `export()`
@@ -353,4 +351,5 @@ def reconstruct(
 def export_profile(world: WorldIR, name: str, artifact_store: Optional[ArtifactStore] = None):
     """WorldIR -> ({filename: bytes}, ExportReport) for a game-ready profile (currently "godot": world.glb +
     manifest.json + scene.tscn). Raises UnknownProfileError (a ValueError) for any other name."""
-    return _export_profile(with_explicit_placement(world), name, artifact_store)
+    files, report = _export_profile(with_explicit_placement(world), name, artifact_store)
+    return files, describe_fidelity(report, world)

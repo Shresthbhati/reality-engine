@@ -170,3 +170,25 @@ def test_unknown_model_is_an_acquisition_error(monkeypatch):
     monkeypatch.setattr(model_registry, "_REGISTRY", {})
     with pytest.raises(ma.ModelAcquisitionError, match="not in the model registry"):
         ma.verify_declared_checkpoint("who")
+
+
+def test_a_renamed_repository_fails_the_check_with_its_name():
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        return 404 if "florence-community" in url else 200
+
+    failed = ma.unresolved(fetch)
+    assert list(failed) == ["florence2_base_hf"] and "HTTP 404" in failed["florence2_base_hf"]
+    assert any(u.endswith("/revision/ee5bba1d82bb8749febdf90f45e84b687142ba03") for u in asked)
+
+
+def test_every_registered_source_can_be_checked_and_offline_is_a_failure():
+    assert all(ma.resolve_urls(s) is not None for s in model_registry.all_specs().values())
+
+    def fetch(url):
+        raise OSError("offline")
+
+    assert "heuristic_depth_prior" not in ma.unresolved(fetch)  # in-repo code: nothing to resolve
+    assert "midas_small" in ma.unresolved(fetch)

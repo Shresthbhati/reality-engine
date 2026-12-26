@@ -196,7 +196,8 @@ def export_to_ply_with_report(
             continue
 
         has_geom = any(world.geometries.get(gid) and (
-            world.geometries[gid].type is GeometryType.MESH or (
+            (world.geometries[gid].type is GeometryType.MESH
+                and _resolve_real_mesh(artifact_store, world.geometries[gid])) or (
                 world.geometries[gid].type in _EXPORTABLE and
                 world.geometries[gid].bounds_min and
                 world.geometries[gid].bounds_max

@@ -46,11 +46,11 @@ export interface TakeoffItem {
 }
 
 export interface DivisionSummary {
-  division: CsiDivision;
+  csi_division: CsiDivision;
   division_name: string;
-  total_material_cost: number;
-  total_labor_cost: number;
-  total_cost: number;
+  subtotal_material: number;
+  subtotal_labor: number;
+  subtotal_cost: number;
   item_count: number;
   percentage_of_total: number;
 }

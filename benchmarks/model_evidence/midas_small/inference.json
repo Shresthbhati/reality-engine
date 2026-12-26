@@ -1,0 +1,6 @@
+{
+ "model": "midas_small",
+ "identity": "torch.hub:intel-isl/MiDaS",
+ "artifact": "datasets/room_capture/pipeline_out_perception/report.json",
+ "cites": "MiDaS_small"
+}

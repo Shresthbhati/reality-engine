@@ -1,0 +1,6 @@
+{
+ "model": "depth_anything_v2",
+ "identity": "huggingface:depth-anything/Depth-Anything-V2-Small-hf",
+ "artifact": "datasets/south_building/runs/multi_engine_real/report.json",
+ "cites": "depth-anything/Depth-Anything-V2-Small-hf"
+}

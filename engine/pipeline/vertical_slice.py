@@ -2008,23 +2008,22 @@ def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
 
 
 def _own_point_clouds(world) -> None:
-    """Attach every point cloud that no entity or surface references to one "point cloud" entity."""
+    """Give every point cloud that no entity or surface references its own holder entity.
+
+    One each: clouds sharing an entity are read as alternative representations of one object, and they are not.
+    """
     from provenance import Provenance as _Provenance
     from world_ir import Entity as _Entity
     from world_ir import EntityType as _EntityType
     from world_ir import GeometryType as _GeometryType
 
     owned = {g for e in world.entities.values() for g in e.geometry_ids} | {s.geometry_id for s in world.surfaces.values()}
-    loose = sorted(gid for gid, g in world.geometries.items() if g.type == _GeometryType.POINTCLOUD and gid not in owned)
-    if not loose:
-        return
-    entity = world.entities.get("entity-point-clouds") or _Entity(
-        id="entity-point-clouds", type=_EntityType.UNKNOWN,   # STRUCTURE would be drawn as a wall
-        name="Reconstructed point clouds",
-        semantic_labels=["pointcloud"], provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
-    )
-    entity.geometry_ids += [g for g in loose if g not in entity.geometry_ids]
-    world.entities[entity.id] = entity
+    for gid in sorted(g for g, o in world.geometries.items() if o.type == _GeometryType.POINTCLOUD and g not in owned):
+        world.entities[f"entity-{gid}"] = _Entity(
+            id=f"entity-{gid}", type=_EntityType.UNKNOWN,   # STRUCTURE would be drawn as a wall
+            name="Reconstructed point cloud", semantic_labels=["pointcloud"], geometry_ids=[gid],
+            provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
+        )
 
 
 def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,

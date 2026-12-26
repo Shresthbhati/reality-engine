@@ -5,12 +5,13 @@ from world_ir import Geometry, GeometryType, WorldIR
 from world_ir.validation import validate_world_ir
 
 
-def test_an_unowned_cloud_gets_one_owner_entity():
+def test_each_unowned_cloud_gets_its_own_owner_entity():
     world = WorldIR()
     world.geometries["geom-dense"] = Geometry(id="geom-dense", type=GeometryType.POINTCLOUD)
+    world.geometries["geom-other"] = Geometry(id="geom-other", type=GeometryType.POINTCLOUD)
     _own_point_clouds(world)
     _own_point_clouds(world)
-    assert world.entities["entity-point-clouds"].geometry_ids == ["geom-dense"]
+    assert [e.geometry_ids for e in world.entities.values()] == [["geom-dense"], ["geom-other"]]
     assert not [i for i in validate_world_ir(world).warnings if i.code == "geometry_orphan"]
 
 
@@ -30,5 +31,5 @@ def test_sparse_points_are_saved_in_sfm_units_and_owned_when_scale_is_unknown(tm
     cloud = world.geometries["geom-sparse-pointcloud"]
     assert (cloud.vertex_count, cloud.units, cloud.metric_status, cloud.evidence_ids) == (1, "sfm_units", "relative", ["ev-a"])
     assert store.get(cloud.data_uri).startswith(b"RESPC001")
-    assert "geom-sparse-pointcloud" in world.entities["entity-point-clouds"].geometry_ids
+    assert "geom-sparse-pointcloud" in world.entities["entity-geom-sparse-pointcloud"].geometry_ids
     assert not validate_world_ir(world).errors

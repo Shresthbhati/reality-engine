@@ -12,6 +12,7 @@ never strings supplied by a client.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -467,6 +468,37 @@ def _withhold_unresolved_duplicates(world: Any, max_rounds: int = 20) -> list[di
     return withheld
 
 
+def _record_depth_ensemble(world: Any, artifacts: Any, root: Path, job_id: str) -> None:
+    """Record the job's accepted depth maps as one ensemble run in ``world`` when two or more depth engines produced them.
+
+    Members are what the Evidence Matrix already holds for each depth map: engine, checkpoint hash, the photo's sha256 and
+    the stored bytes, copied into the WorldStore's artifact store so the saved version verifies and reloads unchanged.
+    One engine is not an ensemble, so nothing is written then.
+    """
+    from engine.multiengine.evidence_matrix import EvidenceMatrix
+    from engine.multiengine.metric3d import Metric3DObservation
+    from world_ir.hypotheses import record_ensemble_run
+
+    if not (root / "observations.jsonl").is_file():
+        return
+    matrix = EvidenceMatrix(root)
+    members = []
+    for obs in matrix.store.query(quantity="depth_relative") + matrix.store.query(quantity="depth_unanchored"):
+        if matrix.status(obs.observation_id) == "rejected":
+            continue
+        rec = Metric3DObservation.from_observation(obs)
+        revision = rec.checkpoint_sha256 or rec.checkpoint_id or obs.model_version
+        if not rec.raw_artifact_ref or not revision or not obs.engine_id:
+            continue
+        photo_sha = hashlib.sha256(Path(obs.source_id).read_bytes()).hexdigest()
+        members.append({"model": obs.engine_id, "revision": revision, "input_sha256": [photo_sha],
+                        "data": matrix.artifacts.get(rec.raw_artifact_ref)})
+    if len({m["model"] for m in members}) < 2:
+        return
+    members.sort(key=lambda m: (m["model"], m["input_sha256"][0]))
+    record_ensemble_run(world, artifacts, f"depth:{job_id}", "depth", members)
+
+
 def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
     """Evidence -> WorldIR -> validated -> immutable WorldStore version -> verified -> reloaded and compared.
 
@@ -474,8 +506,6 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
     or ``failed`` (invalid world, store error, verification or reload mismatch), always with the reason. The version id is derived
     from the world's content, so persisting the same world twice is idempotent. Nothing is invented: entities, geometry and
     relationships are exactly what the bridge produced from the evidence."""
-    import hashlib
-
     try:
         from world_ir.validation import validate_world_ir
         from world_ir.world_v1 import WorldIR
@@ -493,6 +523,8 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
             # Read from the run directory, so persisting the same run again (a retry) sees
             # the same lineage and reproduces the same content-addressed version.
             world.metadata["multi_engine_evidence"] = lineage
+        store = WorldStore(root / WORLDSTORE_REL)
+        _record_depth_ensemble(world, store.artifacts, root, job_id)
         withheld = _withhold_unresolved_duplicates(world)
         counts = {"entities": len(world.entities), "geometries": len(world.geometries), "withheld_entities": len(withheld)}
         errors = [str(i) for i in validate_world_ir(world).errors]
@@ -501,7 +533,6 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
                     "validation_errors": errors[:20], **counts}
         payload = json.dumps(world.to_dict(), sort_keys=True).encode("utf-8")
         digest = hashlib.sha256(payload).hexdigest()
-        store = WorldStore(root / WORLDSTORE_REL)
         vid = f"v-{digest[:16]}"
         try:
             store.save_version(world, parent=None, version_id=vid)

@@ -4,11 +4,14 @@ export), not real reconstruction or accuracy -- the real-model production run is
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from apps.api import evidence_world_stage as ew
@@ -203,3 +206,75 @@ def test_persisting_the_same_world_again_reuses_the_version_instead_of_duplicati
     assert again["status"] == "persisted" and again["reused_existing_version"] is True
     assert again["version_id"] == facts["world_ir"]["version_id"]
     assert len(list((root / "worldstore" / "versions").glob("*.json"))) == 1  # no duplicate version
+
+
+def _depth_run(tmp_path, engines):
+    from engine.multiengine.evidence_matrix import EvidenceMatrix
+    from engine.multiengine.metric3d import ingest
+    from engine.multiengine.metric3d_producers import depth_records_from_drafts
+    from engine.multiengine.observation import ObservationDraft
+
+    photo = tmp_path / "src" / "img1.jpg"
+    photo.parent.mkdir(exist_ok=True)
+    photo.write_bytes(b"\xff\xd8\xff\xd9")
+    root = tmp_path / "run"
+    root.mkdir(exist_ok=True)
+    matrix = EvidenceMatrix(root)
+    for engine, value in engines:
+        drafts = [ObservationDraft(task="depth", quantity="depth_map", source_id=str(photo), coordinate_system=f"cam:{photo.name}",
+                                   predicted={"array": np.full((4, 4), value), "scale_state": "relative"})]
+        recs = depth_records_from_drafts(drafts, matrix=matrix, engine_id=engine, architecture_id=f"{engine}-arch",
+                                         checkpoint_id=f"ck-{engine}", checkpoint_hash=("b" if engine == "depth_a" else "c") * 64)
+        assert ingest(matrix, recs, run_id="job-1", model_version="1.0")["rejected"] == []
+    return root, photo
+
+
+def test_job_world_records_the_depth_ensemble_run_with_every_engines_bytes(tmp_path):
+    from apps.api import evidence_world_stage as stage
+    from world_ir.world_v1 import WorldIR
+
+    root, photo = _depth_run(tmp_path, [("depth_a", 1.0), ("depth_b", 2.0)])
+    world = WorldIR(id="evw-job-1", name="evidence world job-1")
+    store = WorldStore(tmp_path / "worldstore")
+    stage._record_depth_ensemble(world, store.artifacts, root, "job-1")
+    version = store.save_version(world, parent=None)
+    reopened = WorldStore(tmp_path / "worldstore")
+    run = reopened.load_version(version.version_id).metadata["ensemble_runs"]["depth:job-1"]
+    assert run["task"] == "depth" and [m["model"] for m in run["members"]] == ["depth_a", "depth_b"]
+    assert [m["revision"] for m in run["members"]] == ["b" * 64, "c" * 64]
+    assert [m["input_sha256"] for m in run["members"]] == [[hashlib.sha256(photo.read_bytes()).hexdigest()]] * 2
+    for member, value in zip(run["members"], (1.0, 2.0)):
+        data = reopened.artifacts.get(member["output_uri"])
+        assert np.array_equal(np.load(io.BytesIO(data)), np.full((4, 4), value))
+        assert hashlib.sha256(data).hexdigest() == member["output_sha256"]
+    assert reopened.verify_version(version.version_id) == []
+
+
+def test_a_single_depth_engine_is_not_recorded_as_an_ensemble(tmp_path):
+    from apps.api import evidence_world_stage as stage
+    from world_ir.world_v1 import WorldIR
+
+    root, _ = _depth_run(tmp_path, [("depth_a", 1.0)])
+    world = WorldIR(id="evw-job-1", name="evidence world job-1")
+    stage._record_depth_ensemble(world, WorldStore(tmp_path / "worldstore").artifacts, root, "job-1")
+    assert "ensemble_runs" not in world.metadata
+
+
+def test_persist_world_calls_the_depth_ensemble_recorder_before_saving(tmp_path, monkeypatch):
+    calls = []
+
+    class _Bridge:
+        entities = {"e": None}
+
+        def apply_to(self, world):
+            pass
+
+    def fake_record(world, artifacts, root, job_id):
+        calls.append((job_id, root, artifacts is not None))
+        world.metadata["ensemble_runs"] = {f"depth:{job_id}": {"task": "depth", "members": []}}
+
+    monkeypatch.setattr(ew, "_record_depth_ensemble", fake_record)
+    out = ew.persist_world(tmp_path, "job-2", _Bridge())
+    assert calls == [("job-2", tmp_path, True)] and out["status"] == "persisted"
+    saved = WorldStore(tmp_path / "worldstore").load_version(out["version_id"])
+    assert saved.metadata["ensemble_runs"] == {"depth:job-2": {"task": "depth", "members": []}}

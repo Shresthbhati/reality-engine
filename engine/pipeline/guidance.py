@@ -111,7 +111,8 @@ _ENGINE_UNAVAILABLE_MARKERS = (
 
 
 def _engine_unavailable(detail: str) -> bool:
-    d = (detail or "").lower()
+    # the pose stage's own summary line contains "declined" even when a backend ran and the photos defeated it
+    d = (detail or "").lower().replace("all candidate backends failed or declined", "")
     return any(marker in d for marker in _ENGINE_UNAVAILABLE_MARKERS)
 
 

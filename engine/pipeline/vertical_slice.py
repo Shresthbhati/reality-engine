@@ -622,6 +622,7 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
     _cancel_checkpoint("dense: before fusion")
     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
     fusion_facts = _fusion_stage(result, world, options, scale_state)
+    _own_point_clouds(world)   # dense/fused clouds are added as bare geometry; an unowned one grades the job partial
 
     lap("plane_sweep_and_fusion")
     return DenseOutcome(world=world, diagnostics=diagnostics, dense_mvs_facts=dense_mvs_facts,
@@ -1979,6 +1980,25 @@ def _fusion_stage(result, world, options, scale_state: str):
         "artifact_sha256": data_hash,
         "geometry_id": geometry.id,
     }
+
+
+def _own_point_clouds(world) -> None:
+    """Attach every point cloud that no entity or surface references to one "point cloud" entity."""
+    from provenance import Provenance as _Provenance
+    from world_ir import Entity as _Entity
+    from world_ir import EntityType as _EntityType
+    from world_ir import GeometryType as _GeometryType
+
+    owned = {g for e in world.entities.values() for g in e.geometry_ids} | {s.geometry_id for s in world.surfaces.values()}
+    loose = sorted(gid for gid, g in world.geometries.items() if g.type == _GeometryType.POINTCLOUD and gid not in owned)
+    if not loose:
+        return
+    entity = world.entities.get("entity-point-clouds") or _Entity(
+        id="entity-point-clouds", type=_EntityType.STRUCTURE, name="Reconstructed point clouds",
+        semantic_labels=["pointcloud"], provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
+    )
+    entity.geometry_ids += [g for g in loose if g not in entity.geometry_ids]
+    world.entities[entity.id] = entity
 
 
 def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,

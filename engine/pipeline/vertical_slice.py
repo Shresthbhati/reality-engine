@@ -139,6 +139,9 @@ class VerticalSliceOptions:
     #: per observation (budgeted), OCR on the crop when available. Off by default (GPU minutes, unmeasured on real rooms); the result
     #: lands in the observation table's attrs_json and a count under perception facts["attributes"]; a failure is recorded, not hidden.
     perception_attributes: bool = False
+    #: whole -> part detection (B04, Grounding DINO over each photograph, then inside each furniture box) written as the job's
+    #: observations artifact. Off by default (GPU minutes, unmeasured on real rooms); 2D observations, not entities.
+    perception_hierarchy: bool = False
     #: a second detector family (Florence-2) run on every photograph; where it and the pipeline's detector disagree is recorded under
     #: perception.second_opinion for a human. Off by default (another model load); agreement between two detectors is not accuracy.
     perception_second_opinion: bool = False

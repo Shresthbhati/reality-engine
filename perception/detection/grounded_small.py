@@ -22,6 +22,11 @@ class RawDetection:
     score: float
     box_xyxy: Tuple[float, float, float, float]
 
+    @property
+    def box(self) -> Tuple[float, float, float, float]:
+        """The name ``perception.detection.hierarchical`` reads."""
+        return self.box_xyxy
+
 
 class GroundedSmallDetector:
     name = "grounding-dino-tiny"

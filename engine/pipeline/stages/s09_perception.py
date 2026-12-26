@@ -103,6 +103,10 @@ class Perception:
             table = ObservationTable.from_observations(outcome.observations)
         if table is not None and getattr(ctx.state["vertical_slice_options"], "perception_attributes", False):
             outcome.facts["attributes"] = _attribute_pass(table, pose.evidence_items)
+        if table is None and getattr(ctx.state["vertical_slice_options"], "perception_hierarchy", False) and status != "skipped":
+            from engine.pipeline.hierarchy_record import observe_hierarchy
+
+            table, outcome.facts["hierarchy"] = observe_hierarchy(pose.evidence_items)
         ctx.check_cancel()  # after the (model-heavy) attribute pass, before persisting an artifact
         if table is not None:
             sha, uri = persist_observation_table(table)

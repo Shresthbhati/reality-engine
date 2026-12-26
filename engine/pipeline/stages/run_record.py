@@ -7,6 +7,8 @@ does not yet record which model each stage loaded, and this says so rather than 
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import platform
 import subprocess
 import sys
@@ -15,7 +17,20 @@ from pathlib import Path
 
 from engine.pipeline.stages.base import RunManifest
 
-_HASH_CACHE: dict[tuple[str, int, int], str] = {}   # (path, mtime_ns, size) -> sha256; weights do not change between jobs
+_HASH_CACHE: dict[str, str] = {}   # "path|mtime_ns|size" -> sha256; weights do not change between jobs
+
+
+def _hash_cache_file() -> Path:
+    """Kept on disk: hashing every checkpoint is gigabytes of reading, and each new process paid it on its first job."""
+    return Path(os.environ.get("REALITY_HASH_CACHE") or Path.home() / ".reality_engine" / "sha256_cache.json")
+
+
+def _saved_hashes() -> dict[str, str]:
+    try:
+        data = json.loads(_hash_cache_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def git_commit(repo: Path | None = None) -> str | None:
@@ -30,13 +45,23 @@ def git_commit(repo: Path | None = None) -> str | None:
 
 def file_sha256(path: Path) -> str:
     st = path.stat()
-    key = (str(path), st.st_mtime_ns, st.st_size)
+    key = f"{path}|{st.st_mtime_ns}|{st.st_size}"
+    if key not in _HASH_CACHE:
+        _HASH_CACHE.update(_saved_hashes())
     if key not in _HASH_CACHE:
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         _HASH_CACHE[key] = h.hexdigest()
+        try:  # best effort: an unwritable home only costs the next process a re-hash
+            target = _hash_cache_file()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+            tmp.write_text(json.dumps({**_saved_hashes(), key: _HASH_CACHE[key]}), encoding="utf-8")
+            os.replace(tmp, target)
+        except OSError:
+            pass
     return _HASH_CACHE[key]
 
 

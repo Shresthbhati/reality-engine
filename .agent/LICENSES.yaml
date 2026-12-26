@@ -2547,3 +2547,315 @@ listed_entries:
   code: null
   weights: null
   note: scene-graph relation, not software
+- name: Support relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Functional relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Object-part relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Temporal identity
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Cross-scale references
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: data relation, not software
+- name: Bayesian inference
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Covariance propagation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Robust estimation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Pose graph optimisation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Multi-view consistency
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Sensor fusion
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Outlier detection
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Confidence calibration
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Conflict detection
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Temporal consistency
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: WorldIR
+  group: 17
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: MeshLab
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cnr-isti-vclab/meshlab
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/cnr-isti-vclab/meshlab/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: mesh processing application
+- name: PyMeshLab
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cnr-isti-vclab/PyMeshLab
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/cnr-isti-vclab/PyMeshLab/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: Python bindings for MeshLab
+- name: MeshFix
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/MarcoAttene/MeshFix-V2.1
+    exists: true
+    licence: GPL-3.0-or-later, or a commercial licence agreed with IMATI-GE/CNR (dual-licensed)
+    use_terms: copyleft; commercial use needs a separate agreement
+    licence_source: https://github.com/MarcoAttene/MeshFix-V2.1/blob/master/README.txt
+    archived: false
+  weights: null
+  note: mesh repair tool by its author; repository found by name; README copyright section read; the repository has no LICENSE file, and the GPL text is in gpl-3.0.txt
+- name: CasADi
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/casadi/casadi
+    exists: true
+    licence: LGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/casadi/casadi/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: optimisation and algorithmic differentiation tool
+- name: Optuna
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/optuna/optuna
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/optuna/optuna/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: hyperparameter optimisation framework
+- name: FiftyOne
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/voxel51/fiftyone
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/voxel51/fiftyone/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: dataset curation and visualisation tool
+- name: MLflow
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mlflow/mlflow
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/mlflow/mlflow/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: experiment tracking platform
+- name: Weights & Biases
+  group: 18
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/wandb/wandb
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/wandb/wandb/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: commercial hosted service; the SDK repository's licence is read, the service terms are not; SDK licence read (MIT); the hosted service terms are not read
+- name: WorldStore
+  group: 19
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: Reality Studio
+  group: 20
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: Three.js
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mrdoob/three.js
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/mrdoob/three.js/blob/dev/LICENSE
+    archived: false
+  weights: null
+  note: WebGL 3D library
+- name: Babylon.js
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/BabylonJS/Babylon.js
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/BabylonJS/Babylon.js/blob/master/license.md
+    archived: false
+  weights: null
+  note: web 3D engine
+- name: Filament
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google/filament
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google/filament/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: physically based renderer
+- name: WebGPU
+  group: 21
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/gpuweb/gpuweb
+    exists: true
+    licence: W3C Software and Document License
+    use_terms: permissive (W3C licence)
+    licence_source: https://www.w3.org/copyright/software-license-2023/
+    archived: false
+  weights: null
+  note: W3C web standard; repository holds the specification; the repository states this licence in LICENSE.md; the W3C page was not fetched

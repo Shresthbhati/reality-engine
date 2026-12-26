@@ -13,11 +13,12 @@
     "depth_anything_v1_small": 0.0166,
     "depth_pro": 0.0229,
     "zoedepth": 0.0301,
+    "dpt_large": 0.0276,
     "dpt_hybrid": 0.0209
   },
   "best_single_chosen_on_fit_points": 0.01,
-  "fused_median": 0.0133,
-  "fused_weighted": 0.0119,
+  "fused_median": 0.0147,
+  "fused_weighted": 0.0111,
   "fusion_beats_best_single": false,
   "per_photo": {
     "P1180141.JPG": {
@@ -30,14 +31,15 @@
         "depth_anything_v1_small": 0.03699372903234975,
         "depth_pro": 0.03496153542718265,
         "zoedepth": 0.05553288811853509,
+        "dpt_large": 0.04144235485343724,
         "dpt_hybrid": 0.045349532960350575
       },
       "best_model_by_fit": "depth_anything_v2_base",
       "best_model_by_fit_error": 0.020154141349686225,
-      "fused_median_error": 0.027899625516378566,
-      "fused_weighted_error": 0.02675287573232099,
+      "fused_median_error": 0.027536813351157464,
+      "fused_weighted_error": 0.026690935189264218,
       "points": 1739,
-      "share_of_pixels_disagreeing_over_10pct": 0.3687
+      "share_of_pixels_disagreeing_over_10pct": 0.3585
     },
     "P1180157.JPG": {
       "models": {
@@ -49,14 +51,15 @@
         "depth_anything_v1_small": 0.019811793838477497,
         "depth_pro": 0.02615092694352615,
         "zoedepth": 0.050645362171101584,
+        "dpt_large": 0.05669131903093684,
         "dpt_hybrid": 0.042111122764759736
       },
       "best_model_by_fit": "depth_anything_v2_base",
       "best_model_by_fit_error": 0.01910374915960912,
-      "fused_median_error": 0.023774335677382206,
-      "fused_weighted_error": 0.020659593490608853,
+      "fused_median_error": 0.023860708718813607,
+      "fused_weighted_error": 0.015445253726471877,
       "points": 808,
-      "share_of_pixels_disagreeing_over_10pct": 0.2584
+      "share_of_pixels_disagreeing_over_10pct": 0.3977
     },
     "P1180173.JPG": {
       "models": {
@@ -68,14 +71,15 @@
         "depth_anything_v1_small": 0.021546483916702785,
         "depth_pro": 0.004714103988618423,
         "zoedepth": 0.01824617985038407,
+        "dpt_large": 0.019418176024070546,
         "dpt_hybrid": 0.014114669536536893
       },
       "best_model_by_fit": "depth_pro",
       "best_model_by_fit_error": 0.004714103988618423,
-      "fused_median_error": 0.007308425282766821,
+      "fused_median_error": 0.009000002937745223,
       "fused_weighted_error": 0.004714103988618423,
       "points": 1769,
-      "share_of_pixels_disagreeing_over_10pct": 0.3503
+      "share_of_pixels_disagreeing_over_10pct": 0.3282
     },
     "P1180189.JPG": {
       "models": {
@@ -87,14 +91,15 @@
         "depth_anything_v1_small": 0.007214590217900425,
         "depth_pro": 0.0060627500092483785,
         "zoedepth": 0.02251503908313731,
+        "dpt_large": 0.005001794219993694,
         "dpt_hybrid": 0.006546663947061861
       },
       "best_model_by_fit": "depth_anything_v2_base",
       "best_model_by_fit_error": 0.0030466228534605927,
-      "fused_median_error": 0.0053933421852092826,
-      "fused_weighted_error": 0.002906972892055439,
+      "fused_median_error": 0.004739194476526884,
+      "fused_weighted_error": 0.0026690377686195907,
       "points": 3250,
-      "share_of_pixels_disagreeing_over_10pct": 0.2861
+      "share_of_pixels_disagreeing_over_10pct": 0.283
     },
     "P1180205.JPG": {
       "models": {
@@ -106,14 +111,15 @@
         "depth_anything_v1_small": 0.0067128814529775396,
         "depth_pro": 0.012705661157757555,
         "zoedepth": 0.020901299090608706,
+        "dpt_large": 0.024306316121911996,
         "dpt_hybrid": 0.014380744499754
       },
       "best_model_by_fit": "depth_anything_v2_base",
       "best_model_by_fit_error": 0.005193914722324185,
-      "fused_median_error": 0.00994350367208362,
+      "fused_median_error": 0.010293630165537509,
       "fused_weighted_error": 0.0061656616643252045,
       "points": 4172,
-      "share_of_pixels_disagreeing_over_10pct": 0.1398
+      "share_of_pixels_disagreeing_over_10pct": 0.1332
     },
     "P1180221.JPG": {
       "models": {
@@ -125,14 +131,15 @@
         "depth_anything_v1_small": 0.012539913498763426,
         "depth_pro": 0.014066501621530746,
         "zoedepth": 0.0326105731725952,
+        "dpt_large": 0.020658223090049683,
         "dpt_hybrid": 0.01069878902095647
       },
       "best_model_by_fit": "dpt_hybrid",
       "best_model_by_fit_error": 0.01069878902095647,
-      "fused_median_error": 0.0077722160864572894,
-      "fused_weighted_error": 0.009403190071425363,
+      "fused_median_error": 0.010178262950149754,
+      "fused_weighted_error": 0.01081801512689773,
       "points": 2554,
-      "share_of_pixels_disagreeing_over_10pct": 0.3043
+      "share_of_pixels_disagreeing_over_10pct": 0.2869
     },
     "P1180316.JPG": {
       "models": {
@@ -144,14 +151,15 @@
         "depth_anything_v1_small": 0.00985484307553454,
         "depth_pro": 0.016029666162490134,
         "zoedepth": 0.01645624005126969,
+        "dpt_large": 0.021586680573552317,
         "dpt_hybrid": 0.010580277579405157
       },
       "best_model_by_fit": "depth_anything_v2_large",
       "best_model_by_fit_error": 0.006146574521372609,
-      "fused_median_error": 0.008374955804464582,
-      "fused_weighted_error": 0.009134633867509505,
+      "fused_median_error": 0.011045813523891725,
+      "fused_weighted_error": 0.006587580841633363,
       "points": 3554,
-      "share_of_pixels_disagreeing_over_10pct": 0.1789
+      "share_of_pixels_disagreeing_over_10pct": 0.1947
     },
     "P1180332.JPG": {
       "models": {
@@ -163,14 +171,15 @@
         "depth_anything_v1_small": 0.017752229093097312,
         "depth_pro": 0.06819838402207495,
         "zoedepth": 0.02401864258964488,
+        "dpt_large": 0.03195100228026572,
         "dpt_hybrid": 0.023113916420334515
       },
       "best_model_by_fit": "depth_anything_v2_base",
       "best_model_by_fit_error": 0.01080359600866294,
-      "fused_median_error": 0.015815958448139447,
-      "fused_weighted_error": 0.015067340449898417,
+      "fused_median_error": 0.021280067977435927,
+      "fused_weighted_error": 0.015584118622658497,
       "points": 910,
-      "share_of_pixels_disagreeing_over_10pct": 0.2669
+      "share_of_pixels_disagreeing_over_10pct": 0.2437
     }
   }
 }

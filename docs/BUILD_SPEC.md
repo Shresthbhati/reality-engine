@@ -1869,4 +1869,4 @@ Industry uses (surveying, insurance, mining and the rest) get no cards: each is 
 
 Fusion is called better only when it beats, on held-out points, the single model chosen on the fitting points. Order of work: run depth, then feature matching and poses (RANSAC residuals are a measurable score), then carry hypotheses into WorldIR, then the Studio view.
 
-First run (8 South Building photos, 9 depth models, `benchmarks/ensemble/south_building_depth.json`): median held-out depth error 1.1% to 3.0% per model; the weighted fusion scored 1.19% and did **not** beat the single model chosen on the fitting points (1.00%).
+First run (8 South Building photos, 10 depth models, `benchmarks/ensemble/south_building_depth.json`): median held-out depth error 1.1% to 3.0% per model; the weighted fusion scored 1.11% and did **not** beat the single model chosen on the fitting points (1.00%).

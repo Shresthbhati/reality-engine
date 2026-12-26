@@ -122,7 +122,14 @@ def _raft_weights(m: HubModel):
 def _local(m: HubModel) -> str:
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(m.repo, revision=m.revision, local_files_only=True)
+    # the snapshot folder itself: newer huggingface_hub calls a filtered download "incomplete" and refuses it
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    root = Path(HF_HUB_CACHE) / f"models--{m.repo.replace('/', '--')}" / "snapshots"
+    path = next(root.glob(f"{m.revision}*"), None)  # revisions are pinned by a commit prefix
+    if path is None:
+        raise FileNotFoundError(root / m.revision)
+    return str(path)
 
 
 def downloaded(key: str) -> bool:
@@ -135,7 +142,7 @@ def downloaded(key: str) -> bool:
         path = Path(_local(m))
     except Exception:  # noqa: BLE001 -- any failure to resolve the pinned snapshot means "not here"
         return False
-    return any(f.suffix in (".safetensors", ".bin", ".pt", ".pth") for f in path.rglob("*"))
+    return any(f.suffix in (".safetensors", ".bin", ".pt", ".pth") and f.is_file() for f in path.rglob("*"))
 
 
 def load(key: str, device: str | None = None) -> tuple[Any, Any, str]:

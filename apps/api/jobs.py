@@ -1241,6 +1241,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         photo_paths = {ei.item.id: ei.path for ei in run_inputs if ei.facts.geometry_eligible}
         record_lighting(world_ir, photo_paths)
 
+        # ---- B15: on / inside / attached_to from entity boxes (metric worlds with a canonical frame only) ----
+        from engine.pipeline.relations_record import record_relations
+
+        record_relations(world_ir, metric=prog.scale_state == "metric", up_known=bool(world_ir.metadata.get("frame")))
+
         # ---- L8: water, opt-in (loads a model, under the GPU lock) ----
         if water_model := os.environ.get(ENV_WATER_SEGMENTER):
             observations, _ = _evidence_observations(holder.get("session"), _registered_camera_poses(prog), photo_paths)

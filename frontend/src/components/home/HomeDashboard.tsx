@@ -9,6 +9,7 @@ import type { WorldRow } from "@/lib/types";
 import StateBlock from "@/components/ui/StateBlock";
 import WorldPreview from "@/components/ui/WorldPreview";
 import ModelSetup from "@/components/shell/ModelSetup";
+import PhotoTo3D from "@/components/home/PhotoTo3D";
 
 /**
  * Home (plan U.4): one primary action, one secondary, what needs attention, and the worlds you were last in.
@@ -28,6 +29,7 @@ export default function HomeDashboard() {
       <div className="mx-auto flex max-w-4xl min-w-0 flex-col gap-6">
         <Header />
         <ModelSetup />
+        <PhotoTo3D />
         <NeedsAttention
           items={attention}
           loading={jobs.isLoading}

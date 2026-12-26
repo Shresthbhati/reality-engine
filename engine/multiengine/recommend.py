@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from engine.multiengine.candidates import CANDIDATES
 from engine.multiengine.catalogue import CatalogueEntry, get_catalogue
 
 # slot -> (Hugging Face repo the adapter loads, size in MB). Repos checked to exist on 2026-12-25.
@@ -26,11 +27,11 @@ DOWNLOADS: dict[str, tuple[str, int]] = {
 # Listed by the project owner but not in the 125 slots: no VRAM figure or adapter yet.
 # Value: P permissive, N non-commercial, C check the licence before shipping. Some are formats or data, not engines.
 EXTRAS: dict[str, str] = {
-    "P": "AliceVision, Meshroom, Nerfstudio, TripoSR, Detectron2, CLIP, SigLIP, RAFT, Open3D, Point Cloud Library, PDAL, Trimesh, Pyrosm, "
+    "P": "Meshroom, Nerfstudio, Detectron2, CLIP, SigLIP, Open3D, Point Cloud Library, PDAL, Trimesh, Pyrosm, "
          "GDAL, PROJ, MapLibre, CesiumJS, OpenLayers, Leaflet, 3D Tiles, NASADEM, SRTM, USGS elevation, OSRM, Valhalla, GraphHopper, GPX, "
          "IFC, DXF, CityGML, CityJSON, Three.js, WebGL, WebGPU, GLSL, WGSL, glTF, OpenUSD",
     "N": "3D Gaussian Splatting (Inria), Mip-Splatting",
-    "C": "OpenDroneMap, NeRF, TRELLIS.2, Hunyuan3D 2.1, SAM 3D Objects, Pixel3D, PartPacker, Stable Fast 3D, HunyuanWorld 1.0, UniRig, "
+    "C": "OpenDroneMap, NeRF, Hunyuan3D 2.1, SAM 3D Objects, Pixel3D, PartPacker, Stable Fast 3D, HunyuanWorld 1.0, UniRig, "
          "Puppeteer, HY-Motion 1.0, MeshLab, PyMeshLab, CGAL, Blender, OpenStreetMap, Overpass API, osm2pgsql, OSM2World, PostGIS, QGIS, "
          "Copernicus DEM, OpenAerialMap, Mapillary, KartaView, GPSBabel, IfcOpenShell, BlenderBIM, Revit, FreeCAD, Open CASCADE, "
          "Blender Geometry Nodes, Blender Python API",
@@ -77,6 +78,8 @@ def recommend(vram_mb: int | None = None, commercial_only: bool = False) -> dict
             "commercial_use_ok": e.commercial_use_ok, "repo": repo, "size_mb": size})
     out["unrated_extras"] = [{"name": n, "licence_class": k} for k, v in EXTRAS.items()
                              if k == "P" or not commercial_only for n in v.split(", ")]
+    # Never a recommendation: none of these is installed or has an adapter.
+    out["registered_not_installed"] = [c.to_dict() for c in CANDIDATES if c.status == "registered" and (c.commercial is True or not commercial_only)]
     return out
 
 
@@ -102,10 +105,14 @@ def main() -> None:
     for bucket, items in r["engines"].items():
         print(f"\n{bucket} ({len(items)})")
         for i in items:
-            tag = "" if i["commercial_use_ok"] else "  [non-commercial]"
+            tag = {True: "", False: "  [non-commercial]", None: "  [licence unknown: check before commercial use]"}[i["commercial_use_ok"]]
             size = f"  {i['size_mb']} MB" if i["size_mb"] else ""
             print(f"  {i['slot_id']:<9} {i['name']}{size}{tag}")
     print(f"\nunrated_extras ({len(r['unrated_extras'])}): " + ", ".join(x["name"] for x in r["unrated_extras"]))
+    print(f"\nregistered, not installed ({len(r['registered_not_installed'])})")
+    for c in r["registered_not_installed"]:
+        use = {True: "commercial ok", False: "non-commercial or copyleft", None: "check before commercial use"}[c["commercial"]]
+        print(f"  {c['tier']:<12} {c['name']}  [{use}]")
 
 
 if __name__ == "__main__":

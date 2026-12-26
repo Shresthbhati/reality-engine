@@ -7,7 +7,7 @@ lazy tiled spatial storage, adversarial invariant enforcement, and Desktop Studi
    Real Evidence -> MultiSourceSession -> Quality Admission Gate -> Registration ->
    Reconstruction -> WorldIR -> Tiled WorldStore -> Lazy Spatial Query -> Desktop API.
    Uses:
-   - `datasets/real_room_capture/` & `datasets/real_room_capture_worldir/` (iPhone 14 Pro room)
+   - `datasets/real_room_capture/` & `datasets/real_room_capture_worldir/` (synthetic room renders, not photographs)
    - `datasets/south_building/` (FreeBuff reproducible real dataset: 32 photos, 32 cameras, 49,608 points)
    - `datasets/room_capture/pipeline_out/worldir.json` (58 structural planes/entities)
 

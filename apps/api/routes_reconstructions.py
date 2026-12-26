@@ -12,6 +12,7 @@ Worlds/Sessions/Jobs remain available as advanced routes.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -207,7 +208,7 @@ async def create_reconstruction(
                 ph_int = compute_phash(path)
                 facts_dict["phash"] = hash_to_hex(ph_int)
             except Exception:
-                pass
+                logging.getLogger(__name__).warning("perceptual hash failed", exc_info=True)
             accepted.append((fname, f.content_type, data, kind, digest, facts_dict,
                              {"_path": str(path), "_phash": ph_int, "_sharpness": facts.sharpness or 0.0}))
         elif kind == "video":
@@ -280,7 +281,7 @@ async def create_reconstruction(
                         a[6]["near_duplicate_of"] = d.canonical_id
                         a[6]["phash_distance"] = d.distance
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("near-duplicate check failed", exc_info=True)
 
     for a in accepted:
         if isinstance(a[6], dict):
@@ -575,7 +576,7 @@ async def import_from_path(
                 ph_int = compute_phash(str(stored_path))
                 facts_dict["phash"] = hash_to_hex(ph_int)
             except Exception:
-                pass
+                logging.getLogger(__name__).warning("perceptual hash failed", exc_info=True)
             accepted.append(
                 (
                     fpath.name,
@@ -652,7 +653,7 @@ async def import_from_path(
                         a[6]["near_duplicate_of"] = d.canonical_id
                         a[6]["phash_distance"] = d.distance
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("near-duplicate check failed", exc_info=True)
 
     # Strip internal metadata before storing.
     for a in accepted:

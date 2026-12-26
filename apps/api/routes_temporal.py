@@ -53,12 +53,12 @@ async def list_world_epochs(
     for r in rows:
         label = r.label or f"Epoch {r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else r.id[:8]}"
         is_current = r.id == w.current_version_id
-        entity_count = 0
+        entity_count = None  # unknown if the version cannot be read; never reported as empty
         try:
             wir = _load_world_or_409(r)
             entity_count = len(getattr(wir, "entities", {}) or {})
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("world version could not be read for the timeline", exc_info=True)
 
         epochs.append(
             {

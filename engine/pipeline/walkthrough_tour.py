@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+import logging
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -654,7 +655,7 @@ def build_world_navigation_data(
             try:
                 custom_bmks.append(SpatialBookmark.from_dict(b_dict))
             except Exception:
-                pass
+                logging.getLogger(__name__).warning("a stored bookmark could not be read", exc_info=True)
 
     bookmarks = custom_bmks if custom_bmks else suggested_bmk
 

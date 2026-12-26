@@ -343,6 +343,15 @@ models:
     checksum: git revision ed25f3a31f01632728cabb09d1542f84ab7b0056
     verify: model card license apache-2.0 read 2026-11-16
 
+  - model: triposr
+    license: MIT
+    commercial_ok: true
+    measured_vram_mb: 2379.0
+    status: candidate
+    acquisition: huggingface stabilityai/TripoSR (snapshot_download) plus facebook/dino-vitb16 config.json
+    checksum: git revision 5b521936b01fbe1890f6f9baed0254ab6351c04a
+    verify: model card license mit read 2026-12-26
+
   - model: sam2_hiera_small
     license: Apache-2.0
     commercial_ok: true

@@ -13,6 +13,8 @@ Key Capabilities:
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -673,6 +675,7 @@ def parse_bcf_zip(bcf_bytes: bytes) -> list[dict[str, Any]]:
                         "components": components,
                     })
             except Exception:
+                logging.getLogger(__name__).warning("a stored clash issue could not be read", exc_info=True)
                 continue
 
     return topics

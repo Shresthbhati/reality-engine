@@ -15,6 +15,7 @@ it stays in ``vertical_slice()`` as ``_detail_stage`` for now.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
@@ -60,7 +61,7 @@ def _attribute_pass(table, evidence_items) -> dict:
             det._load()
             ocr_reader, ocr_state = (lambda crop: read_text(crop, detector=det)), "on"
         except Exception:  # noqa: BLE001 -- OCR is optional evidence; the visual pass still runs
-            pass
+            logging.getLogger(__name__).warning("OCR unavailable", exc_info=True)
         stats = run_attribute_pass(table, lambda iid: np.asarray(open_oriented(paths[iid]).convert("RGB")), grounded_scorer(),
                                    ocr_reader=ocr_reader)
         n_entities = len(stats.pop("entity_attributes"))

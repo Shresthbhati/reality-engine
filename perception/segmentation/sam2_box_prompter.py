@@ -65,6 +65,18 @@ class Sam2BoxPrompter:
         masks = processor.post_process_masks(out.pred_masks.cpu(), inputs["original_sizes"].cpu(), binarize=True)[0]
         return [np.asarray(masks[i, 0].numpy(), dtype=bool) for i in range(masks.shape[0])]
 
+    def masks_at_point(self, image, x: float, y: float) -> List[np.ndarray]:
+        """SAM's three readings of "the thing at (x, y)": roughly a detail, a part and the whole."""
+        import torch
+
+        model, processor = self._load()
+        inputs = processor(images=image, input_points=[[[[float(x), float(y)]]]], input_labels=[[[1]]],
+                           return_tensors="pt").to(self._device)
+        with torch.no_grad():
+            out = model(**inputs, multimask_output=True)
+        masks = processor.post_process_masks(out.pred_masks.cpu(), inputs["original_sizes"].cpu(), binarize=True)[0]
+        return [np.asarray(m.numpy(), dtype=bool) for m in masks[0]]
+
     def unload(self) -> None:
         self._model = self._processor = None
         try:

@@ -72,7 +72,7 @@ def test_catalogue_honest_audit() -> None:
     assert audit["verified_adapters"] == 21
     assert audit["production_wired_engines"] == 4
     assert audit["blocked_engines"] == 5
-    assert audit["licence_restricted_engines"] == 15
+    assert audit["licence_restricted_engines"] == 23
     assert audit["real_data_validated_engines"] == 0
 
     summary = cat.summary()

@@ -113,3 +113,53 @@ def test_pending_intent_protects_a_quarantined_version(store):
 def test_invalid_arguments_refused(store):
     with pytest.raises(Exception):
         store[0].prune_quarantine(max_age=-1)
+
+
+def _world_with_geometry(s, parent, digest):
+    w = _world("with-geometry")
+    w.metadata["note"] = f"artifact://{digest}"
+    return s.save_version(w, parent=parent).version_id
+
+
+@pytest.mark.parametrize("damage", ["missing", "unreadable"])
+def test_prune_deletes_no_blob_when_a_retained_world_cannot_be_read(store, monkeypatch, damage):
+    s, a, b, o1, o2, root = store
+    geom = s._store.put(b"geometry-only-c-names")[1]
+    c = _world_with_geometry(s, b, geom)
+    _age(s._store._path_for(geom), 365)
+    uri = s._record(c)["artifact_uri"]
+    real = s._store.get
+
+    def get(u):
+        if u == uri:
+            raise PermissionError("locked") if damage == "unreadable" else FileNotFoundError("gone")
+        return real(u)
+
+    monkeypatch.setattr(s._store, "get", get)
+    out = s.prune_quarantine(max_age=30 * DAY, keep_last=0, dry_run=False)
+    assert out["blobs_removed"] == [] and out["unreadable_versions"] == [c]
+    assert s._store._path_for(geom).exists()
+
+
+def test_purge_keeps_blobs_when_another_world_cannot_be_read(tmp_path, monkeypatch):
+    from apps.api import worldstore_service
+
+    monkeypatch.setenv("WORLDSTORE_ROOT", str(tmp_path))
+    s = worldstore_service.get_store()
+    geom = s._store.put(b"geometry-two-worlds-share")[1]
+    doomed = _world_with_geometry(s, None, geom)
+    other = _world("other")
+    other.id = "w-2"
+    other.metadata["note"] = f"artifact://{geom}"
+    survivor = s.save_version(other, parent=None).version_id
+    uri, real = s._record(survivor)["artifact_uri"], s._store.get
+
+    def get(u):
+        if u == uri:
+            raise PermissionError("locked")
+        return real(u)
+
+    monkeypatch.setattr(s._store, "get", get)
+    out = worldstore_service.purge_world_store("w-1")
+    assert out["versions_removed"] == [doomed] and out["blobs_removed"] == []
+    assert out["unreadable_versions"] == [survivor] and s._store._path_for(geom).exists()

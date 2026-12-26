@@ -90,6 +90,7 @@ async def list_world_bookmarks(
                 bmk = SpatialBookmark.from_dict(b_dict)
                 bookmarks.append(bmk.to_dict())
             except Exception:
+                logging.getLogger(__name__).warning("a stored bookmark could not be read", exc_info=True)
                 continue
     if not bookmarks:
         # Fallback to auto-generated room bookmarks

@@ -328,13 +328,15 @@ def fetch_file(url: str, dest: Path, sha256: str | None = None, opener: Callable
 
 
 def _fetch_hf(spec: Any) -> Path:
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import HfApi, hf_hub_download, snapshot_download
 
     repo, _, revision = spec.source.partition(":")[2].partition("@")
     files = HfApi().list_repo_files(repo, revision=revision or None)
     skip = _HF_SKIP if any(f.endswith(".safetensors") for f in files) else None
     path = Path(snapshot_download(repo, revision=revision or None, ignore_patterns=skip,
                                   cache_dir=spec.checkpoint.parent))
+    if spec.name == "triposr":  # its code also asks for the image encoder's shape file
+        hf_hub_download("facebook/dino-vitb16", "config.json", cache_dir=spec.checkpoint.parent)
     ref = spec.checkpoint / "refs" / "main"
     if revision and not ref.exists():  # loaders ask for the default branch; point it at the pinned commit
         ref.parent.mkdir(parents=True, exist_ok=True)
@@ -342,7 +344,7 @@ def _fetch_hf(spec: Any) -> Path:
     return path
 
 
-_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth")
+_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth", ".ckpt")
 
 
 def downloaded_bytes(spec: Any) -> int:

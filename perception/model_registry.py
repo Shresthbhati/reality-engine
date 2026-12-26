@@ -402,6 +402,19 @@ _DEFAULT_MODELS = [
         output_contract="Unit-norm 384-d CLS embedding per instance",
     ),
     ModelSpec(
+        name="triposr",
+        task="image_to_3d",
+        source="huggingface:stabilityai/TripoSR@5b521936b01fbe1890f6f9baed0254ab6351c04a",  # engine/multiengine/image_to_3d_triposr.py
+        checkpoint=_HF_HOME / "models--stabilityai--TripoSR",
+        license="MIT",
+        commercial_ok=True,
+        measured_vram_mb=2379.0,  # RTX 4050 Laptop, one 512px cut-out, marching cubes 256
+        status="candidate",
+        input_contract="RGBA cut-out of one object",
+        output_contract="Generated mesh with vertex colours: not measured, no metric scale",
+        known_limitations="Unseen sides are invented. Code is cloned separately at a pinned commit.",
+    ),
+    ModelSpec(
         name="sam2_hiera_small",
         task="promptable_segmentation",
         source="github:facebookresearch/sam2",
@@ -624,6 +637,7 @@ _NEEDS: dict[str, tuple[int, int, int]] = {
     "grounding_dino_tiny": (2500, 6000, 691), "sam2_hiera_tiny": (450, 4000, 156), "sam2_hiera_small": (650, 4000, 184),
     "sam2_hiera_base_plus": (900, 4000, 323), "sam2_hiera_large": (1750, 6000, 898),
     "sam2_1_hiera_small_hf": (1670, 4000, 184), "florence2_base_hf": (1000, 4000, 466),
+    "triposr": (3000, 8000, 1600),
     "dinov2_small_hf": (500, 2000, 88), "mast3r_vitlarge": (4000, 8000, 2755), "dinov2_vits14": (350, 2000, 88),
     "dinov2_vitb14": (700, 4000, 346), "upernet_convnext_tiny": (1000, 4000, 240),
 }

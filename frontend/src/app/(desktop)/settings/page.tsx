@@ -323,6 +323,7 @@ export default function SettingsPage() {
 
         {/* Engine management */}
         <Section title="Engine management (compute)">
+          <a href="/engines" className="text-xs underline" style={{ color: "var(--accent)" }}>All engines, models and ensemble results</a>
           <EngineManager />
         </Section>
 

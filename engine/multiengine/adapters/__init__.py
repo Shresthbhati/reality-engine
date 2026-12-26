@@ -6,6 +6,10 @@ segmentation, and tracking disciplines.
 
 from __future__ import annotations
 
+import importlib
+import logging
+import pkgutil
+
 from engine.multiengine.adapters.appearance_tracking import (
     Dinov2EngineAdapter,
     TrackingEngineAdapter,
@@ -56,8 +60,35 @@ from engine.multiengine.adapters.perception_segmenters import (
 from engine.multiengine.adapters.sfm_colmap import ColmapEngineAdapter
 from engine.multiengine.adapters.sfm_mapanything import MapAnythingEngineAdapter, probe_mapanything
 from engine.multiengine.adapters.volumetric_surface import Open3DTSDFEngineAdapter, probe_open3d
-from engine.multiengine.contract import EngineAdapter
-from engine.multiengine.registry import EngineRegistry
+from engine.multiengine.contract import EngineAdapter, EngineSpec
+from engine.multiengine.registry import EngineRegistry, RegistryError
+
+
+def discover_dropins() -> dict[str, tuple[EngineSpec, type[EngineAdapter]]]:
+    """Models added as one module here: ``ENGINE_SPEC`` is the manifest, ``ENGINE_ADAPTER`` the adapter class.
+
+    A module that fails to import or declares only half is logged and left out, so it cannot break the others.
+    Two modules (or a module and a built-in) with one engine id are rejected by ``EngineRegistry.register``.
+    """
+    found: dict[str, tuple[EngineSpec, type[EngineAdapter]]] = {}
+    log = logging.getLogger(__name__)
+    for info in sorted(pkgutil.iter_modules(__path__), key=lambda i: i.name):
+        try:
+            module = importlib.import_module(f"{__name__}.{info.name}")
+        except Exception:  # noqa: BLE001 -- third-party model code; the error is logged with its traceback
+            log.exception("adapter module %s failed to import; its model is not registered", info.name)
+            continue
+        spec = getattr(module, "ENGINE_SPEC", None)
+        cls = getattr(module, "ENGINE_ADAPTER", None)
+        if spec is None and cls is None:
+            continue
+        if not isinstance(spec, EngineSpec) or not (isinstance(cls, type) and issubclass(cls, EngineAdapter)):
+            log.error("adapter module %s needs ENGINE_SPEC (EngineSpec) and ENGINE_ADAPTER (class); not registered", info.name)
+            continue
+        if spec.engine_id in found:
+            raise RegistryError(f"engine {spec.engine_id!r} is declared by more than one adapter module")
+        found[spec.engine_id] = (spec, cls)
+    return found
 
 
 def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter]:
@@ -87,6 +118,8 @@ def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter
         "open3d_tsdf": Open3DTSDFEngineAdapter,
         "metric_3d_lifter": Metric3DLifterAdapter,
     }
+
+    mapping.update({engine_id: cls for engine_id, (_, cls) in discover_dropins().items()})
 
     for spec in reg.all():
         cls = mapping.get(spec.engine_id)
@@ -120,6 +153,7 @@ __all__ = [
     "Open3DTSDFEngineAdapter",
     "Metric3DLifterAdapter",
     "create_adapters_for_registry",
+    "discover_dropins",
     "probe_mapanything",
     "probe_vggt",
     "probe_vggt_omega",

@@ -235,6 +235,7 @@ def maximum_fidelity_registry() -> EngineRegistry:
     Engines with implemented adapters declare `integration='adapter'`.
     """
     from engine.multiengine.adapters import (
+        discover_dropins,
         probe_depth_anything_v2,
         probe_depth_anything_v3,
         probe_dinov2,
@@ -639,5 +640,9 @@ def maximum_fidelity_registry() -> EngineRegistry:
             integration="wired",
         )
     )
+
+    # Drop-in models register last, so one can never take over a built-in engine id.
+    for spec, _ in discover_dropins().values():
+        reg.register(spec)
 
     return reg

@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 from engine.core.gpu_lock import gpu_lock
-from world_ir.lighting_record import attach_lighting_record
+from perception.lighting_record import attach_lighting_record
 from world_ir.world_v1 import WorldIR
 
 #: environment variable naming the water segmenter the pipeline runs; unset = no model is loaded

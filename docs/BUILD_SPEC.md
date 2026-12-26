@@ -106,6 +106,32 @@ Log:
 
 Log:
 
+**L8 — Water** (mostly CPU; GPU only to run a segmenter). Owns new files `perception/water*.py`, `geometry/water*.py`, `world_ir/water*.py`, `tests/test_water*.py`. Read section 25 "Group 23" and priority P5.
+`EntityType.WATER` (`world_ir/schema_v1.py`) and water polygons from OSM (`engine/compiler/osm_features.py`, `city_compiler.py`) already exist: extend them.
+1. Water detection and shoreline masks from the segmenters in `hub_models` (call them, do not edit that file), labelled as predictions.
+2. A water-body record: extent, surface plane or height only where geometry supports it, uncertainty. Depth and volume stay unknown without a measurement.
+3. Level W1 only (static surface and appearance). Waves and fluid simulation (W2, W3) are not tonight.
+4. Test on real photos that contain water if the repository has them; if it has none, say so and report real-photo behaviour as not verified.
+
+Log:
+
+**L9 — Materials** (GPU for any learned model). Owns new files `perception/materials/`, `engine/materials/`, `tests/test_material*.py`. Read section 25 "Group 21".
+`world_ir.schema_v1.Material` and `perception/materials/` may already hold code: read them first and extend.
+1. Material class per surface from real segmentation output, with a confidence only if the model reports one.
+2. Base-colour texture from the source photos. A photo does not determine roughness, metalness or the like: leave them unknown, never defaulted as if measured.
+3. Export what is known through the existing GLB exporter; a needed change in `exporters/` goes in your Log.
+
+Log:
+
+**L10 — Lighting** (mostly CPU). Owns new files `perception/lighting*.py`, `world_ir/lighting*.py`, `tests/test_lighting*.py`. Read section 25 "Group 22" and priority P4.
+1. Sun direction from capture time and location only when the photo records both; otherwise unknown.
+2. A lighting record that keeps captured appearance, estimated illumination and editable relighting separate.
+3. No inverse rendering without a model whose source and licence you have read; say what is missing.
+
+Log:
+
+For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
+
 ### S.5 Where the blueprint's directories already live
 
 | Section 25 asks for | Use what exists |

@@ -2212,3 +2212,338 @@ listed_entries:
     archived: false
   weights: null
   note: parametric CAD scripting library; Apache 2.0 text read; GitHub detector returned NOASSERTION
+- name: build123d
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/build123d/build123d
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/build123d/build123d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: Python CAD library
+- name: Manifold
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/elalish/manifold
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/elalish/manifold/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: mesh boolean library
+- name: libigl
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/libigl/libigl
+    exists: true
+    licence: MPL-2.0 (LICENSE.MPL2) and GPL-3.0 (LICENSE.GPL), both files present
+    use_terms: copyleft (file-level MPL-2.0 or GPL-3.0)
+    licence_source: https://github.com/libigl/libigl/blob/main/LICENSE.MPL2
+    archived: false
+  weights: null
+  note: geometry processing library; the repository ships both licence files; GitHub reports only GPL-3.0 from LICENSE.GPL
+- name: Instant Meshes
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/wjakob/instant-meshes
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/wjakob/instant-meshes/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: remeshing tool; reference implementation; BSD text read (three conditions); GitHub detector returned NOASSERTION
+- name: Gmsh
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: gitlab.onelab.info/gmsh/gmsh
+    exists: true
+    licence: GPL-2.0-or-later with a linking exception
+    use_terms: copyleft
+    licence_source: https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/LICENSE.txt
+    archived: null
+  weights: null
+  note: mesh generator; no repository at github.com/gmsh/gmsh (404); the official GitLab LICENSE.txt was read
+- name: SALOME
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/SalomePlatform/kernel
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/SalomePlatform/kernel/blob/master/COPYING
+    archived: false
+  weights: null
+  note: kernel module of the SALOME platform; the platform has other modules; licence read for SalomePlatform/kernel, one module of the platform; other modules are not read
+- name: IfcConvert
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IfcOpenShell/IfcOpenShell
+    exists: true
+    licence: LGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/IfcOpenShell/IfcOpenShell/blob/v0.9.0/COPYING
+    archived: false
+  weights: null
+  note: command-line converter shipped with IfcOpenShell
+- name: OpenUSD
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: Tomorrow Open Source Technology License 1.0 (modified Apache-2.0)
+    use_terms: permissive with modifications (read LICENSE.txt)
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
+  weights: null
+  note: Universal Scene Description; LICENSE.txt read; GitHub detector returned NOASSERTION
+- name: NURBS
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: geometric representation; no repository
+- name: Bezier
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: curve representation; no repository
+- name: B-splines
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: curve representation; no repository
+- name: CSG
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: modelling method; no repository
+- name: B-rep
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: boundary representation; no repository
+- name: Half-edge meshes
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: mesh data structure; no repository
+- name: SDF
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: signed distance function representation; no repository
+- name: Autodesk Revit
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: Autodesk ReCap Pro
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: Bentley iTwin
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: Rhino 3D
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: Grasshopper
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: visual programming environment that ships with Rhino; commercial product; vendor licence (EULA) not read
+- name: 3ds Max
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: SketchUp
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial product; vendor licence (EULA) not read
+- name: SceneGraphFusion
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ShunChengWu/SceneGraphFusion
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/ShunChengWu/SceneGraphFusion/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: scene graph method; repository found by name, its description is empty
+- name: ConceptGraphs
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/concept-graphs/concept-graphs
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/concept-graphs/concept-graphs/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary scene graph method; official code repository
+- name: Entity identity
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: concept of tracking an object across observations; no repository
+- name: Parent-child hierarchy
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Spatial containment
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Adjacency
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Connectivity
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Visibility
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software

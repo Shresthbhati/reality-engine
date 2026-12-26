@@ -14,8 +14,12 @@ Models whose weights are not cleared for commercial use run only with REALITY_DE
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
+import sys
+import textwrap
 import time
+import types
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -145,6 +149,41 @@ def downloaded(key: str) -> bool:
     return any(f.suffix in (".safetensors", ".bin", ".pt", ".pth") and f.is_file() for f in path.rglob("*"))
 
 
+# transformers 5.23.0 bugs that left EfficientLoFTR on its coarse 8 px grid: method -> (wrong line, right line)
+_LOFTR_FIXES = {
+    # match slot j holds image0 index i, so its image1 index is j itself, not the match of image0 pixel j
+    "_get_matches_from_scores": (
+        ("matching_indices = torch.cat([max_indices_0, max_indices_1]).reshape(batch_size, 2, -1)",
+         "matching_scores_1 = matching_scores_0\n"
+         "    matching_indices = torch.stack([max_indices_0, torch.arange(height1 * width1, device=scores.device)"
+         ".expand(batch_size, -1)], dim=1)"),
+    ),
+    # dual softmax over the two windows; dim 1 is the match list once there is a batch dimension
+    "_fine_matching": (
+        ("nn.functional.softmax(fine_confidence, 1) * nn.functional.softmax(fine_confidence, 2)",
+         "nn.functional.softmax(fine_confidence, -2) * nn.functional.softmax(fine_confidence, -1)"),
+    ),
+    # gathered along the match list instead of the window grid, so both offsets were always the first cell
+    "_get_first_stage_fine_matching": (
+        ("torch.gather(grid, 1, indices_0", "torch.gather(grid, 2, indices_0"),
+        ("torch.gather(grid, 1, indices_1", "torch.gather(grid, 2, indices_1"),
+    ),
+}
+
+
+def _fix_efficientloftr(model: Any) -> None:
+    """Patch this instance only. ponytail: edits library source text and fails loudly if it changes; drop once upstream is fixed."""
+    namespace = dict(vars(sys.modules[type(model).__module__]))
+    for name, edits in _LOFTR_FIXES.items():
+        source = textwrap.dedent(inspect.getsource(getattr(type(model), name)))
+        for wrong, right in edits:
+            if wrong not in source:
+                raise RuntimeError(f"EfficientLoFTR {name} no longer matches the patched transformers source; recheck the fix")
+            source = source.replace(wrong, right)
+        exec(source, namespace)  # noqa: S102 -- the installed library's own source plus the constants above
+        setattr(model, name, types.MethodType(namespace[name], model))
+
+
 def load(key: str, device: str | None = None) -> tuple[Any, Any, str]:
     """(model, processor, device) for a downloaded model; refuses weights not cleared outside developer mode."""
     m = _spec(key)
@@ -177,6 +216,8 @@ def load(key: str, device: str | None = None) -> tuple[Any, Any, str]:
     }[m.task]
     processor = getattr(tf, processor_class).from_pretrained(path, local_files_only=True)
     model = getattr(tf, model_class).from_pretrained(path, local_files_only=True).to(device).eval()
+    if key == "efficientloftr":
+        _fix_efficientloftr(model)
     return model, processor, device
 
 

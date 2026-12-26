@@ -49,8 +49,10 @@ def hypothesize_materials(
         is_translucent=is_translucent,
         color_state=color_state,
     )
-    classifications = classify_material(ev)
-    return [c.to_dict() for c in classifications]
+    hypotheses = [c.to_dict() for c in classify_material(ev)]
+    for h in hypotheses:
+        del h["pbr_parameters"]        # category defaults (roughness, metallic, ior), not anything this photo showed
+    return hypotheses
 
 
 def attach_material_hypotheses(entity, allow_unprojected: bool = False) -> Optional[List[dict]]:

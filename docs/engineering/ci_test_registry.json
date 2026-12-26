@@ -272,6 +272,26 @@
    "slow": false
   },
   {
+   "area": "-",
+   "category": "integration",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/integration/test_golden_workflow_south_building.py",
+   "gpu": false,
+   "lanes": [
+    "full",
+    "nightly-slow"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "fastapi",
+    "httpx"
+   ],
+   "slow": true
+  },
+  {
    "area": "worldstore",
    "category": "integration",
    "collected_in_default_run": true,

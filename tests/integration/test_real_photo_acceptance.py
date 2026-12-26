@@ -1,8 +1,12 @@
-"""Tier 2 acceptance tests: real-photo golden acceptance.
+"""Tier 2 acceptance tests: room-capture acceptance.
+
+NOT REAL PHOTOGRAPHS. The local ``datasets/real_room_capture`` images are synthetic renders (flat shapes; its
+annotation file says ``real_room_capture_synthetic``), despite the names used here. Passing or skipping these tests
+says nothing about a real room.
 
 These tests exercise the ACTUAL production reconstruction pipeline (COLMAP via
 ``engine.pipeline.vertical_slice``) on real photographic evidence from the
-committed ``datasets/real_room_capture`` set (21 iPhone 14 Pro photographs).
+committed ``datasets/real_room_capture`` set.
 
 Design rules (mandate):
 * Use actual image files -- never synthetic placeholders for the reconstruction.
@@ -45,7 +49,7 @@ from worldstore.store import WorldStore
 DATASET = Path("datasets/real_room_capture")
 IMAGE_SIZE = (4032, 3024)
 
-# Real COLMAP on a PHYSICAL capture (datasets/real_room_capture is not committed): never substituted with synthetic data.
+# Real COLMAP on the local room set (not committed; synthetic renders, see the module docstring).
 # Missing -> visible skip with the reason; under RE_STRICT_REQUIREMENTS=1 (the physical-data lane) -> failure.
 pytestmark = [pytest.mark.requires("colmap", "dataset:real_room_capture/*.jpg")]
 

@@ -1,5 +1,7 @@
 """TripoSR adapter: input guard, ViT key renaming and the marching-cubes stand-in (no weights needed)."""
 
+import json
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -51,3 +53,34 @@ def test_stand_ins_survive_a_second_import(monkeypatch, tmp_path):
     for name in ("tsr", "tsr.system", "rembg", "imageio", "torchmcubes"):
         monkeypatch.delitem(__import__("sys").modules, name, raising=False)
     assert tsr._import_tsr() == tsr._import_tsr() == 1
+
+
+def test_cut_out_takes_the_whole_object_not_the_background(monkeypatch):
+    part, whole, frame = (np.zeros((10, 10), bool) for _ in range(3))
+    part[4:6, 4:6] = whole[2:8, 2:8] = frame[:] = True
+
+    class Fake:
+        def masks_at_point(self, image, x, y):
+            return [part, whole, frame]
+
+        def unload(self):
+            pass
+
+    monkeypatch.setattr("perception.segmentation.sam2_box_prompter.Sam2BoxPrompter", Fake)
+    out = tsr.cut_out(Image.new("RGB", (10, 10), (1, 2, 3)))
+    assert int((np.array(out)[..., 3] == 255).sum()) == 36
+
+
+def test_glb_is_matte_with_linear_colours(tmp_path):
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.box()
+    colours = np.full((mesh.vertices.shape[0], 4), 128, np.uint8)
+    colours[:, 3] = 255
+    mesh.visual.vertex_colors = colours
+    tsr.export(mesh, tmp_path / "m.glb")
+    raw = (tmp_path / "m.glb").read_bytes()
+    tree = json.loads(raw[20 : 20 + int.from_bytes(raw[12:16], "little")])
+    assert tree["materials"][0]["pbrMetallicRoughness"]["metallicFactor"] == 0.0
+    primitive = tree["meshes"][0]["primitives"][0]
+    colour = tree["accessors"][primitive["attributes"]["COLOR_0"]]
+    assert primitive["material"] == 0 and colour["max"] == [55, 55, 55, 255]  # sRGB 128 is linear 55

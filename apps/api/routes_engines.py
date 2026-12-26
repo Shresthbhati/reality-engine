@@ -7,17 +7,22 @@ Shared Evidence Matrix, and 14-Stage Universal Fusion Pipeline.
 
 from __future__ import annotations
 
+import base64
+import logging
 import tempfile
+import threading
 import uuid
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from apps.api.auth import AuthContext, Role, get_auth_context, is_global_admin
 from engine.hardware import model_gate
+from engine.multiengine import image_to_3d_triposr
 from engine.multiengine.candidates import CANDIDATES
 from engine.multiengine.catalogue import (
     IntegrationStatus,
@@ -45,6 +50,7 @@ from world.ontology.universal_object_ontology import (
     get_universal_ontology,
 )
 
+_log = logging.getLogger(__name__)
 engines_router = APIRouter(prefix="/api/engines", tags=["engines"])
 
 _SHARED_STORE = EvidenceStore()
@@ -219,6 +225,53 @@ def download_models(req: DownloadRequest, auth: AuthContext = Depends(get_auth_c
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"downloading": names}
+
+
+_MAX_PHOTO_BYTES = 15 * 1024 * 1024
+_MAX_PHOTO_PIXELS = 40_000_000
+# ponytail: one generation at a time, not coordinated with reconstruction jobs' memory reservations
+_GENERATING = threading.Lock()
+
+
+@engines_router.post("/image-to-3d")
+def image_to_3d(file: UploadFile, auth: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
+    """One photo of one object to a GENERATED mesh (TripoSR). Nothing is stored and nothing becomes evidence."""
+    if auth.role < Role.EDITOR:
+        raise HTTPException(403, "Read-only access cannot generate models")
+    data = file.file.read(_MAX_PHOTO_BYTES + 1)
+    if len(data) > _MAX_PHOTO_BYTES:
+        raise HTTPException(413, "The photo must be 15 MB or smaller")
+    if not _GENERATING.acquire(blocking=False):
+        raise HTTPException(409, "Another model is being generated; try again in a moment")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            photo, mesh = Path(tmp) / "photo", Path(tmp) / "model.glb"
+            photo.write_bytes(data)
+            try:
+                with Image.open(photo, formats=("PNG", "JPEG", "WEBP")) as img:
+                    if img.width * img.height > _MAX_PHOTO_PIXELS:
+                        raise HTTPException(413, "The photo must be 40 megapixels or smaller")
+                    img.load()
+            except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+                raise HTTPException(422, "Send a PNG, JPEG or WebP photo") from exc
+            try:
+                record = image_to_3d_triposr.generate(photo, mesh)
+            except model_gate.ModelNotAllowed as exc:
+                raise HTTPException(409, str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            except (RuntimeError, MemoryError) as exc:  # not installed, SAM 2 missing, out of memory
+                _log.exception("image-to-3d failed")  # the detail stays here: it can name server paths
+                causes = (exc, exc.__cause__)
+                if any(isinstance(c, MemoryError) or type(c).__name__ == "OutOfMemoryError" for c in causes):
+                    message = "Not enough memory. Wait for other jobs to finish and try again."
+                else:
+                    message = "Photo to 3D is not set up on this machine."
+                raise HTTPException(503, message) from exc
+            record["source_image"] = file.filename or "upload"
+            return {"glb_base64": base64.b64encode(mesh.read_bytes()).decode(), "record": record}
+    finally:
+        _GENERATING.release()
 
 
 @engines_router.get("/catalogue/{slot_id}")

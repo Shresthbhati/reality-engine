@@ -5,7 +5,7 @@ The mesh is GENERATED, not measured: unseen sides are invented and it has no met
 
     python -m engine.multiengine.image_to_3d_triposr photo.png out.glb
 
-The input needs a transparent background (RGBA, e.g. a SAM 2 cut-out); no background remover is bundled.
+A photo without a transparent background is cut out with SAM 2: the object must cover the centre of the frame.
 The code is not vendored: clone it once, at the pinned commit, to ``~/.reality_engine/third_party/TripoSR``
 (``REALITY_TRIPOSR_DIR`` overrides).
 """
@@ -23,7 +23,7 @@ import types
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from engine.hardware.model_gate import require_allowed
 
@@ -57,6 +57,26 @@ def missing() -> list[str]:
     return out
 
 
+def _matte(tree: dict) -> None:
+    """Without a material, glTF viewers draw the mesh as bare metal."""
+    tree["materials"] = [{"pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}}]
+    for mesh in tree["meshes"]:
+        for primitive in mesh["primitives"]:
+            primitive["material"] = 0
+
+
+def export(mesh, out_path: Path) -> None:
+    """Write ``mesh``. glTF reads vertex colours as linear light, so they are converted from sRGB for it."""
+    if out_path.suffix.lower() not in (".glb", ".gltf"):
+        mesh.export(out_path)
+        return
+    colours = mesh.visual.vertex_colors.astype(np.float32) / 255.0
+    rgb = colours[:, :3]
+    colours[:, :3] = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    mesh.visual.vertex_colors = (colours * 255).round().astype(np.uint8)
+    mesh.export(out_path, tree_postprocessor=_matte)
+
+
 def _code_commit() -> str:
     git = ["git", "-C", str(code_dir()), "rev-parse", "HEAD"]
     return subprocess.run(git, capture_output=True, text=True, check=False).stdout.strip()
@@ -76,6 +96,28 @@ def prepare(image: Image.Image, foreground_ratio: float = 0.85) -> Image.Image:
     region = canvas[top : top + fg.shape[0], left : left + fg.shape[1]]
     region[:] = fg[..., :3] * alpha + region * (1 - alpha)
     return Image.fromarray((canvas * 255).round().astype(np.uint8))
+
+
+def cut_out(image: Image.Image) -> Image.Image:
+    """``image`` with everything but its main object transparent; unchanged when it already has a cut-out."""
+    rgba = image.convert("RGBA")
+    if rgba.getchannel("A").getextrema()[0] < 255:
+        return rgba
+    from perception.segmentation.sam2_box_prompter import Sam2BoxPrompter
+
+    w, h = rgba.size
+    sam = Sam2BoxPrompter()
+    try:
+        # ponytail: the largest reading of what is at the centre; let the user click when this picks the wrong thing
+        masks = sam.masks_at_point(rgba.convert("RGB"), w / 2, h / 2)
+    finally:
+        sam.unload()
+    # a "mask" over nearly the whole frame is the background, not the object
+    mask = max((m for m in masks if m.any() and m.mean() < 0.9), key=lambda m: m.sum(), default=None)
+    if mask is None:
+        raise ValueError("no object found: use a photo of one object against a plain background")
+    rgba.putalpha(Image.fromarray(mask.astype(np.uint8) * 255))
+    return rgba
 
 
 def _marching_cubes(volume, level):
@@ -148,15 +190,23 @@ def generate(image_path: Path, out_path: Path, resolution: int = 256) -> dict:
         raise RuntimeError("TripoSR is not installed: " + "; ".join(absent))
     import torch
 
-    image = prepare(Image.open(image_path))
+    photo = ImageOps.exif_transpose(Image.open(image_path)).convert("RGBA")
+    photo.thumbnail((2048, 2048))  # the model sees 512 px; a long thin upload must not allocate gigabytes
+    image = prepare(cut_out(photo))
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
-    model = _load(device)
-    with torch.no_grad():
-        codes = model([image], device=device)
-        mesh = model.extract_mesh(codes, True, resolution=resolution)[0]
+    model = codes = None
+    try:
+        model = _load(device)
+        with torch.no_grad():
+            codes = model([image], device=device)
+            mesh = model.extract_mesh(codes, True, resolution=resolution)[0]
+    finally:
+        model = codes = None
+        if device == "cuda":
+            torch.cuda.empty_cache()  # leave the card free for reconstruction jobs
     if not len(mesh.faces):
         raise RuntimeError("TripoSR produced an empty mesh")
     out_path = Path(out_path)
@@ -164,7 +214,7 @@ def generate(image_path: Path, out_path: Path, resolution: int = 256) -> dict:
     # TripoSR is z-up facing +x; glTF and most viewers are y-up facing +z
     mesh.vertices = mesh.vertices[:, [1, 2, 0]]
     mesh.metadata.update(provenance="generated", measured=False, metric_scale=False, engine="TripoSR")
-    mesh.export(out_path)
+    export(mesh, out_path)
     record = {
         "provenance": "generated",
         "measured": False,

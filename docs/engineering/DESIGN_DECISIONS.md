@@ -664,3 +664,13 @@ Admission alone can overcommit: two stages read the same free memory, both fit, 
 **Quality profiles.** Admission never changes the requested profile: the dense display tier stays the product default (fast) with ``REALITY_DENSE_QUALITY=full`` as the explicit opt-in, and a weaker path is used only when a stage DECLARES a fallback (recorded with its quality effect and graded partial).
 
 **Limitations.** Per-process only; floors not peaks; the WDDM ``mem_get_info`` caveat; a machine with no VRAM reading refuses a declared VRAM need (existing rule); ``RE_MEMORY_ADMISSION=record`` measures without refusing by design.
+
+## Decision - Registered engines sit beside the 125 slots (2026-12-26)
+
+**Status: ACCEPTED** (multi-agent design review: skeptic, constraint guardian, user advocate, arbiter)
+
+Third-party engines under evaluation are static records in ``engine/multiengine/candidates.py``. "registered" means nothing is downloaded, installed or adapted; they are never offered as recommendations. ``commercial`` is True/False only where a licence was read, None when unread or conditional.
+
+**Alternatives rejected.** Growing the 125 slots: each slot needs a VRAM figure and schema that do not exist for these, so they would be invented. A YAML data file: no consumer needs it.
+
+**Objections accepted.** The 125 slots' ``commercial_use_ok`` is now ``bool | None``; wrong approvals (VGGT, VGGT-Omega, MapAnything, DA3-Large, UniDepth, FastSAM, YOLO-World) were corrected; names are listed once; a test stops a slot claiming commercial use that ``weight_licenses.py`` does not. **Not done:** the remaining True flags on the 125 slots were not re-verified.

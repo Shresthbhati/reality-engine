@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from apps.api.auth import AuthContext, Role, get_auth_context, is_global_admin
 from engine.hardware import model_gate
+from engine.multiengine.candidates import CANDIDATES
 from engine.multiengine.catalogue import (
     IntegrationStatus,
     ModelDomain,
@@ -177,6 +178,8 @@ def get_target_model_catalogue(
         "total_slots": len(entries),
         "catalogue_summary": summary,
         "entries": [e.to_dict() for e in entries],
+        # Registered only, not installed. They have no slot domain or status, so those filters leave them out.
+        "candidates": [] if domain or status else [c.to_dict() for c in CANDIDATES if c.commercial is True or not commercial_only],
     }
 
 

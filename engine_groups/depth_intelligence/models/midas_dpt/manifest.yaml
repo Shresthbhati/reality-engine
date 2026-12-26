@@ -1,0 +1,27 @@
+name: midas_dpt
+version: "1.0.0"
+model_name: MiDaS DPT-Hybrid
+group_id: depth_intelligence
+upstream_repository: https://github.com/isl-org/MiDaS
+upstream_version: DPT_Hybrid
+model_type: monocular_depth_estimation
+technical_discipline: computer_vision
+capabilities:
+  - monocular_depth_estimation
+input_contract: image
+output_contract: depth_map
+parameters:
+  device:
+supported_backends:
+  - cpu
+license_code: MIT
+adapter_id: midas_dpt_adapter
+adapter_version: "1.0.0"
+port_id: depth_port_001
+known_limitations:
+  - Relative inverse depth only; baseline quality, not metric.
+failure_modes:
+  - Missing torch/torchvision dependencies
+  - PyTorch Hub download failure
+lifecycle_status: DISCOVERED
+production_approval: false

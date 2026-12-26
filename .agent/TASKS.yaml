@@ -2044,3 +2044,32 @@ tasks:
 # #586 fixes: exporters off the event loop; journey asserts the applied Sim(3); adoption_id path
 # validation. Adoption journey chain: 409 gone after #584; now fails on a 2x CONFLICTING change set
 # (adoption classification, not infrastructure). See EXECUTION_STATE.md.
+
+# --- KiloCode session 2026-12-26 (Build Spec section 21 + P0 foundation) ---
+# Branch: integration/product (merged 28 of 36 re-* branches; 4 conflicted -> awaiting manual review)
+# Completed (committed to integration/product, NOT main):
+#   - docs/BUILD_SPEC.md section 21 appended: master engine/adapter/port blueprint (Parts 0-46)
+#     per user directive "add these to the freaking build spec then keep building the build spec target"
+#   - engine_contracts/: version, provenance, confidence, evidence, engine/model IO, core contracts,
+#     capability, base engine/model/adapter/group-adapter/model-adapter ABCs
+#   - engine_registry/: model/engine/adapter/port catalogs, ModelStatusService, RegistryService,
+#     RegistryIntegrity
+#   - adapter_system/: AdapterManager, AdapterLoader, AdapterRegistryClient
+#   - port_system/: Port, PortRegistry, PortContracts, PortConnector, PortCycleDetector
+#   - hardware_intelligence/: HardwareScanner, HardwareCompatibility, ModelCapacityPlanner, report
+#   - model_management/: ModelInstaller, CheckpointVerifier, ModelLoader, ModelSmokeTest, ModelQualifier
+#   - runtime_management/: RuntimeManager, CPURuntime
+#   - engine_groups/depth_intelligence/: group, group_adapter, ports, orchestrator, manifest
+#   - engine_groups/depth_intelligence/models/depth_anything_v2/ + midas_dpt/: thin wrappers around
+#     the REAL engine.adapters implementations (no model code copied), full contract files + tests
+#   - scripts/p0_depth_e2e.py: P0 acceptance verification (real hardware scan, registry integrity,
+#     honest lifecycle LOAD_VERIFIED->OUTPUT_VALIDATED->ADAPTER_IMPLEMENTED, real inference on test
+#     image, evidence correctly PREDICTED never OBSERVED, no port cycle)
+# Verification:
+#   - 9028 tests collect cleanly (no regressions)
+#   - scripts/p0_depth_e2e.py: P0_ACCEPTANCE_MET with two models (depth_anything_v2 + midas_dpt)
+#     wired through ONE group/orchestrator/port (proves rule #20: new model addable without group rewrite)
+#   - ruff --fix --select F401,F841 applied; remaining UP035/UP045 match repo convention
+# Status: P0 (architecture & modularity) DONE with evidence. Next: P1 core world reconstruction groups,
+#   built incrementally with real wiring (no empty dirs per PART 46), starting from mandate priority order.
+# -----------------------------------------------------------------------------

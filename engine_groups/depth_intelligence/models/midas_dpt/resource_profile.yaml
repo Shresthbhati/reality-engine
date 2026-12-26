@@ -1,0 +1,6 @@
+vram_mb: null
+ram_mb: null
+cpu_cores: null
+gpu_required: false
+preferred_backends:
+  - cpu

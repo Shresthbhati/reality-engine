@@ -1,0 +1,29 @@
+name: depth_anything_v2
+version: "1.0.0"
+model_name: Depth Anything V2 Small
+group_id: depth_intelligence
+upstream_repository: https://github.com/ depth-anything/Depth-Anything-V2
+upstream_version: small
+model_type: monocular_depth_estimation
+technical_discipline: computer_vision
+capabilities:
+  - monocular_depth_estimation
+input_contract: image
+output_contract: depth_map
+parameters:
+  checkpoint:
+  device:
+supported_backends:
+  - cpu
+  - cuda
+license_code: Apache-2.0
+adapter_id: depth_anything_v2_adapter
+adapter_version: "1.0.0"
+port_id: depth_port_001
+known_limitations:
+  - Relative inverse depth only; scale must be resolved downstream.
+failure_modes:
+  - Missing torch/transformers dependencies
+  - Checkpoint download failure
+lifecycle_status: DISCOVERED
+production_approval: false

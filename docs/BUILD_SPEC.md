@@ -794,6 +794,8 @@ Not known: whether they fail on `main` @ `3ceb60b5` too.
 4. Fails only on the branch → the cause is the constructor change in `colmap_backend.py` (explicit arguments now override the config file). Find the caller that relied on the old behaviour; fix the caller's arguments, keep "explicit arguments win".
 5. Remove the worktree. Report both runs' last output lines verbatim.
 
+**Result (night/d01, 2026-12-27): NOT VERIFIED.** Run 1 (foreground, 500 s cap) was killed by the timeout with no pytest output. Run 2 waited for `~/.reality_engine/gpu.lock`, which another agent held from 02:39 to at least 03:42; it never started and was stopped, and the lock was left alone. Both tests appear to need the real COLMAP/MiDaS engines (`test_progressive_product_journey.py:57-67` skips otherwise). Baseline on `3ceb60b5` not run (no second worktree, per instruction). Next: run the two tests alone once the lock is free, on `night/integration` HEAD.
+
 ---
 
 ## 9. Product completion: how the remaining work is run

@@ -9,6 +9,8 @@ Provides:
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -222,6 +224,7 @@ def load_world_markups(world: Any) -> list[SpatialMarkup]:
             try:
                 markups.append(SpatialMarkup.from_dict(item))
             except Exception:
+                logging.getLogger(__name__).warning("a stored markup could not be read", exc_info=True)
                 continue
     return markups
 

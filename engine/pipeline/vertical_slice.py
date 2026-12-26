@@ -431,7 +431,7 @@ def run_pose(evidence_items, options, lap=lambda name: None, lap_validation=lamb
                 result = corr_res
                 run = _dc_replace(run, result=result)
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("reconstruction correction pass failed; the uncorrected result is used", exc_info=True)
     if result.registration_status == "failed" or not result.points:
         raise VerticalSliceError(
             f"reconstruction produced nothing usable "

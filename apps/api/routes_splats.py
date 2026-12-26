@@ -125,7 +125,7 @@ async def get_splat_metadata(
             if _render_points_ply(world_ir) is not None:
                 can_generate = True
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("could not check whether points exist for splats", exc_info=True)
 
     if not meta or not meta.get("artifact_uri"):
         return {

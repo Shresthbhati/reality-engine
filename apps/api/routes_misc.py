@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import os
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
@@ -657,7 +659,7 @@ async def check_uploads(files: list[UploadFile]) -> dict:
                         row["phash"] = hash_to_hex(ph_int)
                         row["_phash_int"] = ph_int
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).warning("perceptual hash failed", exc_info=True)
                 else:
                     row["too_small"] = facts.width > 0 and "too small" in (facts.reason or "")
                     row["decodable"] = facts.width > 0
@@ -706,7 +708,7 @@ async def check_uploads(files: list[UploadFile]) -> dict:
                         r["near_duplicate_distance"] = dist
                     break
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("near-duplicate check failed", exc_info=True)
     finally:
         for r in rows:
             r.pop("_phash_int", None)

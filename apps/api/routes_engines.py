@@ -16,7 +16,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from apps.api.auth import AuthContext, get_auth_context, is_global_admin
+from apps.api.auth import AuthContext, Role, get_auth_context, is_global_admin
+from engine.hardware import model_gate
 from engine.multiengine.catalogue import (
     IntegrationStatus,
     ModelDomain,
@@ -183,6 +184,38 @@ def get_target_model_catalogue(
 def get_engine_recommendations(vram_mb: int | None = None, commercial_only: bool = False) -> dict[str, Any]:
     """What this server's GPU (or a stated ``vram_mb``) can run. Downloading is a CLI action: see engine.multiengine.recommend."""
     return recommend(vram_mb, commercial_only)
+
+
+def _require_admin(auth: AuthContext) -> None:
+    if auth.role < Role.ADMIN:
+        raise HTTPException(status_code=403, detail="Only an administrator can benchmark or download models")
+
+
+@engines_router.get("/models")
+def get_models() -> dict[str, Any]:
+    """Which models this machine is allowed to run, which are downloaded, and what a confirmed download would fetch."""
+    return model_gate.status()
+
+
+@engines_router.post("/models/benchmark")
+def benchmark_models(auth: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
+    _require_admin(auth)
+    model_gate.run_benchmark()
+    return model_gate.status()
+
+
+class DownloadRequest(BaseModel):
+    confirm_mb: int = Field(description="the pending_mb total the user was shown and confirmed")
+
+
+@engines_router.post("/models/download", status_code=202)
+def download_models(req: DownloadRequest, auth: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
+    _require_admin(auth)
+    try:
+        names = model_gate.start_download(req.confirm_mb)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"downloading": names}
 
 
 @engines_router.get("/catalogue/{slot_id}")

@@ -8,6 +8,7 @@ import TopBar from "./TopBar";
 import Sidebar, { MobileTabBar } from "./Sidebar";
 import StatusFooter from "./StatusFooter";
 import CommandPalette from "./CommandPalette";
+import ModelSetup from "./ModelSetup";
 
 /**
  * One shell for every desktop route (including the 3D workspace at
@@ -77,6 +78,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <StatusFooter worldName={worldName} connection={connectionState(health)} />
       <MobileTabBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <ModelSetup />
     </div>
   );
 }

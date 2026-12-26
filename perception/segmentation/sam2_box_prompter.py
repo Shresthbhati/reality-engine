@@ -39,6 +39,8 @@ class Sam2BoxPrompter:
             import torch
             from transformers import Sam2Model, Sam2Processor
 
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(self.model_id)
             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
             processor = Sam2Processor.from_pretrained(self.model_id, local_files_only=True)
             model = Sam2Model.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()

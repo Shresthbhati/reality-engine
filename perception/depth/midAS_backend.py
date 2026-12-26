@@ -142,6 +142,9 @@ class MiDaSDepthBackend(IDepthBackend):
         if self._model is not None:
             return
 
+        from engine.hardware.model_gate import require_allowed
+        require_allowed({"DPT_Hybrid": "midas_dpt_hybrid", "MiDaS_small": "midas_small"}.get(self._model_type, self._model_type))
+
         # Load model via torch.hub (cache first; downloads only on first use, through the pinned ref with bounded
         # retries) or from local checkpoint. intel-isl/MiDaS is the official Intel ISL repository (MIT license; see
         # docs/TECHNOLOGY_REGISTRY.md) -- the trust decision is made once, in perception.model_acquisition.

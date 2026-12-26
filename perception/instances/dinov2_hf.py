@@ -56,6 +56,8 @@ class Dinov2Embedder:
             import torch
             from transformers import AutoModel
 
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(self.model_id)
             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
             model = AutoModel.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()
         except Exception as exc:  # noqa: BLE001 -- re-raised with the fix

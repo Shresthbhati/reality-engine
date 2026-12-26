@@ -29,6 +29,8 @@ class Florence2Detector:
             import torch
             from transformers import AutoProcessor, Florence2ForConditionalGeneration
 
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(self.model_id)
             dev = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
             processor = AutoProcessor.from_pretrained(self.model_id, local_files_only=True)
             model = Florence2ForConditionalGeneration.from_pretrained(self.model_id, local_files_only=True).to(dev).eval()

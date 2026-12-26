@@ -1,0 +1,6 @@
+{
+ "model": "dinov2_small_hf",
+ "identity": "huggingface:facebook/dinov2-small@ed25f3a31f01632728cabb09d1542f84ab7b0056",
+ "artifact": "benchmarks/model_evidence/smoke_stack_run.json",
+ "cites": "facebook/dinov2-small"
+}

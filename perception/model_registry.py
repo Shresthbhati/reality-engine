@@ -33,7 +33,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 from typing import Dict, NamedTuple, Optional
@@ -70,6 +70,10 @@ class ModelSpec:
     inference_cost_s: Optional[float] = None
     integration_status: str = "implemented_and_tested"
     known_limitations: str = ""
+    #: declared planning figures (NOT measurements) used by engine.hardware.model_gate; None = unknown = not allowed
+    vram_need_mb: int | None = None
+    ram_need_mb: int | None = None
+    size_mb: int | None = None  # download size in MB
 
     def to_dict(self) -> dict:
         d = {
@@ -84,6 +88,9 @@ class ModelSpec:
             "commercial_ok": self.commercial_ok,
             "device_compatibility": list(self.device_compatibility),
             "measured_vram_mb": self.measured_vram_mb,
+            "vram_need_mb": self.vram_need_mb,
+            "ram_need_mb": self.ram_need_mb,
+            "size_mb": self.size_mb,
             "init_cost_s": self.init_cost_s,
             "inference_cost_s": self.inference_cost_s,
             "status": self.status,
@@ -595,3 +602,33 @@ def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
     if spec.status == "active":
         return Lifecycle("APPROVED", "weights not on this machine")
     return Lifecycle("EVALUATED", "a candidate: not selected for the production path")
+
+
+_REGISTRY["upernet_convnext_tiny"] = ModelSpec(
+    name="upernet_convnext_tiny",
+    task="semantic_segmentation",
+    source="huggingface:openmmlab/upernet-convnext-tiny",
+    checkpoint=_HF_HOME / "models--openmmlab--upernet-convnext-tiny",
+    license="MIT",
+    architecture="UperNet ConvNeXt-Tiny (ADE20K)",
+    known_limitations="surface masks for the single-image layout stage",
+)
+
+#: name -> (VRAM MB, system RAM MB, download MB). Conservative planning estimates, not benchmarks of this machine.
+_NEEDS: dict[str, tuple[int, int, int]] = {
+    "midas_dpt_hybrid": (1200, 4000, 493), "midas_small": (350, 2000, 86), "maskrcnn_resnet50_fpn": (900, 4000, 178),
+    "sam_vit_h": (5600, 8000, 2565), "sam_vit_b": (3000, 4000, 375), "lightglue_aliked": (450, 2000, 3),
+    "dedode": (1000, 4000, 58), "xfeat": (350, 2000, 6), "heuristic_depth_prior": (0, 512, 0),
+    "depth_anything_v2": (1100, 4000, 99), "depth_anything_v2_metric_indoor": (1100, 4000, 99),
+    "owlvit_base_patch32": (1500, 4000, 613), "owlv2_base_patch16": (3000, 6000, 620),
+    "grounding_dino_tiny": (2500, 6000, 691), "sam2_hiera_tiny": (450, 4000, 156), "sam2_hiera_small": (650, 4000, 184),
+    "sam2_hiera_base_plus": (900, 4000, 323), "sam2_hiera_large": (1750, 6000, 898),
+    "sam2_1_hiera_small_hf": (1670, 4000, 184), "florence2_base_hf": (1000, 4000, 466),
+    "dinov2_small_hf": (500, 2000, 88), "mast3r_vitlarge": (4000, 8000, 2755), "dinov2_vits14": (350, 2000, 88),
+    "dinov2_vitb14": (700, 4000, 346), "upernet_convnext_tiny": (1000, 4000, 240),
+}
+for _name, (_vram, _ram, _size) in _NEEDS.items():
+    _REGISTRY[_name] = replace(_REGISTRY[_name], vram_need_mb=_vram, ram_need_mb=_ram, size_mb=_size)
+
+#: the declarations as written here; record_pretrained() overwrites _REGISTRY entries at load time, gating must not move
+DECLARED: dict[str, ModelSpec] = dict(_REGISTRY)

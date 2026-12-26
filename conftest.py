@@ -23,6 +23,9 @@ import os
 
 # Test-only seams (e.g. REALITY_TEST_BACKEND) are honoured only under this env.
 os.environ.setdefault("REALITY_ENV", "test")
+# Tests must not be gated by (or write) this developer's saved hardware benchmark: see engine.hardware.model_gate.
+os.environ.setdefault("REALITY_BENCHMARK_PATH", os.path.join(os.path.dirname(__file__), ".pytest_cache", "no-benchmark.json"))
+os.environ.pop("REALITY_DEV_MODE", None)
 # Measure stage memory but never refuse a stage because the dev machine is busy (tests that exercise refusal pass an explicit mode).
 os.environ.setdefault("RE_MEMORY_ADMISSION", "record")
 

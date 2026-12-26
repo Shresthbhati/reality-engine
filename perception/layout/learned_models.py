@@ -63,6 +63,9 @@ class LayoutModels:
         try:
             from transformers import AutoImageProcessor, AutoModelForDepthEstimation, UperNetForSemanticSegmentation
 
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(DEPTH_MODEL)
+            require_allowed(SEG_MODEL)
             dev = self._dev()
             self._depth_proc = AutoImageProcessor.from_pretrained(DEPTH_MODEL, local_files_only=True)
             depth_model: Any = AutoModelForDepthEstimation.from_pretrained(DEPTH_MODEL, local_files_only=True)

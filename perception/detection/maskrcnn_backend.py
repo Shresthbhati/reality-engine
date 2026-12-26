@@ -96,6 +96,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
 
         try:
             weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(MODEL_NAME)
             if weights_download_root:
                 import torchvision.models.detection as _det
                 # Route the download through an explicit root so operators

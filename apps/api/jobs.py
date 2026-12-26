@@ -35,6 +35,7 @@ from apps.api.models import (
     new_id,
     utcnow,
 )
+from engine.hardware import model_gate
 from engine.pipeline import world_delta
 from engine.pipeline.dense_gate import dense_auto_enabled
 from engine.pipeline.open_vocab_furniture import (
@@ -1092,11 +1093,18 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             holder["session"] = colmap_session
             intr_kwargs, intrinsics_record = _intrinsics_options(
                 [ei.facts for ei in run_inputs], colmap_session, worldstore_service.get_camera_declaration(world.id))
+            # the most accurate model per stage that this PC is allowed to run AND has downloaded
+            stack = model_gate.select_stack()
             options = VerticalSliceOptions(
                 artifact_store=artifact_store, colmap_session=colmap_session,
                 # scene objects from open-vocabulary detection (sofa, TV stand, rug, plants ...); REALITY_OPEN_VOCAB=0
                 # keeps the COCO Mask R-CNN stage (the same opt-out as the single-image furniture detector below)
-                perception_model="maskrcnn" if os.environ.get("REALITY_OPEN_VOCAB") == "0" else "grounded",
+                perception_model=("maskrcnn" if os.environ.get("REALITY_OPEN_VOCAB") == "0"
+                                  or stack["detection"]["model"] == "maskrcnn_resnet50_fpn" else "grounded"),
+                depth_model={"depth_anything_v2": "depth_anything_v2_small", "midas_small": "MiDaS_small"}.get(
+                    stack["depth"]["model"], "DPT_Hybrid"),
+                # a second detector is another model load: dev mode only
+                perception_second_opinion=model_gate.dev_mode() and stack["second_opinion"]["model"] is not None,
                 **intr_kwargs,
                 measured_baselines=tuple(baselines),
                 # Level 3 is part of the normal path: dense MVS is attempted only when the measured sparse model justifies
@@ -1127,7 +1135,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             prog = _inline(
                 lambda: run_progressive(
                     run_inputs, vs_options=options, prior_ids=prior_ids, artifact_store=artifact_store,
-                    depth_model=(getattr(options, "depth_model", None) or "DPT_Hybrid"),
+                    # the single-photo ladder has a MiDaS adapter only
+                    depth_model=("MiDaS_small" if test_backend is None
+                                 and stack["single_image_depth"]["model"] == "midas_small" else "DPT_Hybrid"),
                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
                                         else combined_furniture_detector),
                     layout_analyzer=layout_analyzer,
@@ -1142,6 +1152,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         ctx.state["ladder"] = Ladder(prog=prog, fine=fine)
         ctx.state["artifact_store"] = artifact_store        # quality_report resolves the mesh bytes through it
         world_ir = prog.world
+        if test_backend is None:
+            world_ir.metadata["model_selection"] = stack  # which models were chosen; stage facts record what actually ran
         unload_furniture_model()  # idle API must not keep the detector resident between jobs
         unload_open_vocab_furniture()
         return SegmentReport(warnings=[*prog.degraded, *_stage_facts_degraded(prog.stage_facts)])
@@ -1233,7 +1245,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             options=options,
             images_ingested=len(items),
             extra={"level": prog.level, "model_state": prog.model_state,
-                   "source_evidence_ids": list(prog.input_ids)},
+                   "source_evidence_ids": list(prog.input_ids),
+                   # the model that ran: the single-photo ladder does not use options.depth_model
+                   **({"depth_model": ran} if (ran := (prog.stage_facts.get("depth") or {}).get("model")) else {})},
         )
 
         # Validation gate: an invalid WorldIR is never persisted or adopted.

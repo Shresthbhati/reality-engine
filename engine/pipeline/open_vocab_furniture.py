@@ -76,6 +76,8 @@ def _load():
 
         dev = "cuda" if torch.cuda.is_available() else "cpu"
         try:
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(MODEL_ID)
             proc = AutoProcessor.from_pretrained(MODEL_ID, local_files_only=True)
             model = AutoModelForZeroShotObjectDetection.from_pretrained(MODEL_ID, local_files_only=True).to(dev).eval()
             # Plain fp32 on purpose. An fp16 variant (.half() weights) crashed grid_sample inside the API job (half values vs a

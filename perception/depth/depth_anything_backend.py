@@ -144,6 +144,8 @@ class DepthAnythingV2Backend(IDepthBackend):
         if self._model is not None:
             return
 
+        from engine.hardware.model_gate import require_allowed
+        require_allowed(self._checkpoint)
         _ensure_dependencies()
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation

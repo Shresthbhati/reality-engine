@@ -350,7 +350,15 @@ def make_layout_analyzer():
     from urllib.request import url2pathname
 
     # Metric-Indoor depth checkpoint has no declared licence: keep out of default path (RE-SEC-000002)
-    if os.environ.get("REALITY_LAYOUT_MODELS", "0") != "1":
+    forced = os.environ.get("REALITY_LAYOUT_MODELS")
+    if forced is None:
+        from engine.hardware import model_gate
+
+        stack = model_gate.select_stack() if model_gate.dev_mode() else None
+        enabled = bool(stack and stack["layout_depth"]["model"] and stack["layout_surfaces"]["model"])
+    else:
+        enabled = forced == "1"
+    if not enabled:
         return None, (lambda: None)
     from perception.layout.learned_models import LayoutModels, analyze_path
 

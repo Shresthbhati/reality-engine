@@ -1,0 +1,6 @@
+{
+ "model": "florence2_base_hf",
+ "identity": "huggingface:florence-community/Florence-2-base@00921df66db728a9ceb750f5eca43e5c203a2051",
+ "artifact": "benchmarks/model_evidence/smoke_stack_run.json",
+ "cites": "florence-community/Florence-2-base"
+}

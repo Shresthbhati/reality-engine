@@ -150,6 +150,17 @@ def _evenly(seq: Sequence, n: int) -> list:
     return [seq[int(round(k * (len(seq) - 1) / (n - 1)))] for k in range(n)]
 
 
+def readable_image(path) -> bool:
+    """True if PIL recognises the file. Checked before any model load: nothing can be measured on an unreadable photo."""
+    try:
+        from PIL import Image
+
+        with Image.open(path):
+            return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def classify_scene_type(image_paths: Iterable[Path], *, device: Optional[str] = None, models=None) -> SceneTypeResult:
     """Segment up to MAX_VIEWS evenly spaced photographs with the cached ADE20K UperNet and apply the decision rule.
 
@@ -160,10 +171,13 @@ def classify_scene_type(image_paths: Iterable[Path], *, device: Optional[str] = 
     seg = models
     release = None
     try:
+        readable = chosen
         if seg is None:
-            seg, release = _load_upernet(device)
+            readable = [p for p in chosen if readable_image(p)]
+            if readable:
+                seg, release = _load_upernet(device)
         per_image = []
-        for p in chosen:
+        for p in readable:
             try:
                 label_map, id2label = seg(p)
             except Exception as exc:  # noqa: BLE001 -- one unreadable image must not void the others

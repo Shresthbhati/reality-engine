@@ -172,3 +172,14 @@ def test_scene_gate_releases_vram_when_grouping_raises_after_the_verifier_exists
     monkeypatch.setattr(si, "group_images", boom)
     out = jobs._scene_gate("w1", [_Ev("a")], {})
     assert out["state"] == "unavailable" and gate_env["released"] == 1
+
+
+def test_unreadable_photos_load_no_model(tmp_path, monkeypatch):
+    from perception.multi_engine_stage import run_multi_engine_for_job
+
+    monkeypatch.setattr(st, "_load_upernet", lambda device: pytest.fail("model loaded for unreadable photos"))
+    bad = tmp_path / "bad.jpg"
+    bad.write_bytes(b"jpeg-000")
+    res = st.classify_scene_type([bad])
+    assert (res.scene_type, res.evidence["error"]) == ("unmeasured", "no image could be segmented")
+    assert run_multi_engine_for_job(sources=[str(bad)], run_id="r") == {"status": "skipped", "reason": "no readable images"}

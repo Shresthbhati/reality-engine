@@ -211,8 +211,11 @@ async def _startup() -> None:
 
     try:
         from engine.pipeline.facade import register_default_refinement_engines
+        from engine.quality.refinement_engines import registered_kinds
 
+        before = set(registered_kinds())
         register_default_refinement_engines()
+        app.state.refinement_kinds = set(registered_kinds()) - before
     except Exception:
         import logging
         logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
@@ -223,6 +226,12 @@ async def _shutdown() -> None:
     import logging
 
     log = logging.getLogger("reality.api.shutdown")
+    # The registry is process-wide: take back what this app's startup added, so a stopped app leaves no engine behind.
+    from engine.quality.refinement_engines import unregister_engine
+
+    for kind in getattr(app.state, "refinement_kinds", ()):
+        unregister_engine(kind)
+    app.state.refinement_kinds = set()
     task = getattr(app.state, "worker", None)
     if task:
         task.cancel()

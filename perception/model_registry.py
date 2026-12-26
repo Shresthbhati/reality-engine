@@ -122,15 +122,16 @@ def record_pretrained(
 ) -> ModelSpec:
     """Register (or re-register) a pretrained model's acquisition facts.
     Called by backends after a real load so reports can state provenance;
-    never performs a download."""
-    spec = ModelSpec(
-        name=name,
-        task=task,
-        source=source,
-        checkpoint=checkpoint,
-        sha256=sha256,
-        **kwargs,
-    )
+    never performs a download.
+
+    A declared model keeps its declaration (licence, source = evidence identity, VRAM, status): a load only adds where the
+    weights are and how they were loaded."""
+    declared = globals().get("DECLARED", {}).get(name)
+    if declared is not None:
+        spec = replace(declared, checkpoint=checkpoint, sha256=declared.sha256 or sha256,
+                       framework=kwargs.get("framework", declared.framework))
+    else:
+        spec = ModelSpec(name=name, task=task, source=source, checkpoint=checkpoint, sha256=sha256, **kwargs)
     _REGISTRY[name] = spec
     return spec
 

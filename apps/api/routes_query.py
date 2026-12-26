@@ -107,6 +107,11 @@ def _norm(s: str) -> str:
     return " ".join(str(s).lower().replace("_", " ").replace("/", " ").split())
 
 
+def _relation(r) -> str:
+    """The B15 relation name ("on" is stored as RESTS_ON; the closed schema enum has no "on")."""
+    return (getattr(r, "metadata", None) or {}).get("relation") or r.kind
+
+
 def find_entities(world, q: str) -> list[dict]:
     """Entities whose type, label, ontology alias or attribute value matches ``q``, each with its containment chain
     (via part_of / inside / on / attached_to), 3D position and basis. Unknown attributes (value None) never match."""
@@ -128,14 +133,17 @@ def find_entities(world, q: str) -> list[dict]:
             continue
         chain, cur, seen = [], e, {e.id}
         while True:
-            nxt = next((r for r in cur.relationships if r.kind in _CHAIN_KINDS and r.target_id in world.entities
+            nxt = next((r for r in cur.relationships if _relation(r) in _CHAIN_KINDS and r.target_id in world.entities
                         and r.target_id not in seen), None)
             if nxt is None:
                 break
             cur = world.entities[nxt.target_id]; seen.add(cur.id)
-            chain.append({"id": cur.id, "type": cur.type, "via": nxt.kind})
+            chain.append({"id": cur.id, "type": cur.type, "via": _relation(nxt)})
         pos = None
-        if e.transform is not None:
+        if isinstance(e.transform, dict):  # the stored form ({"position": ...}), what promoted objects carry
+            p = e.transform.get("position")
+            pos = [p["x"], p["y"], p["z"]] if isinstance(p, dict) else None
+        elif e.transform is not None:
             m = e.transform.matrix
             pos = [m[0][3], m[1][3], m[2][3]]
         out.append({"id": e.id, "type": e.type, "chain": chain, "position": pos,

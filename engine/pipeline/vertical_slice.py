@@ -139,6 +139,9 @@ class VerticalSliceOptions:
     #: per observation (budgeted), OCR on the crop when available. Off by default (GPU minutes, unmeasured on real rooms); the result
     #: lands in the observation table's attrs_json and a count under perception facts["attributes"]; a failure is recorded, not hidden.
     perception_attributes: bool = False
+    #: whole -> part detection (B04, Grounding DINO over each photograph, then inside each furniture box) written as the job's
+    #: observations artifact. Off by default (GPU minutes, unmeasured on real rooms); 2D observations, not entities.
+    perception_hierarchy: bool = False
     #: a second detector family (Florence-2) run on every photograph; where it and the pipeline's detector disagree is recorded under
     #: perception.second_opinion for a human. Off by default (another model load); agreement between two detectors is not accuracy.
     perception_second_opinion: bool = False
@@ -1524,6 +1527,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         from perception.detection.maskrcnn_backend import MaskRCNNDetector
         from perception.instances.lifting import lift_region_to_3d
         from perception.instances.object_resolution import merge_hypotheses
+        from engine.pipeline.dimension_record import fuse_entity_dimensions
         from evidence.promote_objects import promote_object_to_entity
         from world_ir.geometry_data import OBSERVED_POINTS
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
@@ -1672,6 +1676,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     promoted = 0
     for cand in candidates:
         promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+        fuse_entity_dimensions(promoted_obj.entity, cand)   # B14: per-view measurements, outliers rejected and listed
         if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
             promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
         if grounded:

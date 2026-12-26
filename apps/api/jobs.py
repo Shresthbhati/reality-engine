@@ -1103,6 +1103,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                                   or stack["detection"]["model"] == "maskrcnn_resnet50_fpn" else "grounded"),
                 depth_model={"depth_anything_v2": "depth_anything_v2_small", "midas_small": "MiDaS_small"}.get(
                     stack["depth"]["model"], "DPT_Hybrid"),
+                # B04 whole -> part observations; loads Grounding DINO, so opt-in
+                perception_hierarchy=os.environ.get("REALITY_PERCEPTION_HIERARCHY") == "1",
                 # a second detector is another model load: dev mode only
                 perception_second_opinion=model_gate.dev_mode() and stack["second_opinion"]["model"] is not None,
                 **intr_kwargs,
@@ -1240,6 +1242,11 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
 
         photo_paths = {ei.item.id: ei.path for ei in run_inputs if ei.facts.geometry_eligible}
         record_lighting(world_ir, photo_paths)
+
+        # ---- B15: on / inside / attached_to from entity boxes (metric worlds with a canonical frame only) ----
+        from engine.pipeline.relations_record import record_relations
+
+        record_relations(world_ir, metric=prog.scale_state == "metric", up_known=bool(world_ir.metadata.get("frame")))
 
         # ---- L8: water, opt-in (loads a model, under the GPU lock) ----
         if water_model := os.environ.get(ENV_WATER_SEGMENTER):
@@ -1877,6 +1884,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "skipped_evidence": skipped_evidence,
         "scene_identity": scene_info,
         **({"evidence_world": holder["evidence_world"]} if holder.get("evidence_world") else {}),
+        # the /observations route reads this top-level key
+        **({"observations_artifact_uri": uri} if (uri := (prog.stage_facts.get("perception") or {}).get("observations_artifact_uri")) else {}),
         **_spatial_global.facts_for_report(ctx.state.get("spatial_facts")),
     }
     await db.commit()

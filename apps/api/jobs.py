@@ -593,7 +593,7 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
     try:
         ids = [ei.item.id for ei in eval_inputs if ei.facts.geometry_eligible]
         paths = {ei.item.id: ei.path for ei in eval_inputs}
-        verifier = make_pair_verifier(paths, matcher_name="auto")
+        verifier = make_pair_verifier(paths, matcher_name="sift")  # FX02: needs no weights
         grouping = group_images(ids, verifier, declared_sessions=sessions_of)
         registry = SceneRegistry(worldstore_service.worldstore_root() / "scene-groups")
         groups = registry.record_grouping(world_id, grouping)

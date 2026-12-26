@@ -109,6 +109,12 @@ Log:
 2. Mark kind: learned model, library, algorithm, format, commercial product.
 
 Log:
+- Done (branch night/L6-licences, local only): all 289 `listed` entries have a record in `.agent/LICENSES.yaml` (`listed_entries`): kind, code and weight licence, source URL, check date (2026-12-26). `master_registry.registry()` now adds `kind` and `licence` per engine (`listed_records()`); statuses are unchanged, so nothing was promoted. Commits 3bd802f8 … 56d75a7f (batches 1–10) and 38052957 (registry, tests, regenerated CI registry).
+- Result: 130 entries have a licence read from a source; 122 have no software licence to read (sensors, techniques, metrics, relations, internal components, standards without a repository); 37 are unknown.
+- Read by: GitHub licence API and LICENSE/COPYING/README text (`gh api`), Hugging Face model API for weight tags, and the official GitLab LICENSE for Gmsh. Hugging Face's generic `other` tag is recorded as unknown.
+- Verified: `tests/test_listed_licences.py`, `tests/test_master_registry.py`, `tests/test_licenses.py` (12 passed); `test_engines_ensemble_route`, `test_engine_candidates`, `test_open_source_registry` (12 passed); 5 other registry-dependent suites (39 passed). `scripts/ci_test_registry.py` then `--check` (exit 0, 925 files); `scripts/ci_shard_tests.py --of 8 --check` OK; ruff clean on `tests/test_listed_licences.py`.
+- Not verified: the 15 commercial products (Agisoft, RealityCapture, RealityScan, 3DF Zephyr, Revit, ReCap Pro, iTwin, Rhino/Grasshopper, 3ds Max, SketchUp, Omniverse, Cesium ion, W&B service, FBX SDK) — vendor EULAs not read. Gated weights (SAM 3D Objects, Stable Fast 3D, Hunyuan3D-2/2.1) — their terms not read. Metric3D weights: no official source found. MicMac: no GitHub repository; official site unreachable from this machine. SALOME: only the kernel module was read. Radiance, Code_Aster, Sonata, Hierarchical 3DGS, SAGA GIS, 3D Tiles, the standards texts (OBJ, PLY, STL, LAS, IFC, STEP, IGES, USDZ, GeoJSON, GeoTIFF, DXF, CityGML): no official repository or licence file resolved.
+- Packages added to `.venv`: none. Downloads: none (API and text reads only).
 
 **L7 — Adapter and port contract** (CPU; section 25, priority P0). Owns `engine/multiengine/contract.py`, `registry.py`, `executor.py`, `lifecycle.py`, `adapters/`, `engine/hardware/`, their tests.
 1. Extend the existing contract, registry and model gate. Do not build the parallel directory tree of section 25.

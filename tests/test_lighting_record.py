@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from perception.materials.lighting_estimator import sun_direction, sun_from_photo
-from world_ir.lighting_record import attach_lighting_record
+from perception.lighting_record import attach_lighting_record
 from world_ir.world_v1 import WorldIR
 
 GPS = {1: "N", 2: (39.0, 44.0, 32.9), 3: "W", 4: (105.0, 10.0, 42.9)}

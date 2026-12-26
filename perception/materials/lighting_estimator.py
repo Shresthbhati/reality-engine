@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 from PIL import Image
 
-from evidence.importers import _decode_photo_exif, _on_earth, _rational_to_float
+from engine.core.exif import _decode_photo_exif, _on_earth, _rational_to_float
 from world_ir.world_v1 import WorldIR
 
 

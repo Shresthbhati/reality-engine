@@ -169,11 +169,18 @@ Log:
 3. No inverse rendering without a model whose source and licence you have read; say what is missing.
 
 Log:
-- Done (f2cd5acc, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal); `world_ir/lighting_record.py` keeps captured appearance, estimated illumination and relighting apart in `world.environment["lighting_record"]`.
+- Done (f2cd5acc, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal); `perception/lighting_record.py` keeps captured appearance, estimated illumination and relighting apart in `world.environment["lighting_record"]`.
 - Verified: tests/test_lighting_record.py and tests/test_lighting_estimator.py, 14 passed (sun checked against the NREL SPA worked example to 0.1 degrees); CI registry and 8-shard check pass; ruff clean on new files (older findings in lighting_estimator.py remain).
 - Real photos: the 32 South Building images all give `unknown` (`no_capture_time`). The computed path on a real geotagged photo is not verified.
 - Not done: no inverse rendering (light sources, intensity, colour, shadows, reflections, indirect light). It needs a model whose source and licence have been read; none has been. The spherical-harmonics fit assumes uniform albedo, so it mixes surface colour with light.
 - Requests: L1 (`engine/pipeline/`) to call `attach_lighting_record` with the job's original photo bytes; nothing calls it yet. L5 to display it. No schema change needed.
+
+**L1 — Lane records wired into the job** (branch night/wire-pipeline; answers the L1 requests of L8, L9 and L10).
+Log:
+- Done: `9257047a` the job writes `world.environment["lighting_record"]` from the original photo bytes; `1be1c625` opt-in `REALITY_WATER_SEGMENTER=<hub model>` detects and records water (`engine/pipeline/photo_records.py`), outcome in `world.metadata["water"]`, under the new GPU lock `engine/core/gpu_lock.py` (waits 600 s, then records "not run"; never removes another's lock); `98b275c5` the material step takes the same lock.
+- Verified: 15 affected test files, 188 passed, 6 failed (4 in test_job_stage_runs_pipeline.py, the deterministic grading test in test_application_api.py, test_import_boundaries.py: L10 imports); the same 6 fail on 8649786a. `lighting_record.py` then moved to `perception/`; the EXIF/GPS helpers moved unchanged to `engine/core/exif.py`, which clears the boundary test. Real `oneformer_ade` run of `record_water` on 4 South Building photos: no water, no entity, lock released.
+- Not verified: water on real water photos; a full `jobs.py` run with real COLMAP and either variable set, so the match between mask pixels and COLMAP keypoints (EXIF orientation, image size) is untested. No security scan (`HAWK_API_KEY` unset).
+- Not done: `record_ensemble_run` is still not called: no production path runs the ensemble (`ensemble_matching` is only a `python -m` tool).
 
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 
@@ -974,6 +981,8 @@ Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 
 - [ ] 4. A photo with too few matches is "unlinked", never "same room" or "different room". Do not change the thresholds.
 
 **Do not:** pass `weights_only=False` to load a downloaded file. It can run code.
+
+Log (2026-12-26, night/wire-pipeline, ffed4983): all four steps done (2 is `matcher_name="sift"`; 3 and 4 were already true). Real photos, 32 South Building, CPU SIFT, unchanged thresholds: 496 pairs, 108 verified, ONE group of 32, 0 unlinked, 352 uncertain links, verified inliers min/median/max 12/24/1158, 470 s. One building only; that SIFT keeps two real places apart is still not measured on real photos.
 
 ### FX03 — Bring in the 18 commits that never reached main
 **Agent** Claude · **Level** A · **Needs** owner's yes to the list in step 2

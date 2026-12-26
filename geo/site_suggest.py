@@ -8,7 +8,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from evidence.importers import TrackPoint, _decode_photo_exif, _exif_datetime_to_epoch, _on_earth, _rational_to_float
+from engine.core.exif import (
+    _decode_photo_exif,
+    _exif_datetime_to_epoch,
+    _on_earth,
+    _rational_to_float,
+)
+from evidence.importers import TrackPoint
 
 # ponytail: nearest track point, no interpolation; 30 s is about 40 m at walking pace
 MAX_TIME_GAP_S = 30

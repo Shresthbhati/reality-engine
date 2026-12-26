@@ -29,6 +29,7 @@ from world_ir import EntityType
 from world_ir.measure import scale_state_of, unit_for
 
 from perception.materials.material_hypotheses import attach_material_hypotheses
+from engine.core.gpu_lock import gpu_lock
 from perception.materials.segment_material import ENV_SEGMENTER, attach_surface_materials
 from perception.materials.surface_appearance import (
     LIGHTING_NOTE, AppearanceReport, PlanarSurface, SurfaceView, _cam_arrays, _finish_surface, _fit_gains,
@@ -284,7 +285,8 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
     propagate_room_finishes(world)
     if os.environ.get(ENV_SEGMENTER):                # opt-in: loads a model
         try:
-            summary["material_segmentation"] = attach_surface_materials(surfaces, by_id, views)
+            with gpu_lock():
+                summary["material_segmentation"] = attach_surface_materials(surfaces, by_id, views)
         except Exception as exc:  # noqa: BLE001 -- the measured colour stands; the failure is recorded
             summary["material_segmentation"] = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
     summary["available"] = True

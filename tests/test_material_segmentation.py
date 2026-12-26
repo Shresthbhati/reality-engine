@@ -73,3 +73,16 @@ def test_glb_export_carries_the_material_and_the_unknowns():
 def test_hypotheses_carry_no_default_physical_parameters():
     hyps = hypothesize_materials((150, 110, 70), "floor", spread_delta_e=3.0)
     assert hyps and all("pbr_parameters" not in h for h in hyps)
+
+
+def test_material_segmentation_runs_under_the_gpu_lock(tmp_path, monkeypatch):
+    from engine.core import gpu_lock
+    from perception.materials import room_surfaces
+
+    lock = tmp_path / "gpu.lock"
+    monkeypatch.setattr(gpu_lock, "LOCK", lock)
+    monkeypatch.setenv(room_surfaces.ENV_SEGMENTER, "oneformer_ade")
+    monkeypatch.setattr(room_surfaces, "surfaces_from_world", lambda world: ([_surface()], {}, []))
+    monkeypatch.setattr(room_surfaces, "attach_surface_materials", lambda *a: {"held": lock.is_dir()})
+    summary = room_surfaces.measure_world_appearance(WorldIR(id="w"), [_view()])
+    assert summary["material_segmentation"] == {"held": True} and not lock.exists()

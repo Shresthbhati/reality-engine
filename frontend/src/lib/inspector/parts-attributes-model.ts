@@ -16,11 +16,17 @@ export interface PartTreeNode {
   children: PartTreeNode[];
 }
 
+/** The bases the backend writes (perception/detection/attributes.py, user statements), plus "not_recorded" for a
+ * value stored without one: it is never upgraded to "visual". */
+export type AttributeBasis = "visual" | "ocr" | "visual+ocr" | "conflict" | "user_stated" | "unknown" | "not_recorded";
+
+const KNOWN_BASES: readonly string[] = ["visual", "ocr", "visual+ocr", "user_stated"];
+
 export interface AttributeRow {
   name: string;
   value: string | null;
   displayValue: string;
-  basis: "visual" | "user_stated" | "unknown";
+  basis: AttributeBasis;
   confidence: number | null;
   obsIds: string[];
 }
@@ -86,61 +92,42 @@ export function parsePartsTree(
 export function parseAttributes(entity: Entity | null | undefined): AttributeRow[] {
   if (!entity) return [];
 
-  const entityWithExtra = entity as unknown as { extra_fields?: { attributes?: Record<string, Record<string, unknown>> } };
+  const entityWithExtra = entity as unknown as { extra_fields?: { attributes?: Record<string, unknown> } };
   const rawAttrs =
     entityWithExtra.extra_fields?.attributes ||
-    (entity.custom_properties?.attributes as Record<string, Record<string, unknown>> | undefined) ||
+    (entity.custom_properties?.attributes as Record<string, unknown> | undefined) ||
+    (entity.custom_properties?.attribute_hypotheses as Record<string, unknown> | undefined) ||
     {};
 
   const rows: AttributeRow[] = [];
 
-  for (const [attrName, attrData] of Object.entries(rawAttrs)) {
-    if (typeof attrData !== "object" || attrData === null) {
-      rows.push({
-        name: attrName,
-        value: null,
-        displayValue: "Unknown — not visible in any photo",
-        basis: "unknown",
-        confidence: null,
-        obsIds: [],
-      });
-      continue;
-    }
+  for (const [name, raw] of Object.entries(rawAttrs)) {
+    if (name.startsWith("_") || name === "detail_cells") continue;
+    const isObject = typeof raw === "object" && raw !== null && !Array.isArray(raw);
+    const data = isObject ? (raw as Record<string, unknown>) : { value: raw };
+    // a nested bag with no "value" (e.g. custom_properties) is not an attribute record
+    if (isObject && !("value" in data)) continue;
 
-    const val = attrData.value;
-    const isUnknown =
-      val === null ||
-      val === undefined ||
-      val === "unknown" ||
-      val === "" ||
-      val === "None";
-
-    const basis: "visual" | "user_stated" | "unknown" = isUnknown
-      ? "unknown"
-      : attrData.basis === "user_stated"
-      ? "user_stated"
-      : "visual";
-
-    const displayValue = isUnknown
-      ? "Unknown — not visible in any photo"
-      : String(val);
-
-    const conf =
-      typeof attrData.p === "number" && !isUnknown ? attrData.p : null;
-
-    const obsIds = Array.isArray(attrData.obs)
-      ? attrData.obs.map(String)
-      : [];
+    const val = data.value;
+    const isUnknown = val === null || val === undefined || val === "unknown" || val === "" || val === "None";
+    const stated = String(data.basis ?? "");
+    const basis: AttributeBasis =
+      stated === "conflict" ? "conflict"
+      : isUnknown ? "unknown"
+      : KNOWN_BASES.includes(stated) ? (stated as AttributeBasis)
+      : "not_recorded";
 
     rows.push({
-      name: attrName,
+      name,
       value: isUnknown ? null : String(val),
-      displayValue,
+      displayValue: isUnknown
+        ? basis === "conflict" ? "Unknown — photo and text disagree" : "Unknown — not visible in any photo"
+        : String(val),
       basis,
-      confidence: conf,
-      obsIds,
+      confidence: typeof data.p === "number" && !isUnknown ? data.p : null,
+      obsIds: Array.isArray(data.obs) ? data.obs.map(String) : [],
     });
   }
 
-  return rows;
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -6,7 +6,10 @@ import { ChevronDown, Info } from "lucide-react";
 import { TONE_TOKEN, type ConfidenceFacet } from "@/lib/inspector/confidence-model";
 import {
   dimensionTooltip, fmtValue, stateWord, uncertaintyText, type DimensionRow, type Fact, type Swatch,
+  displayName,
 } from "@/lib/inspector/entity-facts";
+import { parsePartsTree, type PartTreeNode } from "@/lib/inspector/parts-attributes-model";
+import type { Entity } from "@/types/worldir";
 
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
@@ -228,5 +231,34 @@ export function KV({ k, v, wrap }: { k: string; v: ReactNode; wrap?: boolean }) 
       <span className="shrink-0 text-[var(--text-secondary)]">{k}</span>
       <span className={`text-right font-mono text-[var(--text-primary)] ${wrap ? "break-all" : "truncate"}`}>{v}</span>
     </div>
+  );
+}
+
+function PartList({ nodes, entities, onSelect }: { nodes: PartTreeNode[]; entities: Record<string, Entity>; onSelect: (id: string) => void }) {
+  return (
+    <ul className="space-y-1">
+      {nodes.map((n) => (
+        <li key={n.id}>
+          <EntityChip label={displayName(entities[n.id])} hint={`Show ${displayName(entities[n.id])}`} onClick={() => onSelect(n.id)} />
+          {n.children.length > 0 && (
+            <div className="mt-1 ml-2 border-l border-[var(--border-subtle)] pl-2">
+              <PartList nodes={n.children} entities={entities} onSelect={onSelect} />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** B18: the parts of an item, from `part_of` relationships only. */
+export function PartsTree({ rootId, entities, onSelect }: { rootId: string; entities: Record<string, Entity>; onSelect: (id: string) => void }) {
+  const nodes = parsePartsTree(rootId, entities);
+  return (
+    <Disclosure title="Parts" testId="inspector-parts">
+      {nodes.length > 0
+        ? <PartList nodes={nodes} entities={entities} onSelect={onSelect} />
+        : <Muted>No parts are recorded for this item.</Muted>}
+    </Disclosure>
   );
 }

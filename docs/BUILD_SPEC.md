@@ -139,6 +139,11 @@ Log:
 3. No inverse rendering without a model whose source and licence you have read; say what is missing.
 
 Log:
+- Done (f2cd5acc, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal); `world_ir/lighting_record.py` keeps captured appearance, estimated illumination and relighting apart in `world.environment["lighting_record"]`.
+- Verified: tests/test_lighting_record.py and tests/test_lighting_estimator.py, 14 passed (sun checked against the NREL SPA worked example to 0.1 degrees); CI registry and 8-shard check pass; ruff clean on new files (older findings in lighting_estimator.py remain).
+- Real photos: the 32 South Building images all give `unknown` (`no_capture_time`). The computed path on a real geotagged photo is not verified.
+- Not done: no inverse rendering (light sources, intensity, colour, shadows, reflections, indirect light). It needs a model whose source and licence have been read; none has been. The spherical-harmonics fit assumes uniform albedo, so it mixes surface colour with light.
+- Requests: L1 (`engine/pipeline/`) to call `attach_lighting_record` with the job's original photo bytes; nothing calls it yet. L5 to display it. No schema change needed.
 
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 

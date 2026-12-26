@@ -1826,3 +1826,389 @@ listed_entries:
     licence_source: null
   weights: null
   note: method; no official repository named here; no repository named; not read
+- name: NeRF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/bmild/nerf
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/bmild/nerf/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: neural radiance field method; reference code repository
+- name: Neural surfaces
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Neural SDF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: GDAL
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OSGeo/gdal
+    exists: true
+    licence: MIT-style (core); bundled components carry other licences listed in LICENSE.TXT
+    use_terms: permissive (core)
+    licence_source: https://github.com/OSGeo/gdal/blob/master/LICENSE.TXT
+    archived: false
+  weights: null
+  note: geospatial raster and vector library; LICENSE.TXT read; GitHub detector returned NOASSERTION
+- name: PostGIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/postgis/postgis
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/postgis/postgis/blob/master/COPYING
+    archived: false
+  weights: null
+  note: spatial extension for PostgreSQL
+- name: pgRouting
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/pgRouting/pgrouting
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/pgRouting/pgrouting/blob/develop/LICENSE
+    archived: false
+  weights: null
+  note: routing extension for PostgreSQL
+- name: GRASS GIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OSGeo/grass
+    exists: true
+    licence: GPL-2.0-or-later
+    use_terms: copyleft
+    licence_source: https://github.com/OSGeo/grass/blob/main/COPYING
+    archived: false
+  weights: null
+  note: 'GIS application and library; copyright statement read: GPL version 2 or later'
+- name: WhiteboxTools
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jblindsay/whitebox-tools
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jblindsay/whitebox-tools/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: terrain and GIS analysis library
+- name: SAGA GIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/saga-gis/saga-gis
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/saga-gis/saga-gis
+    archived: false
+  weights: null
+  note: GIS application; no LICENSE file in the repository root and no licence statement in the README
+- name: QGIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/qgis/QGIS
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/qgis/QGIS/blob/master/COPYING
+    archived: false
+  weights: null
+  note: GIS desktop application
+- name: CesiumJS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CesiumGS/cesium
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/CesiumGS/cesium/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: 3D globe and geospatial web library
+- name: Cesium ion
+  group: 13
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: hosted tiling and streaming service; service terms not read; hosted service; its terms of service were not read
+- name: 3D Tiles
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CesiumGS/3d-tiles
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/CesiumGS/3d-tiles
+    archived: false
+  weights: null
+  note: OGC 3D Tiles specification repository; no LICENSE file in the repository and no licence statement in the README
+- name: deck.gl
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/visgl/deck.gl
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/visgl/deck.gl/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: WebGL data visualisation library
+- name: MapLibre GL
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/maplibre/maplibre-gl-js
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: vector-tile map library; BSD text read (three conditions); GitHub detector returned NOASSERTION
+- name: OpenLayers
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/openlayers/openlayers
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/openlayers/openlayers/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: web map library
+- name: TerriaJS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/TerriaJS/terriajs
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/TerriaJS/terriajs/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: geospatial data catalogue application
+- name: OpenStreetMap
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/openstreetmap/openstreetmap-website
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/openstreetmap/openstreetmap-website/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: dataset (ODbL); repository holds the website code; code licence read from the website repository; the map data is under the Open Database License (ODbL), as stated on openstreetmap.org/copyright
+- name: CityJSON
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cityjson/specs
+    exists: true
+    licence: CC0-1.0
+    use_terms: permissive
+    licence_source: https://github.com/cityjson/specs/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: CityJSON format specification
+- name: CityGML
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: OGC standard for city models; standard text not read; OGC standard; its licence text was not read
+- name: DEM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: terrain elevation model concept, not software
+- name: DSM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: surface elevation model concept, not software
+- name: DTM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: terrain elevation model concept, not software
+- name: Open CASCADE
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Open-Cascade-SAS/OCCT
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/Open-Cascade-SAS/OCCT/blob/master/LICENSE_LGPL_21.txt
+    archived: false
+  weights: null
+  note: CAD kernel
+- name: CGAL
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CGAL/cgal
+    exists: true
+    licence: GPL or LGPL per package (open source); commercial licence available from the vendor
+    use_terms: copyleft (per package)
+    licence_source: https://github.com/CGAL/cgal/blob/main/Installation/LICENSE
+    archived: false
+  weights: null
+  note: 'computational geometry algorithms library; Installation/LICENSE read: each package is GPL or LGPL; the vendor sells commercial licences'
+- name: FreeCAD
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/FreeCAD/FreeCAD
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/FreeCAD/FreeCAD/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: parametric CAD application
+- name: Blender
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (version 2 text read in doc/license/GPL-license.txt; later-version clause not read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: 3D creation application; COPYING says the project uses the GNU GPL
+- name: Geometry Nodes
+  group: 14
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: GPL (licence of the Blender repository)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+  weights: null
+  note: node system inside Blender; licence follows the Blender repository; feature inside Blender
+- name: Blender Python API
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: GPL (licence of the Blender repository)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+  weights: null
+  note: scripting interface inside Blender; licence follows the Blender repository; the API ships inside the Blender repository
+- name: CadQuery
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CadQuery/cadquery
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/CadQuery/cadquery/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: parametric CAD scripting library; Apache 2.0 text read; GitHub detector returned NOASSERTION

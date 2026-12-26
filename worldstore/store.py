@@ -454,8 +454,9 @@ class WorldStore:
     # ---- integrity ----
 
     def verify_version(self, version_id: str) -> list[dict]:
-        """Re-digest the stored world bytes. Returns a list of failure
-        records (empty when the version verifies)."""
+        """Re-digest the stored world bytes and every ensemble output the
+        world records. Returns a list of failure records (empty when the
+        version verifies)."""
         import hashlib
 
         record = self._record(version_id)
@@ -474,4 +475,18 @@ class WorldStore:
                 "reason": "hash mismatch: stored world bytes no longer "
                           "match the recorded digest (tampered or corrupted)",
             })
+            return failures
+        runs = json.loads(payload.decode("utf-8")).get("metadata", {}).get("ensemble_runs", {})
+        for run_id, run in sorted(runs.items()):
+            outputs = [(m["model"], m) for m in run["members"]]
+            if "fused" in run:
+                outputs.append((run["fused"]["method"], run["fused"]))
+            for name, out in outputs:
+                try:
+                    data = self._store.get(out["output_uri"])
+                except Exception as exc:  # noqa: BLE001 -- reported, the other outputs are still checked
+                    failures.append({"version": version_id, "reason": f"output of {name} in {run_id} is missing: {exc}"})
+                    continue
+                if hashlib.sha256(data).hexdigest() != out["output_sha256"]:
+                    failures.append({"version": version_id, "reason": f"output of {name} in {run_id}: hash mismatch"})
         return failures

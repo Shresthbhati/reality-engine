@@ -432,7 +432,9 @@ def merge_entities(
     max_y = max(b[1][1] for b in boxes)
     max_z = max(b[1][2] for b in boxes)
 
-    cp = dict(primary.custom_properties or {})
+    from world_ir.hypotheses import carried_hypotheses
+
+    cp = dict(carried_hypotheses(primary, secondaries) or primary.custom_properties or {})
     cp["bounding_box"] = [[min_x, min_y, min_z], [max_x, max_y, max_z]]
     cp["merged_from"] = [s.id for s in secondaries]
     cp["lineage"] = {"parent_ids": [primary_entity_id] + [s.id for s in secondaries], "relation": "merge"}

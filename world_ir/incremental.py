@@ -21,9 +21,10 @@ relationship kinds are considered "propagating" for a given call.
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Collection, FrozenSet, Iterable, Mapping, Optional, Set, Tuple
 
+from world_ir.hypotheses import carried_hypotheses
 from world_ir.schema_v1 import Entity, Geometry, Relationship, RelationshipKind
 from world_ir.spatial_tiles import SpatialTiles
 from world_ir.world_v1 import WorldIR
@@ -298,7 +299,9 @@ def apply_incremental_update(
     # reference copied out of base_world's dict, not a rebuilt copy.
     new_entities = dict(base_world.entities)
     for entity in updated_entities:
-        new_entities[entity.id] = entity
+        previous = base_world.entities.get(entity.id)
+        cp = carried_hypotheses(entity, [previous]) if previous is not None else None
+        new_entities[entity.id] = entity if cp is None else replace(entity, custom_properties=cp)
     for eid in removed_entity_ids:
         del new_entities[eid]
 

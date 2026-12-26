@@ -188,6 +188,8 @@ Log:
 - B08 already covered: `engine/multiengine/association.py::associate` has the merge rules of `global_association.cluster_observations` (evidence-world path); nothing added.
 - Not done: `part_of` from boxes (needs B04 parts lifted to entities); dimensions other than detected objects (walls, rooms) do not pass through `fuse()`.
 - Not verified: no real GPU run of the hierarchy pass, no full `jobs.py` run on real photos. No security scan (`HAWK_API_KEY` unset).
+- Done (night/b15-parts): with the hierarchy flag, `engine/pipeline/lift_parts.py` turns detected parts into entities `part_of` the perception object their parent box overlaps (IoU >= 0.5; no such object, no part; wholes are never created twice); every hierarchy row gets a SAM 2 box mask saved as the `masks` artifact (`mask_ref`, box tightened). Fake detector/SAM and synthetic depth only: no real GPU or photo run.
+- Still not done for B06: without the flag there is no observation table, so the live path's SAM 2 masks are used for lifting and then discarded.
 
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 

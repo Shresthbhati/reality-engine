@@ -1792,6 +1792,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     degraded.extend(f"changed with uncertainty: {u}" for u in decision["uncertainties"])
     for warning in validation.warnings:
         degraded.append(f"validation warning: {warning}")
+    # A stage that degraded itself (estimated focal length, skipped room layout, ...) makes the job PARTIAL below, so its
+    # reason has to be on the record too; a warning already quoted above is not repeated.
+    for record in manifest.stages:
+        if record.status == "degraded":
+            for warning in record.warnings:
+                if not any(warning in reason for reason in degraded):
+                    degraded.append(f"{record.name} stage: {warning}")
     # manifest.grade() is the one grading rule; `degraded` only supplies the reasons recorded on the payload
     outcome = manifest.grade(specs)
 

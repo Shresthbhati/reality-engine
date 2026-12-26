@@ -73,6 +73,22 @@ def test_rejected_candidate_grades_partial_through_the_manifest(client, tmp_path
     assert {i["name"]: i["status"] for i in _stages(client, again)}["changeset_commit"] == "degraded"
 
 
+def test_a_degraded_stage_puts_its_reason_on_the_partial_job(client, tmp_path, monkeypatch):
+    """The stage's own warning is why the job grades PARTIAL; the payload must say it, not an empty list."""
+    from engine.pipeline.stages.s04_pose import Pose
+
+    real = Pose.run
+
+    def degraded_pose(self, ctx):
+        result = real(self, ctx)
+        result.status, result.warnings = "degraded", [*result.warnings, "forced pose doubt"]
+        return result
+
+    monkeypatch.setattr(Pose, "run", degraded_pose)
+    _, job = _first_run(client, tmp_path, monkeypatch, expect="partial")
+    assert "pose stage: forced pose doubt" in job["payload"]["degraded"], job["payload"]["degraded"]
+
+
 def test_refused_optional_stage_does_not_fail_an_adopted_reconstruction(client, tmp_path, monkeypatch):
     """A fine stage refused by memory admission is recorded failed (never hidden), but the rung
     continued without it and the adopted version is durable: the job grades PARTIAL, not FAILED,

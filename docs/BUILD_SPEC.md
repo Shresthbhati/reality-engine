@@ -68,7 +68,9 @@ Log:
 - Done: point clouds are saved and owned (ece3d78b, 733a7921, ca8cd7d8, eb0e12d6), which also fixes the living-room `/points` 404 (a product gap, not a test error); pose failures no longer report "engine unavailable"; silent `except: pass` handlers that dropped stored data now log (f7429302).
 - Verified: release gate and product journey, 8 passed, 3 failed (run before ca8cd7d8 and eb0e12d6; the six-photo job was re-run after them and has no degraded findings).
 - Still failing, owner decision needed: `real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`. Causes: an estimated focal length and a skipped room layout on an outdoor scene each mark a job partial.
-- Not done: item 4, the golden test of section 24 §5.
+- Item 4 done: `tests/integration/test_golden_workflow_south_building.py` runs §24 §5 on six South Building photographs with a real process restart. Steps 1-14 pass (step 8 only through the routes the Studio reads, no browser); the last assertion fails, job `partial`, for the two owner-decision causes above.
+- Fixed: a job graded `partial` by a self-degraded stage recorded `degraded: []`; the stage warnings are now on the payload.
+- Open, seen on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` fails on `geometry_duplicate_payload` (`geom-sparse-pointcloud` = `geom-struct-plane-000` on the fake two-view backend). Four more tests in that file and `test_reconstruction_lifecycle_semantics.py` also get `partial` or a degraded `compile_validate` (not individually checked against unchanged code).
 
 **L2 — Run every adapter** (GPU). Owns `engine/multiengine/hub_models.py`, `tests/test_hub_models.py`, `benchmarks/hub_models/`.
 1. `python -m engine.multiengine.hub_models download`, then `smoke <keys>` for the models not yet run. Always pass keys: no keys means all, and a missing weight overwrites its recorded result.

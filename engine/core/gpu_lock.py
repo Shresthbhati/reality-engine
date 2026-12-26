@@ -33,5 +33,7 @@ def gpu_lock() -> Iterator[None]:
     try:
         yield
     finally:
-        release_vram()
-        LOCK.rmdir()
+        try:
+            release_vram()
+        finally:
+            LOCK.rmdir()

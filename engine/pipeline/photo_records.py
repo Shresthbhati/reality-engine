@@ -14,6 +14,9 @@ from world_ir.world_v1 import WorldIR
 
 #: environment variable naming the water segmenter the pipeline runs; unset = no model is loaded
 ENV_WATER_SEGMENTER = "REALITY_WATER_SEGMENTER"
+# ponytail: uncalibrated floor on a photo's predicted water area, so a few stray pixels are not a water body;
+# tune against labelled captures (small or distant water below it is missed)
+MIN_WATER_FRACTION = 0.005
 
 
 def record_water(world: WorldIR, photos: Mapping[str, Path], observations: Mapping[str, dict], *, model_key: str,
@@ -36,7 +39,7 @@ def record_water(world: WorldIR, photos: Mapping[str, Path], observations: Mappi
                     image = opened.convert("RGB")  # not EXIF-rotated: COLMAP's pixel coordinates are not either
                 found = detect_water(image, model_key, loaded)
                 mask = found["mask"]
-                if not mask.any():
+                if found["area_fraction"] < MIN_WATER_FRACTION:
                     continue
                 detections.append(found)
                 ids.append(photo_id)

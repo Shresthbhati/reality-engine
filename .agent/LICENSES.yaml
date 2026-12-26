@@ -973,3 +973,419 @@ listed_entries:
   code: null
   weights: null
   note: model class; implemented by g2o and others
+- name: Meshroom
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/alicevision/Meshroom
+    exists: true
+    licence: MPL-2.0
+    use_terms: copyleft (file level)
+    licence_source: https://github.com/alicevision/Meshroom/blob/develop/LICENSE-MPL2.md
+    archived: false
+  weights: null
+  note: photogrammetry pipeline built on AliceVision; README names MPL-2.0; GitHub detector returned NOASSERTION; third-party components listed separately
+- name: MicMac
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: 'not found: github.com/micmac/micmac'
+    exists: false
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+    archived: null
+  weights: null
+  note: photogrammetry toolchain; no repository at github.com/micmac/micmac (404); official site micmac.ensg.eu not reachable from here, so the licence is not read
+- name: OpenDroneMap
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenDroneMap/ODM
+    exists: true
+    licence: AGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/OpenDroneMap/ODM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: aerial reconstruction pipeline
+- name: RealityCapture
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial photogrammetry product; vendor licence not read
+- name: RealityScan
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial photogrammetry product; vendor licence not read
+- name: Agisoft Metashape
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial photogrammetry product; vendor licence not read
+- name: 3DF Zephyr
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: commercial photogrammetry product; vendor licence not read
+- name: Depth Anything 3
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ByteDance-Seed/Depth-Anything-3
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/ByteDance-Seed/Depth-Anything-3/blob/main/LICENSE
+    archived: false
+  weights:
+    id: depth-anything/DA3-LARGE
+    exists: true
+    licence: cc-by-nc-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/depth-anything/DA3-LARGE
+    gated: false
+  note: depth model family; weights are the DA3-LARGE checkpoint (licence tag cc-by-nc-4.0 on Hugging Face)
+- name: Metric3D V2
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/YvanYin/Metric3D
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/YvanYin/Metric3D/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: metric depth model; no weights located on Hugging Face under the official author (third-party copies not used)
+- name: MoGe
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/MoGe
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/MoGe/blob/main/LICENSE
+    archived: false
+  weights:
+    id: Ruicheng/moge-vitl
+    exists: true
+    licence: mit
+    use_terms: permissive
+    licence_source: https://huggingface.co/Ruicheng/moge-vitl
+    gated: false
+  note: monocular geometry model (v1); MIT text read; GitHub detector returned NOASSERTION. Weights of MoGe-2 are recorded in candidates.py
+- name: UniDepth V2
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/lpiccinelli-eth/UniDepth
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/lpiccinelli-eth/UniDepth/blob/main/LICENSE
+    archived: false
+  weights:
+    id: lpiccinelli/unidepth-v2-vitl14
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://huggingface.co/lpiccinelli/unidepth-v2-vitl14
+    gated: false
+  note: metric depth model; CC BY-NC 4.0 text read; GitHub detector returned NOASSERTION
+- name: Video Depth Anything
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/DepthAnything/Video-Depth-Anything
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/DepthAnything/Video-Depth-Anything/blob/main/LICENSE
+    archived: false
+  weights:
+    id: depth-anything/Video-Depth-Anything-Large
+    exists: true
+    licence: cc-by-nc-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/depth-anything/Video-Depth-Anything-Large
+    gated: false
+  note: Small checkpoint is recorded separately in candidates.py; Small checkpoint (Apache-2.0) is recorded in candidates.py; this record reads the Large checkpoint named here
+- name: FAST-LIO2
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/hku-mars/FAST_LIO
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/hku-mars/FAST_LIO/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR-inertial odometry
+- name: LIO-SAM
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/TixiaoShan/LIO-SAM
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/TixiaoShan/LIO-SAM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR-inertial odometry with factor graph
+- name: KISS-ICP
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PRBonn/kiss-icp
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/PRBonn/kiss-icp/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR odometry
+- name: CT-ICP
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jedeschaud/ct_icp
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jedeschaud/ct_icp/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: continuous-time LiDAR odometry
+- name: hdl_graph_slam
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/koide3/hdl_graph_slam
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/koide3/hdl_graph_slam/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: graph SLAM for 3D LiDAR
+- name: LeGO-LOAM
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/RobustFieldAutonomyLab/LeGO-LOAM
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/RobustFieldAutonomyLab/LeGO-LOAM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: lightweight LiDAR odometry and mapping
+- name: TEASER++
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/MIT-SPARK/TEASER-plusplus
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/MIT-SPARK/TEASER-plusplus/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: robust registration; MIT text read; GitHub detector returned null
+- name: FGR
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/isl-org/FastGlobalRegistration
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/isl-org/FastGlobalRegistration/blob/master/LICENSE
+    archived: true
+  weights: null
+  note: fast global registration; reference code repository; MIT text read; repository is archived
+- name: ICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: GICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Colored ICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: NDT
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Super4PCS
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/nmellado/Super4PCS
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/nmellado/Super4PCS/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: 4-point congruent sets registration; Apache-2.0 header read in the source; last push 2021
+- name: SHOT
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: local shape descriptor; no repository named
+- name: FPFH
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: local feature descriptor; no repository named
+- name: CloudCompare
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CloudCompare/CloudCompare
+    exists: true
+    licence: GPL-2.0-or-later
+    use_terms: copyleft
+    licence_source: https://github.com/CloudCompare/CloudCompare/blob/master/license.txt
+    archived: false
+  weights: null
+  note: point-cloud and mesh application; GPL text as stated in the source headers (version 2 or later)
+- name: Stable Fast 3D
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Stability-AI/stable-fast-3d
+    exists: true
+    licence: Stability AI Community License Agreement (research and non-commercial use; limited commercial use under a revenue threshold)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/Stability-AI/stable-fast-3d/blob/main/LICENSE.md
+    archived: false
+  weights:
+    id: stabilityai/stable-fast-3d
+    exists: true
+    licence: other
+    use_terms: unknown
+    licence_source: https://huggingface.co/stabilityai/stable-fast-3d
+    gated: auto
+  note: image-to-3D model; agreement read in the repository; the weights are a separate gated Hugging Face page (licence tag 'other', terms not read)
+- name: TRELLIS
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/TRELLIS
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/TRELLIS/blob/main/LICENSE
+    archived: false
+  weights:
+    id: microsoft/TRELLIS-image-large
+    exists: true
+    licence: mit
+    use_terms: permissive
+    licence_source: https://huggingface.co/microsoft/TRELLIS-image-large
+    gated: false
+  note: image-to-3D model

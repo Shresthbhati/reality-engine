@@ -1389,3 +1389,440 @@ listed_entries:
     licence_source: https://huggingface.co/microsoft/TRELLIS-image-large
     gated: false
   note: image-to-3D model
+- name: Hunyuan3D-2
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Tencent-Hunyuan/Hunyuan3D-2
+    exists: true
+    licence: Tencent Hunyuan 3D 2.0 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; additional commercial terms'
+    licence_source: https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE
+    archived: false
+  weights:
+    id: tencent/Hunyuan3D-2
+    exists: true
+    licence: other
+    use_terms: unknown
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2
+    gated: false
+  note: image-to-3D model; licence text read in the repository; the weights page links a LICENSE.txt that returned 404, so weight terms are not read
+- name: Hunyuan3D-2.1
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1
+    exists: true
+    licence: Tencent Hunyuan 3D 2.1 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea'
+    licence_source: https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE
+    archived: false
+  weights:
+    id: tencent/Hunyuan3D-2.1
+    exists: true
+    licence: other
+    use_terms: unknown
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2.1
+    gated: false
+  note: image-to-3D model; licence text read in the repository; the weights page links a LICENSE.txt that is not on the model repository, so weight terms are not read
+- name: SAM 3D Objects
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/facebookresearch/sam-3d-objects
+    exists: true
+    licence: SAM License (Meta)
+    use_terms: permissive grant with use restrictions (trade-control and acceptable-use clauses)
+    licence_source: https://github.com/facebookresearch/sam-3d-objects/blob/main/LICENSE
+    archived: false
+  weights:
+    id: facebook/sam-3d-objects
+    exists: true
+    licence: other
+    use_terms: unknown
+    licence_source: https://huggingface.co/facebook/sam-3d-objects
+    gated: manual
+  note: image-to-3D model; licence text read in the repository; weights page is gated and its terms were not read
+- name: PartPacker
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVlabs/PartPacker
+    exists: true
+    licence: 'NVIDIA Source Code License (section 3.3: non-commercial research use only)'
+    use_terms: non-commercial
+    licence_source: https://github.com/NVlabs/PartPacker/blob/main/license.md
+    archived: false
+  weights: null
+  note: part-aware image-to-3D model; weights not located on a verified official page; licence text read; GitHub detector returned NOASSERTION
+- name: Grounded-SAM
+  group: 10
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IDEA-Research/Grounded-Segment-Anything
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/IDEA-Research/Grounded-Segment-Anything/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: combination of Grounding DINO and SAM; each part has its own licence
+- name: MaskDINO
+  group: 10
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IDEA-Research/MaskDINO
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/IDEA-Research/MaskDINO/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: segmentation model code
+- name: Point Transformer V2
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/PointTransformerV2
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/Pointcept/PointTransformerV2
+    archived: false
+  weights: null
+  note: point-cloud network; no LICENSE file and no licence statement in the README
+- name: Point Transformer V3
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/PointTransformerV3
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/Pointcept/PointTransformerV3/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud network; CC BY-NC 4.0 text read
+- name: Pointcept
+  group: 11
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Pointcept
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Pointcept/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud perception codebase
+- name: Concerto
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Concerto
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Concerto/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud representation model
+- name: Sonata
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: 'not found: github.com/Pointcept/Sonata'
+    exists: false
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+    archived: null
+  weights: null
+  note: point-cloud representation model; no repository found under this name on GitHub; not read
+- name: Utonia
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Utonia
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Utonia/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud representation model
+- name: Minkowski Engine
+  group: 11
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA/MinkowskiEngine
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA/MinkowskiEngine/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: sparse convolution library; MIT text read; GitHub detector returned NOASSERTION
+- name: SPVCNN
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mit-han-lab/spvnas
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/mit-han-lab/spvnas/blob/master/LICENSE
+    archived: true
+  weights: null
+  note: sparse point-voxel network
+- name: SoftGroup
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/thangvubk/SoftGroup
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/thangvubk/SoftGroup/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: instance segmentation for 3D point clouds
+- name: OpenScene
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/pengsongyou/openscene
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/pengsongyou/openscene/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary 3D scene understanding
+- name: OpenMask3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenMask3D/openmask3d
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/OpenMask3D/openmask3d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary 3D instance segmentation; repository found by name (OpenMask3D/openmask3d); its description is empty
+- name: SegmentAnything3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/SegmentAnything3D
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/SegmentAnything3D/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: segment anything for 3D
+- name: OneFormer3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/filaPro/oneformer3d
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/filaPro/oneformer3d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: 3D panoptic segmentation; CC BY-NC 4.0 text read
+- name: SSTNet
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Gorilla-Lab-SCUT/SSTNet
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Gorilla-Lab-SCUT/SSTNet/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: semantic and instance segmentation for point clouds
+- name: 3D-MPA
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/francisengelmann/3D-MPA
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/francisengelmann/3D-MPA
+    archived: false
+  weights: null
+  note: multi-proposal aggregation for 3D instance segmentation; no LICENSE file and no licence statement in the README
+- name: 3D Gaussian Splatting
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/graphdeco-inria/gaussian-splatting
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/graphdeco-inria/gaussian-splatting/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: radiance field method; reference code repository
+- name: Nerfstudio
+  group: 12
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/nerfstudio-project/nerfstudio
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/nerfstudio-project/nerfstudio/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: NeRF toolkit
+- name: Mip-NeRF 360
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google-research/multinerf
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google-research/multinerf/blob/main/LICENSE
+    archived: true
+  weights: null
+  note: method; code repository multinerf
+- name: Zip-NeRF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jonbarron/camp_zipnerf
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/jonbarron/camp_zipnerf/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: SuGaR
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Anttwo/SuGaR
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/Anttwo/SuGaR/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: surface-aligned Gaussian splatting; reference code repository
+- name: 2D Gaussian Splatting
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/hbb1/2d-gaussian-splatting
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/hbb1/2d-gaussian-splatting/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Scaffold-GS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/city-super/Scaffold-GS
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/city-super/Scaffold-GS/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Octree-GS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/city-super/Octree-GS
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/city-super/Octree-GS/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Hierarchical 3DGS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: method; no official repository named here; no repository named; not read

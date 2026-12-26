@@ -1996,6 +1996,8 @@ def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
         return
     positions = [tuple(float(c) for c in p.position) for p in sparse]
     data_uri, data_hash = options.artifact_store.put(PointCloudData.from_positions(positions).to_bytes())
+    if any(g.data_hash == data_hash for g in world.geometries.values()):
+        return   # a fully planar capture: a plane already stores exactly these points
     low, high = (tuple(pick(axis) for axis in zip(*positions)) for pick in (min, max))
     metric = scale_state == "metric"
     world.geometries["geom-sparse-pointcloud"] = _Geometry(

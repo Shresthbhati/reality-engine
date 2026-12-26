@@ -19,6 +19,7 @@ stay transparent. The atlas is stored in the same content-addressed artifact sto
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
@@ -28,6 +29,7 @@ from world_ir import EntityType
 from world_ir.measure import scale_state_of, unit_for
 
 from perception.materials.material_hypotheses import attach_material_hypotheses
+from perception.materials.segment_material import ENV_SEGMENTER, attach_surface_materials
 from perception.materials.surface_appearance import (
     LIGHTING_NOTE, AppearanceReport, PlanarSurface, SurfaceView, _cam_arrays, _finish_surface, _fit_gains,
     _observe_surface, _plane_frame, _texel_grid, attach_appearance, srgb_to_linear,
@@ -280,6 +282,11 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
         if appearance.atlas_uri:
             summary["textured"] += 1
     propagate_room_finishes(world)
+    if os.environ.get(ENV_SEGMENTER):                # opt-in: loads a model
+        try:
+            summary["material_segmentation"] = attach_surface_materials(surfaces, by_id, views)
+        except Exception as exc:  # noqa: BLE001 -- the measured colour stands; the failure is recorded
+            summary["material_segmentation"] = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
     summary["available"] = True
     summary["views_used"] = len(views)
     summary["notes"] = list(report.notes)

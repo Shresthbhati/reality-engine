@@ -93,6 +93,9 @@ Log:
 3. Never show a status, number or geometry the backend did not produce. Inspect it in a browser.
 
 Log:
+- Done (3ca76b3a, branch night/L5-studio): `/engines` page (local model status with smoke date and licence, recorded depth ensemble, technology registry) and `GET /api/engines/ensemble`; linked from Settings and the command palette.
+- Verified: tests/test_engines_ensemble_route.py; lint and type check; page inspected in the browser at desktop width.
+- Not verified: the loading, error and unreadable-report states, keyboard and screen reader use, the look at phone width (the licence column needs sideways scrolling), no security scan (HAWK_API_KEY is not set).
 
 **L6 — Licences and registry** (CPU, web reading). Owns `engine/multiengine/candidates.py`, `master_registry.py`, `catalogue.py`, `.agent/LICENSES.yaml`, their tests.
 1. For `listed` entries, read the official repository: code licence, weight licence, whether it exists. Record with source; unknown stays unknown.

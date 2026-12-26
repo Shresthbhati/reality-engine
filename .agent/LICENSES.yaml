@@ -417,3 +417,297 @@ models:
 
 # Rule: before ANY new source/model is vendored or bundled, add its row
 # here with the verified license text path. An empty row is a bug.
+
+listed_entries:
+- name: FFmpeg
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/FFmpeg/FFmpeg
+    exists: true
+    licence: LGPL-2.1-or-later (core); optional parts GPL-2.0-or-later only with --enable-gpl
+    use_terms: copyleft
+    licence_source: https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: 'git mirror of the FFmpeg project; read LICENSE.md: LGPL 2.1+ applies to the default build; the GPL parts are off by default'
+- name: GStreamer
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/GStreamer/gstreamer
+    exists: true
+    licence: LGPL-2.1-only
+    use_terms: copyleft
+    licence_source: https://github.com/GStreamer/gstreamer/blob/main/COPYING
+    archived: false
+  weights: null
+  note: multimedia framework; LGPL 2.1 text read
+- name: OpenNI
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenNI/OpenNI
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/OpenNI/OpenNI/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: depth-sensor SDK (original OpenNI)
+- name: Intel RealSense SDK
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/realsenseai/librealsense
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/realsenseai/librealsense/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: RealSense SDK 2.0 (librealsense)
+- name: Azure Kinect SDK
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/Azure-Kinect-Sensor-SDK
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/Azure-Kinect-Sensor-SDK/blob/develop/LICENSE
+    archived: true
+  weights: null
+  note: Azure Kinect sensor SDK; repository is archived (read-only since the sensor was discontinued)
+- name: ROS 2
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ros2/ros2
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/ros2/ros2
+    archived: false
+  weights: null
+  note: ROS 2 meta-repository; packages carry their own licences; the meta-repository has no licence file; each ROS package carries its own licence
+- name: NVIDIA VPI
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: 'not found: github.com/NVIDIA/VPI'
+    exists: false
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+    archived: null
+  weights: null
+  note: Vision Programming Interface; SDK terms not yet read; no repository found at NVIDIA/VPI; SDK terms not read
+- name: Open3D RGB-D
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/isl-org/Open3D
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/isl-org/Open3D/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: RGB-D integration inside Open3D; MIT text read; this is the Open3D project licence
+- name: PCL
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PointCloudLibrary/pcl
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/PointCloudLibrary/pcl/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: Point Cloud Library; BSD licence text read
+- name: PDAL
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PDAL/PDAL
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/PDAL/PDAL/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: point-cloud data abstraction library; overall BSD licence text read
+- name: RGB camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Stereo camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: RGB-D camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: LiDAR
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Mobile phone camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Drone camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: 360 camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Video stream
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: input stream, not software
+- name: Satellite and aerial imagery
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: imagery source, not software
+- name: GNSS
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: IMU
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Depth sensor
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Thermal camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Structured-light scanner
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Time-of-flight sensor
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Blur detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Exposure assessment
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Dynamic range
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Motion blur
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies

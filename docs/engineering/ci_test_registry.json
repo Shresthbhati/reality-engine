@@ -11413,11 +11413,11 @@
   },
   {
    "area": "perception",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_require_verified.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],

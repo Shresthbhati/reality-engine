@@ -239,8 +239,8 @@ def windows_long_paths_enabled() -> bool | None:
     try:
         import winreg  # type: ignore[import-not-found,unused-ignore]
 
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as k:
-            return bool(winreg.QueryValueEx(k, "LongPathsEnabled")[0])
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as k:  # type: ignore[attr-defined,unused-ignore]
+            return bool(winreg.QueryValueEx(k, "LongPathsEnabled")[0])  # type: ignore[attr-defined,unused-ignore]
     except OSError:
         return None
 

@@ -45,6 +45,12 @@ read it server-side and never ship it to the browser). `NEXT_PUBLIC_API_TOKEN` i
 to the browser, so use it only for a local, trusted setup. With no token set, only loopback clients are served.
 Single shared token, no users or roles; see `docs/KNOWN_LIMITATIONS.md`.
 
+## Models
+
+On first start the app measures this PC and offers to download only the models it can run (nothing is fetched without a click).
+Loaders refuse the rest, including non-commercial and undeclared-licence weights. `REALITY_DEV_MODE=1` allows everything.
+From a terminal: `python -m perception.model_acquisition download --all` (or model names; resumes where it stopped).
+
 ## Tests
 
 ```bash

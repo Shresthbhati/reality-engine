@@ -1,0 +1,15 @@
+diff --git a/reconstruction/diagnostics.py b/reconstruction/diagnostics.py
+index aa93d193..4bf32e61 100644
+--- a/reconstruction/diagnostics.py
++++ b/reconstruction/diagnostics.py
+@@ -14,6 +14,10 @@ median of 663 for the rest; this module is what makes that kind of weak camera v
+ Complements, does not replace: ``reconstruction/evaluation.py`` (pose and point accuracy against a reference model),
+ ``reconstruction/validation.py`` (two reconstructions compared) and ``reconstruction/robustness.py`` (evidence
+ admission and run classification). None of those measure how well each placed camera is supported.
++
++Why photographs did NOT register (COLMAP database + mapper log: keypoints, verified inliers per pair, overlap graph,
++per-image rejection reason, root cause, capture guidance) is ``reconstruction/registration_diagnosis.py``; it emits
++``Diagnostic`` records from this module (``UNREGISTERED_IMAGE`` carries the derived reason) so one consumer reads both.
+ """
+ 
+ from __future__ import annotations

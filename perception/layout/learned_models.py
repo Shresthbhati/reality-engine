@@ -19,6 +19,9 @@ import numpy as np
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf"
 SEG_MODEL = "openmmlab/upernet-convnext-tiny"
 
+#: longest side the surface labels are computed at
+SEG_LABEL_SIDE = 1024
+
 #: ADE20K class names -> solver surface keys
 SURFACE_CLASSES: Dict[str, tuple] = {
     "floor": ("floor", "rug"),
@@ -63,6 +66,9 @@ class LayoutModels:
         try:
             from transformers import AutoImageProcessor, AutoModelForDepthEstimation, UperNetForSemanticSegmentation
 
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(DEPTH_MODEL)
+            require_allowed(SEG_MODEL)
             dev = self._dev()
             self._depth_proc = AutoImageProcessor.from_pretrained(DEPTH_MODEL, local_files_only=True)
             depth_model: Any = AutoModelForDepthEstimation.from_pretrained(DEPTH_MODEL, local_files_only=True)
@@ -112,7 +118,11 @@ class LayoutModels:
             depth = self._depth_proc.post_process_depth_estimation(d_out, target_sizes=[(h, w)])[0]["predicted_depth"]
             s_in = self._seg_proc(images=image, return_tensors="pt").to(dev)
             s_out = self._seg(**s_in)
-            label_map = self._seg_proc.post_process_semantic_segmentation(s_out, target_sizes=[(h, w)])[0]
+            # post-processing upsamples all 150 class channels: at photo size that is gigabytes, so label small then enlarge
+            k = min(1.0, SEG_LABEL_SIDE / max(w, h))
+            small = (max(1, round(h * k)), max(1, round(w * k)))
+            label_map = self._seg_proc.post_process_semantic_segmentation(s_out, target_sizes=[small])[0]
+            label_map = torch.nn.functional.interpolate(label_map[None, None].float(), size=(h, w), mode="nearest")[0, 0]
         label_map = label_map.cpu().numpy().astype(np.int32)
         id2label = {int(k): str(v).strip() for k, v in self._seg.config.id2label.items()}
         masks = {}

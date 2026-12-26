@@ -190,6 +190,16 @@ async def _startup() -> None:
     except Exception:
         import logging
         logging.getLogger("reality.api.startup").exception("startup adoption recovery failed")
+    # first start on this PC: measure it, so only the models it can handle are offered and run (nothing is downloaded here)
+    if os.environ.get("REALITY_ENV") != "test":
+        try:
+            from engine.hardware import model_gate
+
+            if model_gate.load_benchmark() is None:
+                await asyncio.to_thread(model_gate.run_benchmark)
+        except Exception:
+            import logging
+            logging.getLogger("reality.api.startup").exception("hardware benchmark failed")
     enable_worker = (
         not os.environ.get("REALITY_DISABLE_IN_PROCESS_WORKER")
         and os.environ.get("ENABLE_WORKER", "true").lower() in ("true", "1", "yes")

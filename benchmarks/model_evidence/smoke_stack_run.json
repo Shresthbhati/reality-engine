@@ -1,0 +1,132 @@
+{
+ "image": "datasets/real_room_capture/IMG_0000.jpg",
+ "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+ "stack": {
+  "depth": {
+   "model": "depth_anything_v2",
+   "passed_over": {}
+  },
+  "single_image_depth": {
+   "model": "midas_dpt_hybrid",
+   "passed_over": {}
+  },
+  "detection": {
+   "model": "grounding_dino_tiny",
+   "passed_over": {}
+  },
+  "masks": {
+   "model": "sam2_1_hiera_small_hf",
+   "passed_over": {}
+  },
+  "appearance": {
+   "model": "dinov2_small_hf",
+   "passed_over": {}
+  },
+  "second_opinion": {
+   "model": "florence2_base_hf",
+   "passed_over": {}
+  },
+  "layout_depth": {
+   "model": "depth_anything_v2_metric_indoor",
+   "passed_over": {}
+  },
+  "layout_surfaces": {
+   "model": "upernet_convnext_tiny",
+   "passed_over": {}
+  }
+ },
+ "runs": {
+  "depth_anything_v2": {
+   "ok": true,
+   "model_id": "depth-anything/Depth-Anything-V2-Small-hf",
+   "shape": [
+    3024,
+    4032
+   ],
+   "seconds": 6.1,
+   "peak_vram_mb": 246
+  },
+  "midas_dpt_hybrid": {
+   "ok": true,
+   "model_id": "DPT_Hybrid",
+   "shape": [
+    3024,
+    4032
+   ],
+   "seconds": 3.2,
+   "peak_vram_mb": 651
+  },
+  "midas_small": {
+   "ok": true,
+   "model_id": "MiDaS_small",
+   "shape": [
+    3024,
+    4032
+   ],
+   "seconds": 2.7,
+   "peak_vram_mb": 155
+  },
+  "maskrcnn_resnet50_fpn": {
+   "ok": true,
+   "model_id": "maskrcnn_resnet50_fpn",
+   "detections": 0,
+   "seconds": 2.8,
+   "peak_vram_mb": 25
+  },
+  "grounding_dino_tiny": {
+   "ok": true,
+   "model_id": "IDEA-Research/grounding-dino-tiny",
+   "detections": 17,
+   "seconds": 10.4,
+   "peak_vram_mb": 2980
+  },
+  "sam2_1_hiera_small_hf": {
+   "ok": true,
+   "model_id": "facebook/sam2.1-hiera-small",
+   "mask_shape": [
+    1,
+    1,
+    1,
+    256,
+    256
+   ],
+   "seconds": 0.8,
+   "peak_vram_mb": 479
+  },
+  "dinov2_small_hf": {
+   "ok": true,
+   "model_id": "facebook/dinov2-small",
+   "dim": 384,
+   "seconds": 0.4,
+   "peak_vram_mb": 180
+  },
+  "florence2_base_hf": {
+   "ok": true,
+   "model_id": "florence-community/Florence-2-base",
+   "detections": 1,
+   "seconds": 4.0,
+   "peak_vram_mb": 712
+  },
+  "layout_metric_and_surfaces": {
+   "ok": true,
+   "model_id": "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf + openmmlab/upernet-convnext-tiny",
+   "median_depth_m": 4.42,
+   "surfaces": {
+    "floor": 0,
+    "ceiling": 0,
+    "wall": 10940375,
+    "window": 75303,
+    "door": 0
+   },
+   "seconds": 6.5,
+   "peak_vram_mb": 7878
+  },
+  "owlvit_base_patch32": {
+   "ok": true,
+   "model_id": "google/owlvit-base-patch32",
+   "detections": 0,
+   "seconds": 2.5,
+   "peak_vram_mb": 711
+  }
+ }
+}

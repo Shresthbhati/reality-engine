@@ -1,0 +1,6 @@
+{
+ "model": "upernet_convnext_tiny",
+ "identity": "huggingface:openmmlab/upernet-convnext-tiny",
+ "artifact": "benchmarks/model_evidence/smoke_stack_run.json",
+ "cites": "openmmlab/upernet-convnext-tiny"
+}

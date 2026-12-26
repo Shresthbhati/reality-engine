@@ -3,7 +3,8 @@ setlocal EnableExtensions
 title Reality Engine Launcher
 cd /d "%~dp0"
 
-:: Usage:  launch_ui.bat [stop] [--no-browser]
+:: Usage:  launch_ui.bat [dev] [stop] [--no-browser]
+::   dev  developer mode: this PC is assumed able to run every model (applies to a newly started API)
 ::   Env overrides: API_PORT (default 8100), UI_PORT (default 3100)
 if not defined API_PORT set "API_PORT=8100"
 if not defined UI_PORT set "UI_PORT=3100"
@@ -13,6 +14,7 @@ set "OPEN=1"
 for %%a in (%*) do (
     if /i "%%a"=="stop" goto :stop
     if /i "%%a"=="--no-browser" set "OPEN=0"
+    if /i "%%a"=="dev" set "REALITY_DEV_MODE=1"
 )
 
 echo ================================================================

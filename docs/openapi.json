@@ -10101,6 +10101,96 @@
         }
       }
     },
+    "/api/engines/models": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Get Models",
+        "description": "Which models this machine is allowed to run, which are downloaded, and what a confirmed download would fetch.",
+        "operationId": "get_models_api_engines_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Models Api Engines Models Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/engines/models/benchmark": {
+      "post": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Benchmark Models",
+        "operationId": "benchmark_models_api_engines_models_benchmark_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Benchmark Models Api Engines Models Benchmark Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/engines/models/download": {
+      "post": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Download Models",
+        "operationId": "download_models_api_engines_models_download_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Download Models Api Engines Models Download Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/engines/catalogue/{slot_id}": {
       "get": {
         "tags": [
@@ -19745,6 +19835,20 @@
         "additionalProperties": false,
         "type": "object",
         "title": "DistrictPatch"
+      },
+      "DownloadRequest": {
+        "properties": {
+          "confirm_mb": {
+            "type": "integer",
+            "title": "Confirm Mb",
+            "description": "the pending_mb total the user was shown and confirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirm_mb"
+        ],
+        "title": "DownloadRequest"
       },
       "EdgeIn": {
         "properties": {

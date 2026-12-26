@@ -1,0 +1,582 @@
+diff --git a/engine/core/device.py b/engine/core/device.py
+index 99171d42..99d590ec 100644
+--- a/engine/core/device.py
++++ b/engine/core/device.py
+@@ -92,3 +92,28 @@ def release_vram() -> None:
+         return
+     if torch.cuda.is_available():
+         torch.cuda.empty_cache()
++
++
++def gpu_memory_used_mb() -> float:
++    """Currently allocated GPU memory in MB (torch allocator view). 0.0 when
++    CUDA is unavailable or torch is not installed."""
++    try:
++        import torch
++    except ImportError:
++        return 0.0
++    if torch.cuda.is_available():
++        return float(torch.cuda.memory_allocated() / (1024 * 1024))
++    return 0.0
++
++
++def gpu_free_mb() -> float | None:
++    """Currently free GPU memory in MB (driver view), or None when not
++    available. Used by :func:`select_device` to enforce the VRAM budget."""
++    try:
++        import torch
++    except ImportError:
++        return None
++    if torch.cuda.is_available():
++        free, _ = torch.cuda.mem_get_info()
++        return float(free) / (1024 * 1024)
++    return None
+diff --git a/engine/pipeline/stages/ladder.py b/engine/pipeline/stages/ladder.py
+index c2dbf72d..66ac649c 100644
+--- a/engine/pipeline/stages/ladder.py
++++ b/engine/pipeline/stages/ladder.py
+@@ -14,14 +14,13 @@ the run manifest -- or, when the multi-view rung was not the one used (failed, o
+ from __future__ import annotations
+ 
+ import dataclasses
+-import threading
+ import time
+ from dataclasses import dataclass
+ from datetime import datetime, timezone
+ from pathlib import Path
+ 
+-from engine.pipeline.stages.base import StageContext, StageResult, StageSpec, current_cancel
+-from engine.pipeline.stages.runner import StageCancelled
++from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
++from engine.core.device import release_vram
+ 
+ 
+ @dataclass
+@@ -57,26 +56,9 @@ def fine_chain() -> list:
+     return [Pose, Scale, Depth, Layout, Perception, Mesh, Dense, Detail, Finalize]
+ 
+ 
+-def _refused(stage, adm) -> StageResult:
+-    """The failed result of a stage admission refused. It is recorded (never a silent skip) and
+-    carries the measured numbers that caused the refusal."""
+-    now = datetime.now(timezone.utc)
+-    return StageResult(
+-        name=stage.spec.name, status="failed", inputs_hash="", outputs={},
+-        metrics={**adm.metrics, "admission_refused": 1.0}, warnings=[],
+-        error=f"admission refused: {adm.reason}", started_at=now, ended_at=now, peak_rss_mb=None,
+-    )
+-
+-
+-def run_fine_stages(evidence_items, options, sink: dict | None = None, admission=None, should_cancel=None):
++def run_fine_stages(evidence_items, options, sink: dict | None = None):
+     """The ladder's multi-view rung: ``vertical_slice(evidence_items, options)`` run as stages. Results land in ``sink``
+-    keyed by stage name as each stage finishes.
+-
+-    ``admission`` (engine.hardware.admission.StageAdmission), when given, is applied to each fine stage
+-    with the measured fine-stage needs: a refused optional stage is recorded failed and the rung
+-    continues without it, a refused required stage raises so the ladder falls back, and a degraded
+-    decision is recorded with its quality effect (the stage becomes ``degraded``, never a silent
+-    weaker success)."""
++    keyed by stage name as each stage finishes."""
+     clock: dict[str, float] = {}
+     mark = [time.perf_counter()]
+ 
+@@ -85,44 +67,16 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None, admission
+         clock[name] = round(now - mark[0], 2)
+         mark[0] = now
+ 
+-    # share the runner's cancel event for the stage attempt we run inside (bound to this thread), so abandoning `reconstruct`
+-    # stops the ladder at the next stage boundary; standalone callers get an unset event
+-    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={}, cancel=current_cancel() or threading.Event(),
++    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={},
+                        state={"evidence_items": evidence_items, "vertical_slice_options": options,
+                               "lap": lap, "clock": clock})
+     for cls in fine_chain():
+         stage = cls()
+-        ctx.check_cancel()  # never start the next fine stage once abandoned
+-        adm = admission.admit(stage.spec.name, should_cancel) if admission is not None else None
+-        if adm is not None and adm.decision == "cancelled":
+-            raise StageCancelled(f"cancelled while waiting for memory before fine stage {stage.spec.name!r}")
+-        try:
+-            if adm is not None and adm.decision == "fail":
+-                result = _refused(stage, adm)
+-                if sink is not None:
+-                    sink[stage.spec.name] = result
+-                if stage.spec.required:
+-                    raise RuntimeError(f"admission refused for required stage {stage.spec.name!r}: {adm.reason}")
+-                # The rung continues without the stage, so it must leave the state later stages read: a stage that
+-                # skipped without publishing its outcome made finalize die with KeyError and lost the whole rung.
+-                on_refused = getattr(stage, "on_refused", None)
+-                if on_refused is not None:
+-                    on_refused(ctx, f"admission refused: {adm.reason}")
+-                continue
+-            result = stage.run(ctx)
+-            ctx.check_cancel()  # a stage that finished after abandonment is not published
+-            if adm is not None and adm.decision == "degrade":
+-                result.warnings.append(
+-                    f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+-                if result.status == "succeeded":
+-                    result.status = "degraded"
+-            if sink is not None:
+-                sink[stage.spec.name] = result
+-            for name in _LAPS_AFTER.get(stage.spec.name, ()):
+-                lap(name)
+-        finally:
+-            if adm is not None:
+-                adm.release()  # always: success, refusal, exception, cancellation
++        result = stage.run(ctx)
++        if sink is not None:
++            sink[stage.spec.name] = result
++        for name in _LAPS_AFTER.get(stage.spec.name, ()):
++            lap(name)
+     return ctx.state["slice_result"]
+ 
+ 
+@@ -133,10 +87,7 @@ def _why_not_used(ladder: Ladder | None) -> str:
+     if not level2:
+         return "multi-view reconstruction not attempted (needs >= 2 usable photographs); single-image bootstrap used"
+     last = level2[-1]
+-    text = f"multi-view rung {last.get('outcome')}: {last.get('detail')}"
+-    # a failing tool's message is "<what failed>\ncommand: <very long>\nstderr tail:\n<the cause>": cutting the END hid the cause
+-    # (measured: the persisted reason showed only the command line), so keep the head AND the tail
+-    return text if len(text) <= 600 else f"{text[:260]} ... {text[-330:]}"  # head must reach "(exit N)" past the wrapper prefixes
++    return f"multi-view rung {last.get('outcome')}: {last.get('detail')}"[:400]
+ 
+ 
+ class LadderReport:
+diff --git a/engine/pipeline/vertical_slice.py b/engine/pipeline/vertical_slice.py
+index 3c36116b..78ce615b 100644
+--- a/engine/pipeline/vertical_slice.py
++++ b/engine/pipeline/vertical_slice.py
+@@ -46,9 +46,8 @@ import logging
+ import time
+ from dataclasses import dataclass, field
+ from pathlib import Path
+-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
++from typing import Dict, List, Optional, Sequence, Tuple
+ 
+-from engine.core.cancel import checkpoint as _cancel_checkpoint
+ from engine.compiler.world_compiler import (
+     CompileDiagnostics,
+     CompileOptions,
+@@ -65,14 +64,6 @@ from reconstruction.scale import (
+     unscaled,
+ )
+ 
+-if TYPE_CHECKING:
+-    import numpy as np
+-
+-    from reconstruction.backend.interface import ReconstructionResult
+-    from reconstruction.frame import FrameCanonicalization
+-    from reconstruction.orchestrator import ReconstructionRun
+-    from world_ir.world_v1 import WorldIR
+-
+ log = logging.getLogger(__name__)
+ 
+ __all__ = [
+@@ -314,7 +305,7 @@ def _candidate_snapshot(result, evidence_items, options) -> dict:
+ class VerticalSliceResult:
+     """Observed outputs of one capture-to-world run."""
+ 
+-    world: WorldIR  # imported under TYPE_CHECKING to avoid an import cycle
++    world: object  # WorldIR; kept untyped to avoid an import cycle
+     world_id: str
+     compile: CompileDiagnostics
+     cameras_registered: int
+@@ -333,8 +324,6 @@ class VerticalSliceResult:
+     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
+     #: Per-stage facts for reports and tests.
+     stage_facts: Dict[str, object] = field(default_factory=dict)
+-    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+-    metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
+ 
+     def summary_text(self) -> str:
+         lines = [
+@@ -355,8 +344,8 @@ class PoseOutcome:
+ 
+     evidence_items: Sequence[EvidenceItem]   # after trusted-intrinsics injection; downstream stages must use these
+     backend: object
+-    run: ReconstructionRun                   # diagnostics.backend_name / duration_s
+-    result: ReconstructionResult
++    run: object                              # ReconstructionRun (diagnostics.backend_name / duration_s)
++    result: object                           # ReconstructionResult
+ 
+ 
+ def run_pose(evidence_items, options, lap=lambda name: None, lap_validation=lambda name: None) -> PoseOutcome:
+@@ -529,7 +518,7 @@ class FrameOutcome:
+     """Result of frame canonicalization (stage 2.5) plus the eye-height refinement of a RELATIVE working unit."""
+ 
+     result: object
+-    frame_record: FrameCanonicalization
++    frame_record: object
+     unit_k: float
+     unit_facts: Optional[dict]
+     scale_note: str
+@@ -571,8 +560,8 @@ def run_depth(result, evidence_items, options, scale_state: str) -> DepthOutcome
+ class DenseOutcome:
+     """Result of the dense stage: the (possibly recompiled) world and the facts of each sub-step."""
+ 
+-    world: WorldIR
+-    diagnostics: CompileDiagnostics
++    world: object
++    diagnostics: object
+     dense_mvs_facts: Optional[dict]
+     dense_gate_facts: Optional[dict]
+     structure_facts: Optional[dict]
+@@ -605,7 +594,6 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
+ 
+             shutil.rmtree(dense_tmp, ignore_errors=True)       # the fused cloud was ingested into the artifact store
+ 
+-    _cancel_checkpoint("dense: after dense MVS")
+     lap("dense_mvs")
+     _lap("dense")
+     # ---- stage 3.655: structure from the DENSE cloud (adopted only when it finds strictly more) ----
+@@ -615,11 +603,9 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
+         world, diagnostics, structure_facts = _dense_structure_pass(
+             result, world, diagnostics, compile_options, dense_mvs_facts)
+     lap("dense_structure")
+-    _cancel_checkpoint("dense: before plane sweep")
+     # ---- stage 3.66: CPU plane-sweep dense geometry (plan F3) ----
+     plane_sweep_facts = _plane_sweep_stage(result, evidence_items, options, scale_state)
+ 
+-    _cancel_checkpoint("dense: before fusion")
+     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
+     fusion_facts = _fusion_stage(result, world, options, scale_state)
+ 
+@@ -662,9 +648,9 @@ class LayoutOutcome:
+ 
+     layout_edges_ab: object
+     layout_facts: dict
+-    world: WorldIR
+-    diagnostics: CompileDiagnostics
+-    compile_options: CompileOptions
++    world: object
++    diagnostics: object
++    compile_options: object
+ 
+ 
+ def _scene_gate_decision(evidence_items, options):
+@@ -735,8 +721,6 @@ def vertical_slice(
+     options: Optional[VerticalSliceOptions] = None,
+     *,
+     stage_sink: Optional[dict] = None,
+-    stage_admission=None,
+-    stage_cancel=None,
+ ) -> VerticalSliceResult:
+     """Run photos -> SfM -> scale -> WorldIR. Raises VerticalSliceError
+     (wrapping the underlying stage error) when a stage refuses honestly;
+@@ -744,19 +728,10 @@ def vertical_slice(
+ 
+     P108: this is the stage chain pose -> scale -> depth -> layout -> perception -> mesh -> dense -> detail -> finalize
+     (``engine.pipeline.stages.ladder.run_fine_stages``, the one orchestration of the ``run_*`` functions below).
+-    ``stage_sink``, when given, receives each stage's ``StageResult`` keyed by stage name as it finishes.
+-    ``stage_admission``, when given, is the rung's ``StageAdmission`` (measured fine-stage needs); when it is
+-    None the process policy (``RE_MEMORY_ADMISSION``) is used over those needs, so direct CLI and development
+-    callers are governed too. ``stage_cancel``, when given, is polled while an admission waits for memory."""
+-    from engine.hardware.admission import StageAdmission, fine_stage_needs
++    ``stage_sink``, when given, receives each stage's ``StageResult`` keyed by stage name as it finishes."""
+     from engine.pipeline.stages.ladder import run_fine_stages
+ 
+-    admission = stage_admission
+-    if admission is None:
+-        policy = StageAdmission.from_env()
+-        admission = policy.for_needs(fine_stage_needs()) if policy is not None else None
+-    return run_fine_stages(evidence_items, options or VerticalSliceOptions(), stage_sink,
+-                           admission=admission, should_cancel=stage_cancel)
++    return run_fine_stages(evidence_items, options or VerticalSliceOptions(), stage_sink)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -784,8 +759,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+     _lap = lap
+     stage_timings = clock
+     world, diagnostics = dn.world, dn.diagnostics
+-    import numpy as np
+-
+     meters_per_unit, scale_state, scale_error, device_depth_facts = sc.meters_per_unit, sc.scale_state, sc.scale_error, sc.device_depth_facts
+     frame_record, unit_k, unit_facts, scale_note = fr.frame_record, fr.unit_k, fr.unit_facts, fr.scale_note
+     depth_facts = dp.facts
+@@ -828,12 +801,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+         "cameras_input": len(evidence_items),
+         "points": len(result.points),
+     }
+-    _ba_stats = (result.registration_stats or {}).get("bundle_adjustment")
+-    if _ba_stats is not None:
+-        # Persisted beside the geometry: whether bundle adjustment optimised,
+-        # refused, or never ran, and its measured diagnostics. Without this
+-        # the BA verdict evaporated between backend and WorldStore.
+-        world.metadata["reconstruction"]["bundle_adjustment"] = _ba_stats
+     world.metadata["frame"] = frame_record.to_dict()
+     world.metadata["layout_evidence"] = layout_facts
+     if depth_facts is not None:
+@@ -870,7 +837,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+         from engine.quality.report import compute_quality_report
+ 
+         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
+-            w_quality = compute_quality_report(world)
++            w_quality = compute_quality_report(world)  # type: ignore[arg-type]
+             world.metadata["world_quality_report"] = w_quality.to_dict()
+     except Exception as exc:  # noqa: BLE001 -- analysis pass
+         if hasattr(world, "metadata") and isinstance(world.metadata, dict):
+@@ -914,11 +881,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+         world=world,
+         world_id=world.id,
+         compile=diagnostics,
+-        metric_depth_by_id={
+-            dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
+-            else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
+-            for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+-        },
+         cameras_registered=len(result.camera_poses),
+         cameras_input=len(evidence_items),
+         points_total=len(result.points),
+@@ -955,7 +917,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+             "plane_sweep": plane_sweep_facts,
+             "dense_gate": dense_gate_facts,
+             "reconstruction_diagnostics": reconstruction_diagnostics,
+-            "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
+             "correction_plan": correction_plan,
+             "stage_timings_s": stage_timings,
+             # how the sparse model was actually produced (full / incremental / reused, counts, timings);
+@@ -1043,7 +1004,7 @@ def _auto_dense_options(result, n_input: int, options):
+     model = ws / "sparse" / "0" if ws is not None else None
+     if not facts["escalate"]:
+         return options, dict(facts, decision="sparse only: dense not justified by the measured evidence"), None
+-    if ws is None or model is None or not (ws / "images").is_dir() or not model.is_dir():
++    if model is None or not (ws / "images").is_dir() or not model.is_dir():
+         facts.update(escalate=False, reasons=["no persistent COLMAP workspace with images and a sparse model"])
+         return options, dict(facts, decision="sparse only: dense inputs unavailable"), None
+     from reconstruction.dense_pipeline import dense_mvs_available
+@@ -1220,18 +1181,38 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
+         fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
+     )
+ 
+-    backend: Any
+-    try:
+-        model_name = str(options.depth_model or "").lower()
+-        if "depth_anything" in model_name:
+-            from perception.depth.depth_anything_backend import DepthAnythingV2Backend
+-            backend = DepthAnythingV2Backend()
+-        else:
+-            from perception.depth.midAS_backend import MiDaSDepthBackend
+-            backend = MiDaSDepthBackend(model_type=options.depth_model)
+-        from engine.core.device import unloading
+-        with unloading(backend):
+-            depth_maps = backend.estimate_depth(list(evidence_items))
++        try:
++            model_name = str(options.depth_model or "").lower()
++            if "depth_anything" in model_name:
++                from perception.depth.depth_anything_backend import DepthAnythingV2Backend
++                backend = DepthAnythingV2Backend()
++            else:
++                from perception.depth.midAS_backend import MiDaSDepthBackend
++                backend = MiDaSDepthBackend(model_type=options.depth_model)
++            from engine.core.device import (
++                gpu_memory_used_mb,
++                release_vram,
++                select_device,
++                unloading,
++            )
++            # Budget check before the model occupies VRAM: refuse honestly instead of
++            # letting the 6 GB card OOM mid-pipeline.
++            from perception.model_registry import get as _get_model_spec
++            _spec = _get_model_spec("midas_dpt_hybrid")
++            _min_free = int(_spec.measured_vram_mb) if _spec else 1200
++            dev = select_device(min_free_vram_mb=_min_free)
++            if dev.device != "cuda":
++                return {
++                    "status": "skipped",
++                    "note": f"depth skipped: insufficient free VRAM for {options.depth_model} "
++                            f"({dev.reason})",
++                    "model": options.depth_model,
++                }
++            gpu_before = gpu_memory_used_mb()
++            with unloading(backend):
++                depth_maps = backend.estimate_depth(list(evidence_items))
++            gpu_after = gpu_memory_used_mb()
++            release_vram()
+     except Exception as exc:  # noqa: BLE001 -- model/dep failures are a skip, not a crash
+         return {
+             "status": "skipped",
+@@ -1243,7 +1224,6 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
+ 
+     dense: List = []
+     for dm in metric_maps:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         camera = None
+         for pose in result.camera_poses:
+             if pose.evidence_id == dm.evidence_id:
+@@ -1271,6 +1251,9 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
+         "dense_points_with_colour": sum(1 for p in dense if p.color is not None),
+         "stride": options.depth_stride,
+         "residual_median_m": median_residual,
++        "peak_gpu_mb": round(max(gpu_before, gpu_after), 1),
++        "gpu_before_mb": round(gpu_before, 1),
++        "gpu_after_mb": round(gpu_after, 1),
+         "alignments": [a.to_dict() for a in alignments],
+         "note": (
+             "relative monocular depth metricized per-view against the SfM "
+@@ -1299,7 +1282,6 @@ def _detections_2d(seg_results, image_size):
+     width, height = image_size
+     out: dict = {}
+     for seg in seg_results:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         rows = []
+         for region in seg.regions:
+             m = np.asarray(region.mask, dtype=bool)
+@@ -1328,7 +1310,6 @@ def _second_opinion_facts(enabled, evidence_items, detections_2d):
+         detector, per_view, totals = f2.Florence2Detector(), {}, {"matched": 0, "primary_only": 0, "second_only": 0}
+         try:
+             for item in evidence_items:
+-                _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+                 eid = getattr(item, "id", None) or item.evidence_id
+                 if eid not in detections_2d:
+                     continue
+@@ -1369,7 +1350,6 @@ def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, wo
+         raw_observations: list[VisualObservation3D] = []
+ 
+         for item in evidence_items:
+-            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+             eid = getattr(item, "id", None) or item.evidence_id
+             if eid not in depth_by_id:
+                 continue
+@@ -1467,7 +1447,6 @@ def _region_appearance(kind, evidence_items, seg_results, hypotheses):
+         store = EmbeddingStore()          # float16 unit vectors in one matrix; association reads float32 views of its rows
+         embed = embedder.embed_pooled if kind == "dinov2_pooled" else embedder.embed_masked_crops
+         for seg in seg_results:
+-            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+             regions = [r for r in seg.regions if (seg.evidence_id, r.region_id) in wanted]
+             if not regions or seg.evidence_id not in items:
+                 continue
+@@ -1523,14 +1502,25 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+         from perception.instances.lifting import lift_region_to_3d
+         from perception.instances.object_resolution import merge_hypotheses
+         from evidence.promote_objects import promote_object_to_entity
+-        from world_ir.geometry_data import OBSERVED_POINTS
+         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
+     except ImportError as exc:
+         return {**skip, "note": f"optional perception dependencies unavailable: {exc}"}
+ 
+     depth_by_id = {dm.evidence_id: dm for dm in metric_depth_maps}
+     grounded = options.perception_model == "grounded"
++    _model_name = "grounding_dino_tiny" if grounded else "maskrcnn_resnet50_fpn"
+     try:
++        from perception.model_registry import get as _get_model_spec
++        _pspec = _get_model_spec(_model_name)
++        _pmin_free = int(_spec.measured_vram_mb) if _spec and _spec.measured_vram_mb else (2048 if grounded else 900)
++        dev = select_device(min_free_vram_mb=_pmin_free)
++        if dev.device != "cuda":
++            return {
++                **skip,
++                "note": f"perception skipped: insufficient free VRAM for {_model_name} "
++                        f"({dev.reason})",
++                "model": _model_name,
++            }
+         if grounded:
+             # open-vocabulary scene objects (sofa, coffee table, TV stand, rug, plant ...): COCO has no such classes
+             from perception.detection.grounded_scene import GroundedSceneSegmenter
+@@ -1538,7 +1528,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+         else:
+             detector = MaskRCNNDetector(score_threshold=options.detection_score_threshold)
+     except Exception as exc:  # noqa: BLE001 -- model unavailability is a skip
+-        return {**skip, "note": f"detector unavailable: {exc}", "model": options.perception_model}
++        return {**skip, "note": f"detector unavailable: {exc}", "model": _model_name}
+ 
+     # Registered-camera lookup: only poses COLMAP actually registered can
+     # lift anything (unregistered views have no pose -- lifting there would
+@@ -1548,9 +1538,17 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     intrinsics = CameraIntrinsics(fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height)
+ 
+     try:
+-        from engine.core.device import unloading
++        from engine.core.device import (
++            gpu_memory_used_mb,
++            release_vram,
++            select_device,
++            unloading,
++        )
++        gpu_before = gpu_memory_used_mb()
+         with unloading(detector):
+             seg_results = detector.segment(list(evidence_items))
++        gpu_after = gpu_memory_used_mb()
++        release_vram()
+     except Exception as exc:  # noqa: BLE001
+         log.warning("perception segmentation failed (objects skipped)", exc_info=True)   # the note alone hid the cause
+         return {**skip, "note": f"segmentation failed: {exc}"}
+@@ -1558,7 +1556,6 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     hypotheses = []
+     masks_total = 0
+     for seg in seg_results:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         depth = depth_by_id.get(seg.evidence_id)
+         if depth is None:
+             continue  # view's depth never metricized -> cannot lift honestly
+@@ -1669,9 +1666,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     ledger_before = world.metadata.get(LEDGER_KEY)
+     promoted = 0
+     for cand in candidates:
+-        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+-        if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
+-            promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
++        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id])
+         if grounded:
+             from perception.detection.grounded_scene import ENTITY_TYPE_BY_LABEL
+             from world_ir import EntityType
+@@ -1720,7 +1715,9 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     return {
+         "status": "ran",
+         "model": options.perception_model,
+-        **({"small_fittings": small_fittings} if small_fittings is not None else {}),
++        "peak_gpu_mb": round(max(gpu_before, gpu_after), 1),
++        "gpu_before_mb": round(gpu_before, 1),
++        "gpu_after_mb": round(gpu_after, 1),
+         # what the detector+SAM 2 found in each photograph, as boxes a reviewer can correct (benchmarks/annotation_review.py)
+         "detections_2d": detections_2d,
+         **({"second_opinion": second_opinion} if second_opinion is not None else {}),
+@@ -1825,7 +1822,6 @@ def _plane_sweep_stage(result, evidence_items, options, scale_state: str):
+ 
+     added, per_view = 0, {}
+     for ref in views:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         neighbours = [v for v in views if v["id"] != ref["id"]][:cap]
+         report = plane_sweep.sweep_view(
+             ref, neighbours, lo, hi, planes=int(options.plane_sweep_planes),
+@@ -2282,10 +2278,7 @@ def _mesh_stage(result, world, options, scale_state: str):
+     # either way; an environment WITHOUT COLMAP would report the wrong
+     # reason ("COLMAP unavailable") even when the real, environment-
+     # independent reason is "not enough points."
+-    points = [
+-        (float(p.position[0]), float(p.position[1]), float(p.position[2]))
+-        for p in result.points
+-    ]
++    points = [tuple(float(c) for c in p.position) for p in result.points]
+     if len(points) < 100:
+         return {
+             "status": "skipped",
+@@ -2322,8 +2315,7 @@ def _mesh_stage(result, world, options, scale_state: str):
+         }
+ 
+     centers = [
+-        (float(pose.position[0]), float(pose.position[1]), float(pose.position[2]))
+-        for pose in result.camera_poses
++        tuple(float(c) for c in pose.position) for pose in result.camera_poses
+     ]
+ 
+     if gauge_mesh:
+@@ -2342,7 +2334,7 @@ def _mesh_stage(result, world, options, scale_state: str):
+         # envelope; depth-derived points beyond it are unprojection
+         # artifacts (observed: extents of kilometers from depth noise).
+         sparse_points = [
+-            (float(p.position[0]), float(p.position[1]), float(p.position[2]))
++            tuple(float(c) for c in p.position)
+             for p in result.points
+             if p.track_id and not p.track_id.startswith("depth-")
+         ]
+@@ -2746,7 +2738,6 @@ def _sidecar_depth_stage(result, evidence_items, options, scale_state: str):
+     dense: List = []
+     failed_views = 0
+     for dm in metric_maps:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         camera = camera_from_pose(intrinsics, poses_by_id[dm.evidence_id])
+         try:
+             dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride,

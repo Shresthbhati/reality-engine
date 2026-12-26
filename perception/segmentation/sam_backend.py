@@ -204,6 +204,8 @@ class SAMSegmentationBackend(ISegmentationBackend):
         # is not a valid alternative -- that repo has no hubconf.py (verified
         # upstream, 0 commits touching it), so source="github" loads are
         # structurally broken for every consumer.
+        from engine.hardware.model_gate import require_allowed
+        require_allowed(f"sam_{self._model_type}")
         ckpt = self._resolve_checkpoint()
         self._model = sam_model_registry[self._model_type](checkpoint=ckpt)
         self._model.to(self._device)

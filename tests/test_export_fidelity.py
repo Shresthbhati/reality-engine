@@ -105,4 +105,13 @@ def test_an_unreadable_mesh_is_reported_dropped_not_exported(fmt):
 
 def test_a_file_that_says_metres_for_an_unscaled_world_is_flagged(world):
     _, report = reality.export(world, "dae")
-    assert any("says metres anyway" in w for w in report.fidelity["warnings"])
+    assert any("read them as metres" in w for w in report.fidelity["warnings"])
+
+
+@pytest.mark.parametrize("fmt", ["3dtiles", "dae", "geojson", "usda"])
+def test_a_metre_only_format_still_states_in_the_file_that_an_unscaled_world_is_not_metres(world, fmt):
+    unscaled = copy.deepcopy(world)
+    unscaled.metadata = {k: v for k, v in unscaled.metadata.items() if k not in ("scale", "scale_state")}
+    text, report = _export(unscaled, fmt)
+    assert "units=model_units" in text
+    assert any("read them as metres" in w for w in report.fidelity["warnings"])

@@ -1,0 +1,13 @@
+diff --git a/reconstruction/fusion/measurements.py b/reconstruction/fusion/measurements.py
+index ec0e4cc7..1f21b7d0 100644
+--- a/reconstruction/fusion/measurements.py
++++ b/reconstruction/fusion/measurements.py
+@@ -40,7 +40,7 @@ def fuse(values: Sequence[float], sigmas: Sequence[float], group: Optional[Seque
+         _, inv, counts = np.unique(g[idx], return_inverse=True, return_counts=True)
+         w = w / counts[inv]                      # a group of n counts as one measurement
+     est = float(np.sum(w * x[idx]) / np.sum(w))
+-    sigma = max(float(np.sqrt(1.0 / np.sum(w))), float(np.min(s[idx])) / 2.0)
++    sigma = max(float(np.sqrt(1.0 / np.sum(w))), float(np.min(s)) / 2.0)
+     return FusedMeasurement(
+         value=est, sigma=sigma, used=tuple(int(i) for i in idx),
+         rejected=tuple(int(i) for i in np.flatnonzero(~keep)),

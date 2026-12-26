@@ -53,6 +53,9 @@ class Dinov2Embedder:
         if self._model is not None:
             return self._model
         try:
+            from engine.hardware.model_gate import require_allowed
+            require_allowed(self.model_id)  # before the imports: a refused model says so even without torch
+
             import torch
             from transformers import AutoModel
 

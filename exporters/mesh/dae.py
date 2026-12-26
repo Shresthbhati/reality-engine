@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from exporters.boxes import _EXPORTABLE, MIN_DIMENSION_M
 from exporters.gltf.exporter import _SURFACE_DEFAULTS
 from exporters.mesh.obj import _CUBE_FACES, _box_vertices, _resolve_real_mesh
-from exporters.report import ExportReport, content_hash
+from exporters.report import ExportReport, content_hash, scale_statement
 from world_ir.artifact_store import ArtifactStore
 from world_ir.schema_v1 import GeometryType
 
@@ -40,6 +40,7 @@ def export_to_dae(
     asset = ET.SubElement(root, "asset")
     contrib = ET.SubElement(asset, "contributor")
     ET.SubElement(contrib, "authoring_tool").text = "Reality Engine COLLADA Exporter"
+    ET.SubElement(contrib, "comments").text = scale_statement(world)
     ET.SubElement(asset, "unit", {"name": "meter", "meter": "1.0"})
     ET.SubElement(asset, "up_axis").text = "Z_UP"
 

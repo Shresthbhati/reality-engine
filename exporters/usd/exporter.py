@@ -32,7 +32,7 @@ from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
 from world_ir.geometry_data import PointCloudData, payload_is_observations
 from world_ir.schema_v1 import EntityType, GeometryType, RelationshipKind
 
-from exporters.report import ExportReport, content_hash
+from exporters.report import ExportReport, content_hash, scale_statement
 
 if TYPE_CHECKING:
     from world_ir.world_v1 import WorldIR
@@ -441,6 +441,11 @@ def export_to_usda(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
     """Build a USD ASCII (.usda) text stage from `world`."""
     lines = [
         "#usda 1.0",
+        "(",
+        # unstated, USD means centimetres: a metric world would import 100x too small
+        "    metersPerUnit = 1",
+        f'    customLayerData = {{ string scale = "{scale_statement(world)}" }}',
+        ")",
         "",
         'def Xform "World"',
         "{",

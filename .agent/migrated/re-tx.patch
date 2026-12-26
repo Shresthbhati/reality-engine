@@ -1,0 +1,503 @@
+diff --git a/apps/mcp/server.py b/apps/mcp/server.py
+index 2cb0fadb..7825db89 100644
+--- a/apps/mcp/server.py
++++ b/apps/mcp/server.py
+@@ -18,7 +18,6 @@ again. Only confirm_edit (with a plan the API stored) and the create_* generator
+ 
+ from __future__ import annotations
+ 
+-import itertools
+ import json
+ import math
+ import os
+@@ -127,116 +126,6 @@ def _preset_camera(world: dict, view: str) -> dict:
+     return {"eye": ",".join(map(str, eye)), "look_at": ",".join(map(str, middle))}
+ 
+ 
+-#: Standing eye height in metres; used only when the world's scale is metric (render_service's default too).
+-ANCHOR_EYE_HEIGHT_M = 1.6
+-#: Without a metric scale the eye sits this fraction of the room's height above its floor.
+-ANCHOR_EYE_FRACTION = 0.5
+-#: Vertical fov limits the render route accepts; the widest lens is also the cap for "framed".
+-FOV_MIN_DEG, FOV_MAX_DEG = 10.0, 120.0
+-#: Horizontal coverage is checked at the renderer's default 1280x720 aspect.
+-RENDER_ASPECT = 1280 / 720
+-#: A room corner this close to the camera's plane (metres) is behind the camera.
+-_BEHIND_EPS_M = 1e-3
+-
+-
+-def _sub(a: list[float], b: list[float]) -> list[float]:
+-    return [x - y for x, y in zip(a, b)]
+-
+-
+-def _dot(a: list[float], b: list[float]) -> float:
+-    return sum(x * y for x, y in zip(a, b))
+-
+-
+-def _cross(a: list[float], b: list[float]) -> list[float]:
+-    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+-
+-
+-def _unit(a: list[float]) -> list[float]:
+-    n = math.sqrt(_dot(a, a))
+-    return [x / n for x in a]
+-
+-
+-def _room_box(world: dict) -> tuple[list[float], list[float]]:
+-    """Bounds of the world's room entities; all geometry when there is no room. Raises when nothing has bounds."""
+-    geometries = world.get("geometries") or {}
+-    entities = list((world.get("entities") or {}).values())
+-
+-    def boxes(items: list) -> list[tuple[list[float], list[float]]]:
+-        found = []
+-        for entity in items:
+-            for gid in entity.get("geometry_ids") or []:
+-                g = geometries.get(gid)
+-                if g and g.get("bounds_min") and g.get("bounds_max"):
+-                    found.append((_vec(g["bounds_min"]), _vec(g["bounds_max"])))
+-        return found
+-
+-    found = boxes([e for e in entities if e.get("type") == "room"]) or boxes(entities)
+-    if not found:
+-        raise ValueError("this world has no bounds to frame a room from")
+-    low = [min(b[0][i] for b in found) for i in range(3)]
+-    high = [max(b[1][i] for b in found) for i in range(3)]
+-    return low, high
+-
+-
+-def _anchor_position(world: dict, anchor_id: str) -> list[float]:
+-    """Where the anchor entity stands; never a guess: a missing entity or position is an error."""
+-    entity = (world.get("entities") or {}).get(anchor_id)
+-    if entity is None:
+-        raise ValueError(f"this world has no entity '{anchor_id}' to stand at")
+-    position = (entity.get("transform") or {}).get("position")
+-    if position:
+-        return _vec(position)
+-    geometries = world.get("geometries") or {}
+-    for gid in entity.get("geometry_ids") or []:
+-        g = geometries.get(gid)
+-        if g and g.get("bounds_min") and g.get("bounds_max"):
+-            lo, hi = _vec(g["bounds_min"]), _vec(g["bounds_max"])
+-            return [(a + b) / 2 for a, b in zip(lo, hi)]
+-    raise ValueError(f"anchor '{anchor_id}' has no position: no camera can be placed at it")
+-
+-
+-def anchored_view(world: dict, anchor_id: str) -> dict:
+-    """A camera standing at an anchor entity and looking at the room's centre.
+-
+-    Eye: the anchor's x and z; y is 1.6 m above the floor for a metric world, else half the room height above the
+-    floor (no metres are claimed). Target: the room's centre. fov: the vertical angle that takes in every room corner
+-    in front of the camera, capped at 120 degrees. Corners behind the camera cannot be seen from there and are only
+-    counted. ``framed`` is False when the in-front corners need more than 120 degrees, and the fov is then 120.
+-    """
+-    anchor = _anchor_position(world, anchor_id)
+-    low, high = _room_box(world)
+-    metric = ((world.get("metadata") or {}).get("scale") or {}).get("state") == "metric"
+-    if metric:
+-        eye_y, basis = low[1] + ANCHOR_EYE_HEIGHT_M, f"metric: {ANCHOR_EYE_HEIGHT_M} m above the floor"
+-    else:
+-        eye_y = low[1] + ANCHOR_EYE_FRACTION * (high[1] - low[1])
+-        basis = "model units: half the room height above the floor"
+-    eye = [anchor[0], eye_y, anchor[2]]
+-    look = [(a + b) / 2 for a, b in zip(low, high)]
+-    forward = _unit(_sub(look, eye))
+-    right_raw = _cross(forward, [0.0, 1.0, 0.0])
+-    if math.hypot(*right_raw) < 1e-9:
+-        raise ValueError(f"anchor '{anchor_id}' stands over the room centre, so it would look straight up or down; "
+-                         "move the anchor off the centre line")
+-    right = _unit(right_raw)
+-    up = _cross(right, forward)
+-    need_tan, in_view, behind = 0.0, 0, 0
+-    for corner in itertools.product(*zip(low, high)):
+-        d = _sub(list(corner), eye)
+-        depth = _dot(d, forward)
+-        if depth <= _BEHIND_EPS_M:
+-            behind += 1
+-            continue
+-        in_view += 1
+-        need_tan = max(need_tan, abs(_dot(d, up)) / depth, abs(_dot(d, right)) / depth / RENDER_ASPECT)
+-    if in_view == 0:
+-        raise ValueError(f"no part of the room is in front of anchor '{anchor_id}'")
+-    required = 2 * math.degrees(math.atan(need_tan))
+-    return {"eye": eye, "look_at": look, "fov_deg": min(FOV_MAX_DEG, max(FOV_MIN_DEG, required)),
+-            "framed": required <= FOV_MAX_DEG, "corners_in_view": in_view, "corners_behind": behind,
+-            "eye_height_basis": basis}
+-
+-
+ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
+     """The MCP server. ``client`` is injected by tests (an ASGI transport over the app)."""
+     http = client if client is not None else default_client()
+@@ -316,49 +205,27 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
+         """
+         return await _assistant(world_id, "measure", {"kind": kind, "points": points})
+ 
+-    @mcp.tool()
+-    async def clearance(world_id: str, a: str | None = None, b: str | None = None) -> dict:
+-        """How far is A from B (bed/wardrobe, door/window...): surface gap and centre distance per pair.
+-        a and b are ids, names or types; omit for all objects. unit "relative" means the world has no metric
+-        scale: do not call those metres. null means unknown."""
+-        args = {k: v for k, v in (("a", a), ("b", b)) if v is not None}
+-        return await _assistant(world_id, "clearance", args)
+-
+     @mcp.tool()
+     async def explain(world_id: str, entity_id: str) -> dict:
+         """Plain-text account of where an entity's facts came from (unrecorded facts stay unknown)."""
+         return await _assistant(world_id, "explain_provenance", {"entity_id": entity_id})
+ 
+     @mcp.tool()
+-    async def snapshot(world_id: str, view: Literal["iso", "top", "front", "side", "custom", "anchor"] = "iso",
++    async def snapshot(world_id: str, view: Literal["iso", "top", "front", "side", "custom"] = "iso",
+                        eye: list[float] | None = None, look_at: list[float] | None = None,
+-                       version: str | None = None, anchor_id: str | None = None):
++                       version: str | None = None):
+         """A PNG picture of a world: simplified shapes; textures and curves are not shown, so do not judge colour from it.
+ 
+-        view is a preset framed on the world's bounds, "custom" with eye and look_at as [x, y, z] (Y is up), or
+-        "anchor": standing at the entity anchor_id (a chair, curtain, door or bed) and looking at the room's centre.
+-        An anchor view says in its text whether the whole room fits, and how many corners are behind the camera.
++        view is a preset framed on the world's bounds, or "custom" with eye and look_at as [x, y, z] (Y is up).
+         """
+         if view == "custom":
+             if eye is None or look_at is None:
+                 raise RuntimeError("view='custom' needs eye and look_at, each [x, y, z]")
+         elif eye is not None or look_at is not None:
+             raise RuntimeError("eye and look_at are only used with view='custom'")
+-        if view == "anchor" and not anchor_id:
+-            raise RuntimeError("view='anchor' needs anchor_id, the id of the entity to stand at")
+-        if view != "anchor" and anchor_id is not None:
+-            raise RuntimeError("anchor_id is only used with view='anchor'")
+         params: dict = {} if version is None else {"version": version}
+         if view == "custom":
+             params.update(eye=",".join(map(str, eye)), look_at=",".join(map(str, look_at)))
+-        elif view == "anchor":
+-            world = await _api("GET", _world_path(world_id, "/worldir"), params=params)
+-            try:
+-                placed = anchored_view(world, anchor_id)
+-            except ValueError as exc:
+-                raise RuntimeError(str(exc)) from None
+-            params.update(eye=",".join(map(str, placed["eye"])), look_at=",".join(map(str, placed["look_at"])),
+-                          fov=f"{placed['fov_deg']:.4f}")
+         else:
+             world = await _api("GET", _world_path(world_id, "/worldir"), params=params)
+             params.update(_preset_camera(world, view))
+diff --git a/exporters/gltf/exporter.py b/exporters/gltf/exporter.py
+index b8e90379..45002edf 100644
+--- a/exporters/gltf/exporter.py
++++ b/exporters/gltf/exporter.py
+@@ -49,7 +49,7 @@ import io
+ import json
+ import struct
+ from dataclasses import dataclass
+-from typing import Any, Optional, TYPE_CHECKING, cast
++from typing import TYPE_CHECKING, Any, Optional, cast
+ 
+ import numpy as np
+ from PIL import Image
+@@ -400,7 +400,7 @@ def _scale_extras(world: "WorldIR") -> dict:
+     from engine.multiengine.world_scale import scale_block
+ 
+     sb = scale_block(world)
+-    return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "scale_sigma_rel", "warnings")}
++    return {k: sb[k] for k in ("units", "scale_kind", "physically_measured", "calibration_status", "dimension_state", "scale_m_per_gauge", "warnings")}
+ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = None,
+                    _unresolved: list | None = None, _warnings: list | None = None) -> dict:
+     """Build a glTF 2.0 JSON structure (as a plain dict) from `world`.
+@@ -474,14 +474,6 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+     for entity in world.entities.values():
+         geometry = _entity_exportable_geometry(world, entity)
+         if geometry is None:
+-            fan = entity.custom_properties or {}
+-            if fan.get("entity_class") == "electrical.fan" and (entity.transform or {}).get("position"):
+-                # a fan of unknown size still exists: an empty node at its axis, no invented shape
+-                entity_id_to_node_idx[entity.id] = len(gltf["nodes"])
+-                gltf["nodes"].append({
+-                    "name": entity.name or entity.id,
+-                    "translation": [float(cast("dict", entity.transform)["position"][k]) for k in "xyz"],
+-                    "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
+             continue  # nothing real to export (see module docstring)
+ 
+         pos = None
+@@ -607,10 +599,6 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+                 "shape": "estimated", "textured_faces": [t[0] for t in textured],
+                 "note": "the photo texture lies on an estimated shape (a furniture template, not a scan)"}
+ 
+-        # assembly parts (ceiling fan, switchboard) carry what a viewer needs to tell them apart and spin them
+-        for key in ("part", "assembly_id", "rotation_axis", "source"):
+-            if key in cp and (key != "source" or cp[key] == "user-specified"):
+-                cast("dict", node_entry.setdefault("extras", {}))[key] = cp[key]
+         # Export attributes to glTF extras (BUILD_SPEC B19)
+         attrs = (getattr(entity, "extra_fields", None) or {}).get("attributes")
+         if not attrs and isinstance(getattr(entity, "custom_properties", None), dict):
+@@ -619,23 +607,34 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
+         if isinstance(attrs, dict) and attrs:
+             extras_attrs = {}
+             for attr_name, attr_data in attrs.items():
+-                entry: dict[str, Any] = {}
+-                conf = None
+                 if isinstance(attr_data, dict):
+                     val = attr_data.get("value")
+                     basis = str(attr_data.get("basis") or ("visual" if val is not None else "unknown"))
+-                    conf = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence")
++                    _conf_raw = attr_data.get("p") if attr_data.get("p") is not None else attr_data.get("confidence", 1.0 if val is not None else 0.0)
++                    conf = float(_conf_raw) if _conf_raw is not None else 0.0
+                     # Unknown attributes export as absent with Basis = "unknown", never a default
+-                    if val is not None and basis != "unknown":
+-                        entry["value"] = val
+-                    entry["basis"] = basis if "value" in entry else "unknown"
++                    if val is None or basis == "unknown":
++                        extras_attrs[attr_name] = {
++                            "basis": "unknown",
++                            "confidence": float(round(conf, 3)),
++                        }
++                    else:
++                        extras_attrs[attr_name] = {
++                            "value": val,
++                            "basis": basis,
++                            "confidence": float(round(conf, 3)),
++                        }
+                 elif attr_data is not None:
+-                    entry = {"value": attr_data, "basis": "user_stated"}
++                    extras_attrs[attr_name] = {
++                        "value": attr_data,
++                        "basis": "user_stated",
++                        "confidence": 1.0,
++                    }
+                 else:
+-                    entry = {"basis": "unknown"}
+-                if conf is not None:  # a confidence nobody recorded is not stated
+-                    entry["confidence"] = float(round(float(conf), 3))
+-                extras_attrs[attr_name] = entry
++                    extras_attrs[attr_name] = {
++                        "basis": "unknown",
++                        "confidence": 0.0,
++                    }
+             if extras_attrs:
+                 _extras = cast(dict[str, Any], node_entry.setdefault("extras", {}))
+                 _extras["attributes"] = extras_attrs
+diff --git a/perception/architecture/wall_slabs.py b/perception/architecture/wall_slabs.py
+index 5dca2e8a..6861690f 100644
+--- a/perception/architecture/wall_slabs.py
++++ b/perception/architecture/wall_slabs.py
+@@ -21,7 +21,7 @@ inferred wall segments carry ``provenance=INFERRED`` and low confidence.
+ from __future__ import annotations
+ 
+ import math
+-from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
++from typing import Any, Dict, List, Optional, Sequence, Tuple
+ 
+ import numpy as np
+ 
+@@ -223,14 +223,11 @@ def promote_room_layout(world, result, up, *, wall_planes: Sequence[Tuple[str, n
+     if not rooms:
+         report["skipped"] = "no room with a measured footprint polygon"
+         return report
+-    from perception.architecture.room_solids import apply_room_net_measures
+-
+     P = np.array([p.position for p in result.points], float)
+     for room in rooms:
+         try:
+             _promote_room(world, room, result, P, up, wall_planes, artifact_store, report,
+                           layout_edges_ab=layout_edges_ab)
+-            apply_room_net_measures(world, room.id, artifact_store=artifact_store)
+         except Exception as exc:  # noqa: BLE001 -- the structural world stands; the failure is visible
+             report["warnings"].append(f"{room.id}: {type(exc).__name__}: {exc}")
+     return report
+@@ -316,7 +313,7 @@ def _promote_room(world, room: Entity, result, P: np.ndarray, up, wall_planes, a
+                 cells = grid[sy0:sy1, sx0:sx1]
+             else:       # view the flat piece spanning the opening's two ends
+                 p0, p1 = (_along(_outline(w), x / L) for x in (r.offset_m, r.offset_m + r.width_m))
+-                mid = (p0 + p1) / 2 - np.asarray(cast("Any", w.arc).center_ab)
++                mid = (p0 + p1) / 2 - np.asarray(w.arc.center_ab)
+                 n2 = -layout.radial_sign(w) * mid / max(float(np.linalg.norm(mid)), 1e-9)
+                 run2 = (p1 - p0) / max(float(np.linalg.norm(p1 - p0)), 1e-9)
+                 cells = wall_view_grid(world_pt(p0, floor_h), run2[0] * e1 + run2[1] * e2, n2[0] * e1 + n2[1] * e2, u,
+diff --git a/perception/materials/room_surfaces.py b/perception/materials/room_surfaces.py
+index 5c8f1da6..9e10109c 100644
+--- a/perception/materials/room_surfaces.py
++++ b/perception/materials/room_surfaces.py
+@@ -20,7 +20,7 @@ from __future__ import annotations
+ 
+ import math
+ from dataclasses import dataclass
+-from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
++from typing import Dict, List, Optional, Sequence, Tuple
+ 
+ import numpy as np
+ 
+@@ -62,7 +62,7 @@ def _interior_point(cp: dict) -> Optional[Tuple[float, float, float]]:
+         return None
+     _, _, u = _room_basis(cp)
+     h = float(cp.get("height_m") or 2.5)
+-    return cast("tuple[float, float, float]", tuple(float(v) for v in (arr.mean(axis=0) + u * (h / 2.0))))
++    return tuple(float(v) for v in (arr.mean(axis=0) + u * (h / 2.0)))
+ 
+ 
+ def surfaces_from_world(world) -> Tuple[List[PlanarSurface], Dict[str, object], List[str]]:
+@@ -271,10 +271,10 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
+         if ent is None:
+             continue
+         attach_appearance(ent, appearance)
+-        cast("Any", ent).custom_properties["color_state"] = appearance.color_state
++        ent.custom_properties["color_state"] = appearance.color_state
+         if appearance.color_rgb is not None and appearance.color_state != "not_measured":
+-            cast("Any", ent).custom_properties["mean_color_rgb"] = list(appearance.color_rgb)
+-            cast("Any", ent).custom_properties["color_source"] = "image_projected"
++            ent.custom_properties["mean_color_rgb"] = list(appearance.color_rgb)
++            ent.custom_properties["color_source"] = "image_projected"
+             attach_material_hypotheses(ent)          # M3: ESTIMATED hypotheses beside the colour, never a fact
+             summary["measured"] += 1
+         if appearance.atlas_uri:
+diff --git a/perception/model_registry.py b/perception/model_registry.py
+index 7daf6223..60e2c42d 100644
+--- a/perception/model_registry.py
++++ b/perception/model_registry.py
+@@ -242,8 +242,7 @@ _DEFAULT_MODELS = [
+     ModelSpec(
+         name="lightglue_aliked",
+         task="feature_matching",
+-        # the file kornia's ALIKED.from_pretrained("aliked-n16") downloads (perception/engine_adapters.py)
+-        source="url:https://huggingface.co/kornia/aliked/resolve/main/aliked-n16.pth",
++        source="torch.hub:cvg/LightGlue",
+         checkpoint=_TORCH_HOME / "aliked-n16.pth",
+         license="Apache-2.0",
+         commercial_ok=True,
+@@ -255,8 +254,7 @@ _DEFAULT_MODELS = [
+     ModelSpec(
+         name="dedode",
+         task="feature_matching",
+-        # the detector kornia's DeDoDe.from_pretrained("L-upright", ...) downloads (reconstruction/matching/dedode.py)
+-        source="url:https://github.com/Parskatt/DeDoDe/releases/download/dedode_pretrained_models/dedode_detector_L.pth",
++        source="torch.hub:Parskatt/DeDoDe",
+         checkpoint=_TORCH_HOME / "dedode_detector_L.pth",
+         license="MIT",
+         commercial_ok=True,
+@@ -292,8 +290,8 @@ _DEFAULT_MODELS = [
+     ModelSpec(
+         name="depth_anything_v2",
+         task="monocular_depth",
+-        source="huggingface:depth-anything/Depth-Anything-V2-Small-hf",  # perception/depth/depth_anything_backend.py
+-        checkpoint=_HF_HOME / "models--depth-anything--Depth-Anything-V2-Small-hf",
++        source="torch.hub:Depth-Anything/Depth-Anything-V2",
++        checkpoint=_TORCH_HOME / "depth_anything_v2_vits.pth",
+         license="Apache-2.0",
+         commercial_ok=True,
+         measured_vram_mb=1100.0,
+@@ -500,20 +498,16 @@ def assert_production_licences(model_names: Iterable[str]) -> None:
+ 
+ # ------------------------------------------------------------------ lifecycle: computed from evidence, never stored
+ 
+-LIFECYCLE = ("DISCOVERED", "EVALUATED", "APPROVED", "INTEGRATING", "INTEGRATED", "VALIDATING", "ACTIVE",
+-             "DEPRECATED", "BLOCKED", "FAILED", "UNAVAILABLE")
++LIFECYCLE = ("discovered", "audited", "installed", "operational", "validated", "integrated", "approved")
+ 
+-_ROOT = Path(__file__).resolve().parents[1]
+-
+-#: ``<name>/{test_run,integration,inference}.json``. A record counts only when its "model" is that name and its
+-#: "identity" is the declared sha256 (the declared source when no hash exists), so changing a checkpoint id voids it.
+-#: inference.json also names an "artifact" (a repo file written by a real run) and a string it "cites" from it.
+-EVIDENCE_DIR = _ROOT / "benchmarks" / "model_evidence"
++#: Written by whatever ran the check: ``<name>/{test_run,benchmark,integration,approval}.json``. A record counts only when
++#: its "model" is that name and its "sha256" is the declared weights hash. None exist yet, approvals included.
++EVIDENCE_DIR = Path(__file__).resolve().parents[1] / "benchmarks" / "model_evidence"
+ 
+ 
+ class Lifecycle(NamedTuple):
+     state: str
+-    missing: str  # the evidence that would advance it (or why it is stopped); "" when ACTIVE
++    missing: str  # the evidence that would advance it; "" once approved
+ 
+ 
+ @cache
+@@ -530,68 +524,39 @@ def _hash_matches(path: Path, sha256: str) -> bool:
+         return False
+ 
+ 
+-def _weights_present(spec: ModelSpec) -> bool:
+-    """A file, or for Hugging Face a downloaded snapshot (of the pinned revision): a failed download leaves none."""
+-    p = spec.checkpoint
+-    if p is None:
+-        return False
+-    if spec.source.startswith("huggingface:"):
+-        revision = spec.source.partition("@")[2] or "*"
+-        return any(f.is_file() for f in Path(p).glob(f"snapshots/{revision}/*"))
+-    return Path(p).is_file()
+-
+-
+-def _record(path: Path, name: str, identity: str) -> dict:
++def _record(path: Path, name: str, sha256: str) -> dict:
+     try:
+         d = json.loads(path.read_text(encoding="utf-8"))
+     except (OSError, ValueError):
+         return {}
+-    return d if isinstance(d, dict) and d.get("model") == name and d.get("identity") == identity else {}
+-
+-
+-def _cites_real_artifact(record: dict) -> bool:
+-    artifact, cites = record.get("artifact"), record.get("cites")
+-    if not artifact or not cites:
+-        return False
+-    path = (_ROOT / artifact).resolve()
+-    if not path.is_relative_to(_ROOT) or not path.is_file():
+-        return False
+-    return cites in path.read_text(encoding="utf-8", errors="ignore")
++    return d if isinstance(d, dict) and d.get("model") == name and d.get("sha256") == sha256 else {}
+ 
+ 
+ def lifecycle(name: str, records_dir: Path | None = None) -> Lifecycle:
+-    """The state the evidence for `name` (a registry name, or its checkpoint's file stem) supports. ACTIVE needs a
+-    recorded inference AND the weights on this machine. Never loads a model or touches the network."""
++    """How far the evidence for `name` (a registry name, or its checkpoint's file stem) reaches. Stops at the first
++    missing piece. Never loads a model or touches the network."""
+     spec = get(name) or next((s for s in _REGISTRY.values() if s.checkpoint and s.checkpoint.stem == name), None)
+     if spec is None:
+-        return Lifecycle("DISCOVERED", "not declared in perception/model_registry.py")
+-    if spec.status == "deprecated":
+-        return Lifecycle("DEPRECATED", "declared deprecated")
++        return Lifecycle("discovered", "not declared in perception/model_registry.py")
+     if spec.license.strip().lower() in ("", "undeclared", "unknown"):
+-        return Lifecycle("DISCOVERED", "no recorded weights licence")
+-    if spec.license not in ALLOWED_PRODUCTION_LICENCES:
+-        return Lifecycle("BLOCKED", f"licence {spec.license!r} is not allowed in production")
+-    base, identity = (records_dir or EVIDENCE_DIR) / spec.name, spec.sha256 or spec.source
++        return Lifecycle("discovered", "no recorded weights licence")
++    if not spec.sha256:
++        return Lifecycle("audited", "no sha256 recorded for the weights")
++    if spec.checkpoint is None or not _hash_matches(spec.checkpoint, spec.sha256):
++        return Lifecycle("audited", "weights file absent or not matching its sha256")
++    base, sha256 = (records_dir or EVIDENCE_DIR) / spec.name, spec.sha256
+ 
+     def rec(kind: str) -> dict:
+-        return _record(base / f"{kind}.json", spec.name, identity)
+-
+-    present = _weights_present(spec)
+-    if present and spec.checkpoint and spec.sha256 and not _hash_matches(spec.checkpoint, spec.sha256):
+-        return Lifecycle("FAILED", "weights file does not match its sha256")
+-    for kind in ("test_run", "integration", "inference"):
+-        if rec(kind).get("passed") is False:
+-            return Lifecycle("FAILED", f"{kind}.json records a failure")
+-    if _cites_real_artifact(rec("inference")):
+-        if not present:
+-            return Lifecycle("UNAVAILABLE", "inference recorded, but the weights are not on this machine")
+-        return Lifecycle("ACTIVE", "")
+-    if rec("integration").get("passed") is True:
+-        if rec("test_run").get("passed") is True:
+-            return Lifecycle("VALIDATING", "no recorded real inference (inference.json)")
+-        return Lifecycle("INTEGRATED", "no passing test_run.json")
+-    if present:
+-        return Lifecycle("INTEGRATING", "no passing integration.json")
+-    if spec.status == "active":
+-        return Lifecycle("APPROVED", "weights not on this machine")
+-    return Lifecycle("EVALUATED", "a candidate: not selected for the production path")
++        return _record(base / f"{kind}.json", spec.name, sha256)
++
++    if rec("test_run").get("passed") is not True:
++        return Lifecycle("installed", "no passing test_run.json")
++    if not rec("benchmark"):
++        return Lifecycle("operational", "no benchmark.json")
++    if spec.license not in ALLOWED_PRODUCTION_LICENCES:
++        return Lifecycle("validated", f"licence {spec.license!r} is not allowed in production")
++    if rec("integration").get("passed") is not True:
++        return Lifecycle("validated", "no passing integration.json")
++    if not rec("approval").get("approved_by"):
++        return Lifecycle("integrated", "no recorded approval (approval.json)")
++    return Lifecycle("approved", "")

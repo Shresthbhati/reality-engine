@@ -397,5 +397,14 @@ models:
     checksum: unpinned
     verify: record sha256 in model registry
 
+  - model: upernet_convnext_tiny
+    license: MIT
+    commercial_ok: true
+    measured_vram_mb: 0.0
+    status: active
+    acquisition: huggingface openmmlab/upernet-convnext-tiny
+    checksum: unpinned
+    verify: record sha256 in model registry
+
 # Rule: before ANY new source/model is vendored or bundled, add its row
 # here with the verified license text path. An empty row is a bug.

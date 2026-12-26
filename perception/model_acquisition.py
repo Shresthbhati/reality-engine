@@ -46,6 +46,7 @@ __all__ = [
     "verify_declared_checkpoint",
     "resolve_urls",
     "unresolved",
+    "download_model",
     "main",
 ]
 
@@ -268,14 +269,139 @@ def unresolved(fetch: Callable[[str], int] = _http_status) -> dict[str, str]:
     return failed
 
 
+# ------------------------------------------------------------------ download: declared official sources only
+
+_GH = "https://github.com"
+_META = "https://dl.fbaipublicfiles.com"
+#: weight files of entries whose declared source is a code repository: the URL that repository itself points at.
+DIRECT_URLS: dict[str, str] = {
+    "midas_dpt_hybrid": f"{_GH}/isl-org/MiDaS/releases/download/v3/dpt_hybrid_384.pt",
+    "midas_small": f"{_GH}/isl-org/MiDaS/releases/download/v2_1/midas_v21_small_256.pt",
+    "xfeat": f"{_GH}/verlab/accelerated_features/raw/main/weights/xfeat.pt",
+    "mast3r_vitlarge": "https://download.europe.naverlabs.com/ComputerVision/MASt3R/"
+                       "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth",
+    "dinov2_vits14": f"{_META}/dinov2/dinov2_vits14/dinov2_vits14_pretrain.pth",
+    "dinov2_vitb14": f"{_META}/dinov2/dinov2_vitb14/dinov2_vitb14_pretrain.pth",
+    **{f"sam2_hiera_{size}": f"{_META}/segment_anything_2/072824/sam2_hiera_{size}.pt"
+       for size in ("tiny", "small", "base_plus", "large")},
+}
+_HF_SKIP = ["*.bin", "*.pt", "*.pth", "*.h5", "*.msgpack", "*.onnx", "*.ot"]
+
+
+def weight_url(spec: Any) -> str | None:
+    """The single file URL for a file-checkpoint entry, or None when there is no declared way to fetch it."""
+    if spec.name in DIRECT_URLS:
+        return DIRECT_URLS[spec.name]
+    if spec.source.startswith(("url:", "torchvision:", "manual:meta/")):
+        urls = resolve_urls(spec)
+        return urls[0] if urls else None
+    return None
+
+
+def fetch_file(url: str, dest: Path, sha256: str | None = None, opener: Callable[..., Any] = urllib.request.urlopen) -> None:
+    """Download ``url`` to ``dest`` through ``dest.part`` (resumed by HTTP Range), verified before it takes the name."""
+    part = dest.with_name(dest.name + ".part")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    have = part.stat().st_size if part.exists() else 0
+    headers = {"User-Agent": "model-download", **({"Range": f"bytes={have}-"} if have else {})}
+    try:
+        with opener(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+            resumed = have > 0 and resp.status == 206
+            length = resp.headers.get("Content-Length")
+            total = int(length) + (have if resumed else 0) if length else None
+            with part.open("ab" if resumed else "wb") as out:
+                while chunk := resp.read(1 << 20):
+                    out.write(chunk)
+    except urllib.error.HTTPError as exc:
+        if not (exc.code == 416 and have):  # 416: the .part already holds every byte
+            raise
+        total = None
+    if total is not None and part.stat().st_size != total:
+        raise ModelAcquisitionError(f"incomplete: {part.stat().st_size} of {total} bytes (run again to resume)")
+    if sha256:
+        from perception import model_registry
+
+        if not model_registry._hash_matches(part, sha256):
+            part.unlink()
+            raise ModelAcquisitionError(f"sha256 mismatch for {url}; the downloaded bytes were discarded")
+    part.replace(dest)
+
+
+def _fetch_hf(spec: Any) -> Path:
+    from huggingface_hub import HfApi, snapshot_download
+
+    repo, _, revision = spec.source.partition(":")[2].partition("@")
+    files = HfApi().list_repo_files(repo, revision=revision or None)
+    skip = _HF_SKIP if any(f.endswith(".safetensors") for f in files) else None
+    path = Path(snapshot_download(repo, revision=revision or None, ignore_patterns=skip,
+                                  cache_dir=spec.checkpoint.parent))
+    ref = spec.checkpoint / "refs" / "main"
+    if revision and not ref.exists():  # loaders ask for the default branch; point it at the pinned commit
+        ref.parent.mkdir(parents=True, exist_ok=True)
+        ref.write_text(revision, encoding="utf-8")
+    return path
+
+
+_WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth")
+
+
+def downloaded_bytes(spec: Any) -> int:
+    """Bytes of the weights on this machine; 0 when they are not there."""
+    p = spec.checkpoint
+    if p is None:
+        return 0
+    if spec.source.startswith("huggingface:"):
+        revision = spec.source.partition("@")[2] or "*"
+        return sum(f.stat().st_size for f in Path(p).glob(f"snapshots/{revision}/*")
+                   if f.is_file() and f.suffix in _WEIGHT_SUFFIXES)
+    return Path(p).stat().st_size if Path(p).is_file() else 0
+
+
+def download_model(name: str) -> dict:
+    """Fetch one declared model into the place its loader reads. Never raises: the record says what happened."""
+    from perception import model_registry
+
+    spec = model_registry.DECLARED.get(name)
+    rec: dict = {"model": name, "status": "failed", "bytes": 0, "note": ""}
+    if spec is None:
+        return {**rec, "note": "not in the model registry"}
+    if spec.source.startswith("internal:") or spec.checkpoint is None:
+        return {**rec, "status": "skipped", "note": "internal, nothing to download"}
+    try:
+        if spec.source.startswith("huggingface:"):
+            had = downloaded_bytes(spec) > 0
+            _fetch_hf(spec)  # also completes a partial snapshot
+            status = "present" if had else "downloaded"
+        else:
+            if spec.checkpoint.is_file():
+                status = "present"
+                if spec.sha256 and not model_registry._hash_matches(spec.checkpoint, spec.sha256):
+                    return {**rec, "note": f"{spec.checkpoint} does not match its sha256; left untouched"}
+            else:
+                url = weight_url(spec)
+                if url is None:
+                    return {**rec, "status": "manual", "note": f"no direct download for source {spec.source!r}"}
+                fetch_file(url, spec.checkpoint, spec.sha256)
+                status = "downloaded"
+    except Exception as exc:  # noqa: BLE001 -- one model's failure is a report line, not the end of the run
+        return {**rec, "note": f"{type(exc).__name__}: {exc}"}
+    note = "sha256 verified" if spec.sha256 and not spec.source.startswith("huggingface:") else "no sha256 declared"
+    return {**rec, "status": status, "bytes": downloaded_bytes(spec), "note": note}
+
+
 def main(argv: list[str] | None = None) -> int:
     """``python -m perception.model_acquisition midas [--model DPT_Hybrid]`` -- pre-download into the hub cache."""
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("target", choices=["midas", "check"], help="pre-download midas, or check every registered id resolves")
+    ap.add_argument("target", choices=["midas", "check", "download"],
+                    help="pre-download midas, check every registered id resolves, or download weights")
+    ap.add_argument("names", nargs="*", help="registry names for download")
+    ap.add_argument("--all", action="store_true", help="download: every registry entry this machine is allowed")
     ap.add_argument("--model", default="DPT_Hybrid", help="torch.hub model entry (MiDaS model type)")
     args = ap.parse_args(argv)
+    if args.target == "download":
+        return _download_cli(args.names, args.all)
     if args.target == "check":
         failed = unresolved()
         for name, why in failed.items():
@@ -287,6 +413,24 @@ def main(argv: list[str] | None = None) -> int:
     print(acq.to_dict())
     print(verify_declared_checkpoint("midas_dpt_hybrid"))
     return 0
+
+
+def _download_cli(names: list[str], every: bool) -> int:
+    from engine.hardware import model_gate
+    from perception import model_registry
+
+    if every == bool(names):
+        print("give model names, or --all")
+        return 2
+    failed = total = 0
+    for name in names or list(model_registry.DECLARED):
+        why = model_gate.refusal(name) if name in model_registry.DECLARED else None
+        rec: dict = {"model": name, "status": "refused", "bytes": 0, "note": why} if why else download_model(name)
+        failed += rec["status"] in ("failed", "refused")
+        total += rec["bytes"]
+        print(f"{rec['status']:<10} {name:<32} {rec['bytes'] / 1e6:>8.1f} MB  {rec['note']}", flush=True)
+    print(f"{total / 1e6:.1f} MB on disk, {failed} failed or refused")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":  # pragma: no cover

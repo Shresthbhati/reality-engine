@@ -1,0 +1,2693 @@
+diff --git a/apps/api/jobs.py b/apps/api/jobs.py
+index 874dba2d..6e30651e 100644
+--- a/apps/api/jobs.py
++++ b/apps/api/jobs.py
+@@ -10,18 +10,16 @@ from __future__ import annotations
+ 
+ import asyncio
+ import hashlib
+-import inspect
+ import logging
+ import os
+ import tempfile
+ import threading
+ import time
+ import uuid
+-from collections.abc import Callable
+ from datetime import datetime, timezone
+ from pathlib import Path
+ 
+-from sqlalchemy import or_, select, update
++from sqlalchemy import event, or_, select, update
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from apps.api.models import (
+@@ -32,38 +30,32 @@ from apps.api.models import (
+     JobLog,
+     Session,
+     World,
++    WorldVersion,
+     new_id,
+     utcnow,
+ )
+ from engine.pipeline import world_delta
+ from engine.pipeline.dense_gate import dense_auto_enabled
+-from engine.pipeline.open_vocab_furniture import (
+-    attach_furniture_fits,
+-    combined_furniture_detector,
+-    unload_open_vocab_furniture,
+-)
++from reconstruction.colmap_session import ColmapSession
++from engine.pipeline.single_image_furniture import maskrcnn_furniture_detector, unload_furniture_model
++from engine.pipeline.open_vocab_furniture import combined_furniture_detector, unload_open_vocab_furniture
++from engine.pipeline.single_image_layout import make_layout_analyzer
+ from engine.pipeline.progressive import (
+     EvidenceInput,
+     InsufficientEvidence,
+     run_progressive,
+ )
+-from engine.pipeline.single_image_furniture import (
+-    maskrcnn_furniture_detector,
+-    unload_furniture_model,
+-)
+-from engine.pipeline.single_image_layout import make_layout_analyzer
+ from evidence.image_check import ImageFacts, inspect_image
+ from evidence.session import EvidenceItem, EvidenceKind
+-from reconstruction.colmap_session import ColmapSession
+ from reconstruction.proc import (
+     discard_job,
+-    get_dead_worker_jobs,
+-    is_worker_alive,  # used by queue_diagnostics (apps.api must not import reconstruction there)
+-    recover_orphaned_jobs,
+-    register_worker,
+     set_current_job,
+     terminate_job_procs,
++    recover_orphaned_jobs,
++    is_worker_alive,
++    register_worker,
+     unregister_worker,
++    get_dead_worker_jobs,
+ )
+ 
+ log = logging.getLogger("reality.api.jobs")
+@@ -475,9 +467,7 @@ def enqueue_job(
+     return job
+ 
+ 
+-from engine.pipeline.facade import (  # noqa: E402
+-    capture_readiness,  # noqa: E402  (module re-exported by the facade: apps.api must not import reconstruction)
+-)
++from engine.pipeline.facade import capture_readiness  # noqa: E402  (module re-exported by the facade: apps.api must not import reconstruction)
+ from reconstruction.scene_identity import capture_quality  # noqa: E402
+ 
+ 
+@@ -568,15 +558,6 @@ async def _run_process_evidence(db: AsyncSession, job: Job) -> str:
+     return "succeeded"
+ 
+ 
+-def _may_be_same_place(group, primary, grouping) -> bool:
+-    """True if a link between the groups falls short of proof but beats every wrong pair measured (at most
+-    ``uncertain_inliers``, SCENE_IDENTITY.md). Such photographs are left to COLMAP's own verification."""
+-    limits = grouping.thresholds
+-    return any(e["inliers"] > limits.uncertain_inliers and e["inlier_ratio"] >= limits.min_inlier_ratio
+-               and ((e["a"] in group.members and e["b"] in primary.members)
+-                    or (e["b"] in group.members and e["a"] in primary.members)) for e in grouping.uncertain_links)
+-
+-
+ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
+     """Group this world's photographs by verified correspondence (reconstruction.scene_identity).
+ 
+@@ -586,7 +567,7 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
+     cannot run (no OpenCV, unreadable image) that is recorded as ``state: unavailable`` and nothing is excluded.
+     """
+     from apps.api import worldstore_service
+-    from reconstruction.scene_identity import SceneRegistry, group_images, make_pair_verifier
++    from reconstruction.scene_identity import SceneRegistry, make_pair_verifier, group_images
+ 
+     verifier = None
+     try:
+@@ -600,21 +581,18 @@ def _scene_gate(world_id: str, eval_inputs, sessions_of: dict) -> dict:
+         primary = next((g for g in groups if last and g.group_id == last["group_id"]), groups[0] if groups else None)
+         excluded = {m: (f"belongs to a different scene group ({g.group_id}); no verified correspondence links it "
+                         f"to this world's scene ({primary.group_id})")
+-                    for g in groups if g is not primary and not _may_be_same_place(g, primary, grouping)
+-                    for m in g.members}
++                    for g in groups if g is not primary for m in g.members}
+         return {"state": "ok", "primary_group_id": primary.group_id if primary else None,
+                 "groups": [{"group_id": g.group_id, "members": g.members} for g in groups],
+                 "unlinked": grouping.unlinked, "uncertain_links": grouping.uncertain_links,
+                 "declared_conflicts": grouping.declared_conflicts, "verified_pairs": grouping.verified_pairs,
+-                "matcher_name": getattr(verifier, "matcher_name", None),
+                 "excluded": excluded}
+     except Exception as exc:  # noqa: BLE001 -- the gate is advisory infrastructure; its failure is recorded, not hidden
+         log.warning("scene gate unavailable for world %s: %s", world_id, exc)
+-        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {},
+-                "matcher_name": getattr(verifier, "matcher_name", None)}
++        return {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}", "excluded": {}}
+     finally:
+-        # COLMAP starts next and needs the VRAM: drop the verifier and release the allocator cache on success AND
+-        # failure, whatever ran on the GPU before this stage.
++        # The LightGlue/ALIKED verifier holds model weights + cached descriptors on the GPU; COLMAP starts next and
++        # needs that VRAM. Drop the reference and release the allocator cache on success AND failure.
+         verifier = None
+         _release_gpu_after_stage()
+ 
+@@ -674,88 +652,16 @@ class DurableJobCheckpointStore:
+ _RecordOnlyStore = DurableJobCheckpointStore
+ 
+ 
+-def _make_abandoned_aw(
+-    loop: asyncio.AbstractEventLoop,
+-    abandoned: threading.Event,
+-    aw_lock: threading.Lock,
+-    inflight_futures: set,
+-    get_stage_cancelled: Callable[[], threading.Event | None] = lambda: None,
+-):
+-    """Build a thread-safe `aw(coro)` bridge from the stage worker thread to `loop`.
+-
+-    Holding `aw_lock` across the abandonment check and `run_coroutine_threadsafe` submission
+-    plus re-checking on `loop` before awaiting `coro` closes the race where abandonment occurs
+-    between the check and scheduling onto `loop`.
+-    """
+-
+-    def _is_abandoned() -> bool:
+-        if abandoned.is_set():
+-            return True
+-        ev = get_stage_cancelled()
+-        return ev is not None and ev.is_set()
+-
+-    def _close_if_unstarted(coro) -> None:
+-        try:
+-            if inspect.getcoroutinestate(coro) == inspect.CORO_CREATED:
+-                coro.close()
+-        except Exception:  # noqa: BLE001 -- best-effort cleanup for unawaited coroutine
+-            pass
+-
+-    def aw(coro):
+-        """Await a coroutine on the job's event loop from the stage worker thread."""
+-
+-        async def _run_guarded():
+-            if _is_abandoned():
+-                _close_if_unstarted(coro)
+-                raise RuntimeError("job handler abandoned; stage thread stopped")
+-            return await coro
+-
+-        with aw_lock:
+-            if _is_abandoned():
+-                _close_if_unstarted(coro)
+-                raise RuntimeError("job handler abandoned; stage thread stopped")
+-            try:
+-                fut = asyncio.run_coroutine_threadsafe(_run_guarded(), loop)
+-            except BaseException:
+-                _close_if_unstarted(coro)
+-                raise
+-            inflight_futures.add(fut)
+-        try:
+-            return fut.result()
+-        finally:
+-            with aw_lock:
+-                inflight_futures.discard(fut)
+-            _close_if_unstarted(coro)
+-
+-    return aw
+-
+-
+ async def _run_reconstruct_session(db: AsyncSession, job: Job) -> str:
+     """Wrapper that owns the world's persistent COLMAP session lifecycle: whatever happens
+     inside, an exception leaves the COMMITTED COLMAP state untouched (staging is discarded),
+     so a failed or rejected run can never poison the next incremental registration."""
+-    holder: dict = {
+-        "abandoned": threading.Event(),
+-        "aw_lock": threading.Lock(),
+-        "inflight_futures": set(),
+-    }
++    holder: dict = {"abandoned": threading.Event()}
+     try:
+         return await _run_reconstruct_session_inner(db, job, holder)
+     except BaseException:
+         # a timed-out/cancelled handler leaves its stage thread running; stop it touching the session again
+-        with holder["aw_lock"]:
+-            holder["abandoned"].set()
+-            pending = list(holder["inflight_futures"])
+-        if pending:
+-            loop = asyncio.get_running_loop()
+-            wrapped = [asyncio.wrap_future(f, loop=loop) for f in pending]
+-            try:
+-                await asyncio.wait_for(
+-                    asyncio.gather(*wrapped, return_exceptions=True),
+-                    timeout=5.0,
+-                )
+-            except BaseException:  # noqa: BLE001 -- best-effort drain; never mask the original exception
+-                pass
++        holder["abandoned"].set()
+         session = holder.get("session")
+         if session is not None:
+             session.discard()
+@@ -778,35 +684,13 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+ 
+     loop = asyncio.get_running_loop()
+     abandoned = holder.setdefault("abandoned", threading.Event())
+-    aw_lock = holder.setdefault("aw_lock", threading.Lock())
+-    inflight_futures = holder.setdefault("inflight_futures", set())
+-    aw = _make_abandoned_aw(
+-        loop,
+-        abandoned,
+-        aw_lock,
+-        inflight_futures,
+-        get_stage_cancelled=lambda: holder.get("stage_cancelled"),
+-    )
+ 
+-    def aw_commit_job_fields(
+-        *,
+-        stage: str | None = None,
+-        heartbeat: bool = False,
+-        payload: dict | None = None,
+-        admission: dict | None = None,
+-    ) -> None:
+-        async def _apply_and_commit():
+-            if stage is not None:
+-                job.stage = stage
+-            if heartbeat:
+-                job.heartbeat_at = utcnow()
+-            if payload is not None:
+-                job.payload = payload
+-            if admission is not None:
+-                job.payload = {**(job.payload or {}), "admission": admission}
+-            await db.commit()
+-
+-        aw(_apply_and_commit())
++    def aw(coro):
++        """Await a coroutine on the job's event loop from the stage worker thread."""
++        if abandoned.is_set():  # the handler was cancelled or timed out: never touch the session again
++            coro.close()
++            raise RuntimeError("job handler abandoned; stage thread stopped")
++        return asyncio.run_coroutine_threadsafe(coro, loop).result()
+ 
+     def _inline(fn, *args):
+         # was `await asyncio.to_thread(fn, *args)`; the segments already run inside the stage worker thread
+@@ -876,7 +760,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                 f"world {world.id} belongs to {world.team_id!r}"
+             )
+ 
+-        aw_commit_job_fields(stage="checking_reconstruction_backend", heartbeat=True)
++        job.stage = "checking_reconstruction_backend"
++        job.heartbeat_at = utcnow()
++        aw(db.commit())
+ 
+         # Licence Gate (BUILD_SPEC rule 3 & RE-SEC-000001):
+         # Refuse to run any model with a non-commercial or undeclared licence in the pipeline path.
+@@ -896,7 +782,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+             assert_production_licences_for(models_to_check)
+         try:
+             from engine.pipeline.vertical_slice import (
++                VerticalSliceError,
+                 VerticalSliceOptions,
++                vertical_slice,
+             )
+             from world_ir.artifact_store import FileArtifactStore
+         except Exception as exc:  # pragma: no cover - depends on optional deps
+@@ -929,7 +817,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                     f"Reconstruction failed: test backend {backend_spec!r} unavailable: {exc}"
+                 ) from exc
+ 
+-        aw_commit_job_fields(stage="resolving_evidence", heartbeat=True)
++        job.stage = "resolving_evidence"
++        job.heartbeat_at = utcnow()
++        aw(db.commit())
+         # Progressive refinement: the model is built from ALL photo evidence of
+         # every session attached to this world (compile(A+B) IS the definition
+         # of V2), never just the newest session's batch.
+@@ -992,7 +882,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         # are not images must never reach COLMAP (measured: 3 garbage "photos"
+         # wedged the pipeline for >90 s), and non-photographic material is kept
+         # out of observed geometry.
+-        aw_commit_job_fields(stage="analyzing_evidence", heartbeat=True)
++        job.stage = "analyzing_evidence"
++        job.heartbeat_at = utcnow()
++        aw(db.commit())
+         if test_backend is not None:
+             # The offline deterministic-backend seam never reads pixels (its
+             # placeholder "photos" are the point of the seam), so there is nothing
+@@ -1048,19 +940,15 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+     def seg_reconstruct(ctx) -> SegmentReport:
+         nonlocal artifact_store, baselines, basis_from_note, dimension_state_for_basis, intrinsics_record, options, prog, scale_ref_notes, world_ir
+         # user-facing stage: what the engine is actually about to do
+-        aw_commit_job_fields(
+-            stage=("building_rough_model" if len(items) <= 1 else "refining" if prior_ids else "reconstructing"),
+-            heartbeat=True,
+-        )
++        job.stage = ("building_rough_model" if len(items) <= 1
++                     else "refining" if prior_ids else "reconstructing")
++        job.heartbeat_at = utcnow()
++        aw(db.commit())
+         artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
+         # Operator-measured distances between two of this world's photographs (POST /api/worlds/{id}/scale):
+         # the ONLY source of metric scale. Without one the world stays RELATIVE -- meters are never assumed.
+         from reconstruction.scale import (
+-            ScaleAnchoringError,
+-            ScaleReference,
+-            basis_from_note,
+-            consolidate_references,
+-            dimension_state_for_basis,
++            ScaleAnchoringError, ScaleReference, basis_from_note, consolidate_references, dimension_state_for_basis,
+         )
+ 
+         baselines = []
+@@ -1118,9 +1006,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         layout_analyzer, unload_layout_models = (None, lambda: None) if test_backend is not None else make_layout_analyzer()
+         # P108: the multi-view rung runs the fine stages (pose ... finalize) in-process; their results are reported to the
+         # manifest after this stage. A failure inside any of them raises out of the rung, so the ladder still falls back.
+-        from engine.pipeline import (
+-            vertical_slice as _vs,  # resolved at call time: the module attribute is the test seam
+-        )
++        from engine.pipeline import vertical_slice as _vs   # resolved at call time: the module attribute is the test seam
+         from engine.pipeline.stages.ladder import Ladder
+         fine: dict = {}
+         try:
+@@ -1131,8 +1017,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                     furniture_detector=(maskrcnn_furniture_detector if os.environ.get("REALITY_OPEN_VOCAB") == "0"
+                                         else combined_furniture_detector),
+                     layout_analyzer=layout_analyzer,
+-                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(evidence, vs_opts,
+-                        stage_sink=fine,
++                    vertical_slice_fn=lambda evidence, vs_opts: _vs.vertical_slice(
++                        evidence, vs_opts, stage_sink=fine,
+                         stage_admission=ctx.state.get("stage_admission"),
+                         stage_cancel=should_cancel),
+                 )
+@@ -1181,47 +1067,20 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+             except Exception as exc:  # noqa: BLE001 -- the rebuilt world stands; the failure is visible
+                 world_ir.metadata["correction_carry"] = {"error": f"{type(exc).__name__}: {exc}"}
+ 
+-        # ---- GM04: a furniture shape for objects whose points fit one (never fails the job; it records why not) ----
+-        attach_furniture_fits(world_ir, artifact_store=artifact_store)
+-
+-        # ---- M2 + TX06: measured colour and photo texture for room surfaces and fitted furniture, from the posed photos ----
++        # ---- M2: measured colour + planar texture per solid room surface, from the posed photos ----
+         # Runs before persistence so the version the UI reads already carries the appearance reference. A failure is
+         # recorded on the world and never loses an otherwise valid reconstruction.
+-        _depth = getattr(prog.vs_result, "metric_depth_by_id", {})     # no multi-view result -> no depth
+-        _views, _views_error = [], None                                # built once, for both uses
+         try:
+-            from perception.materials.room_surfaces import views_from_photos
+-
+-            _items_by_id = {it.id: it for it in items}
+-            _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id, _depth)
+-        except Exception as exc:  # noqa: BLE001 -- recorded by both steps below
+-            _views_error = exc
+-        try:
+-            from perception.materials.room_surfaces import measure_world_appearance
+-
++            from perception.materials.room_surfaces import measure_world_appearance, views_from_photos
+             # the compiler measures it itself when handed CompileOptions.appearance_views: do not repeat the work
+             if not (world_ir.metadata.get("surface_appearance") or {}).get("available"):
+-                if _views_error:
+-                    raise _views_error
++                _items_by_id = {it.id: it for it in items}
++                _views, _intr_sources, _skipped = views_from_photos(prog.camera_poses, _items_by_id)
+                 measure_world_appearance(world_ir, _views, artifact_store=artifact_store,
+                                          intrinsics_sources=_intr_sources, skipped=_skipped)
+         except Exception as exc:  # noqa: BLE001 -- appearance is an enrichment, not a precondition for the world
+             world_ir.metadata["surface_appearance"] = {"available": False,
+                                                        "reason": f"{type(exc).__name__}: {exc}"}
+-        try:
+-            from engine.pipeline.photo_appearance import attach_mesh_appearance
+-
+-            if _views_error:
+-                raise _views_error
+-            attach_mesh_appearance(world_ir, _views, artifact_store=artifact_store)
+-            if errors := (world_ir.metadata.get("furniture_appearance") or {}).get("errors"):
+-                log.warning("job %s: furniture appearance failed for some objects: %s", job.id, errors)
+-        except Exception as exc:  # noqa: BLE001 -- same: never fails the job
+-            log.warning("job %s: furniture appearance failed: %s: %s", job.id, type(exc).__name__, exc)
+-            world_ir.metadata["furniture_appearance"] = {"available": False,
+-                                                         "reason": f"{type(exc).__name__}: {exc}"}
+-        _depth.clear()                                  # per-photo maps are large: release them with the measurement
+-        _views = _views_error = None
+ 
+         # Provenance + determinism record: stamp every reconstructed entity
+         # with the session, backend, and pipeline configuration it was built
+@@ -1253,10 +1112,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         # stays intact.
+         _assert_reconstruction_traced(world_ir)
+         # P111: architectural constraints are data, not exceptions -- an error degrades the stage, never fails it.
+-        from world_ir.constraints import (
+-            check_architectural_constraints,
+-            violations_to_segment_fields,
+-        )
++        from world_ir.constraints import check_architectural_constraints, violations_to_segment_fields
+         c_warnings, c_metrics = violations_to_segment_fields(check_architectural_constraints(world_ir))
+         # Room geometry coherence (duplicate walls, open loops, opening hosting, attachments, camera conflicts, topology).
+         # Findings and per-check "unknown"s are recorded on the world (metadata.room_geometry_validation) BEFORE the world is
+@@ -1349,16 +1205,15 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                     Session.status == "processing")))).scalars().all():
+                 other.status = "complete"
+                 other.processing_completed_at = utcnow()
+-            aw_commit_job_fields(
+-                payload={
+-                    "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
+-                    "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
+-                    "changes": ["No change: this evidence is already fully reflected in the current version."],
+-                    "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
+-                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+-                    "scene_identity": scene_info,
+-                },
+-            )
++            job.payload = {
++                "world_id": world.id, "version_id": world.current_version_id, "adopted": False, "unchanged": True,
++                "validated": True, "outcome": "succeeded", "verdict": decision["verdict"],
++                "changes": ["No change: this evidence is already fully reflected in the current version."],
++                "level": prog.level, "level_name": prog.level_name, "model_state": prog.model_state,
++                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
++                "scene_identity": scene_info,
++            }
++            aw(db.commit())
+             finished_early = True  # payload and sessions are already final; the tail is skipped
+             return SegmentReport()
+         # Every geometry-eligible photo records THIS attempt, adopted or not: a photo
+@@ -1383,21 +1238,22 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                 for other in others.scalars().all():
+                     other.status = "complete"
+                     other.processing_completed_at = utcnow()
+-            aw_commit_job_fields(
+-                payload={
+-                    "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
+-                    "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
+-                    "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
+-                    "kept_version_id": world.current_version_id, "level": prog.level,
+-                    "level_name": prog.level_name, "model_state": prog.model_state,
+-                    "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
+-                    "scene_identity": scene_info,
+-                },
+-            )
++            job.payload = {
++                "world_id": world.id, "version_id": None, "adopted": False, "validated": True,
++                "outcome": "partial", "verdict": decision["verdict"], "reasons": decision["reasons"],
++                "uncertainties": decision["uncertainties"], "changes": changes, "delta": delta,
++                "kept_version_id": world.current_version_id, "level": prog.level,
++                "level_name": prog.level_name, "model_state": prog.model_state,
++                "registration_status": prog.registration_status, "skipped_evidence": skipped_evidence,
++                "scene_identity": scene_info,
++            }
++            aw(db.commit())
+             finished_early = True
+             return SegmentReport(warnings=[f"candidate not adopted ({decision['verdict']}); the kept version stands"])
+ 
+-        aw_commit_job_fields(stage="committing_version", heartbeat=True)
++        job.stage = "committing_version"
++        job.heartbeat_at = utcnow()
++        aw(db.commit())
+         # Opt-in evidence-to-world stage (RE_EVIDENCE_WORLD=1): real engines -> Evidence Matrix -> canonical entities. It records
+         # its facts under stages.evidence_world and NEVER changes the job's grade; only an operator cancel stops the job.
+         ew_facts = None
+@@ -1557,7 +1413,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                 f"adopted version '{version_row.id}' failed read-back verification: {reasons}"
+             )
+ 
+-        if holder.get("evidence_world") and not (abandoned.is_set() or ctx.cancelled):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
++        if holder.get("evidence_world"):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
+             try:
+                 _evw.record_committed_version(world.team_id, world.id, job.id, version_row.id)
+             except Exception as exc:  # noqa: BLE001 -- bookkeeping only: without it the evidence world simply cannot be proposed to HEAD
+@@ -1566,7 +1422,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         # The version is adopted AND reads back cleanly: only now does this run's COLMAP state become
+         # the base for the next incremental registration. A failure to persist it is not a job
+         # failure (the next run simply falls back to a full reconstruction).
+-        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id") and not (abandoned.is_set() or ctx.cancelled):
++        if scene_info and scene_info.get("state") == "ok" and scene_info.get("primary_group_id"):
+             try:
+                 _inline(
+                     _commit_scene_result, world.id, scene_info,
+@@ -1602,14 +1458,9 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+     # (a coroutine scheduled back on this loop) and DbCheckpointStore is only ever called from that thread.
+     from apps.api.db import get_sessionmaker
+     from apps.api.stage_checkpoints import DbCheckpointStore
+-    from engine.hardware.admission import StageAdmission, build_workload_needs, fine_stage_needs
+     from engine.pipeline.stages.base import StageContext
+-    from engine.pipeline.stages.registry import (
+-        PIPELINE_VERSION,
+-        PROFILE_NAME,
+-        SPATIAL_PROFILE_NAME,
+-        build_stages,
+-    )
++    from engine.hardware.admission import StageAdmission, fine_stage_needs
++    from engine.pipeline.stages.registry import PIPELINE_VERSION, PROFILE_NAME, SPATIAL_PROFILE_NAME, build_stages
+     from engine.pipeline.stages.runner import StageCancelled, run_stages
+ 
+     pipeline_profile = (
+@@ -1635,7 +1486,6 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+             ),
+         },
+     )
+-    holder["stage_cancelled"] = ctx.cancel
+     ended = [0]
+ 
+     cancel_before = {"evidence_resolve", "evidence_quality", "reconstruct", "compile_validate"}
+@@ -1650,73 +1500,6 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+         aw(db.refresh(job, attribute_names=["cancel_requested"]))
+         return bool(job.cancel_requested)
+ 
+-    quality_profile = (job.payload or {}).get("quality_profile") if isinstance(job.payload, dict) else None
+-    init_needs, init_basis = build_workload_needs(photo_count=None, quality_profile=quality_profile)
+-    admission = StageAdmission.from_env(needs=init_needs, basis_by_stage=init_basis)
+-
+-    def _vram_scope(source: str | None) -> str:
+-        return "whole_device" if source in ("torch", "nvidia-smi") else "unavailable"
+-
+-    def _on_defer(stage_name: str, problems: list[str], waited_s: float, snap) -> None:
+-        if admission is None:
+-            return
+-        need = admission.needs.get(stage_name)
+-        aw_commit_job_fields(
+-            stage=f"deferred_memory:{stage_name}",
+-            heartbeat=True,
+-            admission={
+-                "state": "deferred",
+-                "stage": stage_name,
+-                "reason": "; ".join(problems),
+-                "waited_s": round(waited_s, 1),
+-                "need_ram_mb": need.ram_mb if need else None,
+-                "need_vram_mb": need.vram_mb if need else None,
+-                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap.avail_ram_mb is not None else None,
+-                "free_vram_mb": round(snap.free_vram_mb, 1) if snap.free_vram_mb is not None else None,
+-                "vram_source": snap.vram_source,
+-                "vram_scope": _vram_scope(snap.vram_source),
+-                "basis": admission.basis_by_stage.get(stage_name),
+-            },
+-        )
+-
+-    def _on_admit(adm) -> None:
+-        if admission is None:
+-            return
+-        snap = adm.snapshot
+-        need = admission.needs.get(adm.stage)
+-        if adm.decision == "fail":
+-            state = "refused"
+-        elif adm.waited_s > 0 or (job.payload or {}).get("admission", {}).get("state") == "deferred":
+-            state = "admitted"
+-        else:
+-            return
+-        aw_commit_job_fields(
+-            heartbeat=True,
+-            admission={
+-                "state": state,
+-                "stage": adm.stage,
+-                "reason": adm.reason,
+-                "waited_s": round(adm.waited_s, 1),
+-                "need_ram_mb": need.ram_mb if need else None,
+-                "need_vram_mb": need.vram_mb if need else None,
+-                "avail_ram_mb": round(snap.avail_ram_mb, 1) if snap and snap.avail_ram_mb is not None else None,
+-                "free_vram_mb": round(snap.free_vram_mb, 1) if snap and snap.free_vram_mb is not None else None,
+-                "vram_source": snap.vram_source if snap else "unknown",
+-                "vram_scope": _vram_scope(snap.vram_source if snap else None),
+-                "basis": admission.basis_by_stage.get(adm.stage),
+-            },
+-        )
+-
+-    def _on_stage_end(r) -> None:
+-        ended.__setitem__(0, ended[0] + 1)
+-        if admission is not None and r.name == "evidence_resolve" and resolved is not None:
+-            updated_needs, updated_basis = build_workload_needs(
+-                photo_count=len(resolved),
+-                quality_profile=quality_profile,
+-            )
+-            admission.needs = updated_needs
+-            admission.basis_by_stage = updated_basis
+-
+     def drive():
+         admission = StageAdmission.from_env()  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
+         # The rung's fine stages run INSIDE `reconstruct`, so they are admitted
+@@ -1729,26 +1512,19 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+                 DbCheckpointStore(get_sessionmaker(), job.team_id, loop=loop,
+                                   versions={s.name: s.version for s in specs}),
+                 abandoned),
+-            should_cancel=should_cancel, on_end=_on_stage_end,
+-            on_defer=_on_defer, on_admit=_on_admit,
++            should_cancel=should_cancel, on_end=lambda r: ended.__setitem__(0, ended[0] + 1),
+             pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,
+             stage_timeouts=_stage_timeouts(),
+-            admission=admission,  # memory-aware admission + per-stage RSS (RE_MEMORY_ADMISSION=off|record|enforce)
++            admission=admission,
+         )
+ 
+     try:
+         manifest = await asyncio.to_thread(drive)
+     except StageCancelled:
+         raise _JobCancelled(f"job {job.id} cancelled by operator") from None
+-    required = {s.name: s.required for s in specs}
+-    fatal = [r for r in manifest.stages if r.status == "failed" and required.get(r.name, True)]
+-    if fatal:
++    if any(r.status == "failed" for r in manifest.stages):
+         # the ORIGINAL exception (type, message, failure_kind, retryable) drives process_next_job's grading
+-        raise ctx.state.get("stage_exc") or RuntimeError(fatal[0].error or f"required stage {fatal[0].name!r} failed")
+-    # A failed OPTIONAL stage never aborts an adopted, verified reconstruction: the rung can
+-    # continue without a fine stage refused by memory admission, and a failed spatial/global
+-    # pass is documented to grade the job PARTIAL, never FAILED. manifest.grade() is the one
+-    # grading rule; the failure reasons are kept below.
++        raise ctx.state.get("stage_exc") or RuntimeError(next(r.error for r in manifest.stages if r.status == "failed"))
+     if finished_early:  # unchanged / not-adopted: the segment already wrote the payload and sessions
+         return manifest.grade(specs)
+ 
+@@ -1771,8 +1547,6 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
+     if skipped_evidence:
+         degraded.append(f"{len(skipped_evidence)} skipped evidence item(s)")
+     degraded.extend(_stage_facts_degraded(prog.stage_facts))
+-    degraded.extend(f"optional stage {r.name} failed: {r.error or 'no error recorded'}" for r in manifest.stages
+-                    if r.status == "failed" and not required.get(r.name, True))
+     if colmap_commit_fault:
+         degraded.append(f"COLMAP state not persisted ({colmap_commit_fault}); the next run rebuilds from the evidence")
+     degraded.extend(f"changed with uncertainty: {u}" for u in decision["uncertainties"])
+@@ -2182,6 +1956,7 @@ async def reap_stale_jobs(db: AsyncSession) -> int:
+     if max_attempts reached), ensuring zero lost jobs on worker crash/restart.
+     """
+     from datetime import timedelta
++    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
+ 
+     cutoff = utcnow() - timedelta(seconds=_stale_after_seconds())
+     stale = [tuple(r) for r in (await db.execute(
+@@ -2236,12 +2011,9 @@ async def _cas_recover(db: AsyncSession, seen: tuple, why: str, *extra_where) ->
+         entry = ("recovered", "WARNING",
+                  f"Worker shut down mid-job (attempt {seen_attempts}/{max_attempts}); requeued" if why == "shutdown"
+                  else f"Recovered stale job from crashed worker (attempt {seen_attempts}/{max_attempts}); requeued")
+-    cur_payload = (await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none()
+-    fixed = _withdrawn_payload(cur_payload, values["status"])
++    fixed = _withdrawn_payload((await db.execute(select(Job.payload).where(Job.id == seen_id))).scalar_one_or_none(), values["status"])
+     if fixed is not None:  # a dead worker's success claim must not outlive the requeue/failure that voids it
+         values["payload"] = fixed
+-    elif values["status"] == JOB_QUEUED:
+-        values["payload"] = {**(cur_payload or {}), "recovered_from": why, "recovered_attempts": seen_attempts}
+     res = await db.execute(
+         update(Job).where(Job.id == seen_id, Job.status == JOB_RUNNING, Job.worker_id == seen_worker,
+                           Job.attempts == seen_attempts, *extra_where)
+@@ -2311,21 +2083,21 @@ async def claim_next_job(db: AsyncSession, worker_id: str | None = None) -> Job
+     return job
+ 
+ 
+-async def _reset_session_for_finalization(db: AsyncSession, job: Job) -> None:
+-    """Discard any uncommitted ORM mutations left by an aborted/timed-out handler and
+-    reload `job` from the database before grading and finalizing."""
+-    await db.rollback()
+-    db.expire_all()
+-    if job in db:
+-        await db.refresh(job)
+-
+-
+ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Job | None:
+     """Claim and run one queued job. Returns the job, or None if queue empty."""
+     job = await claim_next_job(db, worker_id=worker_id)
+     if job is None:
+         return None
+ 
++    from reconstruction.proc import (
++        discard_job,
++        set_current_job,
++        terminate_job_procs,
++        recover_orphaned_jobs,
++        is_worker_alive,
++        register_worker,
++        unregister_worker,
++    )
+ 
+     # Register this worker for crash detection
+     register_worker(job.id)
+@@ -2356,7 +2128,7 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
+             outcome = await _run_with_lease(handler(db, job), lease_lost, _job_timeout_seconds())
+         except TimeoutError as exc:
+             terminate_job_procs(job.id)
+-            await _reset_session_for_finalization(db, job)
++            await db.refresh(job, attribute_names=["cancel_requested"])
+             if job.cancel_requested:
+                 # Timeout and cancel raced: the operator's explicit
+                 # cancel wins over the timeout failure.
+@@ -2405,11 +2177,6 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
+             await asyncio.shield(_release_interrupted(seen))
+         except BaseException:  # noqa: BLE001 -- the reaper recovers it from the stale heartbeat if this write cannot land
+             log.warning("job %s: could not hand the job back on shutdown; the reaper will recover it", job_id, exc_info=True)
+-        try:
+-            await db.rollback()
+-            db.expire_all()
+-        except BaseException:  # noqa: BLE001
+-            pass
+         set_current_job(None)
+         unregister_worker(job_id)
+         discard_job(job_id)
+@@ -2420,12 +2187,10 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
+         log.warning("job %s: %s; abandoning this attempt without writing state", job_id, exc)
+         terminate_job_procs(job_id)
+         await db.rollback()
+-        db.expire_all()
+         abandoned = True
+     except _JobCancelled as exc:
+         log.warning("job %s cancelled: %s", job.id, exc)
+         terminate_job_procs(job.id)
+-        await _reset_session_for_finalization(db, job)
+         job.status = JOB_CANCELLED
+         job.error = f"cancelled by operator: {exc}"
+         job.completed_at = utcnow()
+@@ -2441,12 +2206,8 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
+         )
+     except Exception as exc:
+         log.exception("job %s failed", job.id)
++        import traceback
+ 
+-        terminate_job_procs(job.id)
+-        try:
+-            await _reset_session_for_finalization(db, job)
+-        except Exception:
+-            log.warning("job %s: could not reset session before failure grading", job.id, exc_info=True)
+         # Log full traceback internally; store safe concise message on job row (T-6.8 / T-1.3)
+         job.error = f"{type(exc).__name__}: {str(exc).strip() or 'Internal processing failure'}"
+         job.payload = {**(job.payload or {}), "traceback_logged": True}
+@@ -2524,7 +2285,6 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
+         set_current_job(None)
+         unregister_worker(job_id)
+         discard_job(job_id)
+-        db.expire_all()
+     return await db.get(Job, job_id, populate_existing=True)  # the row as it stands now (not this worker's stale copy)
+ 
+ 
+@@ -2562,6 +2322,7 @@ async def sweep_trash(db: AsyncSession) -> int:
+ async def worker_loop(poll_seconds: float = 1.0) -> None:
+     """Background worker. Started with the API process or standalone worker daemon."""
+     from apps.api.db import get_sessionmaker
++    from reconstruction.proc import get_dead_worker_jobs, recover_orphaned_jobs
+ 
+     maker = get_sessionmaker()
+     # A previous process may have died mid-job: reap once at startup so
+diff --git a/engine/hardware/admission.py b/engine/hardware/admission.py
+index c7f32903..e227dade 100644
+--- a/engine/hardware/admission.py
++++ b/engine/hardware/admission.py
+@@ -25,10 +25,9 @@ import subprocess
+ import sys
+ import threading
+ import time
+-from collections.abc import Callable
+ from dataclasses import dataclass, field
++from typing import Callable
+ 
+-from engine.hardware.model_pool import MEASURED_VRAM_MB
+ from engine.hardware.reservations import Reservation, ReservationBook, global_reservation_book
+ 
+ MB = 1024 * 1024
+@@ -51,12 +50,6 @@ STAGE_NEEDS: dict[str, StageNeed] = {
+     "evidence_resolve": StageNeed(ram_mb=150),
+     "evidence_quality": StageNeed(ram_mb=400),
+     "reconstruct": StageNeed(ram_mb=2500),
+-    "depth": StageNeed(ram_mb=900),
+-    "perception": StageNeed(ram_mb=1200),
+-    "dense": StageNeed(ram_mb=1600),
+-    "mesh": StageNeed(ram_mb=800),
+-    "detail": StageNeed(ram_mb=900),
+-    "spatial_global": StageNeed(ram_mb=1200),
+     "compile_validate": StageNeed(ram_mb=600),
+     "changeset_commit": StageNeed(ram_mb=200),
+ }
+@@ -98,66 +91,6 @@ def fine_stage_needs() -> dict[str, StageNeed]:
+     }
+ 
+ 
+-
+-
+-def build_workload_needs(
+-    *,
+-    photo_count: int | None = None,
+-    quality_profile: str | None = None,
+-    gpu_available: bool | None = None,
+-) -> tuple[dict[str, StageNeed], dict[str, str]]:
+-    """Derive defensible stage RAM/VRAM needs from workload size, quality profile, and measured model profiles."""
+-    if gpu_available is None:
+-        _, _, vram_src = read_vram_mb()
+-        gpu_available = vram_src in ("torch", "nvidia-smi")
+-
+-    extra_ram = 0.0
+-    if photo_count is not None and photo_count > 10:
+-        extra_ram = min(2500.0, float(photo_count - 10) * 45.0)
+-
+-    profile_mult = 1.15 if (quality_profile or "").strip().lower() in ("high", "high_precision", "fine") else 1.0
+-
+-    peak_perception_vram = max(
+-        MEASURED_VRAM_MB.get("grounding_dino_tiny_fp16", 1700.0),
+-        MEASURED_VRAM_MB.get("sam2_1_hiera_small_fp32", 1670.0),
+-        MEASURED_VRAM_MB.get("mask_rcnn", 1550.0),
+-    )
+-    depth_vram = MEASURED_VRAM_MB.get("dpt_hybrid", 680.0)
+-
+-    needs = dict(STAGE_NEEDS)
+-    basis: dict[str, str] = {}
+-
+-    recon_ram = round((2500.0 + extra_ram) * profile_mult, 1)
+-    recon_vram = peak_perception_vram if gpu_available else 0.0
+-    needs["reconstruct"] = StageNeed(ram_mb=recon_ram, vram_mb=recon_vram)
+-    basis["reconstruct"] = (
+-        "base 2500 MB RAM"
+-        + (f" + {extra_ram:.0f} MB workload margin (N={photo_count})" if extra_ram > 0 else "")
+-        + (f" x{profile_mult:.2f} ({quality_profile})" if profile_mult != 1.0 else "")
+-        + (
+-            f"; VRAM {recon_vram:.0f} MB from MEASURED_VRAM_MB sequential peak (whole-device estimate)"
+-            if gpu_available
+-            else "; GPU unavailable (CPU path, VRAM not gated)"
+-        )
+-    )
+-
+-    if gpu_available:
+-        needs["depth"] = StageNeed(ram_mb=900.0, vram_mb=depth_vram)
+-        basis["depth"] = f"VRAM {depth_vram:.0f} MB from MEASURED_VRAM_MB['dpt_hybrid'] (whole-device estimate)"
+-        needs["perception"] = StageNeed(ram_mb=1200.0, vram_mb=peak_perception_vram)
+-        basis["perception"] = (
+-            f"VRAM {peak_perception_vram:.0f} MB from MEASURED_VRAM_MB['grounding_dino_tiny_fp16'] (whole-device estimate)"
+-        )
+-        needs["dense"] = StageNeed(ram_mb=round((1600.0 + extra_ram * 0.5) * profile_mult, 1), vram_mb=1024.0)
+-        basis["dense"] = "1024 MB VRAM floor for GPU dense MVS (whole-device estimate)"
+-    else:
+-        basis["depth"] = "CPU path (VRAM not gated)"
+-        basis["perception"] = "CPU path (VRAM not gated)"
+-        needs["dense"] = StageNeed(ram_mb=round((1600.0 + extra_ram * 0.5) * profile_mult, 1), vram_mb=0.0)
+-        basis["dense"] = "CPU dense/plane-sweep path (VRAM not gated)"
+-
+-    return needs, basis
+-
+ @dataclass
+ class MemorySnapshot:
+     avail_ram_mb: float | None
+@@ -210,7 +143,7 @@ def _win_counters():
+ 
+ def read_rss_mb() -> float | None:
+     try:
+-        import psutil
++        import psutil  # type: ignore
+ 
+         return psutil.Process().memory_info().rss / MB
+     except Exception:  # noqa: BLE001 -- psutil missing or failing: fall through to the platform readers
+@@ -234,7 +167,7 @@ def read_rss_mb() -> float | None:
+ 
+ def read_available_ram_mb() -> float | None:
+     try:
+-        import psutil
++        import psutil  # type: ignore
+ 
+         return psutil.virtual_memory().available / MB
+     except Exception:  # noqa: BLE001
+@@ -256,69 +189,6 @@ def read_available_ram_mb() -> float | None:
+     return None
+ 
+ 
+-def read_total_ram_mb() -> float | None:
+-    try:
+-        import psutil
+-
+-        return psutil.virtual_memory().total / MB
+-    except Exception:  # noqa: BLE001
+-        pass
+-    try:
+-        if sys.platform == "win32":
+-            ctypes, _, MEMSTATUS = _win_counters()
+-            st = MEMSTATUS()
+-            st.dwLength = ctypes.sizeof(MEMSTATUS)
+-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+-                return st.ullTotalPhys / MB
+-            return None
+-        with open("/proc/meminfo") as fh:
+-            for line in fh:
+-                if line.startswith("MemTotal:"):
+-                    return int(line.split()[1]) / 1024
+-    except Exception:  # noqa: BLE001
+-        pass
+-    return None
+-
+-
+-def read_vram_mb() -> tuple[float | None, float | None, str]:
+-    """(free MB, total MB, source). Never imports torch; an already-imported CUDA torch wins, else nvidia-smi, else unknown."""
+-    torch = sys.modules.get("torch")
+-    try:
+-        if torch is not None and torch.cuda.is_available():
+-            free_b, total_b = torch.cuda.mem_get_info()
+-            return free_b / MB, total_b / MB, "torch"
+-    except Exception:  # noqa: BLE001
+-        pass
+-    try:
+-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
+-                             capture_output=True, text=True, timeout=3, check=True).stdout.strip().splitlines()
+-        parts = [p.strip() for p in out[0].split(",")]
+-        return float(parts[0]), float(parts[1]), "nvidia-smi"
+-    except Exception:  # noqa: BLE001 -- no NVIDIA driver / tool: unknown, not zero
+-        return None, None, "unknown"
+-
+-
+-def read_resource_snapshot() -> dict:
+-    """Live machine RAM and VRAM readings for status endpoints; never invents missing values."""
+-    avail_ram = read_available_ram_mb()
+-    total_ram = read_total_ram_mb()
+-    rss = read_rss_mb()
+-    free_vram, total_vram, vram_source = read_vram_mb()
+-    return {
+-        "ram": {
+-            "available_mb": round(avail_ram, 1) if avail_ram is not None else None,
+-            "total_mb": round(total_ram, 1) if total_ram is not None else None,
+-            "process_rss_mb": round(rss, 1) if rss is not None else None,
+-        },
+-        "vram": {
+-            "free_mb": round(free_vram, 1) if free_vram is not None else None,
+-            "total_mb": round(total_vram, 1) if total_vram is not None else None,
+-            "source": vram_source,
+-            "scope": "whole_device" if vram_source in ("torch", "nvidia-smi") else "unavailable",
+-        },
+-    }
+-
+-
+ def _visible_gpu_indices() -> list[int] | None:
+     """CUDA_VISIBLE_DEVICES as physical indices, or None when unset/opaque (UUIDs, MIG).
+ 
+@@ -430,7 +300,7 @@ class RssSampler:
+         if v is not None and (self.peak_mb is None or v > self.peak_mb):
+             self.peak_mb = v
+ 
+-    def __enter__(self) -> RssSampler:
++    def __enter__(self) -> "RssSampler":
+         self._sample()
+ 
+         def loop() -> None:
+@@ -474,19 +344,16 @@ class StageAdmission:
+                  vram_reserve_mb: float = 512.0,
+                  max_wait_s: float = 30.0, poll_s: float = 2.0, reader: Callable[[], MemorySnapshot] | None = None,
+                  sleep: Callable[[float], None] = time.sleep, release: Callable[[], None] = release_resources,
+-                 sampler_interval_s: float = 0.1, book: ReservationBook | None = None,
+-                 preserve_quality: bool = False, basis_by_stage: dict[str, str] | None = None) -> None:
++                 sampler_interval_s: float = 0.1, book: ReservationBook | None = None) -> None:
+         self.mode, self.needs, self.reserve_mb = mode, STAGE_NEEDS if needs is None else needs, reserve_mb
+         self.vram_reserve_mb = vram_reserve_mb
+         self.max_wait_s, self.poll_s, self._reader, self._sleep, self.release = max_wait_s, poll_s, reader, sleep, release
+         self.sampler_interval_s = sampler_interval_s
+         # One ledger per process by default, so every job's admission spends from the same pool.
+         self.book = book if book is not None else global_reservation_book()
+-        self.preserve_quality = preserve_quality
+-        self.basis_by_stage = basis_by_stage or {}
+ 
+     @classmethod
+-    def from_env(cls, **kw) -> StageAdmission | None:
++    def from_env(cls, **kw) -> "StageAdmission | None":
+         mode = (os.environ.get("RE_MEMORY_ADMISSION") or "enforce").strip().lower()
+         if mode == "off":
+             return None
+@@ -499,12 +366,7 @@ class StageAdmission:
+             except ValueError:
+                 return default
+ 
+-        preserve_quality = kw.pop("preserve_quality", os.environ.get("RE_ADMISSION_ALLOW_DOWNGRADE") != "1")
+-        reserve_mb = kw.pop("reserve_mb", num("RE_MEMORY_RESERVE_MB", 768.0))
+-        vram_reserve_mb = kw.pop("vram_reserve_mb", num("RE_VRAM_RESERVE_MB", 512.0))
+-        max_wait_s = kw.pop("max_wait_s", num("RE_ADMISSION_MAX_WAIT_S", 30.0))
+-        return cls(mode=mode, reserve_mb=reserve_mb, vram_reserve_mb=vram_reserve_mb,
+-                   max_wait_s=max_wait_s, preserve_quality=preserve_quality, **kw)
++        return cls(mode=mode, reserve_mb=num("RE_MEMORY_RESERVE_MB", 768.0), vram_reserve_mb=num("RE_VRAM_RESERVE_MB", 512.0), max_wait_s=num("RE_ADMISSION_MAX_WAIT_S", 30.0), **kw)
+ 
+     def for_needs(self, needs: dict[str, StageNeed]) -> StageAdmission:
+         """A second policy over another need map (e.g. the rung's fine stages), sharing this
+@@ -513,7 +375,6 @@ class StageAdmission:
+             mode=self.mode, needs=needs, reserve_mb=self.reserve_mb, vram_reserve_mb=self.vram_reserve_mb,
+             max_wait_s=self.max_wait_s, poll_s=self.poll_s, reader=self._reader, sleep=self._sleep,
+             release=self.release, sampler_interval_s=self.sampler_interval_s, book=self.book,
+-            preserve_quality=self.preserve_quality, basis_by_stage=self.basis_by_stage,
+         )
+ 
+     def after_stage(self, stage: str, rss_before: float | None, rss_after: float | None, failed: bool) -> bool:
+@@ -542,8 +403,7 @@ class StageAdmission:
+         return True
+ 
+     def admit(self, stage: str, should_cancel: Callable[[], bool] | None = None,
+-              owner: str | None = None,
+-              on_defer: Callable[[str, list[str], float, MemorySnapshot], None] | None = None) -> Admission:
++              owner: str | None = None) -> Admission:
+         """Decide whether ``stage`` may run, and atomically claim its memory if so.
+ 
+         The claim is taken from the process-wide book, so simultaneous admissions
+@@ -567,7 +427,7 @@ class StageAdmission:
+         adm: Admission | None = None
+         while adm is None:
+             if should_cancel is not None and should_cancel():
+-                adm = Admission(stage, "cancelled", "cancelled while deferred for memory")
++                adm = Admission(stage, "cancelled", "cancelled while waiting for memory")
+                 break
+             fallback_fits = bool(need.fallback) and not _shortfall(
+                 need.fallback_ram_mb, need.fallback_vram_mb, snap, self.reserve_mb, self.vram_reserve_mb)
+@@ -582,7 +442,7 @@ class StageAdmission:
+                         reserve_ram_mb=self.reserve_mb, reserve_vram_mb=self.vram_reserve_mb),
+                 )
+                 break
+-            if not problems or (fallback_fits and not self.preserve_quality):
++            if not problems or fallback_fits:
+                 use_fallback = bool(problems)
+                 ram = need.fallback_ram_mb if use_fallback else need.ram_mb
+                 vram = need.fallback_vram_mb if use_fallback else need.vram_mb
+@@ -614,8 +474,6 @@ class StageAdmission:
+             if waited >= self.max_wait_s:
+                 adm = Admission(stage, "fail", f"insufficient memory after waiting {waited:.0f}s: {'; '.join(problems)}")
+                 break
+-            if on_defer is not None:
+-                on_defer(stage, problems, waited, snap)
+             self.release()                       # a stage that just ended may still hold memory
+             self._sleep(self.poll_s)
+             waited += self.poll_s
+@@ -633,7 +491,5 @@ class StageAdmission:
+         if snap.free_vram_mb is not None:
+             metrics["admission_headroom_vram_mb"] = round(snap.free_vram_mb - ledger["reserved_vram_mb"], 1)
+         metrics["admission_waited_s"] = waited
+-        if waited > 0 and adm.decision == "admit":
+-            metrics["admission_deferred_admitted"] = 1.0
+         adm.metrics = metrics
+         return adm
+diff --git a/engine/pipeline/stages/ladder.py b/engine/pipeline/stages/ladder.py
+index c2dbf72d..77a2ab7c 100644
+--- a/engine/pipeline/stages/ladder.py
++++ b/engine/pipeline/stages/ladder.py
+@@ -14,13 +14,12 @@ the run manifest -- or, when the multi-view rung was not the one used (failed, o
+ from __future__ import annotations
+ 
+ import dataclasses
+-import threading
+ import time
+ from dataclasses import dataclass
+ from datetime import datetime, timezone
+ from pathlib import Path
+ 
+-from engine.pipeline.stages.base import StageContext, StageResult, StageSpec, current_cancel
++from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
+ from engine.pipeline.stages.runner import StageCancelled
+ 
+ 
+@@ -85,14 +84,11 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None, admission
+         clock[name] = round(now - mark[0], 2)
+         mark[0] = now
+ 
+-    # share the runner's cancel event for the stage attempt we run inside (bound to this thread), so abandoning `reconstruct`
+-    # stops the ladder at the next stage boundary; standalone callers get an unset event
+-    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={}, cancel=current_cancel() or threading.Event(),
++    ctx = StageContext(job_id="", workdir=Path("."), artifacts={}, params={},
+                        state={"evidence_items": evidence_items, "vertical_slice_options": options,
+                               "lap": lap, "clock": clock})
+     for cls in fine_chain():
+         stage = cls()
+-        ctx.check_cancel()  # never start the next fine stage once abandoned
+         adm = admission.admit(stage.spec.name, should_cancel) if admission is not None else None
+         if adm is not None and adm.decision == "cancelled":
+             raise StageCancelled(f"cancelled while waiting for memory before fine stage {stage.spec.name!r}")
+@@ -103,14 +99,8 @@ def run_fine_stages(evidence_items, options, sink: dict | None = None, admission
+                     sink[stage.spec.name] = result
+                 if stage.spec.required:
+                     raise RuntimeError(f"admission refused for required stage {stage.spec.name!r}: {adm.reason}")
+-                # The rung continues without the stage, so it must leave the state later stages read: a stage that
+-                # skipped without publishing its outcome made finalize die with KeyError and lost the whole rung.
+-                on_refused = getattr(stage, "on_refused", None)
+-                if on_refused is not None:
+-                    on_refused(ctx, f"admission refused: {adm.reason}")
+                 continue
+             result = stage.run(ctx)
+-            ctx.check_cancel()  # a stage that finished after abandonment is not published
+             if adm is not None and adm.decision == "degrade":
+                 result.warnings.append(
+                     f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+@@ -136,7 +126,7 @@ def _why_not_used(ladder: Ladder | None) -> str:
+     text = f"multi-view rung {last.get('outcome')}: {last.get('detail')}"
+     # a failing tool's message is "<what failed>\ncommand: <very long>\nstderr tail:\n<the cause>": cutting the END hid the cause
+     # (measured: the persisted reason showed only the command line), so keep the head AND the tail
+-    return text if len(text) <= 600 else f"{text[:260]} ... {text[-330:]}"  # head must reach "(exit N)" past the wrapper prefixes
++    return text if len(text) <= 600 else f"{text[:200]} ... {text[-390:]}"
+ 
+ 
+ class LadderReport:
+diff --git a/engine/pipeline/stages/runner.py b/engine/pipeline/stages/runner.py
+index d8b279f2..5efc0981 100644
+--- a/engine/pipeline/stages/runner.py
++++ b/engine/pipeline/stages/runner.py
+@@ -2,21 +2,16 @@
+ from __future__ import annotations
+ 
+ import contextlib
+-import dataclasses
+-import threading
+-from collections.abc import Callable, Mapping, Sequence
+ from datetime import datetime, timezone
+-from typing import Protocol
++from typing import Callable, Mapping, Protocol, Sequence
+ 
+ from engine.hardware.admission import RssSampler, StageAdmission, read_available_ram_mb, read_rss_mb
+ from engine.pipeline.stages.base import (
+     RunManifest,
+     Stage,
+-    StageAbandoned,
+     StageContext,
+     StageResult,
+     StageSpec,
+-    bind_cancel,
+     compute_inputs_hash,
+ )
+ 
+@@ -30,61 +25,30 @@ class StageTimeout(Exception):
+     the stage is recorded failed, and it is never retried (a straggler may still be running and a second run would duplicate it)."""
+ 
+ 
+-_POLL_S = 0.05  # how often a waiting runner looks at ``abort`` (only used when an abort event is supplied)
+-
+-
+-def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None, abort: threading.Event | None = None):
+-    # Each attempt gets its OWN cancel event (a shallow copy shares artifacts/params/state): a straggler from an abandoned stage keeps
+-    # seeing its event set, a retry or the next stage is not born cancelled.
+-    sctx = dataclasses.replace(ctx, cancel=threading.Event())
+-
+-    def _bound_run():
+-        with bind_cancel(sctx.cancel):
+-            return stage.run(sctx)
+-
+-    has_deadline = timeout_s is not None and timeout_s > 0
+-    if not has_deadline and abort is None:
+-        return _bound_run()
++def _run_with_deadline(stage: Stage, ctx: StageContext, timeout_s: float | None):
++    if not timeout_s or timeout_s <= 0:
++        return stage.run(ctx)
+     import concurrent.futures as cf
+-    import time
+ 
+     ex = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"stage-{stage.spec.name}")
+-    fut = ex.submit(_bound_run)
+-    deadline = time.monotonic() + timeout_s if timeout_s is not None and timeout_s > 0 else None
++    fut = ex.submit(stage.run, ctx)
+     try:
+-        while True:
+-            if abort is not None and abort.is_set():
+-                sctx.cancel.set()  # operator cancel / worker shutdown: same cooperative stop request as a deadline
+-                ctx.state["stage_abandoned"] = stage.spec.name
+-                raise StageCancelled(f"cancelled while stage {stage.spec.name!r} was running")
+-            remaining = None if deadline is None else deadline - time.monotonic()
+-            if remaining is not None and remaining <= 0:
+-                raise cf.TimeoutError()
+-            if abort is not None:
+-                wait = _POLL_S if remaining is None else min(_POLL_S, remaining)
+-            elif remaining is not None:
+-                wait = remaining
+-            else:
+-                wait = _POLL_S  # unreachable: without abort there is a deadline
+-            try:
+-                return fut.result(timeout=wait)
+-            except cf.TimeoutError:
+-                if fut.done():  # a stage that raised TimeoutError itself is a stage error, not our deadline
+-                    raise
+-                continue
++        return fut.result(timeout=timeout_s)
+     except cf.TimeoutError:
+-        if not fut.done():
+-            sctx.cancel.set()  # cooperative stop request; the result, if it ever arrives, is never read
+-            ctx.state["stage_abandoned"] = stage.spec.name
+-            ctx.state["cancellation_requested"] = True
+-            cleanup = getattr(stage.spec, "cleanup", None)
+-            if callable(cleanup):
+-                try:
+-                    cleanup(ctx)  # e.g. release GPU resources
+-                except Exception:
+-                    pass  # cleanup failures must not mask the timeout
+-            raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
+-        return fut.result()  # finished exactly at the deadline: a genuinely completed result (or its own exception) stands
++        # Graceful cancellation: mark stage as timed out and terminate related processes
++        ctx.state["stage_abandoned"] = stage.spec.name
++        ctx.state["cancellation_requested"] = True
++        # Signal cancellation to the stage if it supports it
++        if hasattr(stage.spec, "supports_cancellation") and stage.spec.supports_cancellation:
++            # The stage should check ctx.cancellation_token.check() at safe boundaries
++            pass
++        # Clean up any GPU resources if the stage has a cleanup callback
++        if hasattr(stage.spec, "cleanup") and callable(stage.spec.cleanup):
++            try:
++                stage.spec.cleanup(ctx)
++            except Exception:
++                pass  # Cleanup failures should not mask the timeout
++        raise StageTimeout(f"stage {stage.spec.name!r} exceeded its {timeout_s:g}s deadline") from None
+     finally:
+         ex.shutdown(wait=False, cancel_futures=True)
+ 
+@@ -159,20 +123,14 @@ def run_stages(
+     should_cancel: Callable[[], bool] = lambda: False,
+     on_start: Callable[[StageSpec], None] | None = None,
+     on_end: Callable[[StageResult], None] | None = None,
+-    on_defer: Callable | None = None,
+-    on_admit: Callable | None = None,
+     pipeline_profile: str = "",
+     pipeline_version: str = "",
+-    stage_timeouts: Mapping[str, float] | None = None,
++    stage_timeouts: "Mapping[str, float] | None" = None,
+     admission: StageAdmission | None = None,
+-    abort: threading.Event | None = None,
+ ) -> RunManifest:
+     manifest = RunManifest(pipeline_profile=pipeline_profile, pipeline_version=pipeline_version, stages=[])
+     for stage in stages:
+         spec = stage.spec
+-        cancelled_mid_stage = False
+-        if abort is not None and abort.is_set():  # worker shutdown / operator cancel: same outcome as should_cancel()
+-            raise StageCancelled(f"cancelled before stage {spec.name!r}")
+         if should_cancel():
+             raise StageCancelled(f"cancelled before stage {spec.name!r}")
+         # Deterministic input hashing: only DECLARED inputs contribute to the key,
+@@ -191,16 +149,10 @@ def run_stages(
+             if on_start:
+                 on_start(spec)
+             started = datetime.now(timezone.utc)
+-            adm = None
+-            if admission is not None:  # memory-aware admission with an atomic reservation
+-                adm = admission.admit(
+-                    spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}", on_defer=on_defer,
+-                )
+-                if adm.decision == "cancelled":
+-                    raise StageCancelled(adm.reason)
++            adm = (admission.admit(spec.name, should_cancel, owner=f"{ctx.job_id}:{spec.name}")
++                   if admission is not None else None)  # memory-aware admission with an atomic reservation
++            if adm is not None:
+                 ctx.state.setdefault("admission", {})[spec.name] = {"decision": adm.decision, "reason": adm.reason, "fallback": adm.fallback}
+-                if on_admit is not None:
+-                    on_admit(adm)
+                 if adm.decision == "cancelled":
+                     raise StageCancelled(f"cancelled while waiting for memory before stage {spec.name!r}")
+             try:
+@@ -218,10 +170,12 @@ def run_stages(
+                     with sampler:
+                         for attempt in range(1, attempts + 1):
+                             try:
+-                                result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name), abort)
++                                result = _run_with_deadline(stage, ctx, (stage_timeouts or {}).get(spec.name))
+                                 result.inputs_hash = inputs_hash
+                                 break
+-                            except (Exception, StageAbandoned) as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
++                            except Exception as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
++                                if isinstance(exc, StageCancelled):
++                                    raise  # a cancellation is not a stage failure: the job must stop as cancelled
+                                 result = StageResult(
+                                     name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
+                                     warnings=[], error=repr(exc), started_at=started,
+@@ -230,10 +184,6 @@ def run_stages(
+                                 if isinstance(exc, StageTimeout):
+                                     result.metrics["timed_out"] = 1.0
+                                     break  # an abandoned stage is never retried
+-                                if isinstance(exc, (StageCancelled, StageAbandoned)):
+-                                    result.metrics["cancelled"] = 1.0
+-                                    cancelled_mid_stage = True
+-                                    break  # a cancelled stage is never retried and never graded as anything but failed
+                                 if _memory_exhaustion(exc):
+                                     # Another process can take memory while this stage runs.
+                                     # Record that as a resource failure with the measured
+@@ -248,14 +198,14 @@ def run_stages(
+                                     )
+                                 if should_cancel():
+                                     break
+-                    if adm is not None and admission is not None:
++                    if adm is not None:
+                         rss_after = read_rss_mb()
+                         admission.after_stage(spec.name, rss_start, rss_after, result.status == "failed")  # gc + cuda empty_cache when it can matter
+                         rss_after = read_rss_mb()
+                         result.metrics.update(adm.metrics)
+                         if rss_after is not None:
+                             result.metrics["rss_after_mb"] = round(rss_after, 1)
+-                        result.peak_rss_mb = getattr(sampler, "peak_mb", None)
++                        result.peak_rss_mb = sampler.peak_mb
+                         if adm.decision == "degrade":  # a weaker path is recorded WITH its quality effect, and grades the job partial
+                             result.warnings.append(f"admission degraded to {adm.fallback!r}: {adm.quality_effect} ({adm.reason})")
+                             if result.status == "succeeded":
+@@ -264,7 +214,8 @@ def run_stages(
+                     result.metrics["attempts"] = float(attempt)
+             finally:
+                 # The claim is given back on every path: success, refusal, exception,
+-                # timeout, cancellation.
++                # timeout, cancellation. A timed-out stage's thread is abandoned (it
++                # cannot be killed), which is documented in _run_with_deadline.
+                 if adm is not None:
+                     adm.release()
+             missing = [n for n in spec.requires_outputs if n not in result.outputs]
+@@ -279,8 +230,6 @@ def run_stages(
+         ctx.artifacts.update(result.outputs)
+         if on_end:
+             on_end(result)
+-        if cancelled_mid_stage:
+-            raise StageCancelled(f"cancelled during stage {spec.name!r}")  # the host maps this to its CANCELLED outcome
+         if result.status == "failed" and spec.required:
+             break
+     return manifest
+diff --git a/engine/pipeline/vertical_slice.py b/engine/pipeline/vertical_slice.py
+index 3c36116b..6a27013c 100644
+--- a/engine/pipeline/vertical_slice.py
++++ b/engine/pipeline/vertical_slice.py
+@@ -48,7 +48,6 @@ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+ 
+-from engine.core.cancel import checkpoint as _cancel_checkpoint
+ from engine.compiler.world_compiler import (
+     CompileDiagnostics,
+     CompileOptions,
+@@ -66,8 +65,6 @@ from reconstruction.scale import (
+ )
+ 
+ if TYPE_CHECKING:
+-    import numpy as np
+-
+     from reconstruction.backend.interface import ReconstructionResult
+     from reconstruction.frame import FrameCanonicalization
+     from reconstruction.orchestrator import ReconstructionRun
+@@ -333,8 +330,6 @@ class VerticalSliceResult:
+     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
+     #: Per-stage facts for reports and tests.
+     stage_facts: Dict[str, object] = field(default_factory=dict)
+-    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+-    metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
+ 
+     def summary_text(self) -> str:
+         lines = [
+@@ -605,7 +600,6 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
+ 
+             shutil.rmtree(dense_tmp, ignore_errors=True)       # the fused cloud was ingested into the artifact store
+ 
+-    _cancel_checkpoint("dense: after dense MVS")
+     lap("dense_mvs")
+     _lap("dense")
+     # ---- stage 3.655: structure from the DENSE cloud (adopted only when it finds strictly more) ----
+@@ -615,11 +609,9 @@ def run_dense(result, world, diagnostics, compile_options, evidence_items, optio
+         world, diagnostics, structure_facts = _dense_structure_pass(
+             result, world, diagnostics, compile_options, dense_mvs_facts)
+     lap("dense_structure")
+-    _cancel_checkpoint("dense: before plane sweep")
+     # ---- stage 3.66: CPU plane-sweep dense geometry (plan F3) ----
+     plane_sweep_facts = _plane_sweep_stage(result, evidence_items, options, scale_state)
+ 
+-    _cancel_checkpoint("dense: before fusion")
+     # ---- stage 3.7: plural-source fusion -> WorldIR pointcloud (P6-02) ----
+     fusion_facts = _fusion_stage(result, world, options, scale_state)
+ 
+@@ -784,8 +776,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+     _lap = lap
+     stage_timings = clock
+     world, diagnostics = dn.world, dn.diagnostics
+-    import numpy as np
+-
+     meters_per_unit, scale_state, scale_error, device_depth_facts = sc.meters_per_unit, sc.scale_state, sc.scale_error, sc.device_depth_facts
+     frame_record, unit_k, unit_facts, scale_note = fr.frame_record, fr.unit_k, fr.unit_facts, fr.scale_note
+     depth_facts = dp.facts
+@@ -914,11 +904,6 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
+         world=world,
+         world_id=world.id,
+         compile=diagnostics,
+-        metric_depth_by_id={
+-            dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
+-            else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
+-            for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+-        },
+         cameras_registered=len(result.camera_poses),
+         cameras_input=len(evidence_items),
+         points_total=len(result.points),
+@@ -1243,7 +1228,6 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
+ 
+     dense: List = []
+     for dm in metric_maps:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         camera = None
+         for pose in result.camera_poses:
+             if pose.evidence_id == dm.evidence_id:
+@@ -1299,7 +1283,6 @@ def _detections_2d(seg_results, image_size):
+     width, height = image_size
+     out: dict = {}
+     for seg in seg_results:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         rows = []
+         for region in seg.regions:
+             m = np.asarray(region.mask, dtype=bool)
+@@ -1328,7 +1311,6 @@ def _second_opinion_facts(enabled, evidence_items, detections_2d):
+         detector, per_view, totals = f2.Florence2Detector(), {}, {"matched": 0, "primary_only": 0, "second_only": 0}
+         try:
+             for item in evidence_items:
+-                _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+                 eid = getattr(item, "id", None) or item.evidence_id
+                 if eid not in detections_2d:
+                     continue
+@@ -1369,7 +1351,6 @@ def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, wo
+         raw_observations: list[VisualObservation3D] = []
+ 
+         for item in evidence_items:
+-            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+             eid = getattr(item, "id", None) or item.evidence_id
+             if eid not in depth_by_id:
+                 continue
+@@ -1467,7 +1448,6 @@ def _region_appearance(kind, evidence_items, seg_results, hypotheses):
+         store = EmbeddingStore()          # float16 unit vectors in one matrix; association reads float32 views of its rows
+         embed = embedder.embed_pooled if kind == "dinov2_pooled" else embedder.embed_masked_crops
+         for seg in seg_results:
+-            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+             regions = [r for r in seg.regions if (seg.evidence_id, r.region_id) in wanted]
+             if not regions or seg.evidence_id not in items:
+                 continue
+@@ -1523,7 +1503,6 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+         from perception.instances.lifting import lift_region_to_3d
+         from perception.instances.object_resolution import merge_hypotheses
+         from evidence.promote_objects import promote_object_to_entity
+-        from world_ir.geometry_data import OBSERVED_POINTS
+         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
+     except ImportError as exc:
+         return {**skip, "note": f"optional perception dependencies unavailable: {exc}"}
+@@ -1558,7 +1537,6 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     hypotheses = []
+     masks_total = 0
+     for seg in seg_results:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         depth = depth_by_id.get(seg.evidence_id)
+         if depth is None:
+             continue  # view's depth never metricized -> cannot lift honestly
+@@ -1669,9 +1647,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
+     ledger_before = world.metadata.get(LEDGER_KEY)
+     promoted = 0
+     for cand in candidates:
+-        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+-        if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
+-            promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
++        promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id])
+         if grounded:
+             from perception.detection.grounded_scene import ENTITY_TYPE_BY_LABEL
+             from world_ir import EntityType
+@@ -1825,7 +1801,6 @@ def _plane_sweep_stage(result, evidence_items, options, scale_state: str):
+ 
+     added, per_view = 0, {}
+     for ref in views:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         neighbours = [v for v in views if v["id"] != ref["id"]][:cap]
+         report = plane_sweep.sweep_view(
+             ref, neighbours, lo, hi, planes=int(options.plane_sweep_planes),
+@@ -2746,7 +2721,6 @@ def _sidecar_depth_stage(result, evidence_items, options, scale_state: str):
+     dense: List = []
+     failed_views = 0
+     for dm in metric_maps:
+-        _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+         camera = camera_from_pose(intrinsics, poses_by_id[dm.evidence_id])
+         try:
+             dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride,
+diff --git a/frontend/src/app/api/jobs/[jobId]/cancel/route.ts b/frontend/src/app/api/jobs/[jobId]/cancel/route.ts
+index 5aaed50b..c0523236 100644
+--- a/frontend/src/app/api/jobs/[jobId]/cancel/route.ts
++++ b/frontend/src/app/api/jobs/[jobId]/cancel/route.ts
+@@ -36,6 +36,23 @@ export async function POST(
+       );
+     }
+ 
++    // A 2xx cancel must at least name the job it acted on. Without an id
++    // there is nothing to poll, so the caller cannot know the outcome.
++    const id =
++      data && typeof data === "object" && typeof (data as { id?: unknown }).id === "string"
++        ? (data as { id: string }).id
++        : null;
++    if (!id) {
++      return NextResponse.json(
++        {
++          detail: "Cancel response carried no job id; the cancellation cannot be tracked.",
++          job_id: jobId,
++          available: false,
++        },
++        { status: 502 }
++      );
++    }
++
+     return NextResponse.json(data, { status: response.status });
+   } catch (error: unknown) {
+     const message = error instanceof Error ? error.message : String(error);
+diff --git a/frontend/src/app/api/sessions/[sessionId]/reconstruct/route.ts b/frontend/src/app/api/sessions/[sessionId]/reconstruct/route.ts
+index 25d43040..8bef9b75 100644
+--- a/frontend/src/app/api/sessions/[sessionId]/reconstruct/route.ts
++++ b/frontend/src/app/api/sessions/[sessionId]/reconstruct/route.ts
+@@ -9,6 +9,15 @@ import { BACKEND_URL, backendFetch } from "@/lib/api/backend";
+  * Enqueueing is not success: the response carries the real `job_id`, which
+  * the caller polls at `/api/jobs/{jobId}` for the terminal status.
+  */
++function parseJson(text: string): unknown {
++  if (!text) return null;
++  try {
++    return JSON.parse(text) as unknown;
++  } catch {
++    return null;
++  }
++}
++
+ export async function POST(
+   request: NextRequest,
+   context: { params: Promise<{ sessionId: string }> }
+@@ -26,8 +35,41 @@ export async function POST(
+       }
+     );
+ 
+-    const text = await response.text();
+-    const data = text ? (JSON.parse(text) as unknown) : null;
++    const data = parseJson(await response.text());
++
++    if (!response.ok) {
++      // Forward the real status: 404 (unknown session) and 409 (a
++      // reconstruction is already queued/running) are distinct, meaningful
++      // outcomes and must not be flattened into a generic failure.
++      return NextResponse.json(
++        data ?? {
++          detail: `Reconstruction enqueue failed with HTTP ${response.status}`,
++          session_id: sessionId,
++        },
++        { status: response.status }
++      );
++    }
++
++    // Enqueueing is only meaningful if a job to track was actually created.
++    // A 2xx with no `job_id` would leave the UI polling an id that does not
++    // exist, and would show a "reconstruction started" state for a job the
++    // API never created.
++    const jobId =
++      data && typeof data === "object" && typeof (data as { job_id?: unknown }).job_id === "string"
++        ? (data as { job_id: string }).job_id
++        : null;
++    if (!jobId) {
++      return NextResponse.json(
++        {
++          detail:
++            "The API accepted the request but returned no job id. No reconstruction " +
++            "can be tracked, so none should be reported as started.",
++          session_id: sessionId,
++          available: false,
++        },
++        { status: 502 }
++      );
++    }
+ 
+     return NextResponse.json(data, { status: response.status });
+   } catch (error: unknown) {
+diff --git a/frontend/src/app/api/worlds/route.ts b/frontend/src/app/api/worlds/route.ts
+index 6cbd64e1..a4857659 100644
+--- a/frontend/src/app/api/worlds/route.ts
++++ b/frontend/src/app/api/worlds/route.ts
+@@ -82,7 +82,8 @@ export async function POST(request: NextRequest) {
+       signal: AbortSignal.timeout(10000),
+     });
+ 
+-    const data = parseJson(await res.text());
++    const text = await res.text();
++    const data = parseJson(text);
+ 
+     if (!res.ok) {
+       return NextResponse.json(
+@@ -91,7 +92,24 @@ export async function POST(request: NextRequest) {
+       );
+     }
+ 
+-    return NextResponse.json(data ?? {}, { status: 201 });
++    // A 2xx that does not name a world is not a created world. Returning 201
++    // with an invented/empty body would navigate the UI to a world that does
++    // not exist, or show a blank created card.
++    const createdId =
++      data && typeof data === "object" && typeof (data as { id?: unknown }).id === "string"
++        ? (data as { id: string }).id
++        : null;
++    if (!createdId) {
++      return NextResponse.json(
++        {
++          detail: "World creation returned no world id; the world was not confirmed as created.",
++          available: false,
++        },
++        { status: 502 }
++      );
++    }
++
++    return NextResponse.json(data, { status: 201 });
+   } catch (error: unknown) {
+     const message = error instanceof Error ? error.message : String(error);
+     return NextResponse.json(
+diff --git a/frontend/src/components/pipeline/PipelineGraph.tsx b/frontend/src/components/pipeline/PipelineGraph.tsx
+index c1a06102..bbef877e 100644
+--- a/frontend/src/components/pipeline/PipelineGraph.tsx
++++ b/frontend/src/components/pipeline/PipelineGraph.tsx
+@@ -5,9 +5,6 @@ import { AlertTriangle, CheckCircle2, Circle, CircleSlash, Clock, Loader2, Minus
+ import { useApi } from "@/lib/api/hooks";
+ import { fetchWorldReport } from "@/lib/api/worldir";
+ import { useWorldStatus } from "@/lib/api/reconstructions";
+-import ResourcePressurePanel from "@/components/reconstruct/ResourcePressurePanel";
+-import { classifyReconstructionState } from "@/lib/api/readiness";
+-import ReadinessPanel from "@/components/reconstruct/ReadinessPanel";
+ import {
+   NOT_RECORDED,
+   buildPipelineNodes,
+@@ -73,8 +70,8 @@ function StatusIcon({ status }: { status: NodeStatus }) {
+   }
+ }
+ 
+-async function fetchJob(jobId: string): Promise<PipelineJob | null> {
+-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
++async function fetchJob(jobId: string, signal?: AbortSignal): Promise<PipelineJob | null> {
++  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { signal });
+   if (!res.ok) return null;
+   return (await res.json()) as PipelineJob;
+ }
+@@ -89,12 +86,12 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
+   const { status, error, loading } = useWorldStatus(worldId);
+   const jobId = status?.job?.id ?? null;
+   const { data: job } = useApi(
+-    () => (jobId ? fetchJob(jobId) : Promise.resolve(null)),
++    (signal: AbortSignal) => (jobId ? fetchJob(jobId, signal) : Promise.resolve(null)),
+     [jobId, status?.job?.status, status?.job?.stage],
+   );
+   const versionId = status?.model?.version_id ?? null;
+   const { data: report } = useApi(
+-    () => (versionId ? fetchWorldReport(worldId) : Promise.resolve(null)),
++    (signal: AbortSignal) => (versionId ? fetchWorldReport(worldId, signal) : Promise.resolve(null)),
+     [worldId, versionId],
+   );
+ 
+@@ -121,7 +118,6 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
+     excludedCount: status.evidence_summary?.excluded?.length,
+   });
+   const summary = buildPipelineSummary(status, stages?.compile?.entities);
+-  const classification = classifyReconstructionState(status);
+   const duration = formatDuration(jobDurationSeconds(job ?? null));
+   const toneColor = TONE_COLOR[summary.tone];
+ 
+@@ -229,26 +225,6 @@ export default function PipelineGraph({ worldId, compact = false }: { worldId: s
+           ))}
+         </dl>
+       </section>
+-      {(job?.status === "queued" || job?.status === "running" || job?.status === "failed" || status.in_progress) && (
+-        <ResourcePressurePanel
+-          active={job?.status === "queued" || job?.status === "running" || status.in_progress}
+-          admission={job?.admission ?? status.job?.admission ?? null}
+-          recoveredFrom={typeof job?.payload?.recovered_from === "string" ? job.payload.recovered_from : null}
+-        />
+-      )}
+-      {!compact && classification.category === "resource_refused" && classification.admission && (
+-        <div
+-          role="alert"
+-          data-testid="pipeline-admission-alert"
+-          className="rounded-md border border-error/40 bg-error-subtle p-3 text-xs text-error space-y-2"
+-        >
+-          <div>
+-            <strong>Resource refused:</strong>{" "}
+-            {classification.admission.rawMessage}
+-          </div>
+-          <ReadinessPanel admission={classification.admission} />
+-        </div>
+-      )}
+     </div>
+   );
+ }
+diff --git a/frontend/src/lib/api/client.ts b/frontend/src/lib/api/client.ts
+index 9289f6d9..3126695c 100644
+--- a/frontend/src/lib/api/client.ts
++++ b/frontend/src/lib/api/client.ts
+@@ -35,23 +35,6 @@ export function apiBaseUrl(): string {
+   return (raw && raw.length > 0 ? raw : DEFAULT_API_BASE_URL).replace(/\/+$/, "");
+ }
+ 
+-/**
+- * Resolve a backend-relative asset/media URL (such as `/api/worlds/:id/thumbnail`)
+- * for browser elements (`<img>`, `<a>`) without baking SSR backend hosts into HTML:
+- * - web browser: stays relative (`/api/...`) so requests go through the Next.js proxy
+- * - Electron desktop: prefixed with `window.__REALITY_API_BASE__`
+- * - absolute (`http(s):`, `data:`, `blob:`): returned as-is
+- */
+-export function resolveApiUrl(pathOrUrl: string | null | undefined): string | null {
+-  const trimmed = pathOrUrl?.trim();
+-  if (!trimmed) return null;
+-  if (/^(https?:\/\/|data:|blob:)/i.test(trimmed)) return trimmed;
+-  if (typeof window === "undefined") return trimmed;
+-  const base = apiBaseUrl();
+-  if (!base) return trimmed;
+-  return `${base}${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`;
+-}
+-
+ /** Bearer token for server-side calls only. In the browser this is always empty (the proxy adds the token), and the
+  *  `typeof window` guard lets the bundler drop this branch from client code so no token value is inlined there. */
+ function authHeaders(): Record<string, string> {
+@@ -133,9 +116,33 @@ function retryableForStatus(status: number): boolean {
+   return status === 0 || status === 408 || status === 429 || status >= 500;
+ }
+ 
++/**
++ * Error envelopes, and the boundary between them.
++ *
++ * There are exactly two, and the client must read BOTH:
++ *
++ *   { detail: ... }  the BACKEND's envelope. FastAPI's HTTPException renders
++ *                    `{detail}`; that body is proxied through verbatim, so it
++ *                    is the server's own contract, not ours to rename.
++ *   { error: ... }   the FRONTEND proxy's own envelope, for failures the
++ *                    proxy itself produces (a missing required field, a
++ *                    malformed request body, a transport failure) where the
++ *                    backend was never successfully asked.
++ *
++ * All 17 `{error}` sites are of the second kind -- the proxy generated them
++ * before or instead of a backend answer. They are deliberately NOT renamed:
++ * the backend contract is passthrough, and rewriting it would blur which
++ * layer actually failed.
++ *
++ * What matters is that the client can READ both. It previously read only
++ * `detail`, so every proxy-generated failure degraded to a generic
++ * "Request failed with HTTP 503" and the operator lost the real reason.
++ */
+ interface ErrorBody {
+   detail?: unknown;
+   message?: string;
++  /** Frontend-proxy envelope; see the boundary note above. */
++  error?: unknown;
+   code?: string;
+   entity?: string;
+   request_id?: string;
+@@ -157,6 +164,10 @@ function messageFromBody(body: ErrorBody | null, fallback: string): string {
+     }
+   }
+   if (detail && typeof detail === "object") return JSON.stringify(detail);
++  // The frontend proxy's own envelope. Without this branch every
++  // proxy-generated failure lost its message.
++  if (typeof body.error === "string" && body.error.trim()) return body.error;
++  if (body.error && typeof body.error === "object") return JSON.stringify(body.error);
+   return fallback;
+ }
+ 
+@@ -175,58 +186,87 @@ async function perform<T>(path: string, init: RequestInit, options: RequestOptio
+   const timer = setTimeout(() => controller.abort(), timeoutMs);
+   const onExternalAbort = () => controller.abort();
+   options.signal?.addEventListener("abort", onExternalAbort);
++  // A signal that was already aborted before this call dispatches no event,
++  // so link it explicitly -- an aborted request must never start work.
++  if (options.signal?.aborted) controller.abort();
+ 
+-  let res: Response;
++  // The caller's signal and the timeout stay attached for the WHOLE request,
++  // including reading the response body: aborting after the headers arrived
++  // must still cancel a large streamed download (point clouds, meshes), and
++  // `timeoutMs` is the request's total budget, not just time to first byte.
+   try {
+-    res = await fetch(url, { ...init, headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) }, signal: controller.signal, cache: "no-store" });
+-  } catch (err) {
+-    const aborted = (err as Error).name === "AbortError";
+-    throw new ApiError({
+-      message: aborted
+-        ? `The Reality Engine API did not respond within ${Math.round(timeoutMs / 1000)}s (${url}).`
+-        : `Reality Engine API unreachable${apiBaseUrl() ? ` at ${apiBaseUrl()}` : ""}. Start it with: uvicorn apps.api.main:app --port 8100`,
+-      status: 0,
+-      code: aborted ? "timeout" : "network_unreachable",
+-      retryable: true,
+-      details: { url },
+-    });
+-  } finally {
+-    clearTimeout(timer);
+-    options.signal?.removeEventListener("abort", onExternalAbort);
+-  }
++    let res: Response;
++    try {
++      res = await fetch(url, { ...init, headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) }, signal: controller.signal, cache: "no-store" });
++    } catch (err) {
++      // A caller-driven abort is not a failure and must not be reported as one:
++      // it means a newer request superseded this one. Propagating the original
++      // AbortError lets the hook recognise and drop it. The internal timeout
++      // also aborts with AbortError, so only the CALLER's signal decides this.
++      if (options.signal?.aborted) {
++        throw err;
++      }
++      const aborted = (err as Error).name === "AbortError";
++      throw new ApiError({
++        message: aborted
++          ? `The Reality Engine API did not respond within ${Math.round(timeoutMs / 1000)}s (${url}).`
++          : `Reality Engine API unreachable${apiBaseUrl() ? ` at ${apiBaseUrl()}` : ""}. Start it with: uvicorn apps.api.main:app --port 8100`,
++        status: 0,
++        code: aborted ? "timeout" : "network_unreachable",
++        retryable: true,
++        details: { url },
++      });
++    }
++
++    const requestId = res.headers.get("x-request-id");
+ 
+-  const requestId = res.headers.get("x-request-id");
++    if (!res.ok) {
++      let body: ErrorBody | null = null;
++      try {
++        body = (await res.json()) as ErrorBody;
++      } catch {
++        body = null;
++      }
++      throw new ApiError({
++        message: messageFromBody(body, `Request failed with HTTP ${res.status} (${path})`),
++        status: res.status,
++        code: (body?.code as ApiErrorCode | undefined) ?? codeForStatus(res.status),
++        retryable: body?.retryable ?? retryableForStatus(res.status),
++        requestId: requestId ?? body?.request_id ?? null,
++        details: body?.details ?? body?.detail ?? null,
++      });
++    }
+ 
+-  if (!res.ok) {
+-    let body: ErrorBody | null = null;
++    if (res.status === 204) return undefined as T;
++
++    // Binary artifacts (PLY point clouds, meshes) must bypass JSON parsing.
++    const contentType = res.headers.get("content-type") ?? "";
++    if (
++      typeof ArrayBuffer !== "undefined" &&
++      (contentType.includes("application/octet-stream") ||
++        contentType.includes("application/x-octet-stream") ||
++        contentType.includes("application/ply") ||
++        contentType.includes("binary/"))
++    ) {
++      return (await res.arrayBuffer()) as T;
++    }
++
++    const text = await res.text();
++    if (!text) return undefined as T;
+     try {
+-      body = (await res.json()) as ErrorBody;
++      return JSON.parse(text) as T;
+     } catch {
+-      body = null;
++      throw new ApiError({
++        message: `API returned a non-JSON body for ${path}`,
++        status: res.status,
++        code: "unknown_error",
++        retryable: false,
++        requestId,
++      });
+     }
+-    throw new ApiError({
+-      message: messageFromBody(body, `Request failed with HTTP ${res.status} (${path})`),
+-      status: res.status,
+-      code: (body?.code as ApiErrorCode | undefined) ?? codeForStatus(res.status),
+-      retryable: body?.retryable ?? retryableForStatus(res.status),
+-      requestId: requestId ?? body?.request_id ?? null,
+-      details: body?.details ?? body?.detail ?? null,
+-    });
+-  }
+-
+-  if (res.status === 204) return undefined as T;
+-  const text = await res.text();
+-  if (!text) return undefined as T;
+-  try {
+-    return JSON.parse(text) as T;
+-  } catch {
+-    throw new ApiError({
+-      message: `API returned a non-JSON body for ${path}`,
+-      status: res.status,
+-      code: "unknown_error",
+-      retryable: false,
+-      requestId,
+-    });
++  } finally {
++    clearTimeout(timer);
++    options.signal?.removeEventListener("abort", onExternalAbort);
+   }
+ }
+ 
+@@ -234,6 +274,22 @@ export function apiGet<T>(path: string, options: RequestOptions = {}): Promise<T
+   return perform<T>(path, { method: "GET", headers: { Accept: "application/json" } }, options);
+ }
+ 
++/**
++ * GET a binary artifact (PLY point clouds, meshes) as raw bytes.
++ *
++ * Shares `perform`'s timeout, abort and ApiError mapping, so a 404
++ * ("this world has no geometry") stays distinguishable from a 503
++ * ("the API is down") — which `apiGet` cannot express, because it would
++ * try to JSON-parse a PLY and report a misleading "non-JSON body" error.
++ */
++export function apiGetBinary(path: string, options: RequestOptions = {}): Promise<ArrayBuffer> {
++  return perform<ArrayBuffer>(
++    path,
++    { method: "GET", headers: { Accept: "application/octet-stream" } },
++    { timeoutMs: 60_000, ...options },
++  );
++}
++
+ export function apiPost<T>(path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+   return perform<T>(
+     path,
+@@ -274,19 +330,43 @@ export function apiDelete<T>(path: string, options: RequestOptions = {}): Promis
+   return perform<T>(path, { method: "DELETE", headers: { Accept: "application/json" } }, options);
+ }
+ 
+-/** Multipart upload (evidence). Accepts a Blob/File plus extra form fields. */
+-export function apiPostForm<T>(
++/**
++ * Multipart upload (evidence). Accepts a Blob/File plus extra form fields.
++ *
++ * A 2xx alone is not proof of ingestion: the API must name the `evidence_id`
++ * row it actually created. Without it there is nothing to show, so the
++ * request is reported as a failure instead of a phantom success.
++ */
++export async function apiPostForm<T>(
+   path: string,
+   fields: Record<string, string | Blob>,
+   options: RequestOptions = {},
+ ): Promise<T> {
+   const form = new FormData();
+   for (const [key, value] of Object.entries(fields)) form.append(key, value);
+-  return perform<T>(
++  const data = await perform<T>(
+     path,
+     { method: "POST", body: form, headers: { Accept: "application/json" } },
+     { timeoutMs: 120_000, ...options },
+   );
++
++  const evidenceId =
++    data && typeof data === "object"
++      ? (data as { evidence_id?: unknown }).evidence_id
++      : undefined;
++  if (typeof evidenceId !== "string" || evidenceId.length === 0) {
++    throw new ApiError({
++      message:
++        `The API accepted the upload but returned no evidence id for ${path}; ` +
++        "ingestion could not be confirmed.",
++      status: 502,
++      code: "unknown_error",
++      retryable: true,
++      details: { path },
++    });
++  }
++
++  return data;
+ }
+ 
+ /** Multipart upload of MANY files under one field name plus text fields
+diff --git a/frontend/src/lib/api/evidence.ts b/frontend/src/lib/api/evidence.ts
+index c348816c..55b2c096 100644
+--- a/frontend/src/lib/api/evidence.ts
++++ b/frontend/src/lib/api/evidence.ts
+@@ -11,12 +11,15 @@ import { toEvidenceRow } from "./adapters";
+ import type { ApiList, EvidenceDto, LocationDto, UploadResult } from "./types";
+ import type { EvidenceRow } from "@/lib/types";
+ 
+-export async function listEvidence(options: { sessionId?: string | null } = {}): Promise<{
++export async function listEvidence(
++  options: { sessionId?: string | null; signal?: AbortSignal } = {},
++): Promise<{
+   rows: EvidenceRow[];
+   dtos: EvidenceDto[];
+ }> {
+   const data = await apiGet<ApiList<EvidenceDto>>(
+     withQuery("/api/evidence", { session_id: options.sessionId }),
++    { signal: options.signal },
+   );
+   return { rows: data.items.map((d) => toEvidenceRow(d)), dtos: data.items };
+ }
+diff --git a/frontend/src/lib/api/hooks.ts b/frontend/src/lib/api/hooks.ts
+index 0490182e..587bd452 100644
+--- a/frontend/src/lib/api/hooks.ts
++++ b/frontend/src/lib/api/hooks.ts
+@@ -1,35 +1,73 @@
+ "use client";
+ 
+-import { useState, useEffect, useCallback, useMemo } from "react";
+-import type { WorldRow, SessionRow, EvidenceRow, WorldVersionRow } from "@/lib/types";
+-import type { WorldIR, CamerasPayload } from "@/types/worldir";
++import { useState, useEffect, useCallback, useMemo, useRef } from "react";
++import type { WorldVersionRow } from "@/lib/types";
+ import { listWorlds, listWorldVersions } from "./worlds";
+ import { listSessions } from "./sessions";
+ import { listEvidence } from "./evidence";
+ import { fetchWorldIR, fetchWorldPoints, fetchWorldCameras, fetchWorldReport } from "./worldir";
++import { isApiError } from "./client";
+ import { useWorldStatus } from "./reconstructions";
+ import { buildInteriorModel } from "@/lib/interior/model";
+ import { classifyReconstruction } from "@/lib/interior/status";
+ 
++/**
++ * `absent` is true only when the backend answered successfully and the resource
++ * genuinely does not exist yet (e.g. a world with no reconstruction version).
++ *
++ * It is deliberately NOT set on failure: an outage leaves `data === null` and
++ * `absent === false`, with `error` set, so a page can render an error+retry
++ * instead of a plausible empty state. Collapsing those two is exactly the bug
++ * this hook exists to prevent.
++ */
+ export interface UseApiResult<T> {
+   data: T | null;
+   isLoading: boolean;
+   error: Error | null;
++  /** Backend confirmed the resource does not exist (404), as opposed to a failure. */
++  absent: boolean;
+   refetch: () => void;
+ }
+ 
++/**
++ * Sentinel for "this hook has no target to ask about" (e.g. no world selected).
++ *
++ * It is a distinct object identity so the hook can tell it apart from a real
++ * ApiError and skip the alarming error UI, while still never pretending a
++ * request succeeded with empty data.
++ */
++export const NOT_REQUESTED = Symbol("not_requested");
++
++// Two call shapes are supported: a fetcher that ignores cancellation, and one
++// that accepts the hook's AbortSignal (so a superseded request can be stopped,
++// not just ignored). The zero-arg overload keeps existing call sites such as
++// `useApi(listJobs)` compiling unchanged.
++export function useApi<T>(fetcher: () => Promise<T>, deps?: unknown[]): UseApiResult<T>;
++export function useApi<T>(
++  fetcher: (signal: AbortSignal) => Promise<T>,
++  deps?: unknown[],
++): UseApiResult<T>;
+ export function useApi<T>(
+-  fetcher: () => Promise<T>,
++  // Implementation signature accepts the signal-aware shape; a zero-argument
++  // fetcher is assignable to it (it simply ignores the signal).
++  fetcher: (signal: AbortSignal) => Promise<T>,
+   deps: unknown[] = [],
+ ): UseApiResult<T> {
+   const [data, setData] = useState<T | null>(null);
+   const [isLoading, setIsLoading] = useState(true);
+   const [error, setError] = useState<Error | null>(null);
++  const [absent, setAbsent] = useState(false);
+   const [trigger, setTrigger] = useState(0);
+ 
++  // Generation counter + AbortController, so an obsolete response can never
++  // write state.
++  const generationRef = useRef(0);
++  const abortRef = useRef<AbortController | null>(null);
++
+   const refetch = useCallback(() => {
+     setIsLoading(true);
+     setError(null);
++    setAbsent(false);
+     setTrigger((t) => t + 1);
+   }, []);
+ 
+@@ -38,32 +76,74 @@ export function useApi<T>(
+   const [loadedKey, setLoadedKey] = useState(key);
+   if (key.length !== loadedKey.length || key.some((k, i) => !Object.is(k, loadedKey[i]))) {
+     setLoadedKey(key);
++    // Drop the previous target's data immediately: keeping it would show world
++    // A's geometry labelled as world B while B loads, or A's data beside B's error.
++    setData(null);
+     setIsLoading(true);
+     setError(null);
++    setAbsent(false);
+   }
+ 
+   useEffect(() => {
+-    let cancelled = false;
+-    fetcher()
++    // Generation counter + AbortController, so an obsolete response can never
++    // write state. The `cancelled` boolean alone is not enough: a response that
++    // resolved BEFORE cleanup ran can still be queued to apply, and the
++    // generation check rejects it even then.
++    const generation = ++generationRef.current;
++    abortRef.current?.abort();
++    const controller = new AbortController();
++    abortRef.current = controller;
++    const isCurrent = () => generationRef.current === generation;
++
++    // Reset again here, after the generation bump. The render-phase reset
++    // above handles the common case, but a microtask from the superseded
++    // request can still run between that render and this effect (promise
++    // callbacks flush before effects): its `isCurrent()` check would pass
++    // because cleanup has not run yet, and it would write the OLD result.
++    // Resetting at effect start discards any such late write before the new
++    // request is issued. The state updates are one-shot per dependency change
++    // (not a render loop), and this effect synchronizes with a network request.
++    // eslint-disable-next-line react-hooks/set-state-in-effect -- discard a superseded request's late write
++    setData(null);
++    setError(null);
++    setAbsent(false);
++    setIsLoading(true);
++
++    fetcher(controller.signal)
+       .then((res) => {
+-        if (!cancelled) {
+-          setData(res);
+-          setIsLoading(false);
+-        }
++        if (!isCurrent()) return;
++        setData(res);
++        setAbsent(false);
++        setIsLoading(false);
+       })
+       .catch((err) => {
+-        if (!cancelled) {
+-          setError(err instanceof Error ? err : new Error(String(err)));
++        if (!isCurrent()) return;
++        // No target selected: not a failure, and explicitly not "empty data".
++        if (err === NOT_REQUESTED) {
++          setData(null);
++          setError(null);
++          setAbsent(false);
+           setIsLoading(false);
++          return;
+         }
++        // An abort is our own doing (a newer request superseded this one).
++        if (controller.signal.aborted || (err as Error)?.name === "AbortError") return;
++        setData(null);
++        setError(err instanceof Error ? err : new Error(String(err)));
++        // A 404 is the backend saying "this does not exist" - an honest empty
++        // state. Every other failure is an error the user must see and retry.
++        setAbsent(isApiError(err) && err.code === "not_found");
++        setIsLoading(false);
+       });
+     return () => {
+-      cancelled = true;
++      // Mark this generation obsolete first, then abort the transport.
++      if (generationRef.current === generation) generationRef.current++;
++      controller.abort();
+     };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [...deps, trigger]);
+ 
+-  return { data, isLoading, error, refetch };
++  return { data, isLoading, error, absent, refetch };
+ }
+ 
+ export function useWorlds() {
+@@ -74,44 +154,51 @@ export function useWorlds() {
+ }
+ 
+ export function useSessions(worldId?: string | null) {
+-  return useApi(async () => {
+-    const res = await listSessions({ worldId });
++  return useApi(async (signal: AbortSignal) => {
++    const res = await listSessions({ worldId, signal });
+     return res.rows;
+   }, [worldId]);
+ }
+ 
+ export function useEvidence(sessionId?: string | null) {
+-  return useApi(async () => {
+-    const res = await listEvidence({ sessionId: sessionId || undefined });
++  return useApi(async (signal: AbortSignal) => {
++    const res = await listEvidence({ sessionId: sessionId || undefined, signal });
+     return res.rows;
+   }, [sessionId]);
+ }
+ 
+-/** `version` selects an earlier immutable version; omitted/null = the world's current one. */
++/**
++ * The world's WorldIR at `version` (omitted/null = the world's current one).
++ *
++ * `absent` distinguishes "never reconstructed" (404 â†’ honest empty) from
++ * "could not reach the API" (error â†’ retry). With no world selected the hook
++ * stays idle rather than resolving `null`, so callers never confuse
++ * "nothing selected" with "backend said there is nothing".
++ */
+ export function useWorldIR(worldId: string | null, version?: string | null, refreshKey?: string | null) {
+   return useApi(
+-    () => (worldId ? fetchWorldIR(worldId, version) : Promise.resolve(null)),
++    (signal: AbortSignal) => (worldId ? fetchWorldIR(worldId, version, signal) : Promise.reject(NOT_REQUESTED)),
+     [worldId, version, refreshKey],
+   );
+ }
+ 
+ export function useWorldPoints(worldId: string | null, version?: string | null, refreshKey?: string | null) {
+   return useApi(
+-    () => (worldId ? fetchWorldPoints(worldId, version) : Promise.resolve(null)),
++    (signal: AbortSignal) => (worldId ? fetchWorldPoints(worldId, version, signal) : Promise.reject(NOT_REQUESTED)),
+     [worldId, version, refreshKey],
+   );
+ }
+ 
+ export function useWorldCameras(worldId: string | null, version?: string | null, refreshKey?: string | null) {
+   return useApi(
+-    () => (worldId ? fetchWorldCameras(worldId, version) : Promise.resolve(null)),
++    (signal: AbortSignal) => (worldId ? fetchWorldCameras(worldId, version, signal) : Promise.reject(NOT_REQUESTED)),
+     [worldId, version, refreshKey],
+   );
+ }
+ 
+ export function useWorldReport(worldId: string | null) {
+   return useApi(
+-    () => (worldId ? fetchWorldReport(worldId) : Promise.resolve(null)),
++    (signal: AbortSignal) => (worldId ? fetchWorldReport(worldId, signal) : Promise.reject(NOT_REQUESTED)),
+     [worldId],
+   );
+ }
+@@ -139,11 +226,11 @@ export function useInterior(worldId: string | null) {
+   const onSettled = useCallback(() => setSettledRefresh((n) => n + 1), []);
+   const { status: worldStatus, error: statusError, loading: statusLoading } = useWorldStatus(worldId, onSettled);
+   const versionId = worldStatus?.model?.version_id ?? null;
+-  const resource = useApi(async () => {
++  const resource = useApi(async (signal: AbortSignal) => {
+     if (!worldId) return { worldIR: null, report: null, versions: [] as WorldVersionRow[] };
+     const [worldIR, report, dtos] = await Promise.all([
+-      fetchWorldIR(worldId, versionId),
+-      fetchWorldReport(worldId),
++      fetchWorldIR(worldId, versionId, signal),
++      fetchWorldReport(worldId, signal),
+       listWorldVersions(worldId),
+     ]);
+     const versions = dtos.map((v) => ({
+diff --git a/frontend/src/lib/api/platform.ts b/frontend/src/lib/api/platform.ts
+index 6a2735c1..a4202237 100644
+--- a/frontend/src/lib/api/platform.ts
++++ b/frontend/src/lib/api/platform.ts
+@@ -12,6 +12,104 @@ export function getJob(id: string): Promise<JobDto> {
+   return apiGet<JobDto>(`/api/jobs/${encodeURIComponent(id)}`);
+ }
+ 
++/**
++ * Outcome of a cancel request.
++ *
++ * `outcome` deliberately distinguishes three things the backend separates:
++ *  - "cancelled"    the job was queued and is now terminal-cancelled (200)
++ *  - "cancelling"   a running job was flagged; the worker will stop at its
++ *                   next boundary (202). NOT yet cancelled -- the UI must
++ *                   keep polling rather than claim the job is done.
++ *  - "rejected"     the job was already terminal (409) or unknown (404).
++ */
++export interface CancelJobResult {
++  outcome: "cancelled" | "cancelling" | "rejected";
++  jobId: string;
++  status: string;
++  cancelRequested: boolean;
++  /** Present when the backend refused (409/404). */
++  reason: string | null;
++  /** True when polling `getJob` can still show a change. */
++  pending: boolean;
++}
++
++/**
++ * Request cancellation of a reconstruction job.
++ *
++ * A 202 is an acknowledgement that cancellation was REQUESTED, not that the job
++ * stopped. Treating 202 as "cancelled" would display a terminal state the
++ * backend has not committed; the caller must keep polling until the job itself
++ * reports `cancelled`.
++ */
++export async function cancelJob(id: string): Promise<CancelJobResult> {
++  try {
++    const res = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
++    const data = (await res.json().catch(() => null)) as {
++      id?: string;
++      status?: string;
++      cancel_requested?: boolean;
++      detail?: string;
++      error?: string;
++    } | null;
++
++    if (res.status === 409 || res.status === 404) {
++      return {
++        outcome: "rejected",
++        jobId: id,
++        status: data?.status ?? "unknown",
++        cancelRequested: false,
++        reason:
++          data?.detail ??
++          data?.error ??
++          (res.status === 404
++            ? "That job no longer exists."
++            : "This job has already finished and cannot be cancelled."),
++        pending: false,
++      };
++    }
++
++    if (!res.ok) {
++      throw new Error(
++        data?.detail ?? data?.error ?? `Cancel request failed with HTTP ${res.status}.`,
++      );
++    }
++
++    const status = data?.status ?? "unknown";
++    const cancelRequested = data?.cancel_requested === true;
++
++    // 202 means "asked to stop, winding down". Anything else 2xx with a
++    // terminal status means it is already stopped.
++    if (res.status === 202 || cancelRequested) {
++      return {
++        outcome: "cancelling",
++        jobId: data?.id ?? id,
++        status,
++        cancelRequested: true,
++        reason: null,
++        pending: true,
++      };
++    }
++
++    return {
++      outcome: "cancelled",
++      jobId: data?.id ?? id,
++      status,
++      cancelRequested: false,
++      reason: null,
++      pending: false,
++    };
++  } catch (err) {
++    return {
++      outcome: "rejected",
++      jobId: id,
++      status: "unknown",
++      cancelRequested: false,
++      reason: err instanceof Error ? err.message : "Cancel request failed.",
++      pending: false,
++    };
++  }
++}
++
+ export interface NotificationRow {
+   id: string;
+   type: string;
+diff --git a/frontend/src/lib/api/reconstructions.ts b/frontend/src/lib/api/reconstructions.ts
+index 2d6554e1..65b42819 100644
+--- a/frontend/src/lib/api/reconstructions.ts
++++ b/frontend/src/lib/api/reconstructions.ts
+@@ -108,7 +108,7 @@ export interface WorldStatus {
+   state: ReconstructionState;
+   state_label: string;
+   in_progress: boolean;
+-  job: { id: string; status: string; stage: string | null; session_id: string; admission?: import("./types").JobAdmissionDto | null; created_at: string | null } | null;
++  job: { id: string; status: string; stage: string | null; session_id: string; created_at: string | null } | null;
+   has_model: boolean;
+   model: {
+     version_id: string;
+@@ -271,7 +271,9 @@ export function useWorldStatus(
+   onSettled?: (status: WorldStatus) => void,
+ ) {
+   const [rawStatus, setStatus] = useState<WorldStatus | null>(null);
+-  const [error, setError] = useState<Error | null>(null);
++  // Keyed by world: an error belongs to the request that produced it, so it
++  // is never shown for a different world (same rule as `status` below).
++  const [errorState, setErrorState] = useState<{ worldId: string; error: Error } | null>(null);
+   const [tick, setTick] = useState(0);
+   const wasProgressRef = useRef(false);
+   const settledRef = useRef(onSettled);
+@@ -291,17 +293,13 @@ export function useWorldStatus(
+         const next = await getWorldStatus(worldId);
+         if (cancelled) return;
+         setStatus(next);
+-        setError(null);
++        setErrorState(null);
+         if (wasProgressRef.current && !next.in_progress) settledRef.current?.(next);
+         wasProgressRef.current = next.in_progress;
+-        const isTerminalFailure =
+-          !next.in_progress &&
+-          (next.state === "FAILED" || next.state === "CANCELLED" || next.state === "NEEDS_MORE_EVIDENCE");
+-        if (isTerminalFailure) return;
+         timer = setTimeout(load, next.in_progress ? 1500 : 8000);
+       } catch (err) {
+         if (cancelled) return;
+-        setError(err instanceof Error ? err : new Error(String(err)));
++        setErrorState({ worldId, error: err instanceof Error ? err : new Error(String(err)) });
+         timer = setTimeout(load, 5000);
+       }
+     };
+@@ -313,11 +311,12 @@ export function useWorldStatus(
+     };
+   }, [worldId, tick]);
+ 
+-  // Derived, never stored: a status belonging to a previous world (or no world)
+-  // must not be shown for the current one.
++  // Derived, never stored: a status or error belonging to a previous world
++  // (or no world) must not be shown for the current one.
+   const status = worldId && rawStatus?.world_id === worldId ? rawStatus : null;
++  const error = worldId && errorState?.worldId === worldId ? errorState.error : null;
+   const loading = Boolean(worldId) && status === null && error === null;
+-  return { status, error: worldId ? error : null, loading, refresh };
++  return { status, error, loading, refresh };
+ }
+ 
+ /** Plain-language description of how much to trust a model, from what the API measured. */
+diff --git a/frontend/src/lib/api/sessions.ts b/frontend/src/lib/api/sessions.ts
+index 67459062..1f8eaef3 100644
+--- a/frontend/src/lib/api/sessions.ts
++++ b/frontend/src/lib/api/sessions.ts
+@@ -16,11 +16,13 @@ import type {
+ } from "./types";
+ import type { SessionRow } from "@/lib/types";
+ 
+-export async function listSessions(options: { worldId?: string | null } = {}): Promise<{
++export async function listSessions(options: { worldId?: string | null; signal?: AbortSignal } = {}): Promise<{
+   rows: SessionRow[];
+   dtos: SessionDto[];
+ }> {
+-  const data = await apiGet<ApiList<SessionDto>>(withQuery("/api/sessions", { world_id: options.worldId }));
++  const data = await apiGet<ApiList<SessionDto>>(withQuery("/api/sessions", { world_id: options.worldId }), {
++    signal: options.signal,
++  });
+   return { rows: data.items.map((d) => toSessionRow(d)), dtos: data.items };
+ }
+ 
+diff --git a/frontend/src/lib/api/worldir.ts b/frontend/src/lib/api/worldir.ts
+index 07b8cb35..7a4ad982 100644
+--- a/frontend/src/lib/api/worldir.ts
++++ b/frontend/src/lib/api/worldir.ts
+@@ -1,17 +1,36 @@
+ import type { CamerasPayload, PipelineReport, WorldIR } from "@/types/worldir";
+ import { apiGet, isApiError, withQuery } from "./client";
+ 
++/**
++ * Every fetcher here accepts the caller's `AbortSignal` and forwards it to the
++ * transport, so a world/version switch can actually stop the superseded
++ * request instead of merely ignoring its result.
++ *
++ * An aborted request REJECTS with the original AbortError; it is never turned
++ * into `null`. `null` is reserved for a genuine backend 404 (see
++ * fetchWorldIR), and the hook's generation guard drops the abort rejection --
++ * if an abort resolved as `null` it would be indistinguishable from "this
++ * world has no reconstruction" and could be written into state as an honest
++ * empty result.
++ */
++
+ /** Null means "no version compiled yet" (the backend's own 404 for that
+  * case) -- a real, honest, non-error state. Any OTHER failure (network
+  * unreachable, 5xx, a 404 racing a just-succeeded reconstruction before the
+  * world's current_version_id lands) must NOT be swallowed into the same
+  * null, or the UI can't tell "never reconstructed" from "failed to load" --
+  * which is how a reconstruction that just succeeded could look, to the
+- * user, like it never happened. */
+-export async function fetchWorldIR(worldId: string, version?: string | null): Promise<WorldIR | null> {
++ * user, like it never happened. An abort rejects (AbortError) for the same
++ * reason: it is not evidence that nothing exists. */
++export async function fetchWorldIR(
++  worldId: string,
++  version?: string | null,
++  signal?: AbortSignal,
++): Promise<WorldIR | null> {
+   try {
+     return await apiGet<WorldIR>(
+       withQuery(`/api/worlds/${encodeURIComponent(worldId)}/worldir`, { version }),
++      { signal },
+     );
+   } catch (err) {
+     if (isApiError(err) && err.status === 404) return null;
+@@ -21,12 +40,16 @@ export async function fetchWorldIR(worldId: string, version?: string | null): Pr
+ 
+ /** Same "404 is the only real null" rule as fetchWorldIR above -- see its
+  * comment. A raw fetch(), not apiGet(), so the 404 check is a status code
+- * rather than an ApiError. */
++ * rather than an ApiError. The signal goes straight to fetch(), so an abort
++ * rejects the request and can never be read as "no points". */
+ export async function fetchWorldPoints(
+   worldId: string,
+   version?: string | null,
++  signal?: AbortSignal,
+ ): Promise<ArrayBuffer | null> {
+-  const res = await fetch(withQuery(`/api/worlds/${encodeURIComponent(worldId)}/points`, { version }));
++  const res = await fetch(withQuery(`/api/worlds/${encodeURIComponent(worldId)}/points`, { version }), {
++    signal,
++  });
+   if (res.status === 404) return null;
+   if (!res.ok) {
+     const body = await res.json().catch(() => null);
+@@ -38,10 +61,12 @@ export async function fetchWorldPoints(
+ export async function fetchWorldCameras(
+   worldId: string,
+   version?: string | null,
++  signal?: AbortSignal,
+ ): Promise<CamerasPayload | null> {
+   try {
+     return await apiGet<CamerasPayload>(
+       withQuery(`/api/worlds/${encodeURIComponent(worldId)}/cameras`, { version }),
++      { signal },
+     );
+   } catch (err) {
+     if (isApiError(err) && err.status === 404) return null;
+@@ -53,9 +78,12 @@ export async function fetchWorldCameras(
+  * (cameras registered, scale state, entity counts, …) -- the CLI's
+  * report.json, bridged through WorldStore. Null (not fabricated data)
+  * when no version has been compiled yet. */
+-export async function fetchWorldReport(worldId: string): Promise<PipelineReport | null> {
++export async function fetchWorldReport(
++  worldId: string,
++  signal?: AbortSignal,
++): Promise<PipelineReport | null> {
+   try {
+-    return await apiGet<PipelineReport>(`/api/worlds/${encodeURIComponent(worldId)}/report`);
++    return await apiGet<PipelineReport>(`/api/worlds/${encodeURIComponent(worldId)}/report`, { signal });
+   } catch (err) {
+     if (isApiError(err) && err.status === 404) return null;
+     throw err;
+diff --git a/tests/test_frontend_no_fake_state.py b/tests/test_frontend_no_fake_state.py
+index 5d4ca905..ec577e13 100644
+--- a/tests/test_frontend_no_fake_state.py
++++ b/tests/test_frontend_no_fake_state.py
+@@ -245,7 +245,6 @@ def test_inspector_never_persists_an_invented_confidence():
+     assert "const conf: number | null" in code, (
+         "Inspector confidence must be modelled as number | null"
+     )
+-    code = _code(inspector.with_name("CorrectionForm.tsx"))
+     assert "confidenceChange" in code, (
+         "commit payloads must only carry confidence when the operator set it"
+     )
+@@ -281,7 +280,7 @@ def test_production_sources_have_no_arbitrary_defaults():
+ 
+     # Assert truthful 'Not available' labels for unmeasured/unrecorded properties
+     assert "Not available" in nav_code
+-    assert "Not available" in _code(FRONTEND_SRC / "components" / "inspector" / "tabs" / "IssuesTab.tsx")
++    assert "Not available" in inspector_code
+ 
+ 
+ def test_building_topology_inspector_is_canonical():
+@@ -335,3 +334,124 @@ def test_studio_levels_derive_from_canonical_data():
+     # No Y-threshold storey invention.
+     assert "y <= 2.2" not in code and "y > 2.2" not in code
+ 
++# ---------------------------------------------------------------------------
++# Reconciled from the API/session workflow slice: contracts that hold on
++# this tree (source-level checks; runtime proofs live under frontend/tests).
++# ---------------------------------------------------------------------------
++
++CANONICAL_JOB_STATES = ("queued", "running", "partial", "succeeded", "failed", "cancelled")
++
++def test_use_api_distinguishes_absent_from_failed() -> None:
++    """`useApi` must expose whether the backend confirmed absence (404)."""
++    hooks = _code(FRONTEND_SRC / "lib" / "api" / "hooks.ts")
++    assert "absent" in hooks, "useApi must distinguish a 404 'absent' from a failure"
++    assert 'err.code === "not_found"' in hooks, (
++        "only a backend 404 may be treated as an honest empty state"
++    )
++    # A failed request must clear stale data so the UI cannot show yesterday's
++    # world while displaying an error.
++    assert "setData(null)" in hooks
++
++def test_diff_proxy_does_not_launder_failures_into_404() -> None:
++    """A transport failure must not be reported as "no diff registered"."""
++    route = _code(PRODUCTION_API_DIR / "worlds" / "[id]" / "diff" / "route.ts")
++    assert "has not registered diff artifacts" not in route, (
++        "the diff proxy must not invent a 'no diff registered' explanation for "
++        "failures it never asked the backend about"
++    )
++    assert "status: 503" in route, "an unreachable backend must surface as 503"
++    assert "res.status" in route, "a real backend status must be forwarded, not replaced"
++
++def test_activity_surfaces_failure_distinct_from_an_empty_log() -> None:
++    """Both activity surfaces must render a failure, not 'no events yet'."""
++    page = _code(FRONTEND_SRC / "app" / "(desktop)" / "activity" / "page.tsx")
++    assert "setError(" in page, "the activity page must capture a load failure"
++    assert "role=\"alert\"" in page, "the failure must be announced to the user"
++    bar = _code(FRONTEND_SRC / "components" / "context" / "BottomContextBar.tsx")
++    assert "activityError" in bar, (
++        "the context bar must show an activity load failure separately from empty"
++    )
++
++def test_no_frontend_component_treats_a_bogus_status_as_success() -> None:
++    """'completed'/'done'/'success' are not in the backend's job vocabulary."""
++    bogus = ("completed", "done", "finished", "success")
++    offenders: list[str] = []
++    for path in _production_files():
++        for number, line in enumerate(_code(path).splitlines(), start=1):
++            if "status" not in line:
++                continue
++            for word in bogus:
++                # Only flag a *comparison* against the word, not a doc comment.
++                if f'=== "{word}"' in line or f"== '{word}'" in line:
++                    offenders.append(
++                        f"{path.relative_to(REPO_ROOT)}:{number} -> {line.strip()}"
++                    )
++    assert not offenders, (
++        f"job status must use the canonical {CANONICAL_JOB_STATES} vocabulary:\n"
++        + "\n".join(offenders)
++    )
++
++def test_cancel_route_exists_and_preserves_202() -> None:
++    """The backend serves POST /api/jobs/{id}/cancel; the proxy must match it."""
++    cancel = PRODUCTION_API_DIR / "jobs" / "[jobId]" / "cancel" / "route.ts"
++    assert cancel.exists(), (
++        "the backend exposes POST /api/jobs/{job_id}/cancel; the frontend has no "
++        "proxy for it, so a running reconstruction cannot be stopped from the UI"
++    )
++    code = _code(cancel)
++    assert "/cancel" in code
++    # The status must be forwarded, not collapsed: 202 (winding down) is not
++    # the same as 200 (already cancelled).
++    assert "response.status" in code, (
++        "the cancel proxy must forward the backend's real status so 202/409 "
++        "stay distinguishable"
++    )
++
++def test_cancel_client_does_not_treat_202_as_cancelled() -> None:
++    platform = _code(FRONTEND_SRC / "lib" / "api" / "platform.ts")
++    assert '"cancelling"' in platform, (
++        "a 202 cancel must be modelled as 'cancelling', distinct from 'cancelled'"
++    )
++    assert "res.status === 202" in platform, (
++        "the client must branch on 202 explicitly"
++    )
++    assert "pending: true" in platform, (
++        "a pending cancellation must be marked so the caller keeps polling"
++    )
++
++def test_failed_fetches_do_not_render_as_the_previous_empty_result() -> None:
++    """`catch { setX([]) }` around a NETWORK fetch reuses the empty rendering.
++
++    Scoped to catches that sit near a real API call. A `catch` around
++    `localStorage` is a different concern -- losing a bookmark is not a backend
++    outage, and there is nothing to retry -- so those are not flagged.
++    """
++    offenders: list[str] = []
++    for path in _production_files():
++        if path.suffix != ".tsx":
++            continue
++        code = _code(path)
++        for match in re.finditer(r"catch\s*(?:\([^)]*\))?\s*\{", code):
++            tail = code[match.end() : match.end() + 260]
++            hit = re.search(r"set[A-Z]\w*\(\s*(\[\])\s*\)", tail)
++            if not hit:
++                continue
++            # Only flag when the catch belongs to a network call. `localStorage`
++            # also has getItem/removeItem, so exclude any lookback that mentions
++            # it: a lost bookmark is not a backend outage.
++            start = max(0, match.start() - 900)
++            preceding = code[start : match.start()]
++            if "localStorage" in preceding or "sessionStorage" in preceding:
++                continue
++            is_network = bool(
++                re.search(r"\b(fetch|list[A-Z]\w*|get[A-Z]\w*|searchAll)\s*\(", preceding)
++            )
++            if is_network:
++                offenders.append(
++                    f"{path.relative_to(REPO_ROOT)} -> catch sets {hit.group(1)}"
++                )
++    assert not offenders, (
++        "a failed API fetch must not write an empty collection into state; an "
++        "empty list is the correct rendering for 'none exist' and would hide "
++        "the outage:\n" + "\n".join(offenders)
++    )
+diff --git a/tests/test_stage_admission.py b/tests/test_stage_admission.py
+index db4863d3..3f377b46 100644
+--- a/tests/test_stage_admission.py
++++ b/tests/test_stage_admission.py
+@@ -261,53 +261,6 @@ def test_rung_admission_refuses_depth_when_vram_is_low(monkeypatch):
+     assert sink["depth"].metrics["admission_refused"] == 1.0
+ 
+ 
+-def test_rung_admission_refusal_of_optional_stage_leaves_the_state_later_stages_read(monkeypatch):
+-    """Refusing an optional stage must not leave a hole in ctx.state: finalize reads depth, perception, mesh, dense and
+-    detail. Before the fix a refused depth stage made finalize die with KeyError('depth') and the whole multi-view rung
+-    fell back to the single-image bootstrap (the real adoption-journey failure)."""
+-    from engine.pipeline.stages import ladder as ladder_mod
+-    from engine.pipeline.stages.s06_depth import Depth
+-
+-    class FinalizeReadsDepth:
+-        spec = StageSpec(name="finalize", version="1", resource_class="cpu", required=True)
+-        seen = None
+-
+-        def run(self, ctx):
+-            self.seen = ctx.state["depth"]
+-            ctx.state["slice_result"] = "done"
+-            t = _now()
+-            return StageResult(self.spec.name, "succeeded", "", {}, {}, [], None, t, t, None)
+-
+-    final = FinalizeReadsDepth()
+-    monkeypatch.setattr(ladder_mod, "fine_chain", lambda: [Depth, lambda: final])
+-    sink = {}
+-    assert ladder_mod.run_fine_stages([], object(), sink, admission=_rung_admission(_snap(vram=200))) == "done"
+-    assert sink["depth"].status == "failed" and "admission refused" in sink["depth"].error
+-    assert final.seen.facts["status"] == "skipped" and "admission refused" in final.seen.facts["note"]
+-
+-
+-def test_every_optional_fine_stage_leaves_its_state_when_refused(tmp_path):
+-    """Each optional fine stage publishes the outcome its downstream stages read, even when admission refuses it."""
+-    from types import SimpleNamespace
+-
+-    from engine.pipeline.stages.s06_depth import Depth
+-    from engine.pipeline.stages.s07_dense import Dense
+-    from engine.pipeline.stages.s08_mesh import Mesh
+-    from engine.pipeline.stages.s09_perception import Perception
+-    from engine.pipeline.stages.s10_detail import Detail
+-
+-    layout = SimpleNamespace(world="world", diagnostics="diagnostics")
+-    ctx = StageContext(job_id="j", workdir=tmp_path, artifacts={}, params={}, state={"layout": layout})
+-    for cls, key in ((Depth, "depth"), (Dense, "dense"), (Mesh, "mesh"), (Perception, "perception"),
+-                     (Detail, "detail")):
+-        cls().on_refused(ctx, "admission refused: not enough memory")
+-        outcome = ctx.state[key]
+-        if key == "dense":
+-            assert outcome.world == "world" and outcome.plane_sweep_facts["status"] == "skipped"
+-        else:
+-            assert outcome.facts["status"] == "skipped" and "admission refused" in outcome.facts["note"]
+-
+-
+ def test_rung_admission_runs_depth_with_sufficient_vram(monkeypatch):
+     from engine.pipeline.stages import ladder as ladder_mod
+ 

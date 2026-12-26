@@ -1,0 +1,52 @@
+diff --git a/perception/instances/dinov2_embeddings.py b/perception/instances/dinov2_embeddings.py
+index 317ef2ad..63931648 100644
+--- a/perception/instances/dinov2_embeddings.py
++++ b/perception/instances/dinov2_embeddings.py
+@@ -181,6 +181,7 @@ def extract_dinov2_embedding(
+ 
+     # Apply mask if supplied
+     pixel_count = h * w
++    mask_arr = None
+     if mask is not None:
+         mask_arr = np.asarray(mask, dtype=bool)
+         if mask_arr.shape != (h, w):
+@@ -241,15 +242,32 @@ def extract_dinov2_embedding(
+             transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+         ])
+ 
+-        tensor = transform(crop).unsqueeze(0).to(device)
++        tensor = transform(img_arr).unsqueeze(0).to(device)
+         with torch.no_grad():
+             output = model(tensor)
+-            if hasattr(output, "last_hidden_state"):
+-                feat = output.last_hidden_state[:, 0, :]
+-            else:
+-                feat = output
+-            norm_feat = feat / (torch.norm(feat, dim=-1, keepdim=True) + 1e-12)
+-            emb = norm_feat[0].cpu().numpy()
++            all_tokens = output.last_hidden_state if hasattr(output, "last_hidden_state") else output
++            patch_tokens = all_tokens[:, 1:, :]  # drop CLS token -> (1, num_patches, 384)
++        num_patches = int(patch_tokens.shape[1])
++        gh = gw = int(round(num_patches ** 0.5))
++        tokens = patch_tokens.reshape(1, gh, gw, -1)[0].cpu().numpy()  # (gh, gw, 384)
++
++        if mask_arr is not None:
++            # Boolean index over the patch grid: which patches the mask touches
++            rows, cols = np.nonzero(mask_arr)
++            prow = np.clip((rows * gh) // h, 0, gh - 1)
++            pcol = np.clip((cols * gw) // w, 0, gw - 1)
++            idx = np.zeros((gh, gw), dtype=bool)
++            idx[prow, pcol] = True
++        else:
++            # No mask: describe the whole image from every patch
++            idx = np.ones((gh, gw), dtype=bool)
++
++        sel = tokens[idx]
++        if sel.size == 0:
++            return None
++        emb = sel.mean(axis=0)
++        norm = float(np.linalg.norm(emb))
++        emb = emb / norm if norm > 1e-12 else emb
+ 
+         return Dinov2Descriptor(
+             embedding=tuple(float(x) for x in emb),

@@ -36,7 +36,7 @@ def test_every_producer_states_its_confidence():
     for f in files:
         # legacy world_ir/entity.py Relationship has no confidence field; benchmarks build throwaway graphs;
         # synthetic/indoor.py's `Observation` is a different, local record (reconstruction input), not WorldIR's
-        if f.startswith(("tests/", "benchmarks/")) or f in ("world_ir/schema_v1.py", "world_ir/entity.py", "synthetic/indoor.py"):
+        if f.startswith(("tests/", "benchmarks/", ".agent/")) or f in ("world_ir/schema_v1.py", "world_ir/entity.py", "synthetic/indoor.py"):
             continue
         try:
             tree = ast.parse((ROOT / f).read_text(encoding="utf-8"))

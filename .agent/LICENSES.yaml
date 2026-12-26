@@ -3188,3 +3188,403 @@ listed_entries:
     archived: false
   weights: null
   note: physically based renderer, version 4 repository
+- name: OpenFOAM
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenFOAM/OpenFOAM-dev
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/OpenFOAM/OpenFOAM-dev/blob/master/COPYING
+    archived: false
+  weights: null
+  note: CFD toolbox (OpenFOAM Foundation repository); GPL version 3 text read; GitHub detector returned NOASSERTION
+- name: SU2
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/su2code/SU2
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/su2code/SU2/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: multiphysics simulation suite; LGPL 2.1 text read; GitHub detector returned NOASSERTION
+- name: DualSPHysics
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/DualSPHysics/DualSPHysics
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/DualSPHysics/DualSPHysics/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: SPH fluid solver
+- name: SPlisHSPlasH
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/InteractiveComputerGraphics/SPlisHSPlasH
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/InteractiveComputerGraphics/SPlisHSPlasH/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: SPH and position-based fluid simulation library
+- name: Project Chrono FSI
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/projectchrono/chrono
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/projectchrono/chrono/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: fluid-solid interaction module of Project Chrono; licence of the same repository
+- name: Elmer FEM
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ElmerCSC/elmerfem
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/ElmerCSC/elmerfem/blob/devel/COPYING
+    archived: false
+  weights: null
+  note: finite element solver; GPL version 2 text read
+- name: CalculiX
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Dhondtguido/CalculiX
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/Dhondtguido/CalculiX/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: finite element solver source repository; repository found by name (Dhondtguido/CalculiX); its description says it holds the CalculiX sources
+- name: Code_Aster
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: finite element solver; no official repository resolved on GitHub
+- name: EnergyPlus
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NatLabRockies/EnergyPlus
+    exists: true
+    licence: BSD-3-Clause (with US Government notice)
+    use_terms: permissive
+    licence_source: https://github.com/NatLabRockies/EnergyPlus/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: building energy simulation program (NatLabRockies name); BSD text read; GitHub detector returned NOASSERTION
+- name: Radiance
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: lighting simulation suite; no official repository resolved on GitHub
+- name: OpenStudio
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NatLabRockies/OpenStudio
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/NatLabRockies/OpenStudio/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: building modelling tools (NatLabRockies name); BSD text read; GitHub detector returned NOASSERTION
+- name: OpenModelica
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenModelica/OpenModelica
+    exists: true
+    licence: AGPL-3.0 or OSMC Public License v1.8 (recipient's choice)
+    use_terms: copyleft
+    licence_source: https://github.com/OpenModelica/OpenModelica/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: Modelica modelling and simulation environment; licence header read
+- name: Modelica
+  group: 22
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/modelica/ModelicaSpecification
+    exists: true
+    licence: CC-BY-SA-4.0
+    use_terms: unknown
+    licence_source: https://github.com/modelica/ModelicaSpecification/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: language specification repository
+- name: GLB
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/KhronosGroup/glTF
+    exists: true
+    licence: Apache-2.0 (tooling); CC-BY-4.0 (specification source); Khronos specification copyright (LicenseRef-KhronosSpecCopyright)
+    use_terms: permissive for tooling; specification under CC-BY-4.0 and the Khronos copyright
+    licence_source: https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc
+    archived: false
+  weights: null
+  note: binary container of the glTF specification; licence of the same repository; LICENSE.adoc of the glTF repository read
+- name: OBJ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read
+- name: PLY
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read
+- name: STL
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read
+- name: LAS
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (ASPRS)
+- name: LAZ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/LASzip/LASzip
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/LASzip/LASzip/blob/master/COPYING.txt
+    archived: false
+  weights: null
+  note: compressed LAS, implemented by LASzip
+- name: E57
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/asmaloney/libE57Format
+    exists: true
+    licence: BSL-1.0
+    use_terms: permissive
+    licence_source: https://github.com/asmaloney/libE57Format/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: E57 format, reference C++ library (ASTM E2807 standard not read)
+- name: IFC
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (buildingSMART)
+- name: STEP
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (ISO 10303)
+- name: IGES
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read
+- name: USD
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: Tomorrow Open Source Technology License 1.0 (modified Apache-2.0)
+    use_terms: permissive with modifications (read LICENSE.txt)
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
+  weights: null
+  note: format implemented by OpenUSD; licence of that repository; licence of the OpenUSD repository; the format itself is documented there
+- name: USDZ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (Apple)
+- name: GeoJSON
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (IETF RFC 7946)
+- name: GeoTIFF
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (OGC)
+- name: DXF
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: file format; no official repository resolved, so the standard's licence is not read (Autodesk)
+- name: FBX
+  group: 23
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: null
+  weights: null
+  note: proprietary format of Autodesk; the FBX SDK terms were not read
+- name: Ground-truth datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies; evaluation dataset type; not software

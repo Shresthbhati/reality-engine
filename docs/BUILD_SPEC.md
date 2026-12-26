@@ -65,6 +65,10 @@ Common finish line for every lane: its own tests pass; `python scripts/ci_test_r
 5. Silent `except Exception: pass` sites in code you own: surface the error or say why silence is right.
 
 Log:
+- Done: point clouds are saved and owned (ece3d78b, 733a7921, ca8cd7d8, eb0e12d6), which also fixes the living-room `/points` 404 (a product gap, not a test error); pose failures no longer report "engine unavailable"; silent `except: pass` handlers that dropped stored data now log (f7429302).
+- Verified: release gate and product journey, 8 passed, 3 failed (run before ca8cd7d8 and eb0e12d6; the six-photo job was re-run after them and has no degraded findings).
+- Still failing, owner decision needed: `real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`. Causes: an estimated focal length and a skipped room layout on an outdoor scene each mark a job partial.
+- Not done: item 4, the golden test of section 24 §5.
 
 **L2 — Run every adapter** (GPU). Owns `engine/multiengine/hub_models.py`, `tests/test_hub_models.py`, `benchmarks/hub_models/`.
 1. `python -m engine.multiengine.hub_models download`, then `smoke <keys>` for the models not yet run. Always pass keys: no keys means all, and a missing weight overwrites its recorded result.

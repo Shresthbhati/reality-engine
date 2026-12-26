@@ -993,14 +993,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: 'not found: github.com/micmac/micmac'
-    exists: false
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-    archived: null
+    repo: https://github.com/micmacIGN/micmac
+    exists: true
+    licence: CECILL-B
+    use_terms: permissive
+    licence_source: https://github.com/micmacIGN/micmac/blob/master/LICENSE.md
+    archived: false
   weights: null
-  note: photogrammetry toolchain; no repository at github.com/micmac/micmac (404); official site micmac.ensg.eu not reachable from here, so the licence is not read
+  note: photogrammetry toolchain; CeCILL-B 1.0 (BSD-like, with strong attribution); MMVII bundles some MIT and MPL components with their own licences
 - name: OpenDroneMap
   group: 5
   kind: library
@@ -1099,8 +1099,14 @@ listed_entries:
     use_terms: permissive
     licence_source: https://github.com/YvanYin/Metric3D/blob/main/LICENSE
     archived: false
-  weights: null
-  note: metric depth model; no weights located on Hugging Face under the official author (third-party copies not used)
+  weights:
+    id: JUGGHM/Metric3D
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://huggingface.co/JUGGHM/Metric3D
+    gated: false
+  note: metric depth model; code is BSD-2-Clause; official weights repository (JUGGHM/Metric3D, linked from the README) has no LICENSE file and no model card, so the weights licence is unknown
 - name: MoGe
   group: 6
   kind: learned model
@@ -1364,11 +1370,11 @@ listed_entries:
   weights:
     id: stabilityai/stable-fast-3d
     exists: true
-    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
-    use_terms: unknown
-    licence_source: https://huggingface.co/stabilityai/stable-fast-3d
+    licence: Stability AI Community License Agreement (free below US$1M annual revenue; enterprise licence above)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/Stability-AI/stable-fast-3d/blob/main/LICENSE.md
     gated: auto
-  note: image-to-3D model; agreement read in the repository; the weights are a separate gated Hugging Face page (licence tag 'other', terms not read)
+  note: image-to-3D model; licence text read in the official GitHub repository (Hugging Face raw LICENSE returned 401); commercial use needs registration at stability.ai/community-license
 - name: TRELLIS
   group: 9
   kind: learned model
@@ -1404,11 +1410,11 @@ listed_entries:
   weights:
     id: tencent/Hunyuan3D-2
     exists: true
-    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
-    use_terms: unknown
-    licence_source: https://huggingface.co/tencent/Hunyuan3D-2
+    licence: Tencent Hunyuan 3D 2.0 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; more than 1M MAU needs a separate licence; outputs may not train other AI models'
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2/blob/main/LICENSE
     gated: false
-  note: image-to-3D model; licence text read in the repository; the weights page links a LICENSE.txt that returned 404, so weight terms are not read
+  note: image-to-3D model; licence text read in the model repository LICENSE file (the metadata license_link to LICENSE.txt is broken; the file is LICENSE)
 - name: Hunyuan3D-2.1
   group: 9
   kind: learned model
@@ -1424,11 +1430,11 @@ listed_entries:
   weights:
     id: tencent/Hunyuan3D-2.1
     exists: true
-    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
-    use_terms: unknown
-    licence_source: https://huggingface.co/tencent/Hunyuan3D-2.1
+    licence: Tencent Hunyuan 3D 2.1 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; more than 1M MAU needs a separate licence; outputs may not train other AI models'
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE
     gated: false
-  note: image-to-3D model; licence text read in the repository; the weights page links a LICENSE.txt that is not on the model repository, so weight terms are not read
+  note: image-to-3D model; licence text read in the model repository LICENSE file (metadata license_link to LICENSE.txt is broken; the file is LICENSE)
 - name: SAM 3D Objects
   group: 9
   kind: learned model
@@ -1444,11 +1450,11 @@ listed_entries:
   weights:
     id: facebook/sam-3d-objects
     exists: true
-    licence: unknown (Hugging Face licence tag 'other'; linked terms not read)
-    use_terms: unknown
-    licence_source: https://huggingface.co/facebook/sam-3d-objects
+    licence: SAM License (Meta)
+    use_terms: permissive grant with use restrictions (trade-control and acceptable-use clauses)
+    licence_source: https://github.com/facebookresearch/sam-3d-objects/blob/main/LICENSE
     gated: manual
-  note: image-to-3D model; licence text read in the repository; weights page is gated and its terms were not read
+  note: image-to-3D model; SAM License read in the official GitHub repository (Hugging Face raw LICENSE returned 401); no non-commercial clause, no revenue or user limit; gated with manual approval
 - name: PartPacker
   group: 9
   kind: learned model
@@ -1553,14 +1559,20 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: 'not found: github.com/Pointcept/Sonata'
-    exists: false
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-    archived: null
-  weights: null
-  note: point-cloud representation model; no repository found under this name on GitHub; not read
+    repo: https://github.com/facebookresearch/sonata
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/facebookresearch/sonata/blob/main/LICENSE
+    archived: false
+  weights:
+    id: facebook/sonata
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/facebook/sonata
+    gated: false
+  note: point-cloud representation model; Sonata code is Apache-2.0; weights are CC-BY-NC-4.0 because of non-commercial training datasets (HM3D, ARKitScenes); training code lives in Pointcept (MIT)
 - name: Utonia
   group: 11
   kind: learned model
@@ -1819,13 +1831,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: null
-    exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    repo: https://github.com/graphdeco-inria/hierarchical-3d-gaussians
+    exists: true
+    licence: Hierarchical-3d-Gaussians License (custom Inria/TUW research licence)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/graphdeco-inria/hierarchical-3d-gaussians/blob/main/LICENSE.md
+    archived: false
   weights: null
-  note: method; no official repository named here; no repository named; not read
+  note: research and evaluation use only; commercial use needs prior written consent from Inria; parts built on 3DGS also fall under the Inria 3DGS licence; no SPDX identifier
 - name: NeRF
   group: 12
   kind: algorithm
@@ -1932,14 +1945,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: https://github.com/saga-gis/saga-gis
+    repo: https://sourceforge.net/p/saga-gis/code/ci/master/tree/
     exists: true
-    licence: unknown
-    use_terms: unknown
-    licence_source: https://github.com/saga-gis/saga-gis
+    licence: GPL-2.0-or-later (core and modules); LGPL-2.1-or-later (saga_api)
+    use_terms: copyleft
+    licence_source: https://github.com/saga-gis/saga-gis/blob/master/saga-gis/src/gpl.txt
     archived: false
   weights: null
-  note: GIS application; no LICENSE file in the repository root and no licence statement in the README
+  note: canonical repository on SourceForge; github.com/saga-gis/saga-gis is a mirror; licence texts are saga-gis/src/gpl.txt and lgpl.txt; some bundled components (fireLib, dphull) are non-free per Debian
 - name: QGIS
   group: 13
   kind: library
@@ -1989,12 +2002,12 @@ listed_entries:
   code:
     repo: https://github.com/CesiumGS/3d-tiles
     exists: true
-    licence: unknown
-    use_terms: unknown
-    licence_source: https://github.com/CesiumGS/3d-tiles
+    licence: CC-BY-4.0 (standard 1.0); OGC Document License Agreement (standard 1.1); repository code licence unknown
+    use_terms: attribution for the 1.0 standard; OGC document licence for the 1.1 standard
+    licence_source: https://docs.ogc.org/cs/18-053r2/18-053r2.html
     archived: false
   weights: null
-  note: OGC 3D Tiles specification repository; no LICENSE file in the repository and no licence statement in the README
+  note: OGC 3D Tiles specification repository has no LICENSE file; the 1.0 standard (18-053r2) is CC BY 4.0; the 1.1 standard (22-025r4, https://docs.ogc.org/cs/22-025r4/22-025r4.html) uses the OGC Document License Agreement; no SPDX id for that agreement
 - name: deck.gl
   group: 13
   kind: library
@@ -2292,10 +2305,10 @@ listed_entries:
     exists: true
     licence: LGPL-2.1
     use_terms: copyleft
-    licence_source: https://github.com/SalomePlatform/kernel/blob/master/COPYING
+    licence_source: https://www.salome-platform.org/?page_id=2622
     archived: false
   weights: null
-  note: kernel module of the SALOME platform; the platform has other modules; licence read for SalomePlatform/kernel, one module of the platform; other modules are not read
+  note: SALOME platform; official licence page says LGPL version 2.1 (only vs or-later not stated); PyQt and PyQtChart are GPL and MeshGems needs a commercial runtime licence; kernel COPYING read at https://github.com/SalomePlatform/kernel/blob/master/COPYING
 - name: IfcConvert
   group: 14
   kind: library
@@ -3292,13 +3305,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: null
-    exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    repo: https://gitlab.com/codeaster/src
+    exists: true
+    licence: GPL-3.0-only
+    use_terms: copyleft
+    licence_source: https://gitlab.com/codeaster/src/-/blob/main/LICENSE
+    archived: false
   weights: null
-  note: finite element solver; no official repository resolved on GitHub
+  note: finite element solver; official source repository on GitLab, GNU GPL v3 only; separate validation and data repositories hold proprietary data
 - name: EnergyPlus
   group: 22
   kind: library
@@ -3319,13 +3333,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: null
-    exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    repo: https://github.com/LBNL-ETA/Radiance
+    exists: true
+    licence: Radiance Software License 2.0
+    use_terms: permissive
+    licence_source: https://github.com/LBNL-ETA/Radiance/blob/master/License.txt
+    archived: false
   weights: null
-  note: lighting simulation suite; no official repository resolved on GitHub
+  note: lighting simulation suite; custom BSD-style LBNL licence (Radiance v6.1 text); no SPDX identifier
 - name: OpenStudio
   group: 22
   kind: library
@@ -3390,11 +3405,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read
+    licence: proprietary (Wavefront/Autodesk); no open licence found
+    use_terms: 'restricted: no licence grant found'
+    licence_source: https://www.loc.gov/preservation/digital/formats/fdd/fdd000507.shtml
+    weights: null
+  note: Wavefront 1994 specification has an all-rights-reserved notice; Library of Congress says the format is probably proprietary to Autodesk; no SPDX identifier
 - name: PLY
   group: 23
   kind: format
@@ -3403,11 +3418,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read
+    licence: Stanford PLY notice (permissive, with a no-sell condition)
+    use_terms: permissive
+    licence_source: https://www.loc.gov/preservation/digital/formats/fdd/fdd000501.shtml
+    weights: null
+  note: PLY specification (Greg Turk / Stanford, 1994) grants use, copy, modify and distribution provided the notice is kept and the software is not sold; no SPDX identifier (not HPND because of the no-sell condition)
 - name: STL
   group: 23
   kind: format
@@ -3420,7 +3435,7 @@ listed_entries:
     use_terms: unknown
     licence_source: null
   weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read
+  note: proprietary origin (3D Systems); no licence text found; the IANA model/stl registration states 3D Systems allows payment-free use of the format (https://iana.org/assignments/media-types/model/stl)
 - name: LAS
   group: 23
   kind: format
@@ -3429,11 +3444,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (ASPRS)
+    licence: ASPRS copyright with permission to use as a specification (attribution); OGC Community Standard licence for 17-030r1
+    use_terms: permissive
+    licence_source: https://lasformat.org/
+    weights: null
+  note: ASPRS LAS 1.4/1.5 permission-to-use text read; software may implement the format without fee; no resale or promotional reuse without consent; OGC 17-030r1 adds a free IP licence (no patent rights); no SPDX identifier
 - name: LAZ
   group: 23
   kind: format
@@ -3470,11 +3485,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (buildingSMART)
+    licence: CC-BY-ND-4.0
+    use_terms: attribution, no derivatives of the specification
+    licence_source: https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3
+    weights: null
+  note: buildingSMART IFC specification; free to use in software with attribution; changes to the specification need written consent; ISO 16739-1 edition is ISO copyright; third-party material excluded; IFC and openBIM marks are trademarks
 - name: STEP
   group: 23
   kind: format
@@ -3483,11 +3498,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (ISO 10303)
+    licence: ISO copyright (all rights reserved; paid single-user licence; no-cost view-only option)
+    use_terms: 'restricted: paid, written permission needed'
+    licence_source: https://www.iso.org/standard/83105.html
+    weights: null
+  note: ISO 10303; not free; no SPDX identifier; ISO copyright statement read at https://www.iso.org/copyright.html
 - name: IGES
   group: 23
   kind: format
@@ -3496,11 +3511,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read
+    licence: ANSI/US PRO/IPO-100-1996 All Rights Reserved (withdrawn)
+    use_terms: 'restricted: prior written permission needed'
+    licence_source: https://escholarship.org/content/qt7cq3z537/qt7cq3z537.pdf
+    weights: null
+  note: IGES 5.3 (1996, IGES/PDES Organization, US PRO); US PRO inactive since 2006; an eScholarship copy is tagged CC-BY-4.0 but the document itself says all rights reserved; no SPDX identifier
 - name: USD
   group: 23
   kind: format
@@ -3521,13 +3536,14 @@ listed_entries:
   status: listed
   checked_on: '2026-12-26'
   code:
-    repo: null
-    exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: 'TOST 1.0 (SPDX: Pixar) for OpenUSD; CC-BY-ND-4.0 for the AOUSD USD Core Specification 1.0.1'
+    use_terms: permissive for OpenUSD code; specification under CC-BY-ND-4.0
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
   weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (Apple)
+  note: USDZ format specification (Pixar, 2018) has no separate licence; Apple publishes no USDZ licence; TOST 1.0 is Apache-2.0 with different trademark terms
 - name: GeoJSON
   group: 23
   kind: format
@@ -3536,11 +3552,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: BSD-2-Clause (code components)
+    use_terms: permissive for code components; RFC text under IETF Trust Legal Provisions (BCP 78)
+    licence_source: https://www.rfc-editor.org/rfc/rfc7946
   weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (IETF RFC 7946)
+  note: IETF RFC 7946; code components extracted from the RFC need the Simplified BSD License (section 4.e); the RFC text itself is not BSD-licensed
 - name: GeoTIFF
   group: 23
   kind: format
@@ -3549,11 +3565,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: OGC Document License Agreement
+    use_terms: copyright licence only; no patent rights; attribution
+    licence_source: https://docs.ogc.org/is/19-008r4/19-008r4.html
   weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (OGC)
+  note: OGC GeoTIFF 1.1 standard (19-008r4); standard licence read, no SPDX identifier (OGC-1.0 is a different licence)
 - name: DXF
   group: 23
   kind: format
@@ -3562,11 +3578,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
-  weights: null
-  note: file format; no official repository resolved, so the standard's licence is not read (Autodesk)
+    licence: proprietary format; AutoCAD DXF reference documentation CC-BY-NC-SA-3.0
+    use_terms: 'non-commercial or restricted (documentation)'
+    licence_source: https://help.autodesk.com/cloudhelp/2018/ENU/AutoCAD-DXF/files/GUID-235B22E0-A567-4CF6-92D3-38A2306D73F3.htm
+    weights: null
+  note: Autodesk proprietary format; no licence for the format itself; archived PDF references are all rights reserved; document metadata licence read in AutoCAD-DXF Help and Library of Congress FDD 000446
 - name: FBX
   group: 23
   kind: commercial product

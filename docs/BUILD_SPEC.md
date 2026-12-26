@@ -10,7 +10,7 @@ Baselines: sections 0–8 were checked against the source on 2026-11-15, section
 
 This file is the only plan. Read this section, your lane, then only the sections your lane names. Do not create another plan, roadmap or status document.
 
-**Order of authority:** safety rules (S.3) → this section → `RELEASE.md` (what ships) → sections 0–21 → the appendices (sections 22–25, the owner's specifications, verbatim). Where an appendix says "you are the sole agent", "do not create tasks for other agents" or assumes a single session, S.2 and S.4 replace it, and they also replace the run instructions in sections 8, 9 and 19. Appendices describe the target; they are not evidence that anything exists.
+**Order of authority:** safety rules (S.3) → this section → `RELEASE.md` (what ships) → sections 0–21 → the appendices (sections 22–27, the owner's specifications, verbatim). Where an appendix says "you are the sole agent", "do not create tasks for other agents" or assumes a single session, S.2 and S.4 replace it, and they also replace the run instructions in sections 8, 9 and 19. Appendices describe the target; they are not evidence that anything exists.
 
 ### S.1 What is true now (2026-12-26)
 
@@ -7213,3 +7213,2058 @@ It must distinguish upstream tools, learned models, algorithms, mathematical met
 It must implement the shared architecture first, then integrate models in priority order, with a real inference test and measurable output validation for every integration.
 
 **The desired end state is a modular Reality Engine in which the engine ecosystem can expand continuously without repeatedly rewriting the global assembly line or individual group implementations.**
+
+## 26. Appendix E — The final product vision
+
+Section 20 is the plan derived from this.
+
+### **REALITY ENGINE — The Final Product Vision**
+
+LONG-TERM PRODUCT DEFINITION · FUTURE-STATE MASTER SPECIFICATION
+
+**Reality Engine should become a universal spatial intelligence, reconstruction, simulation and digital-world platform.**
+
+The ultimate product should allow someone to start with almost any evidence of the physical world—photographs, videos, drone footage, satellite imagery, maps, LiDAR, depth sensors, CAD drawings, BIM files, measurements, documents or live sensor feeds—and build an accurate, editable, semantically meaningful, continuously maintainable digital representation of that world.
+
+It should work from the smallest object to the largest geographic scale:
+
+**Molecules and materials → components → objects → rooms → buildings → properties → streets → neighbourhoods → wards → cities → regions → countries → continents → Earth.**
+
+It should not merely produce 3D models. It should understand what things are, how they are constructed, where they are, how they relate to one another, what they are made of, how they behave, how confident the system is about each claim, and how the world changes over time.
+
+The final product should combine capabilities that are currently distributed across photogrammetry, GIS, CAD, BIM, computer vision, robotics, simulation, digital twins, 3D graphics, scientific computing and multimodal AI.
+
+There is one governing principle:
+
+**Reality Engine must reconstruct reality from evidence, not replace missing evidence with convincing-looking guesses.**
+
+### **1. The ultimate product**
+
+[Data Governance for Digital Twins: Enhancing Security and Trust](https://images.openai.com/static-rsc-4/IK0yJ5KRQsUuduHAiaG0QiiBG4h10F_apsQRXNO6y3e5Mi_0GW6SyGVUhPjQwXT0TIQsie6nQ5yRPb4eYdS-hvLRE4zuRl3Ygiet9rMFy-9V7t8txbKwZaFA5teM2-JimzTFIwL5WxOjQeqTPJOnOA-h7mY7fJEJwqd3xSSnO-8?purpose=inline)
+
+[Which Common Data Environment suits my building project? - pom+](https://images.openai.com/static-rsc-4/6xACtYI2WW9za4HSbsnLyOi6SNM892I-AfTyYzATczx2LgtBgXr_oxPE7q8vjxMBNHeuqkJqgVhTk_fdmkXUWO_DlD7Gx4s4RUTBA28XnbCa1LFp27dGkFL0YadWg2O4Bi4V3kBiTx81isaC4wIaDKbra8rQGW7LQ4GuG8BhwOw?purpose=inline)
+
+[Saab Announces new 3D Global Terrain Database Solution for Aeronautical Applications](https://images.openai.com/static-rsc-4/UkNQoyCVhER0I5MmSibI2WJSnztTUTiCT2mfPl2zhzBxwM17dstDBy-qJCHb94yDwLFEZ5XPsqf6m60lBZ5_bE11KBY0j2nDv625JkS82wt_6nZes5ZMOCKYwvfv0lNXOPfofONfd3JkRFaEOArKs3gAGFdloXjHygtIccySuNI?purpose=inline)
+
+[Technology in Architecture: Transforming Design, Construction, and User Experience](https://images.openai.com/static-rsc-4/VBJHN5asb3vJ1xTrvqiS8L30mFzTGEx26i9jLukq43-nsggeSBq2_Zab0DzLu2409AdrbuDQF0-H6aR0Tui_Lf5n0dL2vAPIXjgNIrhXXtlEUu6ove_NEIqrTE2eTwdnafB6HXGMqK0uu7q6BeZe1g455SlhlFfJ3ic9FNIVbbw?purpose=inline)
+
+22
+
+Reality Engine should eventually be six products operating as one connected platform.
+
+**1. Reality Explorer**
+
+Explore the physical world at any scale, from Earth to an individual object, with continuous navigation between geographic and architectural levels.
+
+**2. Reality Reconstruction**
+
+Reconstruct objects, interiors, buildings, infrastructure, terrain and entire environments from heterogeneous evidence.
+
+**3. Reality Intelligence**
+
+Understand objects, architecture, geometry, materials, relationships, physical properties, uncertainty and context.
+
+**4. Reality Studio**
+
+Edit, measure, design, inspect, annotate and manipulate reconstructed worlds.
+
+**5. Reality Simulation**
+
+Simulate physical, mechanical, environmental, structural and operational behaviour.
+
+**6. Reality Infrastructure**
+
+Store, version, validate, stream, share, query, compare and maintain digital representations of the world.
+
+The products should share the same spatial data foundation. A room reconstructed in Reality Reconstruction should be the same room explored in Reality Explorer, edited in Reality Studio, analysed in Reality Intelligence and simulated in Reality Simulation.
+
+### **2. Complete world hierarchy**
+
+[Process of gradually transitioning from the microscopic to macroscopic. The 3D molecular models in the figure were generated in UnityMol, and the other 3D models were downloaded from the Internet \[IMAGE\] | EurekAlert! Science News Releases](https://images.openai.com/static-rsc-4/gfTpHP4gqfBsqFyCDnBk1KnARH38bEsbB1ps4KImPna8-4VOfcscUdp4csewU-8OK9sWfIAPyGO6N88Nsc7Z8E71FDg1ull6jUeASgG3lmOnOodJmynd0KC2FXECuqK1QWAuzEKDTZiCN3W8DRLpIz1XYq9nyH1_lJUgO9kXQB4?purpose=inline)
+
+[eurekalert.org](https://www.eurekalert.org/multimedia/979820?utm_source=chatgpt.com)
+
+Reality Engine should have a unified hierarchy, where every entity can be navigated, queried and related to other entities.
+
+| Level                       | What Reality Engine should understand                                      |
+| --------------------------- | -------------------------------------------------------------------------- |
+| 1. Earth                    | Planetary surface, elevation, oceans, atmosphere and global infrastructure |
+| 2. Continent                | Terrain, countries, ecosystems, settlements                                |
+| 3. Country                  | Borders, regions, infrastructure and land use                              |
+| 4. State / Province         | Administrative boundaries, settlements and networks                        |
+| 5. District                 | Land parcels, roads, settlements and public infrastructure                 |
+| 6. City                     | Buildings, roads, terrain, utilities and public spaces                     |
+| 7. Municipality             | Administrative and infrastructure systems                                  |
+| 8. Ward                     | Local boundaries, properties and facilities                                |
+| 9. Locality                 | Neighbourhoods, blocks and community infrastructure                        |
+| 10. Neighbourhood           | Streets, buildings, plots and shared spaces                                |
+| 11. Street                  | Road surfaces, sidewalks, signage, lighting and utilities                  |
+| 12. Block                   | Building groups, roads and access                                          |
+| 13. Plot                    | Land boundaries, terrain and development                                   |
+| 14. Property                | Structures, grounds, utilities and ownership metadata                      |
+| 15. Building                | Architecture, structure, envelope and systems                              |
+| 16. Building section        | Wings, extensions, structural zones                                        |
+| 17. Floor                   | Storeys, corridors, rooms and services                                     |
+| 18. Room                    | Walls, openings, ceilings, fixtures and furniture                          |
+| 19. Architectural component | Walls, beams, columns, doors, windows, stairs                              |
+| 20. Object                  | Furniture, equipment, appliances and machinery                             |
+| 21. Object assembly         | Parts, joints, mechanisms and materials                                    |
+| 22. Object part             | Individual physical components                                             |
+| 23. Surface / material      | Texture, composition, physical and optical properties                      |
+
+Every level should support parent-child relationships, spatial containment, adjacency, connectivity, ownership metadata where legally appropriate, time history and provenance.
+
+A building should not be a disconnected mesh sitting on a map. It should be a structured object belonging to a property, block, neighbourhood and city.
+
+### **3. Reality Acquisition — every way to bring reality into the system**
+
+[The rise of 3D Gaussian Splatting: what is it and how is it changing the immersive media industry? — Magnopus](https://images.openai.com/static-rsc-4/j_3xLll0GvYKKriV1X9jvbEG1ECU9JvbsYLaPdKqlLZznTFfKdI6YGRcmSH5AijNfv9ts7N-CPijyvaniMr3Qbs4qLgbixd1QI1zoAnmisTV8ScumqXfeWc1li5HrNsxflsyECYmRZuf9CxeSF9NXHnv5xHdMl5PvBDgfzZhMlg?purpose=inline)
+
+[3D GEO — Přesná data z ptačí perspektivy](https://images.openai.com/static-rsc-4/6_hTkrv03nR_i84vQpnfdAaNSWJS0lL_n6XIRRWCmL2g9QKFqW_NvSQe9VBSxmVF1fSmwmv8FP4aL-k6G4ddN02geOrS0uumKeR6KNAZx0z5zAU5pak3UP7UfGQYfvZao4FSp3T5Lnb3P17zfGvS7p_gOnG_euUQxJp1yauvvr4?purpose=inline)
+
+[Crooked Walls, Curved Ceilings Are No Problem: Flawless Surveys with Laser Scanning](https://images.openai.com/static-rsc-4/an33h4dyF_GZS-NjSJPVfg4mDO267MO7SRSjUkLfQAFzPNLOZU9qdZGhDDtiUmOh5CConeKJL68Fzr70HyoNoZ-3NUvMZiXu_vozlYndEN-4fPDy6kAejk8-Wx1Fr2g_GNbx5rIyue_R0mI9exBjvN8xJdT_HoaYNgvVZBACXas?purpose=inline)
+
+15
+
+Reality Engine should accept:
+
+##### **Image and video acquisition**
+
+1. Single photographs.
+2. Multiple photographs.
+3. Overlapping image sequences.
+4. Panoramic photographs.
+5. 360-degree photographs.
+6. Smartphone videos.
+7. Action-camera footage.
+8. Drone footage.
+9. CCTV footage, subject to access rights.
+10. Time-lapse footage.
+11. Professional survey photography.
+12. Historical photographs.
+13. Scanned photographs.
+14. Infrared imagery.
+15. Thermal imagery.
+16. Multispectral imagery.
+17. Hyperspectral imagery.
+18. Aerial orthophotography.
+
+##### **Sensor acquisition**
+
+19. LiDAR.
+20. Mobile LiDAR.
+21. Terrestrial laser scanning.
+22. Drone LiDAR.
+23. Structured-light scanning.
+24. Stereo depth cameras.
+25. Time-of-flight cameras.
+26. RGB-D sensors.
+27. Smartphone depth sensors.
+28. GNSS/GPS.
+29. IMU.
+30. Total station measurements.
+31. Survey control points.
+32. Ground control points.
+33. Inertial navigation measurements.
+34. Radar data.
+35. Ground-penetrating radar.
+36. Bathymetric measurements.
+37. Sonar data.
+38. Environmental sensor feeds.
+
+##### **Existing digital data**
+
+39. OpenStreetMap.
+40. GIS layers.
+41. Satellite imagery.
+42. Digital elevation models.
+43. CAD drawings.
+44. BIM models.
+45. IFC files.
+46. DXF/DWG drawings.
+47. 2D floor plans.
+48. Architectural sections.
+49. Construction drawings.
+50. Point clouds.
+51. Meshes.
+52. Gaussian splats.
+53. NeRF representations.
+54. GeoTIFF.
+55. LAS/LAZ.
+56. GeoJSON.
+57. GeoPackage.
+58. CityGML.
+59. CityJSON.
+60. 3D Tiles.
+61. glTF/GLB.
+62. OpenUSD.
+
+##### **Human-provided information**
+
+63. Typed measurements.
+64. Voice descriptions.
+65. Hand-drawn floor plans.
+66. Annotated photographs.
+67. Construction documents.
+68. Material specifications.
+69. Component catalogues.
+70. Room descriptions.
+71. Object descriptions.
+72. Known dimensions.
+73. Historical changes.
+74. Manual corrections.
+
+All inputs must retain their original files and metadata. Derived representations should never overwrite original evidence.
+
+### **4. Reconstruction intelligence**
+
+This is the heart of Reality Engine.
+
+[(PDF) A Petrified Petrifying Eyesight: A Story for the MEDUSA'S HEADS from Istanbul, Turkey](https://images.openai.com/static-rsc-4/4liiWb3g8xN0E6yZvvB_aj7FJ1fln80XuABGFe3CvcAcF05lrGRSrw55DKHiKq5yIV7soFcXF4MBwDrERuq8JQunhRzavNPhLgXiUU6IAb26OEUrizl1H1gjeH2GAy_YuT3iJl9jh2z9sKE8oIfxdrZ7FGl4dKbOr8oL14qSSdI?purpose=inline)
+
+[Scan to BIM Process: Leveraging 3D Laser Scanning for BIM](https://images.openai.com/static-rsc-4/lAqW7_0PEusKFV1XTKilJGuDpCsoMnRFXwt_nRmSPV-r0ShO43IjM0vxoNsq-11ZzuJoiNjEfFoz5pCnqbBg9ZfYIskUL__0ThUMVbEEe8dZsBtRsAxW1-oPbYxhIo3Q-AQsf80KCq3FSVBxnbR9oT3uWY0wfkzA9HxIlAU2e9Y?purpose=inline)
+
+[Seongwon Lee - Homepage](https://images.openai.com/static-rsc-4/zLRDl1GobqkxWj37Zc0Xlsa7QSUx_ECVi_oZsALZVRy4_KjBDEBwfHZTRt8nNGtlXyVgBwcXcWmQkeNCbcrQ2Sd_qMdpENorpYVZXlgj26jrypAE5CRZhDdQAuJALDeclKObfFHhtntUHN-syCwKTNLMQyaSqoG0u_6k-57TgfQ?purpose=inline)
+
+18
+
+The system should have specialised reconstruction pipelines for different types of evidence.
+
+##### **A. Photogrammetry**
+
+- Camera calibration.
+- Lens distortion correction.
+- Feature detection.
+- Feature matching.
+- Image registration.
+- Camera pose estimation.
+- Structure from Motion.
+- Bundle adjustment.
+- Sparse point-cloud generation.
+- Multi-view stereo.
+- Dense point-cloud generation.
+- Surface reconstruction.
+- Mesh generation.
+- Texture reconstruction.
+- Geometric refinement.
+- Reprojection validation.
+
+##### **B. Neural reconstruction**
+
+- Neural Radiance Fields.
+- 3D Gaussian Splatting.
+- Dynamic NeRF.
+- Dynamic Gaussian Splatting.
+- Surface reconstruction from neural representations.
+- Neural implicit surfaces.
+- Multi-view neural geometry.
+- Learned depth estimation.
+- Learned camera pose estimation.
+- Neural point-cloud completion, with uncertainty.
+- Scene decomposition.
+- Neural object reconstruction.
+- Object-centric reconstruction.
+
+##### **C. Depth and geometry estimation**
+
+- Monocular depth.
+- Metric depth.
+- Stereo depth.
+- Multi-view depth.
+- Depth fusion.
+- Depth completion.
+- Surface normals.
+- Point maps.
+- Camera intrinsics.
+- Camera extrinsics.
+- Scale estimation.
+- Scale calibration.
+- Occlusion detection.
+- Geometric consistency.
+- Confidence estimation.
+
+##### **D. Object reconstruction**
+
+- Object detection.
+- Instance segmentation.
+- Semantic segmentation.
+- Part segmentation.
+- Object tracking.
+- Cross-view object identity.
+- Object pose estimation.
+- 3D bounding boxes.
+- Object dimensions.
+- Shape retrieval.
+- Shape completion.
+- Part assembly.
+- Articulation detection.
+- Object-level materials.
+- Object-level collision geometry.
+
+##### **E. Architectural reconstruction**
+
+- Wall detection.
+- Floor detection.
+- Ceiling detection.
+- Corner detection.
+- Room boundary extraction.
+- Room segmentation.
+- Opening detection.
+- Door reconstruction.
+- Window reconstruction.
+- Staircase reconstruction.
+- Column reconstruction.
+- Beam reconstruction.
+- Arch reconstruction.
+- Ceiling feature reconstruction.
+- Recess and projection reconstruction.
+- Floor-plan generation.
+- Building envelope reconstruction.
+- Parametric architectural modelling.
+- Scan-to-BIM conversion.
+
+##### **F. Large-scale reconstruction**
+
+- Terrain reconstruction.
+- Building footprint extraction.
+- Building height estimation.
+- Roof reconstruction.
+- Road extraction.
+- Sidewalk reconstruction.
+- Bridge reconstruction.
+- Rail network reconstruction.
+- Utility network reconstruction.
+- Vegetation reconstruction.
+- Urban furniture reconstruction.
+- City-scale semantic mapping.
+- Geographic change detection.
+
+##### **G. Reconstruction fusion**
+
+This must not be a blind average of every model's output.
+
+Reality Engine should compare independent estimates using:
+
+- Measurement uncertainty.
+- Source quality.
+- Camera geometry.
+- Sensor calibration.
+- Spatial alignment.
+- Surface consistency.
+- Geometric constraints.
+- Temporal consistency.
+- Semantic compatibility.
+- Provenance.
+- Confidence.
+
+Conflicting observations should remain available as conflicting observations. The system should only produce a fused result when the evidence and fusion method justify it.
+
+### **5. Architectural Reality Compiler — ARC**
+
+[Bim Modeller Revit Architecture - Protocolos y normativas ISO 19650 compliance. - Curso Indean](https://images.openai.com/static-rsc-4/CILbNSDU9knCH4YD1ow7I0yFda2OIL24ZoD0a-fUOSd6qQFVYoPTdQQ3KaUcDmoFE-MNfwYvj7O9fi-QH4-OznWetg-Fncn-mgOjULE-2XqGwKFsbQqxlwGZy0b5U7t-Tcyp0aG2nm0RWq82OOhQB_MtDW5HNhg0nOkUeTgn-eA?purpose=inline)
+
+[BSI-091: Flow-Through Assemblies | buildingscience.com](https://images.openai.com/static-rsc-4/K7mawtp1pNCBhqRkG5RGblrMoLneP-iioCWt9Ki53p1o4atO9XVJIZTZME1QpHXMT9aFLJQH20FdcEbrl-znfWTr3OT80k5lhmKKEJlMqEyL02y6JdOke7Mu8fCLvY3UpPHVXKnEB-oO6ByQ4IutZpCnQ2nms27p-muimbp1x9o?purpose=inline)
+
+[L’île Folie by Marc Fornes/THEVERYMANY -  谷德设计网](https://images.openai.com/static-rsc-4/ANU6iEa_ybKE8sHOWIvYPMuA1slhyi0vFUgnYni42wXHZjShVa-4r1vKr2xuyY0e0fJeAQLNawlo8WFkznLMhVsnfqkfQ-JvkJr4NEX8Fud7SORTHUIFSBenuDor_SnTilYD8ZDE307DRCnSMktSeHFCPsIqctEoTeB-x_VMbdw?purpose=inline)
+
+22
+
+ARC should be a complete architectural intelligence and geometry subsystem.
+
+##### **Structural architecture**
+
+1. Foundations.
+2. Footings.
+3. Piles.
+4. Columns.
+5. Pillars.
+6. Beams.
+7. Girders.
+8. Slabs.
+9. Load-bearing walls.
+10. Shear walls.
+11. Retaining walls.
+12. Trusses.
+13. Bracing.
+14. Structural connections.
+15. Expansion joints.
+16. Movement joints.
+17. Structural frames.
+18. Roof structures.
+
+##### **Wall geometry**
+
+19. Straight walls.
+20. Curved walls.
+21. Semicircular walls.
+22. Circular walls.
+23. Elliptical walls.
+24. S-shaped walls.
+25. Angled walls.
+26. Tapered walls.
+27. Inclined walls.
+28. Double-curved walls.
+29. Non-parallel walls.
+30. Variable-thickness walls.
+31. Cavity walls.
+32. Partition walls.
+33. Partial-height walls.
+34. Freestanding walls.
+35. Parapets.
+36. Decorative wall panels.
+37. Recessed walls.
+38. Projecting walls.
+
+##### **Columns and pillars**
+
+39. Circular columns.
+40. Square columns.
+41. Rectangular columns.
+42. Polygonal columns.
+43. Tapered columns.
+44. Fluted columns.
+45. Composite columns.
+46. Engaged columns.
+47. Pilasters.
+48. Decorative piers.
+49. Buttresses.
+50. Column bases.
+51. Column capitals.
+52. Shafts.
+53. Entasis.
+54. Fluting.
+55. Reeding.
+
+##### **Arches and curved construction**
+
+56. Semicircular arches.
+57. Segmental arches.
+58. Pointed arches.
+59. Lancet arches.
+60. Equilateral arches.
+61. Three-centred arches.
+62. Four-centred arches.
+63. Elliptical arches.
+64. Horseshoe arches.
+65. Ogee arches.
+66. Flat arches.
+67. Relieving arches.
+68. Custom spline arches.
+69. Intrados and extrados.
+70. Voussoirs and keystones.
+71. Springing points.
+72. Abutments.
+
+##### **Doors and windows**
+
+73. Single-leaf doors.
+74. Double-leaf doors.
+75. Sliding doors.
+76. Folding doors.
+77. Pocket doors.
+78. Pivot doors.
+79. Revolving doors.
+80. Arched doors.
+81. Panelled doors.
+82. Glazed doors.
+83. Casement windows.
+84. Sliding windows.
+85. Fixed windows.
+86. Bay windows.
+87. Bow windows.
+88. Corner windows.
+89. Clerestory windows.
+90. Skylights.
+91. Dormers.
+92. Circular windows.
+93. Arched windows.
+94. Louvred windows.
+95. Frames.
+96. Sills.
+97. Jambs.
+98. Lintels.
+99. Mullions.
+100. Muntins.
+101. Glazing divisions.
+102. Thresholds.
+103. Hardware.
+104. Reveals.
+
+##### **Floors, ceilings and roofs**
+
+105. Flat floors.
+106. Raised floors.
+107. Suspended floors.
+108. Stepped floors.
+109. Sloped floors.
+110. Curved floors.
+111. Multi-layer floors.
+112. Flat ceilings.
+113. Suspended ceilings.
+114. Tray ceilings.
+115. Coffered ceilings.
+116. Vaulted ceilings.
+117. Domes.
+118. Barrel vaults.
+119. Groin vaults.
+120. Ribbed vaults.
+121. Exposed beams.
+122. Bulkheads.
+123. Ceiling coves.
+124. Gable roofs.
+125. Hip roofs.
+126. Mansard roofs.
+127. Gambrel roofs.
+128. Shed roofs.
+129. Butterfly roofs.
+130. Sawtooth roofs.
+131. Curved roofs.
+132. Compound roofs.
+
+##### **Decorative architecture**
+
+133. Cornices.
+134. Crown mouldings.
+135. Skirting.
+136. Baseboards.
+137. Chair rails.
+138. Picture rails.
+139. Architraves.
+140. Friezes.
+141. Fascias.
+142. String courses.
+143. Quoins.
+144. Dentils.
+145. Modillions.
+146. Rosettes.
+147. Medallions.
+148. Brackets.
+149. Panel mouldings.
+150. Recessed panels.
+151. Panelling.
+152. Beadings.
+153. Fluting.
+154. Grooves.
+155. Chamfers.
+156. Fillets.
+157. Cove profiles.
+158. Bullnose profiles.
+159. Ogee profiles.
+
+##### **Stairs and transitions**
+
+160. Straight stairs.
+161. Quarter-turn stairs.
+162. Half-turn stairs.
+163. Spiral stairs.
+164. Helical stairs.
+165. Curved stairs.
+166. Floating stairs.
+167. Winder stairs.
+168. Landings.
+169. Treads.
+170. Risers.
+171. Stringers.
+172. Handrails.
+173. Balusters.
+174. Newel posts.
+175. Guardrails.
+176. Ramps.
+177. Accessibility transitions.
+
+ARC must support mathematical curves, editable parametric components, solid geometry, topology validation, and construction semantics. A curved wall should retain its curve definition, not just a tessellated approximation.
+
+### **6. Furniture, objects and interior intelligence**
+
+[Stagify AI | Luxury Digital Twin Experiences](https://images.openai.com/static-rsc-4/__DOElZoDSS7DtF3vF4EkI_oTGxP0YvyDis5pPSJMctpSFKwVD1vcHXsk-zY11lQ23MkAM9bTtWgwXyrO5HMcDzHQNNRQsJVhEZ0lBjW-lf4h1Sk0pTdYhOr0UTBSJa5jeIp6C97M5F43FuwCavoAEM00KeE5jGJmX2AJ5VdaFI?purpose=inline)
+
+[Pierwszy mebel z płyty - Szafka z szufladami pod strugnicę](https://images.openai.com/static-rsc-4/sNImxu4YGfljLK6akungmW5LxNmXrThzD9ZGgvOOxsS1hOY-n_hxa0OoMPOP8YBm5rDgfB_EneBH8SYN8IwEa7Is45DQWl_7Awl2W-m4DHc2WgRGqVw6jjox4kBq_XwuiUHtseFDCtzUF79OoYeuelmWM-2ctJVgnxNzef3ePsk?purpose=inline)
+
+[Habitat_MP3D Dataset](https://images.openai.com/static-rsc-4/P4xfUFUJ6S_ZXRDa57dwDIziT6zGDIsNsnuTZw1vttMI_kAkhfdgpCJULCmQx2-erOqQDlG-N78lA3tzrGVWrK2DRrXY3XHeb1LwQxxxhc6bYwfSv4q_1mqTQ1GMx-Ry-bWAepxlc6mujAdjok0NTOgV_RuVMMgKxBtkoreaVoo?purpose=inline)
+
+22
+
+Reality Engine should understand individual furniture objects and their constituent parts.
+
+- Beds and bed frames.
+- Mattresses.
+- Headboards.
+- Wardrobes.
+- Sliding wardrobes.
+- Cabinets.
+- Drawer units.
+- Shelves.
+- Bookcases.
+- Computer desks.
+- Office desks.
+- Chairs.
+- Sofas.
+- Tables.
+- Dining sets.
+- Kitchen cabinets.
+- Countertops.
+- Refrigerators.
+- Washing machines.
+- Air conditioners.
+- Ceiling fans.
+- Pedestal fans.
+- Wall-mounted fans.
+- Televisions.
+- Monitors.
+- Computers.
+- PC cabinets.
+- Keyboards.
+- Mice.
+- Speakers.
+- Printers.
+- Lamps.
+- Mirrors.
+- Curtains.
+- Blinds.
+- Curtain rods.
+- Wall decorations.
+- Switchboards.
+- Switches.
+- Electrical sockets.
+- Extension boards.
+- Lighting fixtures.
+- Plumbing fixtures.
+- Sanitary fixtures.
+- Storage boxes.
+- Appliances.
+- Tools.
+- Musical instruments.
+- Sports equipment.
+
+Every object should support:
+
+- Identification.
+- Geometry.
+- Dimensions.
+- Materials.
+- Parts.
+- Articulation.
+- Transform.
+- Spatial relationships.
+- Physical properties where known.
+- Interaction rules.
+- Animation.
+- Evidence and confidence.
+
+A drawer is not just a rectangular mesh. It should have a cabinet relationship, drawer body, front panel, handles, travel direction, opening distance and collision constraints.
+
+### **7. Materials, shaders and visual intelligence**
+
+[How to make a realistic bubble? - Art Design Support - Developer Forum | Roblox](https://images.openai.com/static-rsc-4/iWrUE1CedaXs4ZTi1gKodnXcG7mrRH3BKo780tsv_ISSe2oKzQvF8eqBoQDtNmS1TQo7WQjNi4lMmVGSE5eDONg9E4kJ4ayuvHfB_LVQ7SlXbQnkXzoIle0HSede_y33lxQwiGnrOfohTtrrCDtH-zGOfw8alc7kjd5NgCk8awg?purpose=inline)
+
+[Luxury Custom Cabinets & Closets Charlotte NC | ROOMAVEN](https://images.openai.com/static-rsc-4/VGzaQytxxB9I1CcWOvICLvMV6X9VKzgZ6KH1W9v8xBFTkPFpRVMZ_1nxXridaRtu64ZvwdW3y0i-KpqbZu5MwxpYs1tU5NJGSv-Zs4PMGAyLDk_pZME60Lz1iljGbWhRPqcYWPkRgQD32P6Z2qss6ybPzvsJOGwQdnRfpFBRneM?purpose=inline)
+
+[3d render, 3d illustration, wavy water surface, ocean, lake, waves](https://images.openai.com/static-rsc-4/XxhkGrL0bDub0qcBq-qK8TbQATpSybN4auieJlawiBwo7LlP4nab2VxW-uVcJgSNGuxQqfs-kVOhaNzEnT58eQ4KvkmYDutIcBxbGzMG-k6Zte_hjkiRC2bHCi9B378J6sXoedjmOTAM5X46WZNX7I6igHvPBk0gE0hmVhKzRwGqFPGBgkSZI5gD_0z8hLwS?purpose=inline)
+
+13
+
+##### **Material recognition and construction**
+
+- Concrete.
+- Cement.
+- Plaster.
+- Paint.
+- Brick.
+- Stone.
+- Marble.
+- Granite.
+- Ceramic.
+- Porcelain.
+- Wood.
+- Timber.
+- Steel.
+- Aluminium.
+- Copper.
+- Brass.
+- Bronze.
+- Glass.
+- Frosted glass.
+- Mirror.
+- Plastic.
+- Rubber.
+- Leather.
+- Fabric.
+- Carpet.
+- Tile.
+- Composite materials.
+- Asphalt.
+- Soil.
+- Sand.
+- Vegetation.
+- Water.
+- Ice.
+- Snow.
+
+##### **PBR parameters**
+
+- Base colour.
+- Metallic.
+- Roughness.
+- Normal.
+- Ambient occlusion.
+- Opacity.
+- Emission.
+- Index of refraction.
+- Transmission.
+- Clearcoat.
+- Sheen.
+- Anisotropy.
+- Subsurface scattering.
+- Thickness.
+- Displacement.
+- Height.
+- Texture scale.
+- Texture orientation.
+- UV coordinates.
+
+##### **Shader families**
+
+- Diffuse.
+- Lambertian.
+- Phong.
+- Blinn–Phong.
+- Microfacet BRDF.
+- GGX.
+- Cook–Torrance.
+- Metallic.
+- Dielectric.
+- Transparent.
+- Refractive.
+- Subsurface.
+- Thin-film.
+- Clearcoat.
+- Sheen.
+- Anisotropic.
+- Emissive.
+- Volumetric.
+- Procedural.
+- Triplanar.
+- Displacement.
+- Parallax.
+- Terrain.
+- Water.
+- Foliage.
+- Hair.
+- Fibre.
+- Particle.
+
+##### **Lighting and rendering**
+
+- Directional lights.
+- Point lights.
+- Spotlights.
+- Area lights.
+- Environment lights.
+- Image-based lighting.
+- Global illumination.
+- Ambient occlusion.
+- Hard shadows.
+- Soft shadows.
+- Contact shadows.
+- Reflection probes.
+- Screen-space reflections.
+- Ray tracing.
+- Path tracing.
+- Light baking.
+- Volumetric lighting.
+- Exposure.
+- Tone mapping.
+- Colour management.
+- HDR rendering.
+
+The material engine should distinguish a physically meaningful material from a visual approximation. For example, an animated water shader is not a fluid simulation.
+
+### **8. Mechanical, physical and environmental simulation**
+
+[Hydraulics Design And Hydrology | Centmax Limited](https://images.openai.com/static-rsc-4/t9L9SGD4w-mi0EqLD_4vGFylZhUTZWxc0kn0U0um7-Vm4IjanXR_ik46jkJncuT1p2JOJkm4lERyHXA6b8jcBqs0Dt4sNDmzRMg-rB6Bm_-G2RZOHP8qWULf066fQuZ0RAO63WQECPFQ-NFQxNl0zWH0oVnzBnmDeAeKM-tfusI?purpose=inline)
+
+[Etudes d'execution - MC-Structure](https://images.openai.com/static-rsc-4/hS7_6pecn22cjC8d9a_9EEIWuNH3OXEABq1diUurzekS0Va6XFHvI_26f4jVLvceZJKgy6wQjYXWfsKdBpe5mzLB3qeLVYEKdi7Pk9xSvw7FV-dvkPRVPAD_dz1-1xCS4VndAPfv89M3SZS_gifzO7_lFI2gG4i4Bh4a_yYMCso?purpose=inline)
+
+[gbc engineers GmbH | Globale Ingenieurberatung und Planungslösung](https://images.openai.com/static-rsc-4/aBtG87rmQ65hwsM-eABvj1Gyb59g3adrBeaSWupyDgYlqySvNPQp2as289U3u0i1VohQOu0ts5wdZ02uB394thk3_CQpk7sGAj4uV-sMRzClgIO3cgcbUiQYUSWvuc1BBH7ZZKb38dhE1IXX1fga9S2gewpVyWn-lEkgOHt4K2E?purpose=inline)
+
+16
+
+##### **Mechanical simulation**
+
+- Doors opening and closing.
+- Sliding doors.
+- Drawer motion.
+- Hinges.
+- Rotating fans.
+- Rotating machinery.
+- Gear systems.
+- Pulleys.
+- Belts.
+- Motors.
+- Mechanical joints.
+- Springs.
+- Dampers.
+- Collision detection.
+- Rigid-body dynamics.
+
+##### **Fluid and environmental simulation**
+
+- Still water.
+- Flowing water.
+- Rivers.
+- Pools.
+- Lakes.
+- Oceans.
+- Waterfalls.
+- Rain.
+- Puddles.
+- Flooding.
+- Drainage.
+- Pipe flow.
+- Airflow.
+- Wind.
+- Smoke.
+- Dust.
+- Fire.
+- Heat transfer.
+- Thermal radiation.
+- Humidity.
+- Ventilation.
+
+##### **Structural simulation**
+
+- Stress.
+- Strain.
+- Deformation.
+- Deflection.
+- Buckling.
+- Vibration.
+- Modal analysis.
+- Structural loads.
+- Foundation response.
+- Material failure.
+- Fatigue.
+- Seismic response.
+
+##### **Building performance**
+
+- Energy consumption.
+- Heating and cooling.
+- HVAC airflow.
+- Daylight analysis.
+- Solar exposure.
+- Thermal comfort.
+- Acoustic behaviour.
+- Sound propagation.
+- Occupancy.
+- Lighting efficiency.
+- Indoor air quality.
+
+Simulation should always have an explicit model, physical assumptions, parameters, boundary conditions and validation data. It should not silently imply engineering certification.
+
+### **9. GIS, Earth intelligence and urban infrastructure**
+
+[(주)씨엠월드 - CmWorld](https://images.openai.com/static-rsc-4/6YYIGlCmaep6puaz7NVNGSLM6s74vsOCu75wtRhbqjYMvCJvGP5oVDgggHi43swnRFbdh_257y-QIDO5TrU4elCSJT4qJ3ykxO04RdgWC1wqB-RCyFkBYJU0-fpUnND3XCjN17nTmbDez_K_HW4Xlkf6YwAXuT8QjMfyJaX5Tgk?purpose=inline)
+
+[Main Sequence - Our investment in Terria: Powering the Next Generation of maps and Digital Twins](https://images.openai.com/static-rsc-4/9uOG-jrDPh0bVYkyoTmvKg2RvC6oleivEg1J__WZ7w3aSFBhWfMC3_NHlRX9SpLPfWLqDZB0K6_kBCqHEsg5IzopxahNXjloU-TZKozZQN9UOoCljEmPsl-suJiF95dPbsv1C-88V9UDHpMZHm15_d-JkMGylLvEhfG0yX1w1wg?purpose=inline)
+
+[Technical advances bring digital twin of underground infrastructure closer](https://images.openai.com/static-rsc-4/rlNroxLRFbpOFDKrTlMOI7kNyzkP5vWa6PVZRPtQ26NLEu1f4Kuh-93MhGp5advXps0zlS-KJTvMBKKtQIWvCXEk2DvLowGrwMTWZLBqGJECJwl6wS2QSIyl5o3TDb3_Tg9UQb3SPDhip0FaS_dMOGrT3C79y93HYADj30baobk?purpose=inline)
+
+19
+
+The city-scale system should understand:
+
+##### **Geographic intelligence**
+
+- Coordinate reference systems.
+- Geodetic coordinates.
+- Local coordinate systems.
+- Geographic transformations.
+- Datum transformations.
+- Elevation.
+- Terrain.
+- Bathymetry.
+- Land use.
+- Land cover.
+- Watersheds.
+- Rivers.
+- Lakes.
+- Coastlines.
+- Vegetation.
+- Protected areas.
+
+##### **Urban intelligence**
+
+- Building footprints.
+- Building heights.
+- Building levels.
+- Building usage.
+- Roof types.
+- Road networks.
+- Sidewalks.
+- Crossings.
+- Traffic signals.
+- Streetlights.
+- Street furniture.
+- Parking.
+- Public transport.
+- Railway networks.
+- Bridges.
+- Tunnels.
+- Flyovers.
+- Drainage.
+- Water supply.
+- Electricity networks.
+- Telecommunications.
+- Waste management.
+- Public facilities.
+
+##### **Geographic analysis**
+
+- Spatial indexing.
+- Proximity analysis.
+- Network analysis.
+- Routing.
+- Visibility analysis.
+- Viewshed analysis.
+- Solar exposure.
+- Flood-risk modelling.
+- Terrain analysis.
+- Land-use analysis.
+- Change detection.
+- Spatial queries.
+- Administrative boundary analysis.
+
+##### **Large-scale data**
+
+- Satellite imagery.
+- Aerial imagery.
+- OpenStreetMap.
+- Elevation datasets.
+- Vector datasets.
+- Raster datasets.
+- Geospatial databases.
+- 3D Tiles.
+- CityGML.
+- CityJSON.
+
+The system must handle georeferencing and coordinate transformations correctly. A room's local millimetre coordinate system and a city's geographic coordinate system cannot be mixed without explicit transformations.
+
+### **10. Spatial Intelligence Model — the specialised AI**
+
+This should be Reality Engine's own AI layer.
+
+It should not be one giant model attempting to perform every operation. It should be a coordinated collection of specialised models with a common representation.
+
+##### **Model families**
+
+1. Vision-language model.
+2. Architectural understanding model.
+3. Object detection model.
+4. Instance segmentation model.
+5. Semantic segmentation model.
+6. Part segmentation model.
+7. Depth estimation model.
+8. Metric depth model.
+9. Camera pose model.
+10. Multi-view geometry model.
+11. Object correspondence model.
+12. Object identity model.
+13. Material recognition model.
+14. Surface normal model.
+15. Shape reconstruction model.
+16. Object-to-3D model.
+17. Scene understanding model.
+18. Room layout model.
+19. Floor-plan interpretation model.
+20. Scan-to-BIM model.
+21. Spatial relation model.
+22. Point-cloud understanding model.
+23. Change detection model.
+24. Uncertainty estimation model.
+25. Geometry quality assessment model.
+26. Spatial retrieval model.
+27. Scene graph model.
+28. Natural-language spatial query model.
+29. Reconstruction planning model.
+30. Interactive editing assistant.
+
+##### **What should make this AI specialised?**
+
+It should learn:
+
+- What constitutes a wall.
+- What constitutes a structural column.
+- How a wall meets a ceiling.
+- How windows are installed.
+- How doors are assembled.
+- How furniture is constructed.
+- How object parts connect.
+- How rooms relate to one another.
+- How building floors connect.
+- How geometry should obey physical constraints.
+- How to recognise missing evidence.
+- How to distinguish similar objects.
+- How to preserve identity across views.
+- How to estimate confidence.
+- How to reason about spatial measurements.
+
+It should understand both the appearance and the construction of the physical world.
+
+### **11. WorldIR — the universal spatial data model**
+
+WorldIR should be the most important proprietary engineering asset in Reality Engine.
+
+It should be able to represent:
+
+- Geographic entities.
+- Administrative entities.
+- Buildings.
+- Rooms.
+- Architectural elements.
+- Furniture.
+- Objects.
+- Object parts.
+- Materials.
+- Surfaces.
+- Curves.
+- Solids.
+- Meshes.
+- Point clouds.
+- Gaussian splats.
+- Neural fields.
+- CAD geometry.
+- BIM components.
+- Simulation models.
+- Sensors.
+- Camera poses.
+- Observations.
+- Measurements.
+- Inferences.
+- Uncertainty.
+- Provenance.
+- Temporal versions.
+- Relationships.
+
+Every entity should have a stable identity, type, geometry references, semantic attributes, spatial relationships, evidence references and lifecycle history.
+
+##### **Evidence classification**
+
+Every important claim should be classified as:
+
+- Directly observed.
+- Sensor measured.
+- Geometrically reconstructed.
+- Inferred.
+- Procedurally generated.
+- User specified.
+- Imported from an authoritative source.
+- Unknown.
+- Conflicting.
+
+##### **WorldIR validation**
+
+- Geometry validity.
+- Topology validity.
+- Coordinate validity.
+- Semantic validity.
+- Referential integrity.
+- Spatial consistency.
+- Measurement consistency.
+- Evidence traceability.
+- Version consistency.
+- Export compatibility.
+
+This prevents the AI from quietly converting assumptions into facts.
+
+### **12. Reality Studio — the main working environment**
+
+[13 alternatives efficaces à AutoCAD : sélection 2025](https://images.openai.com/static-rsc-4/VVC1zfusgaZSfjQgbjjxAo8CIyho_vEX729Bo9Lz2j7NVyvmacyXutHwqzBNCQe5MEPLBjSS3KtTj2wwMchm3LBrd7BYNbn8JRzUfTeZvWGEh9VdReHHQUhoHQf1xLqDrwqtH3wqesX0M5dN7rxqJPMTyiNTZiIduNx9g2rKDuw?purpose=inline)
+
+[Autodesk 3ds Max Software - Model, Animate & Render | Cadspec](https://images.openai.com/static-rsc-4/tgLGGh-97B6XhJSqagqRW3Q1u3Fc4wLuVnDv6CMIO75T_WxiaM_jy-QVueRrv5otept2pePgFarY9ZHXgeELPdQqoCL1td6RGjycWvg8tg7iwyNAul0lbyVu0yU89Ft7B9oLEXm8sZA7f0ByXrZwwpl4rXFnJA7_-aIBgk3Gu8I?purpose=inline)
+
+[VU Perspectives: Birmingham’s Masterplans Part 2](https://images.openai.com/static-rsc-4/2eg1PRI0HB7pRhVZL0ECJfSSzdu_KDB2aCRAIzMgQ3-wKTlyZGfx_JZO5QKSInh7AZ_4SJZDsM4LaVu_LLEUds28tfcM0RpKe8pYeUc15y3uy41U3aV_koZpqr-RMPVHX1-3oVHXYSr1Hx0i1u3JNmJjp0fN2rTDBTNO6PlmTe0?purpose=inline)
+
+17
+
+Reality Studio should combine the best interaction patterns from 3D modelling, CAD, GIS, BIM and scientific visualisation applications.
+
+##### **Viewports**
+
+1. Perspective.
+2. Orthographic.
+3. Top.
+4. Front.
+5. Back.
+6. Left.
+7. Right.
+8. Bottom.
+9. Isometric.
+10. Section view.
+11. Exploded view.
+12. X-ray view.
+13. Wireframe.
+14. Solid.
+15. Material preview.
+16. Rendered.
+17. Point-cloud.
+18. Gaussian-splat.
+19. Terrain.
+20. Geographic.
+
+##### **Editing**
+
+- Move.
+- Rotate.
+- Scale.
+- Duplicate.
+- Mirror.
+- Array.
+- Extrude.
+- Inset.
+- Bevel.
+- Chamfer.
+- Boolean.
+- Sweep.
+- Loft.
+- Subdivide.
+- Merge.
+- Split.
+- Bridge.
+- Remesh.
+- Decimate.
+- Smooth.
+- Repair.
+- Align.
+- Snap.
+- Measure.
+- Annotate.
+- Group.
+- Parent.
+- Constraint.
+- Parametric editing.
+
+##### **Architectural tools**
+
+- Wall creation.
+- Room creation.
+- Door insertion.
+- Window insertion.
+- Column creation.
+- Beam creation.
+- Stair creation.
+- Roof creation.
+- Ceiling creation.
+- Floor creation.
+- Moulding creation.
+- Room boundary editing.
+- Floor-plan editing.
+- Dimensioning.
+- Area calculation.
+- Volume calculation.
+- Clearance analysis.
+
+##### **Inspection and measurement**
+
+- Point-to-point distance.
+- Angle.
+- Area.
+- Volume.
+- Surface area.
+- Height.
+- Width.
+- Depth.
+- Slope.
+- Curvature.
+- Clearance.
+- Alignment.
+- Deviation.
+- Bounding box.
+- Centre of mass.
+- Coordinate inspection.
+
+##### **AI interaction**
+
+Users should be able to say:
+
+- "Find all the switchboards."
+- "Show me every ceiling fan."
+- "Measure this wall."
+- "Identify the structural columns."
+- "Reconstruct the missing side of this cabinet, but mark it as inferred."
+- "Create a floor plan."
+- "Show the building without furniture."
+- "Generate a section through this room."
+- "Compare the current model against last month's scan."
+- "Show every object whose dimensions have low confidence."
+
+The AI should operate on actual WorldIR entities and invoke validated tools. It should not simply generate a descriptive answer or unrelated image.
+
+### **13. Camera, image and visualisation system**
+
+The product should include a full virtual-camera system.
+
+- Camera creation.
+- Camera calibration.
+- Intrinsic parameters.
+- Extrinsic parameters.
+- Focal length.
+- Sensor size.
+- Field of view.
+- Aperture.
+- Exposure.
+- Shutter speed.
+- Depth of field.
+- Camera paths.
+- Orbit controls.
+- First-person navigation.
+- Third-person navigation.
+- Walkthrough.
+- Flythrough.
+- Dolly.
+- Pan.
+- Tilt.
+- Tracking.
+- Camera matching.
+- Source-photo alignment.
+- Multi-view comparison.
+- Novel-view rendering.
+- Panoramic rendering.
+- 360-degree rendering.
+- Stereo rendering.
+- VR rendering.
+- AR visualisation.
+
+A user should be able to save a camera position and reproduce exactly the same view later.
+
+Your four bedroom viewpoints are a basic example of this feature.
+
+### **14. Digital twin and time intelligence**
+
+[Digital Twin Technology: Beyond Visualization | CONTEXUS Blog | CONTEXUS](https://images.openai.com/static-rsc-4/ebd0qgmGSkeBikTi0U1AG1ym588O8noLnj4s7ISdQXKB8ll5j3IBf2jdk0Rwa25r5TCKklGnmWN8tLw1oVH9z0DTyH1QSkUSt0M2ySOL15NmYtKo_KGoLhLUZsnkDw16uL0NXNnAX7DCo2liW0dwwS_d8Xf0MUBuoJSbjD7_QQ8?purpose=inline)
+
+[contexus.io](https://contexus.io/resources/blog/digital-twin-technology-beyond-visualization?utm_source=chatgpt.com)
+
+Reality Engine should eventually support digital twins that evolve over time.
+
+- Historical reconstruction.
+- Current reconstruction.
+- Scheduled scans.
+- Live sensor data.
+- Construction progress.
+- Building maintenance.
+- Infrastructure condition.
+- Equipment status.
+- Asset tracking.
+- Environmental monitoring.
+- Structural monitoring.
+- Change detection.
+- Deformation detection.
+- New construction detection.
+- Demolition detection.
+- Vegetation change.
+- Road condition changes.
+- Flood monitoring.
+- Damage assessment.
+- Version comparison.
+- Temporal queries.
+- Historical playback.
+- Predictive maintenance.
+
+The system should preserve previous states rather than overwrite them.
+
+### **15. Advanced applications**
+
+The same platform could support multiple industries.
+
+| Industry               | Potential applications                                    |
+| ---------------------- | --------------------------------------------------------- |
+| Architecture           | Reconstruction, renovation, design validation             |
+| Construction           | Progress monitoring, quantity estimation, as-built models |
+| Real estate            | Property twins, measurements, visualisation               |
+| Urban planning         | City models, land-use and infrastructure analysis         |
+| Surveying              | Point-cloud processing, survey comparison                 |
+| Civil engineering      | Roads, bridges, tunnels and terrain                       |
+| Structural engineering | Structural geometry and simulation                        |
+| Manufacturing          | Equipment reconstruction and digital twins                |
+| Robotics               | Spatial mapping and navigation                            |
+| Agriculture            | Terrain, field and vegetation monitoring                  |
+| Forestry               | Tree and canopy reconstruction                            |
+| Mining                 | Excavation and terrain monitoring                         |
+| Archaeology            | Heritage reconstruction and preservation                  |
+| Disaster response      | Damage mapping and change detection                       |
+| Insurance              | Property condition assessment                             |
+| Energy                 | Power infrastructure and facility twins                   |
+| Utilities              | Water, drainage and electricity networks                  |
+| Education              | Interactive spatial learning                              |
+| Research               | Scientific reconstruction and analysis                    |
+| Film and gaming        | Evidence-based environment creation                       |
+
+These are possible product markets, not claims that one implementation will automatically meet each industry's regulatory or engineering requirements.
+
+### **16. Import, export and interoperability**
+
+Reality Engine should never trap its users inside a proprietary format.
+
+##### **Geometry and visual formats**
+
+- OBJ.
+- PLY.
+- STL.
+- FBX.
+- glTF.
+- GLB.
+- USD.
+- USDZ.
+- Alembic.
+- STEP.
+- IGES.
+- 3MF.
+
+##### **Geographic formats**
+
+- GeoJSON.
+- Shapefile.
+- GeoPackage.
+- KML.
+- GPX.
+- GeoTIFF.
+- LAS.
+- LAZ.
+- 3D Tiles.
+- CityGML.
+- CityJSON.
+
+##### **Architectural formats**
+
+- IFC.
+- RVT integration where supported.
+- DXF.
+- DWG integration where supported.
+- STEP.
+- IGES.
+- BCF.
+- COBie.
+
+##### **Project formats**
+
+- Native Reality Engine project.
+- WorldIR.
+- Reconstruction job package.
+- Evidence archive.
+- Versioned scene package.
+- Simulation package.
+- Camera package.
+- Material library.
+
+Exports must preserve essential semantics, units, transforms, coordinate reference systems and provenance wherever the target format supports them.
+
+### **17. Performance and infrastructure**
+
+The platform must be engineered for small devices and very large environments.
+
+##### **Compute**
+
+- CPU processing.
+- GPU processing.
+- CUDA acceleration where supported.
+- Vulkan.
+- WebGPU.
+- Distributed processing.
+- Batch processing.
+- Job queues.
+- Worker pools.
+- Containerised engines.
+- Remote inference.
+- Local inference.
+- Model caching.
+- Checkpoint management.
+
+##### **Storage**
+
+- Object storage.
+- Spatial databases.
+- Relational databases.
+- Vector databases where justified.
+- Point-cloud storage.
+- Mesh storage.
+- Texture storage.
+- Model-weight storage.
+- Evidence archives.
+- Versioned scene storage.
+- Metadata indexing.
+
+##### **Streaming**
+
+- Level of detail.
+- Hierarchical level of detail.
+- Spatial partitioning.
+- Frustum culling.
+- Occlusion culling.
+- Geometry streaming.
+- Texture streaming.
+- Point-cloud streaming.
+- Gaussian-splat streaming.
+- Progressive loading.
+- Out-of-core processing.
+
+##### **Reliability**
+
+- Explicit engine states.
+- Retry policies.
+- Cancellation.
+- Timeouts.
+- Resource quotas.
+- Crash recovery.
+- Atomic commits.
+- Data validation.
+- Error reporting.
+- Model integrity checks.
+- Reproducible jobs.
+- Observability.
+- Performance profiling.
+- Security isolation.
+
+### **18. The Engine Registry**
+
+Reality Engine needs a formal registry for every engine, model and external service.
+
+Each entry should record:
+
+| Field               | Purpose                            |
+| ------------------- | ---------------------------------- |
+| Engine identity     | Exact project and version          |
+| Official repository | Verified source                    |
+| Licence             | Legal usage conditions             |
+| Model weights       | Exact checkpoint and revision      |
+| Model architecture  | Compatible implementation          |
+| Hardware            | CPU/GPU/RAM requirements           |
+| Input contract      | Supported inputs                   |
+| Output contract     | Produced representations           |
+| Dependencies        | Required packages and runtimes     |
+| Accuracy            | Relevant benchmark evidence        |
+| Performance         | Speed and resource usage           |
+| Limitations         | Known failure cases                |
+| Integration state   | Actual implementation status       |
+| Validation          | Successful real inference evidence |
+| Maintenance         | Version and availability checks    |
+
+An engine should not become `ACTIVE` merely because its Python package imports.
+
+Suggested states:
+
+`DISCOVERED → EVALUATED → APPROVED → INTEGRATING → INTEGRATED → VALIDATING → ACTIVE`
+
+Additional states:
+
+`DEPRECATED`, `BLOCKED`, `FAILED`, `UNAVAILABLE`.
+
+This is how we avoid defects such as a model integration referring to nonexistent weights.
+
+### **19. What should make Reality Engine better than existing products?**
+
+I would concentrate on these differentiators.
+
+1. A common representation for geographic, architectural and object-level geometry.
+2. Evidence and provenance attached to every important spatial claim.
+3. Multiple representations coexisting in one scene.
+4. Geometry-aware AI rather than image-only generation.
+5. Persistent identity for objects across photographs and time.
+6. Metric validation instead of visual plausibility alone.
+7. Architectural intelligence down to individual construction components.
+8. A unified material, shader and simulation system.
+9. Multi-engine reconstruction with measurable fusion.
+10. Native support for uncertainty and incomplete evidence.
+11. Consistent novel-view rendering from one spatial model.
+12. Full temporal digital twins.
+13. A modular engine registry.
+14. Open interoperability.
+15. A reusable dataset and benchmark system.
+
+The hardest and most valuable part is not accumulating the most AI models. It is making their outputs agree with one another through geometry, semantics, measurement and evidence.
+
+### **20. Proposed final architecture**
+
+\#chatgpt-mermaid-\_r_172\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_172\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_172\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_172\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_172\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_172\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_172\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_172\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_172\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_172\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_172\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_172\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_172\_ p{margin:0;}#chatgpt-mermaid-\_r_172\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_172\_ .label text,#chatgpt-mermaid-\_r_172\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .node rect,#chatgpt-mermaid-\_r_172\_ .node circle,#chatgpt-mermaid-\_r_172\_ .node ellipse,#chatgpt-mermaid-\_r_172\_ .node polygon,#chatgpt-mermaid-\_r_172\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .rough-node .label text,#chatgpt-mermaid-\_r_172\_ .node .label text,#chatgpt-mermaid-\_r_172\_ .image-shape .label,#chatgpt-mermaid-\_r_172\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_172\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .rough-node .label,#chatgpt-mermaid-\_r_172\_ .node .label,#chatgpt-mermaid-\_r_172\_ .image-shape .label,#chatgpt-mermaid-\_r_172\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_172\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_172\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_172\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_172\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_172\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_172\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_172\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_172\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_172\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_172\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_172\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_172\_ .icon-shape,#chatgpt-mermaid-\_r_172\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_172\_ .icon-shape p,#chatgpt-mermaid-\_r_172\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_172\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_172\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_172\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_172\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_172\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_172\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_172\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_172\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_172\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_172\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_172\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_172\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_172\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_172\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_172\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_172\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_172\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .node rect,#chatgpt-mermaid-\_r_172\_ .node circle,#chatgpt-mermaid-\_r_172\_ .node ellipse,#chatgpt-mermaid-\_r_172\_ .node polygon,#chatgpt-mermaid-\_r_172\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_172\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_172\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_172\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_172\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_172\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Users / APIs / Sensors / FilesAcquisition and Evidence LayerPerception and VisionPhotogrammetry andReconstructionGIS and GeospatialSpatial Intelligence ModelWorldIR - Universal SpatialRepresentationWorld Fusion and ValidationWorldStore and TemporalHistoryReality ExplorerReality StudioReality SimulationReality IntelligenceGeometry / CAD / BIMPhysics / Environment /StructuralRendering / Streaming
+
+### **21. Development roadmap**
+
+This is a proposed order of development, not an estimate of current completion.
+
+| Phase | Deliverable                                                             |
+| ----- | ----------------------------------------------------------------------- |
+| 0     | Repository audit, contracts, engine inventory and reproducible baseline |
+| 1     | Reliable evidence ingestion, storage and job management                 |
+| 2     | Reconstruction pipeline and metric validation                           |
+| 3     | WorldIR and persistent scene graph                                      |
+| 4     | Multi-view object identity and architectural intelligence               |
+| 5     | Room and building reconstruction                                        |
+| 6     | ARC, parametric geometry, materials and rendering                       |
+| 7     | Furniture, fixtures and mechanical assemblies                           |
+| 8     | GIS, terrain and city-scale world representation                        |
+| 9     | Simulation and temporal digital twins                                   |
+| 10    | Specialised Spatial Intelligence Model                                  |
+| 11    | Distributed processing and large-world streaming                        |
+| 12    | Enterprise-grade platform, APIs and ecosystem                           |
+
+The first priority should be a complete, verifiable room-to-building workflow. City-scale ambitions should not distract from making object and room reconstruction trustworthy.
+
+### **22. Master acceptance criteria**
+
+The product should eventually pass all of these tests.
+
+**Reconstruction**
+
+- Reconstruct a room from overlapping photographs.
+- Reconstruct a room from video.
+- Reconstruct a room using LiDAR.
+- Reconstruct a building exterior.
+- Reconstruct a complete building interior.
+- Reconstruct non-rectangular room boundaries.
+- Reconstruct curved walls and architectural openings.
+- Preserve furniture and architectural geometry separately.
+- Identify the same object across multiple views.
+- Preserve occluded and unknown geometry correctly.
+
+**Architectural intelligence**
+
+- Recognise walls, floors and ceilings.
+- Recognise beams and structural columns.
+- Distinguish pilasters from freestanding columns.
+- Reconstruct doors and windows as actual openings.
+- Reconstruct switchboards and sockets.
+- Reconstruct ceiling fans and their moving parts.
+- Reconstruct cabinets and individual drawers.
+- Reconstruct stairs, mouldings and curved details.
+- Calculate room area and volume.
+
+**Visual and physical systems**
+
+- Apply physically based materials.
+- Render reflective and refractive surfaces.
+- Simulate moving fans.
+- Animate flowing water.
+- Run optional physical fluid simulation.
+- Simulate mechanical movement.
+- Validate geometry independently of appearance.
+
+**World-scale intelligence**
+
+- Navigate Earth to a room.
+- Connect buildings to plots and streets.
+- Load GIS and elevation data.
+- Preserve geographic coordinate systems.
+- Detect changes across scans.
+- Compare historical and current world states.
+
+**Reliability**
+
+- Every engine has verified dependencies and weights.
+- Every reconstruction has a validation report.
+- Every important claim has provenance.
+- Failures cannot masquerade as successful results.
+- Scene history is recoverable.
+- Exports preserve supported semantics.
+- The same scene renders consistently from saved cameras.
+
+### **23. The final product experience**
+
+[Build 3d reconstruction tools, structure from motion, image to point cloud by Wantysam | Fiverr](https://images.openai.com/static-rsc-4/pvrckSirhjJe85C3euNBEFEHyQ41EPFdRvZD2i3g1E0Pck38Xpdy9v0R_ndz-EbL8ol_k-_MIQSqerYbVuAqrqkp3hJE_1_E73fDSBApUoz-cBtkzkk4-zbgTSSnKIEGYp8O3x4DdLG5Saj1hb5R7rzdqWlMEEdBGen3iMOQLZo?purpose=inline)
+
+[CyberCity 3D and The Connective Announce Collaboration to Expand Digital Twins Across Phoenix Region - IssueWire](https://images.openai.com/static-rsc-4/N49xwy1xvAQJj78Ka_7udsJY1G5jy4OZym3A-dMygVOWS2XHou36ooVtF1u98JzkCFxV6dbww4NZwNPy5VbAeJsd2fEZ4GIHbhasNL-_-Y2qwpQLh14gJQB0IEB_UX8t2k6GmhKArxCDVqX1Yqfu519BIqRaTFU554zKdgDCctM?purpose=inline)
+
+[Mehrwerte für 3D und Digitale Zwillinge | con terra](https://images.openai.com/static-rsc-4/x_Pu63htLINW7hTdBo-4M1FkrJszuanWRdWyFS9JTh7phiz_Bh1l0basVsrUftjvmD_Z9UKWxCzzu1gmQ-BxwqfAGT5TTLw73ZZNqyc6-OVAUiL_4DgmtFFVpf3t2zAXt4FdJBeY4dkN7TIon2TL60GqA0YzesH4Ck2NcQn8v6E?purpose=inline)
+
+[Point Cloud Survey Brisbane | 3D Laser Scanning & LiDAR | BPC](https://images.openai.com/static-rsc-4/Wpta6lON7elaxnJpP-y-A5L5heO3uuDh-scbKQB27p9w44li_DWbU8OXIZExxXvk5qv9sou0IKb-edQbwD_e_QUUa8-IN24SaK06RqFBXOezqKIH9LASk5tBN1mah5fMpWWhlGWeXZRveH5PMvs5TBxRGc7tI_bg2eEq1Ihs77o?purpose=inline)
+
+22
+
+Imagine a user opening Reality Engine and saying:
+
+> Reconstruct my house from these photographs and videos. Identify every room, wall, door, window, electrical fixture, fan, furniture item, material and architectural detail. Preserve measurements and uncertainty. Let me inspect it from any camera angle, edit it, simulate it and export it.
+
+Reality Engine would:
+
+1. Ingest the evidence.
+2. Identify the camera positions.
+3. Detect and segment the scene.
+4. Match the same objects across images.
+5. Estimate geometry and scale.
+6. Construct the architectural shell.
+7. Reconstruct objects and assemblies.
+8. Identify materials and lighting.
+9. Build the WorldIR scene graph.
+10. Validate geometry against evidence.
+11. Report missing and uncertain areas.
+12. Render saved camera viewpoints.
+13. Allow manual corrections.
+14. Preserve revisions and provenance.
+15. Export the result into compatible formats.
+
+Then the same user could zoom out from the house, inspect the street, navigate the neighbourhood, inspect nearby buildings, and eventually explore the wider city using the same spatial foundation.
+
+That is the product I would aim to build.
+
+### **24. The master product specification**
+
+The following is the consolidated product vision in a form that can become the long-term reference document for the engineering agents.
+
+### REALITY ENGINE
+
+#### Universal Spatial Intelligence, Reconstruction, Simulation and Digital World Platform
+
+**Document type:** Long-term product vision and future-state master specification\
+**Product ambition:** Build an evidence-grounded digital representation of the physical world at every scale.
+
+#### 1. Product Mission
+
+Reality Engine will acquire, reconstruct, understand, model, validate, visualise, simulate, store and maintain digital representations of the physical world.
+
+It must support the full hierarchy:
+
+Earth → Continent → Country → State → District → City → Municipality → Ward → Locality → Neighbourhood → Street → Block → Plot → Property → Building → Section → Floor → Room → Architectural Component → Object → Object Assembly → Object Part.
+
+The platform must connect all these levels through a persistent spatial representation.
+
+#### 2. Core Principles
+
+1. Evidence takes priority over visual plausibility.
+2. Observed, measured, reconstructed, inferred, generated and unknown information must remain distinguishable.
+3. Every important geometric claim must have provenance and uncertainty.
+4. Geometry, semantics, materials, simulation and rendering must remain separate but connected.
+5. Multiple representations must coexist without forced conversion.
+6. Engine outputs must be independently validated.
+7. No silent fallbacks or fabricated success.
+8. No unverified model weights or dependencies.
+9. No universal averaging of incompatible reconstructions.
+10. Preserve original evidence and historical versions.
+11. Support open formats and interoperable interfaces.
+12. Scale from individual objects to entire geographic regions.
+
+#### 3. Product Modules
+
+##### Reality Explorer
+
+Geographic and architectural navigation, spatial search, multi-scale exploration and contextual inspection.
+
+##### Reality Reconstruction
+
+Photogrammetry, multi-view geometry, LiDAR, depth estimation, point clouds, meshes, neural reconstruction and semantic reconstruction.
+
+##### Reality Intelligence
+
+Object recognition, architectural understanding, scene graphs, spatial reasoning, materials, uncertainty and natural-language interaction.
+
+##### Reality Studio
+
+3D editing, CAD-style operations, parametric modelling, measurements, annotations, camera management and scene inspection.
+
+##### Reality Simulation
+
+Mechanical, structural, fluid, environmental, thermal, acoustic and operational simulation.
+
+##### Reality Infrastructure
+
+WorldIR, WorldStore, Engine Registry, evidence management, job orchestration, validation, versioning, streaming and APIs.
+
+#### 4. Acquisition
+
+Support photographs, video, 360-degree images, drone footage, satellite imagery, LiDAR, mobile scanning, RGB-D, structured light, GNSS, IMU, total stations, CAD, BIM, IFC, GIS, point clouds, meshes, floor plans, architectural documents and manual measurements.
+
+Preserve originals, metadata, calibration, capture order and evidence lineage.
+
+#### 5. Reconstruction
+
+Implement specialised pipelines for:
+
+- Structure from Motion.
+- Bundle adjustment.
+- Multi-view stereo.
+- Dense and sparse reconstruction.
+- Camera calibration.
+- Camera pose estimation.
+- Depth estimation.
+- Metric depth.
+- Point-map estimation.
+- Surface reconstruction.
+- Mesh reconstruction.
+- Gaussian splatting.
+- NeRF.
+- Object reconstruction.
+- Object correspondence.
+- Object identity.
+- Scene decomposition.
+- Architectural reconstruction.
+- Scan-to-BIM.
+- Terrain reconstruction.
+- City-scale reconstruction.
+- Change detection.
+
+Use independent reconstruction methods and evidence-weighted fusion. Retain conflicts and uncertainty.
+
+#### 6. Architectural Reality Compiler
+
+Implement reusable geometry and semantic systems for:
+
+- Walls and wall assemblies.
+- Floors and ceiling assemblies.
+- Structural columns and decorative pillars.
+- Beams and slabs.
+- Foundations.
+- Arches and curved openings.
+- Doors and windows.
+- Stairs and ramps.
+- Roofs and vaults.
+- Recesses and projections.
+- Bulkheads and false ceilings.
+- Mouldings and architectural profiles.
+- Electrical fixtures.
+- Plumbing fixtures.
+- HVAC.
+- Structural and envelope assemblies.
+- Interior finishes.
+
+Support primitives, arbitrary profiles, extrusions, sweeps, lofts, revolutions, Boolean geometry, Bézier curves, B-splines, NURBS and parametric solids.
+
+Maintain structural, decorative, functional and visual classifications independently.
+
+#### 7. Object Intelligence
+
+Support furniture, cabinets, drawers, wardrobes, desks, chairs, beds, appliances, computers, PC cabinets, monitors, fans, switches, sockets, lighting, mirrors, curtains, mechanical assemblies and general-purpose objects.
+
+Every object should have:
+
+- Persistent identity.
+- Geometry.
+- Parts.
+- Materials.
+- Dimensions.
+- Transform.
+- Relationships.
+- Articulation.
+- Evidence.
+- Confidence.
+- Version history.
+
+#### 8. Materials and Graphics
+
+Implement a versioned PBR material system and extensible shader architecture.
+
+Support base colour, metallic, roughness, normal, AO, opacity, emission, IOR, transmission, clearcoat, sheen, anisotropy, subsurface scattering, thickness and displacement.
+
+Support major BRDF families, transparent and refractive materials, water, glass, metals, fabrics, stone, concrete, wood, plastics, foliage and procedural materials.
+
+Support direct lighting, global illumination, image-based lighting, ray tracing, path tracing, reflections, shadows, volumetrics, tone mapping and colour management.
+
+#### 9. Simulation
+
+Provide optional, independently validated systems for:
+
+- Rigid-body mechanics.
+- Hinges and joints.
+- Fans and rotating machinery.
+- Doors and drawers.
+- Fluid dynamics.
+- Water animation and simulation.
+- Airflow and HVAC.
+- Heat transfer.
+- Structural FEM.
+- Vibration.
+- Acoustics.
+- Cloth.
+- Particles.
+- Collision detection.
+
+Rendering effects must never be represented as physical simulation.
+
+#### 10. GIS and World Intelligence
+
+Support CRS, geodesy, terrain, elevation, buildings, roads, sidewalks, bridges, tunnels, utilities, vegetation, hydrology, land use, administrative boundaries and geospatial analysis.
+
+Integrate suitable geographic sources and open standards. Maintain transformations between global, regional, building and local object coordinate systems.
+
+#### 11. Spatial Intelligence Model
+
+Build a specialised multimodal model ecosystem for:
+
+- Vision-language understanding.
+- Object detection.
+- Segmentation.
+- Part recognition.
+- Depth.
+- Camera pose.
+- Multi-view geometry.
+- Object identity.
+- Architectural semantics.
+- Material recognition.
+- Scene graphs.
+- Spatial reasoning.
+- Uncertainty.
+- Reconstruction planning.
+- Natural-language editing.
+
+Prefer pretrained models and targeted fine-tuning initially. Build proprietary multi-view, metric and semantically annotated datasets.
+
+#### 12. WorldIR
+
+WorldIR is the canonical semantic spatial representation.
+
+It must support entities, geometry references, coordinate frames, spatial relationships, materials, observations, measurements, uncertainty, provenance, time, simulation attributes and version history.
+
+No generated or inferred data may silently become observed truth.
+
+#### 13. Reality Studio
+
+Provide perspective and orthographic viewports, point-cloud and splat viewing, mesh editing, CAD operations, parametric architecture, measurements, sections, annotations, materials, lighting, scene hierarchy, camera management and AI-assisted operations.
+
+#### 14. Validation
+
+Every pipeline must expose:
+
+- Input validation.
+- Engine availability.
+- Model-weight verification.
+- Runtime diagnostics.
+- Geometric validity.
+- Reprojection error.
+- Surface deviation.
+- Camera consistency.
+- Metric error where ground truth exists.
+- Semantic accuracy.
+- Uncertainty.
+- Provenance.
+- Export integrity.
+
+Mocks and successful imports must never be accepted as proof of successful inference.
+
+#### 15. Digital Twin
+
+Support temporal versions, scheduled scans, sensor feeds, asset monitoring, change detection, maintenance, historical playback, predictive analysis and current-versus-historical comparison.
+
+#### 16. Infrastructure
+
+Implement secure job orchestration, containerised workers, GPU scheduling, model management, object storage, spatial databases, streaming, LOD, caching, atomic persistence, observability and reproducible processing.
+
+#### 17. Interoperability
+
+Support appropriate versions of OBJ, PLY, STL, FBX, glTF, GLB, USD, USDZ, STEP, IGES, IFC, DXF, GeoJSON, GeoPackage, GeoTIFF, LAS/LAZ, CityGML, CityJSON and 3D Tiles.
+
+Preserve semantics, units, transforms, coordinate systems and provenance wherever supported.
+
+#### 18. Engine Registry
+
+Every engine must have a verified identity, official repository, licence, exact version, checkpoint, dependencies, hardware requirements, input/output contract, benchmark evidence, limitations, integration state and real inference validation.
+
+#### 19. Development Strategy
+
+Prioritise reliable evidence ingestion, reconstruction, WorldIR, multi-view object identity, architectural intelligence, room and building reconstruction, graphics, GIS, simulation, specialised AI and large-world streaming.
+
+Do not expand into every application domain before the foundational reconstruction pipeline is trustworthy.
+
+#### 20. Ultimate Acceptance Goal
+
+A user must be able to provide heterogeneous evidence of a physical environment, reconstruct it into a persistent, editable and semantically meaningful spatial representation, inspect it from arbitrary viewpoints, validate its accuracy, simulate supported behaviours, preserve its history and export it without losing essential information.
+
+Reality Engine succeeds when it becomes a dependable computational representation of the physical world—not merely a system that generates attractive 3D images.
+
+**My final recommendation:** Treat this as the destination, not the immediate sprint. The defining milestone should be a room reconstructed from photographs and measurements, with correct architecture, furniture, electrical fixtures, fan, materials, four consistent camera views, uncertainty records and repeatable validation. Then generalise that working system to buildings, neighbourhoods and cities.
+
+## 27. Appendix F — Engine catalogue
+
+A candidate list, not a statement of what is installed or licensed; `candidates.py` and `master_registry.py` hold what has been checked.
+
+Yes. We should expand Reality Engine's engine ecosystem substantially—not just add more image-to-3D models, but cover the entire chain from image acquisition and perception through geometric reconstruction, semantic understanding, world-scale mapping, simulation and continuous updating.
+
+I would establish a much larger Engine Registry, with three distinctions:
+
+* Integrate now: engines with a clear capability, usable implementation and suitable licence.
+
+* Research and benchmark: promising engines that need validation against our existing stack.
+
+* Experimental: research models, restricted-licence models or systems that are not yet production-ready.
+
+One important rule: adding an engine to the catalogue does not mean installing it, and installing it does not mean integrating it. Each gets its own status and evidence.
+
+##### Expanded Reality Engine engine catalogue
+
+The additions below are candidates to add to the master catalogue. I am separating genuinely new capabilities from alternative implementations of capabilities we already have.
+
+##### 1\. New multi-view geometry and reconstruction engines
+
+These deserve high priority because they can improve the actual recovery of 3D structure, camera poses and spatial relationships.
+
+| Engine / project  | Capability                                                           | Priority                       |
+| ----------------- | -------------------------------------------------------------------- | ------------------------------ |
+| GLUEMAP           | Global SfM combined with feed-forward reconstruction                 | High                           |
+| VGGT              | Feed-forward multi-view geometry, camera poses and 3D reconstruction | High                           |
+| MapAnything       | General multi-view geometric reconstruction                          | High                           |
+| Pi3               | Feed-forward 3D reconstruction and point-map prediction              | High                           |
+| DUSt3R            | Dense unconstrained stereo 3D reconstruction                         | Already catalogued             |
+| MASt3R            | Improved matching and 3D reconstruction                              | Downloaded; not integrated     |
+| COLMAP            | Classical SfM and MVS reference pipeline                             | Already catalogued             |
+| GLOMAP            | Global structure-from-motion                                         | Research/integration candidate |
+| OpenMVG + OpenMVS | SfM and dense reconstruction                                         | Already catalogued             |
+| AliceVision       | Photogrammetry pipeline                                              | Already catalogued             |
+
+GLUEMAP is particularly interesting because it connects global structure-from-motion with feed-forward reconstruction. It is worth testing against the current COLMAP-based pipeline, not automatically replacing it. GitHub +1
+
+##### 2\. Depth, metric geometry and surface understanding
+
+We need several independent approaches because depth prediction is one of the biggest sources of geometric error.
+
+| Engine               | What it contributes                                           | Priority                         |
+| -------------------- | ------------------------------------------------------------- | -------------------------------- |
+| MoGe / MoGe-2        | Metric point maps, depth, normals and camera-related geometry | Very high                        |
+| Depth Anything 3     | Multi-view depth and camera estimation variants               | Very high                        |
+| Metric3D v2          | Metric depth and surface normals                              | High                             |
+| Depth Pro            | Metric depth and focal-length estimation                      | High                             |
+| PatchFusion          | High-resolution depth estimation                              | Medium                           |
+| Marigold             | Diffusion-based depth estimation                              | Medium                           |
+| GeoWizard            | Depth and surface-normal estimation                           | Medium                           |
+| ZoeDepth             | Monocular depth estimation                                    | Already catalogued               |
+| UniDepth V2          | Metric depth and camera estimation                            | Research; non-commercial licence |
+| UniK3D               | Metric 3D prediction across camera types                      | Research; non-commercial licence |
+| Video Depth Anything | Temporally consistent video depth                             | High                             |
+| DepthCrafter         | Video depth estimation                                        | Experimental                     |
+| Lotus                | Diffusion-based depth estimation                              | Experimental                     |
+
+MoGe-2 and Depth Anything 3 are particularly worth investigating because they can contribute more than a simple relative-depth image. UniDepth V2 also produces uncertainty information, which is useful for evidence-aware reconstruction, but its licence is non-commercial. Robotics AI and Vision Lab +3
+
+##### 3\. Image-to-3D and object reconstruction
+
+These are additional candidates beyond the models already listed in the project's catalogue.
+
+| Engine         | Primary purpose                                         | Priority           |
+| -------------- | ------------------------------------------------------- | ------------------ |
+| InstantMesh    | Multi-view diffusion-assisted object reconstruction     | High               |
+| SPAR3D         | Point-aware single-image 3D reconstruction              | High               |
+| TripoSG        | Shape generation                                        | High               |
+| Step1X-3D      | Geometry and texture generation                         | High               |
+| PartCrafter    | Part-aware object generation                            | Very high          |
+| Hi3DGen        | High-detail geometry generation                         | Research           |
+| Direct3D       | Feed-forward 3D generation                              | Research           |
+| Hunyuan3D-2mv  | Multi-view object reconstruction                        | High               |
+| Hunyuan3D-Omni | Broader 3D generation workflows                         | Research           |
+| FLiTo          | Image-to-3D reconstruction research                     | Research           |
+| SHARP          | Single-image 3D representation and novel-view rendering | High               |
+| IDOL           | Image-based 3D object reconstruction                    | Research           |
+| TripoSR        | Fast single-image reconstruction                        | Already catalogued |
+| TRELLIS.2      | Structured 3D generation and PBR assets                 | Already catalogued |
+
+PartCrafter deserves special attention: Reality Engine needs objects represented as meaningful components, not just one undifferentiated mesh. We should test whether generated parts preserve useful semantic structure rather than assume they do.
+
+The current model landscape also includes Step1X-3D, SPAR3D and newer generation approaches. Vi3W +2
+
+##### 4\. SLAM, visual odometry and continuous mapping
+
+This is a major missing category if Reality Engine is expected to reconstruct spaces while users move through them with a phone, camera, robot or vehicle.
+
+![【ORB-SLAM3】从零开始安装到用安卓手机采集mono+imu数据跑自己的数据_orbslam3跑自己的数据集-CSDN博客](https://images.openai.com/static-rsc-4/8FXG4nQseOblyqNCtpCYLFPPVYNBMjnWdSbVL36TRbC0Ujrei54Jeb3oJqHTg9qt6b2fjMkpuEUuOq7LySSvzVi5vfx_UQmTzK5-AOEYsKj-wfgSNfwrRJ9VTuL_p9Pwl9BAgfMnjPSbTSODuCLeltUPZ9LR7RcGR-j_WLrrLN4t_ORsr57MJBdrJRyp1tVN?purpose=fullsize)
+
+![7. RTAB-Map 3D mapping navigation](https://images.openai.com/static-rsc-4/DWplVkSFDD-TKOy0vDoHRWaQvt3jRJB3uNyUHCXjToifvy4nkvVt9Kwj7iHnTMqoKwsvoHP0C3SCZBPPYWbriUsOXk3GDyxfpZAyoNzuI0dpyN2d8HqakFbsK_DNsMqpbDsbP_GE6fC4_Ltq5ADH6hACk5ZmR_rnaYxsmmFo9xBY4V9vdTM8vCikQPQwMXgT?purpose=fullsize)
+
+![CVPR Poster GS-SLAM: Dense Visual SLAM with 3D Gaussian Splatting](https://images.openai.com/static-rsc-4/TnpBymNEi40bFPwNpn-TLqe_r_ae9-BfcCYoRa2skN_SaPwNFVMYOoy1E5mIVF66EfqJhpwbzZoWHBIhD7FbK-GknW4N1zLlTIWHlF1FbiUv0IQxvx9IjrVOavBsPf2xBYKyFjCAK_Fb60yew6vUe6sjRmDb9zS3cYRpWAhCSBCIEgcGllMsSun62OVvADtH?purpose=fullsize)
+
+![Update of Slam Solver Test](https://images.openai.com/static-rsc-4/ZaqdUyy4eAj-ISWPD7bWy_3qNVA5Vjj5hctfASAgZBD-RFH1xl-k3Yzs3VWJBQyu3AoEuaHyrXuXGzZzaacJ0siMpYu2Jmjg2vr2qAu_japDrIUnZvkzl0vOFyyxxm7wgYAtjxi6VetQloujuZb0gbstN1BJQYoiGOBsAGiVFR7lzDBZgdoSNDheRS8pcBpz?purpose=fullsize)
+
+![Export Raster Layers to MeshLab (Bundler format) · introlab/rtabmap Wiki · GitHub](https://images.openai.com/static-rsc-4/ERxB6xo1Vc9TOkLW1NffJF1_pztidvG_SbyWgMLZsuxNE2qSutSQO3lI5QGSnyUGy3xWrZJookDWqj-R5v4pI0JZOQ1dcEqjQY2gFrXAag2PrFov1S-vTb2DQxfpvDWiDwjsLnBxyhBQYFYtVv7QAmH6pOda9JpObudf96Li2yOl7TU89GY2GUH6PdiJEW7u?purpose=fullsize)
+
+![Research - AirLab](https://images.openai.com/static-rsc-4/eRLrDEVQGR7jvvWP8aESoBtfTIixNav1aa5mNzdgvIlZ4JdcGY6l5qDtgAQXvebrZu56WOKgF-qmOqVZyCo0HDYEXAwuo2oUR6oyqkSWClbmfDdntA8d9YhEq-KibgetYSY_SzpdS2UlXXe2dH0iPyi-cZxdXBC-QBqIEdrUn3F-R1wmGVXsF4B4hJ1TS4sD?purpose=fullsize)
+
+![Daddy Makers: 카메라 영상에서 3차원 공간 데이터 생성을 위한 Visual SLAM 알고리즘 ORB SLAM3 빌드 및 사용하기](https://images.openai.com/static-rsc-4/SU3mR8mkbJrvsJ1pm0XN4IAJtUQUbncIoeJIhzu7UuW6LgzNT7ncO7aWOhIGD7RBkO9PwFEvE96igtzFishMlTeMosR5XToA-mjPaANuTE4oPMKyIZgSuHBRsVOJxrisVzIQOQLxBDl68nSVgj9n6LDqzC6w1Q5M1VToyZP9eCQsyxjnnyFUm2uGdjYzaAnt?purpose=fullsize)
+
+![Map My World Robot | ARST](https://images.openai.com/static-rsc-4/yt5uP8kT1Lc_vD7HSR8qnz2nfFaCVG4ZcHFTyvb9mLTgcgKLDacVasTvCV0bb37ANuAK_n1QDYQGGJTuX80PHc18Mxtev-tkfPRIrwbixTcSHoN_K-jHG_Clk-aW4Qsv4Ynit9oRNRmr-sau-8dOVYA6oZDLPGAS6MSGC4G712tPw4xtYNsKbU26_RR7o1DC?purpose=fullsize)
+
+![GS3LAM: Gaussian Semantic Splatting SLAM](https://images.openai.com/static-rsc-4/jLWXtWfrEkT2_QlgFslKgjbTMEIXzBUwETxuJDSU-7TYxPUG8_B3W2dGSnRX34BJInSQ__tUxZRCMVRHbgXx55PO7pxG4VId5hvEp-TGFlOie2JyKHK70gPLDECz53iBbjBXubZbM0AQZdltRRC2XvMntCoEQm6Ouo7OXEffgfyc-8VSzA9w1YpJMLnETOaR?purpose=fullsize)
+
+![Advancing Data Quality of Marine Archaeological Documentation Using Underwater Robotics: From Simulation Environments to Real-World Scenarios | Journal of Computer Applications in Archaeology](https://images.openai.com/static-rsc-4/fXR1dh3-TtlXvXgLQozO3UhoMQlKy3Cu3R7KYvV5saCXdm0UKX_2Sme6IYRNRNzNtYE_Og_nWRopPjpQbrr4jjOAs0TxSj-Nz_KoNiQNVP-SbPCc0W_t5P-Iu2D3LtqflbTawRO6F3Flbj3n-tuSNzeHUfUKsD4x8wnqSxxw-Teoe3hjoC2vHL_jk4K_QVAB?purpose=fullsize)
+
+![BDGS-SLAM: A Probabilistic 3D Gaussian Splatting Framework for Robust SLAM in Dynamic Environments](https://images.openai.com/static-rsc-4/SyWu3eEvuosnU139505ZeJBaFcM_7JizYlIDSEuVRoEwE19tc2lH914kDXtXEbfnnOczW4TB102_saIuj894Gz-U3sNCBzeDUZCm_DaF0JEGZZXsXYwAZ6ExXYVyay0qnJyfvtqfYWwnhVOAY5aNFnT0QSQmJO5ZGfCkuP0qPaFDsf8MLqNf7NFg1mg_QOcP?purpose=fullsize)
+
+![Procedure diagram for constructing and locating the ORB-SLAM3... | Download Scientific Diagram](https://images.openai.com/static-rsc-4/ytfsB4aFDf2YyHhN3NO3EDmPr-EVB_e9HIaIfaUNzoM_h1Hlu4S5q6YRn5ANgw0FtzmgVTOPmkor-uAP7a8jTMsG5A2dA0DqklHS8cb0FAj0sWPvTonnAIUzxDh3RUXSHhsy0ap26_tSUlgoGKwdQFvdfQ8UUYFDctQwsyJWhRaIUdoaQlYTDwDJB5WW93Sc?purpose=fullsize)
+
+![Shi-Sheng Huang's Homepage](https://images.openai.com/static-rsc-4/iyrLRjj-byon4-90ZOCGoncW-Bsv_eAEOM3CcuRQ3uFtm7qIUv8NrtqPzg2TyELBveTR99ppP3_39G50e8u97dOBC0EaaXqrFOnHfIv5bxn-Gb2Da2S77tIHmgcwnv8y1aTin5qhXoRRI3-e0RMibK2v9SGO-rMmOt5M_bvHaQgaKX16tqLu6OLaUzZuDw8_?purpose=fullsize)
+
+| Engine / project | Capability                                                    | Priority  |
+| ---------------- | ------------------------------------------------------------- | --------- |
+| ORB-SLAM3        | Visual, visual-inertial and multi-map SLAM                    | Very high |
+| RTAB-Map         | RGB-D, stereo and LiDAR graph-based mapping                   | Very high |
+| Kimera           | Visual-inertial estimation and metric-semantic reconstruction | Very high |
+| OpenVINS         | Visual-inertial odometry                                      | High      |
+| VINS-Fusion      | Visual-inertial navigation                                    | High      |
+| SVO Pro          | Semi-direct visual odometry                                   | High      |
+| DSO              | Direct sparse visual odometry                                 | High      |
+| LSD-SLAM         | Large-scale direct monocular SLAM                             | Research  |
+| DROID-SLAM       | Deep-learning visual SLAM                                     | Very high |
+| DPVO             | Deep patch visual odometry                                    | High      |
+| TartanVO         | Learning-based visual odometry                                | Research  |
+| NICE-SLAM        | Neural implicit scene representation and SLAM                 | High      |
+| ESLAM            | Efficient dense neural SLAM                                   | High      |
+| SplaTAM          | Gaussian-splatting-based tracking and mapping                 | High      |
+| MonoGS           | Monocular Gaussian-splatting SLAM                             | High      |
+| Photo-SLAM       | Photorealistic visual SLAM                                    | High      |
+| GS-SLAM          | Gaussian-splatting scene mapping                              | High      |
+| Gaussian-SLAM    | Gaussian-based dense mapping                                  | High      |
+
+Why this matters: photogrammetry generally reconstructs from a collection of images after acquisition. SLAM adds the ability to estimate camera movement and incrementally build a map while acquisition is happening.
+
+These should not be treated as interchangeable. Some require stereo, depth, LiDAR or IMU inputs; some operate monocularly with scale ambiguity.
+
+##### 5\. Feature matching, correspondence and optical flow
+
+These models help establish whether two images contain the same physical features and where those features moved.
+
+| Engine         | Capability                                 |
+| -------------- | ------------------------------------------ |
+| LoFTR          | Detector-free image matching               |
+| ASpanFormer    | Attention-based local feature matching     |
+| RoMa           | Robust dense image matching                |
+| DKM            | Dense kernelized feature matching          |
+| LightGlue      | Learned feature matching                   |
+| SuperGlue      | Feature correspondence                     |
+| SuperPoint     | Keypoint detection and description         |
+| DISK           | Learned local feature detection            |
+| ALIKED         | Efficient learned keypoints                |
+| XFeat          | Lightweight local feature matching         |
+| EfficientLoFTR | Efficient detector-free matching           |
+| RAFT           | Optical flow                               |
+| RAFT-Stereo    | Stereo correspondence                      |
+| CREStereo      | Recurrent stereo matching                  |
+| IGEV-Stereo    | Geometry-aware iterative stereo estimation |
+| UniMatch       | Unified matching, stereo and flow          |
+| SEA-RAFT       | Improved optical flow                      |
+| FlowFormer     | Transformer-based optical flow             |
+
+These are not all alternatives to one another. Some generate sparse keypoints, some dense correspondences, some stereo disparity, and some temporal motion fields.
+
+For Reality Engine, the right architecture is a matching-engine layer that selects methods based on image overlap, texture, lighting, motion blur and scene type.
+
+##### 6\. Point-cloud intelligence and 3D semantic understanding
+
+This category is important for moving from raw geometry to a world that understands what it contains.
+
+![UNITE | Unified Semantic Transformer for 3D Scene Understanding](https://images.openai.com/static-rsc-4/40Hi_CkTqSCgdvid9YpJ2872enw2kE5bG7Ph8Ldp1R6d1PE1amVPCX7kMYtgMWyDLs-citqWVUCGccjlxrVWhJ06IYYLtMLBMMQhTbbOn7YC75Ml3NDj9EKi7mG7P-iIBPUkxj2NtBGmSSHwI6OO6gcRuuD-ep_y3bmCWGdplJojezHEKYH3tChx-Q_E4DwP?purpose=fullsize)
+
+![SegDINO3D: 3D Instance Segmentation Empowered by Both Image-Level and Object-Level 2D Features](https://images.openai.com/static-rsc-4/CZg99KaQpLVcviRvN1NslGH8xTFYmZ7IX5xyQK_hLSmOAL3mLqtsiQ4itVrRorUEOKka7Sq5HwCFofGXEsPWrTCwmSxuCX0dxhsYBxnYyRT_XvjAZQb4QqCb-dICiiQTOXo6T7SgsNkzXQcCToSFuCJTGzscpDIOvlBb64pLOrP-6b57XHg5LG6226ooq4iO?purpose=fullsize)
+
+![Songyou Peng - Homepage](https://images.openai.com/static-rsc-4/HOcpL7MFaOI1rpZl-Y_aAjqomHhn_q_bEos4HQErFvrvu0-V3EWpkYlhBzlL4GA0sVYh-0v-4b2uo-I5LOsc_Iso1ttn66iDuo7HPCMObF8tTSof5nI4206dndlZlCyuTXrjFz4FCFV41mEoOcTP84o4e6w0L2KISas4c1REhmpGXZ4WmU4BsM_pc-PZdVD6?purpose=fullsize)
+
+![Francis Engelmann](https://images.openai.com/static-rsc-4/n2YZEUufruMNe_oemUDAUjudUaP8ZH_4SrH_EVa1WmaSYb7JmNxqy1HOvK_cYmWJ_fEfCzTlzzBREFD_QY1bCtiiYlSuUTtY94Ah7rc3R52bUOxPgK8uxzUH49ZnXbCumBOJOygu079wQqvbQGW-AKX3PbCeS4riVJGoJb3G6ZJSnj6ub-TafkdEAmiTfvC-?purpose=fullsize)
+
+![Learning 3D Semantic Scene Graphs with Instance Embeddings | International Journal of Computer Vision | Springer Nature Link](https://images.openai.com/static-rsc-4/bscigABzcFua11JvwP7rGGrROjjCXVjXK4ds34ncZ7jUdyggsG4MY6pKY65IP4-O0vkcT1j5cl4MDY_lVFX2XaV_IjhHwxXfOpCRhVCI2q_o3xK02paEBx-lST2bnmcEedugO0kt1szUen3nCBme2NFRTdJE_Kl9csqDb328GdluCNM55iDnNvWbjk2APSrW?purpose=fullsize)
+
+![Regional-to-Local Point-Voxel Transformer for Large-Scale Indoor 3D Point Cloud Semantic Segmentation](https://images.openai.com/static-rsc-4/tdE70zzeBNHVBypeTSL29eSYWz8IK5BLxhyJbHeljs8IfbUPOjgRCcqd_Gy0qMC-tiEXDAD_hMppMoPyLXjLp6RKfLiEXGX8vs1yEX_wSi3Eob028Eeiu-2k8Ks6APjrJrMqW_rmXgvLLDRAItOAltbduoXruGTPzTKl9pydSPS1o9QCGHpE0Dz_kVjN56J_?purpose=fullsize)
+
+![Smash Lab – Smart Sensing for Humans Lab at Carnegie Mellon University](https://images.openai.com/static-rsc-4/dZlhIlbGSHsKUWqo2yQ5TGGEnzJeifTaIHDDyWmLuFDNKwvH_vkgMJkGJf0Z3obaRu1DZU24inUZeFxg_CCDKN73GfCqkM8k4Y1NjgokhZCtP_fAxfiEuCk5i-J5ex8vWm1n7rKXbEVCevNkKUR8XilThq2e3AylLEUmq00bTcbQniFdnSaqFDPVJ-AEJ0sg?purpose=fullsize)
+
+![UNITE | Unified Semantic Transformer for 3D Scene Understanding](https://images.openai.com/static-rsc-4/sQJKs4HCblpMRuqOw_5W-9mc-t2Uq5GrBn_MyFp5EMCiXnxvweLDPHmwVGdNwwn3KmKa29MUnGbNRWD_XsPWBnkYzZEKAykgDd8D_-O5j43mVfBgETi3Vrr6x5kD1cX9jTUNa3p7oRbiW4A0xkEeaigeHzJwL9LI0NtKhlwp6Sql6KWnPMXTNlsAHl_LyW7O?purpose=fullsize)
+
+![CSDL | IEEE Computer Society](https://images.openai.com/static-rsc-4/_GLJZmVw6GlElCxvwb7VTxkLGjCcHrx-TOLKaED05_m5Sd_XeQnVU8KLi0-E3E3OUcR8jOhKN18gR22_jhwELUIFfTXNX4a--9TE-C7Qq9AVSigfz-zJBEex_Xw6ObkCtd77vXQdjwV0ZNyTOHbq92as79ADeIeNsWOLw2XCWCOoYz6HIcQCZb9_q6oqkV_Q?purpose=fullsize)
+
+![PIIE-DSA-Net for 3D Semantic Segmentation of Urban Indoor and Outdoor Datasets | MDPI](https://images.openai.com/static-rsc-4/ZHGR8WNRKqMtR-WCIyCWEQ_APi2_cHcE70PRFkYdUZRx9Z0mG5XlVQd3oig8zHoNvIHV0eLDanW6jI6DU0yN1axNZc9mOEDpQrm5UKCUZrSSlTUiKvdZtdQmMKRRikJ7-O2hRb2uFG8rGCKK36TfZvPeEaBn0yCeelVsAfmZst-VI_009XTdi8lez35fDykL?purpose=fullsize)
+
+![oneformer3d:基于Transformer的统一3D点云分割方法，CVPR 2024收录 - AtomGit](https://images.openai.com/static-rsc-4/axh2E51XVm1ThFLUGpa7QH8WzA2I46hXXv420vNk_1_KYbSNSrhtHXL1tJhde9hoqygoi5bn4bahiQ-yoRvi7ziNTtbrDcd6rM7s5_-4noTNEthghhvgP84KSjtQZ1gL9byVlUVM5vT3_s9t6dQUG_jEuRqG_l0LwZ_hovQcABPmQsIKVseGR0xsEgQ2m_x3?purpose=fullsize)
+
+![SegPoint: Segment Any Point Cloud via Large Language Model](https://images.openai.com/static-rsc-4/HSwp0b1B7n-_TAMD8yshCpTBVWBpQovBoDGtTBgINjaoQR_Zl9IE_kjrGAGcVBo0DG7XUnM8bAWonk6W3B0TKBk3J7J9F8QWjyaNje5Vge32u-yo-F8dA6fy_Ng6xHIgLOtULBIRH3_03yRh2oVf6_Xbou9T-HuD-rCn2NB2kQHcmyRXRCj6qR8TSR1fmnpE?purpose=fullsize)
+
+![Working with Geoscience Data - MATLAB & Simulink](https://images.openai.com/static-rsc-4/W2P4XUaANK-RNYnioe4hQxsPJMEblS_9GqvhFKqjTw7EeM5gHx8ws12JB7v197rCUfyzrgz0q7Tg

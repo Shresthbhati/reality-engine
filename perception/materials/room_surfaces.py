@@ -38,6 +38,9 @@ from perception.materials.surface_appearance import (
 
 #: documented assumption when a photo carries no intrinsics (the viewer's NoGeometryExplanation uses the same one)
 ASSUMED_HFOV_DEG = 60.0
+#: dimensionless per-side atlas cap when world scale is not metric: without a metre floor, letting
+#: relative-scale surfaces hit max_texels=2048 turns every wall into a ~16x larger texel grid
+NON_METRIC_MAX_TEXELS = 512
 INTRINSICS_SOURCE_METADATA = "metadata.intrinsics"
 INTRINSICS_SOURCE_ASSUMED = f"assumed {ASSUMED_HFOV_DEG:g} degree horizontal FOV (no intrinsics recorded)"
 
@@ -263,8 +266,10 @@ def measure_world_appearance(world, views: Sequence[SurfaceView], *, artifact_st
         world.metadata["surface_appearance"] = summary
         return summary
     scale_state = scale_state_of(world.metadata)
-    # the 1 cm floor is a metre figure: in a world without a metric scale only the photo and the cap limit the texel
-    report, per_surface = _measure_per_surface(surfaces, views, artifact_store, max_texels,
+    # the 1 cm floor is a metre figure: in a world without a metric scale there is no metre floor,
+    # only the photo GSD and a scale-invariant per-side texel cap
+    effective_max_texels = max_texels if scale_state == "metric" else min(max_texels, NON_METRIC_MAX_TEXELS)
+    report, per_surface = _measure_per_surface(surfaces, views, artifact_store, effective_max_texels,
                                                floor=0.01 if scale_state == "metric" else 0.0)
     #: unit of every ``texel_m`` / ``median_gsd_m`` below ("m", or "model_units" without a metric scale)
     summary["length_unit"] = unit_for("length", scale_state)

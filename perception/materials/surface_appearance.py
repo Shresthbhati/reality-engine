@@ -43,8 +43,15 @@ LIGHTING_NOTE = ("approximate under capture lighting: per-view white balance and
 
 # ------------------------------------------------------------------------------------------------ colour science
 
+_SRGB_U8_C = np.arange(256, dtype=np.float64) / 255.0
+_SRGB_U8_LUT = np.where(_SRGB_U8_C <= 0.04045, _SRGB_U8_C / 12.92, ((_SRGB_U8_C + 0.055) / 1.055) ** 2.4)
+
+
 def srgb_to_linear(rgb255: np.ndarray) -> np.ndarray:
-    c = np.asarray(rgb255, dtype=np.float64) / 255.0
+    arr = np.asarray(rgb255)
+    if arr.dtype == np.uint8:
+        return _SRGB_U8_LUT[arr]
+    c = np.asarray(arr, dtype=np.float64) / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 

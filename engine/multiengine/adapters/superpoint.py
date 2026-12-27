@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
@@ -147,6 +146,8 @@ class SuperpointEngineAdapter(BaseModelEngineAdapter):
         inputs = self._processor(images=img, return_tensors="pt")
         if self._device_str.startswith("cuda"):
             inputs = {k: v.cuda() for k, v in inputs.items()}
+
+        import torch
 
         with torch.no_grad():
             outputs = self._model(**inputs)

@@ -138,8 +138,7 @@ def _authored_world(props):
 
 def test_authored_material_without_pbr_props_marks_both_factors_unknown():
     mat = _authored_world({"category": "custom"})
-    assert mat["extras"] == {"roughness": {"value": None, "basis": "unknown"},
-                             "metallic": {"value": None, "basis": "unknown"}}
+    assert set(mat["extras"]["unmeasured"]) == {"roughnessFactor", "metallicFactor"}
     pbr = mat["pbrMetallicRoughness"]  # viewer defaults stay, explicitly not measurements
     assert pbr["roughnessFactor"] == 0.7 and pbr["metallicFactor"] == 0.0
 

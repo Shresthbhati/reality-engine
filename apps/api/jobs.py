@@ -9,6 +9,7 @@ measures it (stage names, never invented percentages).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import inspect
 import logging
@@ -643,18 +644,20 @@ def _commit_scene_result(world_id: str, scene_info: dict, n_input: int, register
 class DurableJobCheckpointStore:
     """Persist stage rows (``job_stage_runs``) and resume succeeded stages from durable checkpoints."""
 
-    def __init__(self, store, abandoned: threading.Event) -> None:
-        self._store, self._abandoned = store, abandoned
+    def __init__(self, store, abandoned: threading.Event, restore_reconstruct=None) -> None:
+        self._store, self._abandoned, self._restore = store, abandoned, restore_reconstruct
 
     def lookup(self, job_id: str, name: str, inputs_hash: str):
         if self._abandoned.is_set():
             return None
         # Coarse in-memory host segments communicate through closure state (resolved, eval_inputs, items, world_ir);
-        # they must not be skipped without serialized artifact restoration.
-        if name in {"evidence_resolve", "evidence_quality", "reconstruct", "compile_validate", "changeset_commit"}:
+        # they must not be skipped without serialized artifact restoration. Only `reconstruct` has one (B01).
+        if name in {"evidence_resolve", "evidence_quality", "compile_validate", "changeset_commit"}:
             return None
         try:
             hit = self._store.lookup(job_id, name, inputs_hash)
+            if name == "reconstruct":  # reusable even when degraded (the status, and so the grade, carries over)
+                return hit if hit is not None and self._restore is not None and self._restore(hit) else None
             if hit is not None and hit.status == "succeeded":
                 return hit
             return None
@@ -758,7 +761,8 @@ async def _run_reconstruct_session(db: AsyncSession, job: Job) -> str:
             except BaseException:  # noqa: BLE001 -- best-effort drain; never mask the original exception
                 pass
         session = holder.get("session")
-        if session is not None:
+        # a saved reconstruct needs its COLMAP working copy on retry; it is never authoritative and begin() drops stale ones
+        if session is not None and not holder.get("keep_staging"):
             session.discard()
         raise
 
@@ -773,7 +777,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     "succeeded" or "partial" for process_next_job's grading; a version
     is only adopted on those paths, never on failure or cancellation.
     """
-    from apps.api import worldstore_service
+    from apps.api import reconstruct_resume, worldstore_service
     from apps.api.storage import resolve_artifact
     from engine.pipeline.stages.registry import SegmentReport
 
@@ -1046,8 +1050,46 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             [f"{len(skipped_evidence) - n_skipped_resolve} evidence item(s) excluded by scene identity"]
             if len(skipped_evidence) > n_skipped_resolve else []))
 
+    def reconstruct_mark() -> str:
+        """Everything the reconstruction is built from; a saved one is reused only while this is unchanged."""
+        return reconstruct_resume.fingerprint(
+            evidence=[(ei.item.id, ei.item.sha256, ei.facts.evidence_class, ei.facts.geometry_eligible) for ei in run_inputs],
+            prior=prior_ids, head=world.current_version_id,
+            scale=worldstore_service.list_scale_references(world.id),
+            camera=worldstore_service.get_camera_declaration(world.id),
+            options=[_dense_quality_options(), _dense_cpu_options(job.payload), dense_auto_enabled(),
+                     (job.payload or {}).get("quality_profile")],
+            backend=type(test_backend).__name__,
+            env={k: v for k, v in os.environ.items() if k.startswith(("REALITY_", "RE_"))
+                 # which process is running, not what it builds: a retry may land on another worker
+                 and k not in ("REALITY_WORKER_NAME", "RE_PORT", "RE_STAGE", "RE_MARKER")})
+
+    def restore_reconstruct(hit) -> bool:
+        nonlocal artifact_store, baselines, basis_from_note, dimension_state_for_basis, intrinsics_record, options, prog, scale_ref_notes, world_ir
+        from engine.pipeline.stages.ladder import Ladder
+        from reconstruction.scale import basis_from_note, dimension_state_for_basis
+
+        artifact_store = FileArtifactStore(worldstore_service.worldstore_root() / "pipeline-artifacts")
+        colmap = (None if test_backend is not None
+                  else ColmapSession(worldstore_service.worldstore_root() / "colmap-sessions" / world.id))
+        state = reconstruct_resume.load(
+            hit.outputs.get(reconstruct_resume.OUTPUT), reconstruct_mark(), colmap, artifact_store)
+        if state is None:
+            return False
+        prog, intrinsics_record, baselines, scale_ref_notes = (
+            state[k] for k in ("prog", "intrinsics_record", "baselines", "scale_ref_notes"))
+        options = dataclasses.replace(state["options"], artifact_store=artifact_store, colmap_session=colmap)
+        world_ir = prog.world
+        if colmap is not None:
+            holder["session"] = colmap
+        holder["keep_staging"] = True
+        ctx.state["ladder"] = Ladder(prog=prog, fine=state["fine"])
+        ctx.state["artifact_store"] = artifact_store
+        return True
+
     def seg_reconstruct(ctx) -> SegmentReport:
         nonlocal artifact_store, baselines, basis_from_note, dimension_state_for_basis, intrinsics_record, options, prog, scale_ref_notes, world_ir
+        mark = reconstruct_mark()
         # user-facing stage: what the engine is actually about to do
         aw_commit_job_fields(
             stage=("building_rough_model" if len(items) <= 1 else "refining" if prior_ids else "reconstructing"),
@@ -1158,7 +1200,12 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             world_ir.metadata["model_selection"] = stack  # which models were chosen; stage facts record what actually ran
         unload_furniture_model()  # idle API must not keep the detector resident between jobs
         unload_open_vocab_furniture()
-        return SegmentReport(warnings=[*prog.degraded, *_stage_facts_degraded(prog.stage_facts)])
+        outputs = reconstruct_resume.save(mark, holder.get("session"), {
+            "prog": prog, "fine": fine, "intrinsics_record": intrinsics_record, "baselines": baselines,
+            "scale_ref_notes": scale_ref_notes,
+            "options": dataclasses.replace(options, artifact_store=None, colmap_session=None, reconstruction_backend=None)})
+        holder["keep_staging"] = bool(outputs)
+        return SegmentReport(warnings=[*prog.degraded, *_stage_facts_degraded(prog.stage_facts)], outputs=outputs)
 
     def seg_compile_validate(ctx) -> SegmentReport:
         nonlocal evidence_records, validation
@@ -1765,7 +1812,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             checkpoints=DurableJobCheckpointStore(
                 DbCheckpointStore(get_sessionmaker(), job.team_id, loop=loop,
                                   versions={s.name: s.version for s in specs}),
-                abandoned),
+                abandoned, restore_reconstruct),
             should_cancel=should_cancel, on_end=_on_stage_end,
             on_defer=_on_defer, on_admit=_on_admit,
             pipeline_profile=pipeline_profile, pipeline_version=PIPELINE_VERSION,

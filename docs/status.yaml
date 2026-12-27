@@ -22,10 +22,10 @@
   capability: "Resumable jobs"
   status: PARTIAL
   gate: G1
-  evidence: "leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segments (evidence_resolve, evidence_quality, reconstruct, compile_validate, changeset_commit) are deliberately never resumed (closure state)"
-  tests: ["tests/test_stage_resume.py", "tests/test_stage_contract.py", "tests/test_job_failure_injection.py"]
-  updated: "2026-12-25"
-  next: "serialize coarse-segment state so they can resume; make ctx.params hashing stable (default=str on objects)"
+  evidence: "leases + heartbeat; DbCheckpointStore (apps/api/stage_checkpoints.py) resumes succeeded fine stages keyed on sha256(spec.version, declared spec.inputs, params) (engine/pipeline/stages/runner.py:181-184); corrupted artifacts are misses. Coarse host segment reconstruct is reused on retry when its input fingerprint matches and its saved state and artifacts verify (apps/api/reconstruct_resume.py); evidence_resolve, evidence_quality, compile_validate, changeset_commit always rerun"
+  tests: ["tests/test_stage_resume.py", "tests/test_reconstruct_resume.py", "tests/test_stage_contract.py", "tests/test_job_failure_injection.py"]
+  updated: "2026-12-27"
+  next: "check reuse on a real GPU/dense job; typed artifacts instead of the pickled state if it must cross code versions"
 - id: S5-04
   capability: "Honest job states"
   status: CONTRACT-VERIFIED

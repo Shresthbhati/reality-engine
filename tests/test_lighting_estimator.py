@@ -1,14 +1,13 @@
 """Comprehensive unit tests for Lighting & Environmental Illuminance Engine (Block 36)."""
 
 import math
+
 import numpy as np
-import pytest
 
 from perception.materials.lighting_estimator import (
     C0,
     compute_sh_basis_9,
     estimate_and_attach_world_lighting,
-    evaluate_sh_irradiance,
     fit_spherical_harmonics_lighting,
 )
 from world_ir.world_v1 import WorldIR

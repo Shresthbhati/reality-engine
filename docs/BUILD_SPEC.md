@@ -1804,6 +1804,8 @@ Log (2026-12-27, night/spec-audit): 1-2: `tests/test_api_sites.py` passed. Tests
 
 Log (2026-12-27, night/spec-audit): 0, 2-4: `scripts/engine_ablation.py` runs `run_multi_engine_real_capture.py`; `tests/test_engine_ablation.py` passed. Open: 1, `benchmarks/results/engine_ablation/2026-12-25.json` covers one capture, but the `off:maskrcnn` run has no time (not re-run: GPU).
 
+Log (2026-12-28, night/timings): `off:maskrcnn` not re-run: `~/.reality_engine/gpu.lock` was held by other work at every poll from 2026-12-27 23:43 to 2026-12-28 01:15. Ready to run when the GPU is free: `bash benchmarks/results/timings/run.sh qa01 5600 <venv python> qa01.py` (the scripts expect to sit in `C:/rr_timings`).
+
 ### QA02 — Measured accuracy
  **Level** B · **Needs** owner's six rooms
 - [ ] For rooms 1–4: `python scripts/run_measured_room.py --room-dir benchmarks/measured_rooms/room-1 --api http://127.0.0.1:8000 --token <t> --out benchmarks/results/measured`.
@@ -1851,6 +1853,8 @@ Log (night/journey-fixes): fixes with unit tests, not yet re-walked in a browser
 Log (2026-12-27, night/quality-speed): evidence-quality matching, 32 South Building photos, CPU SIFT, thresholds unchanged, outputs identical (496 pair records, scene grouping, readiness report bar its runtime field): scene gate 727 s -> 302 s, readiness (budget lifted) 218 s -> 99 s. Shared machine, one run each. Slowest: brute-force descriptor matching in `SiftMatcher.match` / `capture_readiness._match_pair`; threads scale poorly. Readiness still over its 90 s budget on this run.
 
 Log (2026-12-27, night/spec-audit): not run. The limits need a browser and the GPU.
+
+Log (2026-12-28, night/timings): still not run. Texture step for one room: no real room exists (South Building is outdoor; see the TX02 proxy). GPU peak and "three photo sets twice": the GPU lock never came free for this run; `benchmarks/results/timings/qa04.py` (South Building photos 6-11, 16-21, 25-30, each twice through the API) is ready and has not been executed. The browser limits are out of scope here.
 
 ---
 

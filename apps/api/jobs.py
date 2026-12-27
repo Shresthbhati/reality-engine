@@ -630,6 +630,21 @@ def _release_gpu_after_stage() -> None:
         log.warning("release_vram failed", exc_info=True)
 
 
+def _release_job_models() -> None:
+    """After a job, succeeded or not: unload every model it left loaded and collect. The API process outlives the job, and
+    the next job's admission needs that memory. Never raises."""
+    from engine.hardware.admission import release_resources
+    from engine.hardware.model_pool import default_pool
+    from perception.segmentation.sam2_segment_engine import unload_shared_sam2_prompter
+
+    for unload in (unload_furniture_model, unload_open_vocab_furniture, unload_shared_sam2_prompter,
+                   default_pool().clear, release_resources):
+        try:
+            unload()
+        except Exception:  # noqa: BLE001 -- best-effort hygiene must not change a job outcome
+            log.warning("releasing models after a job failed", exc_info=True)
+
+
 def _commit_scene_result(world_id: str, scene_info: dict, n_input: int, registered_ids, n_points: int,
                          version_id: str) -> None:
     """Record the adopted reconstruction as the world's last valid one (stable identity across restarts)."""
@@ -2618,6 +2633,8 @@ async def process_next_job(db: AsyncSession, worker_id: str | None = None) -> Jo
         unregister_worker(job_id)
         discard_job(job_id)
         db.expire_all()
+        if seen[4] == RECONSTRUCT_SESSION:
+            _release_job_models()
     return await db.get(Job, job_id, populate_existing=True)  # the row as it stands now (not this worker's stale copy)
 
 

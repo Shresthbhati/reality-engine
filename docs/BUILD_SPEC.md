@@ -802,6 +802,8 @@ Not known: whether they fail on `main` @ `3ceb60b5` too.
 4. Fails only on the branch → the cause is the constructor change in `colmap_backend.py` (explicit arguments now override the config file). Find the caller that relied on the old behaviour; fix the caller's arguments, keep "explicit arguments win".
 5. Remove the worktree. Report both runs' last output lines verbatim.
 
+**Result (night/d01, 2026-12-27): passes now, no code change.** Run alone under `~/.reality_engine/gpu.lock` (acquired 03:43, released after the run), 14 min: `2 passed, 13 warnings in 839.54s` for both node ids. The earlier foreground attempt hit a 500 s cap with no output; the lock had been held by another agent. The second test's traceback is the simulated crash it injects, which is expected. Baseline on `3ceb60b5` not run (no second worktree, per instruction).
+
 ---
 
 ## 9. Product completion: how the remaining work is run

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 import tempfile
 import threading
 import uuid
@@ -250,8 +251,21 @@ def download_models(req: DownloadRequest, auth: AuthContext = Depends(get_auth_c
 
 _MAX_PHOTO_BYTES = 15 * 1024 * 1024
 _MAX_PHOTO_PIXELS = 40_000_000
+_MAX_OUTPUT_GLB_BYTES = 50 * 1024 * 1024
+_MAX_FILENAME_LEN = 128
 # ponytail: one generation at a time, not coordinated with reconstruction jobs' memory reservations
 _GENERATING = threading.Lock()
+
+
+def _sanitize_filename(filename: str | None) -> str:
+    if not filename:
+        return "upload"
+    # Split on both POSIX and Windows separators so client-supplied paths never leak across platforms.
+    name = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    name = re.sub(r"[\x00-\x1f\x7f]+", "", name).strip()
+    if not name:
+        return "upload"
+    return name[:_MAX_FILENAME_LEN]
 
 
 @engines_router.post("/image-to-3d")
@@ -289,7 +303,11 @@ def image_to_3d(file: UploadFile, auth: AuthContext = Depends(get_auth_context))
                 else:
                     message = "Photo to 3D is not set up on this machine."
                 raise HTTPException(503, message) from exc
-            record["source_image"] = file.filename or "upload"
+            mesh_size = mesh.stat().st_size
+            if mesh_size > _MAX_OUTPUT_GLB_BYTES:
+                _log.warning("image-to-3d produced oversized GLB (%d bytes > %d)", mesh_size, _MAX_OUTPUT_GLB_BYTES)
+                raise HTTPException(413, "Generated mesh exceeds the 50 MB size limit")
+            record["source_image"] = _sanitize_filename(file.filename)
             return {"glb_base64": base64.b64encode(mesh.read_bytes()).decode(), "record": record}
     finally:
         _GENERATING.release()
@@ -349,8 +367,12 @@ def execute_reconstruction(req: ReconstructRequest, auth: AuthContext = Depends(
 
 
 @engines_router.post("/universal-reconstruct")
-def execute_universal_reconstruction(req: UniversalReconstructRequest) -> dict[str, Any]:
-    """Execute complete 14-stage universal multi-engine reconstruction & fusion on real evidence."""
+def execute_universal_reconstruction(
+    req: UniversalReconstructRequest,
+    auth: AuthContext = Depends(get_auth_context),
+) -> dict[str, Any]:
+    """Execute complete 14-stage universal multi-engine reconstruction & fusion on real evidence (global administrators only)."""
+    _require_global_admin(auth, "running universal reconstruction on arbitrary server paths")
     if not req.sources and not req.evidence_ids:
         raise HTTPException(400, "At least one source image or pre-ingested evidence ID is required.")
 

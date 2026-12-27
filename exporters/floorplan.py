@@ -732,8 +732,13 @@ def _pdf_text_op(x: float, y: float, text: str, size: float = 9.0, bold: bool = 
     return f"q {r:.2f} {g:.2f} {b:.2f} rg BT /{font} {size:.1f} Tf {x:.2f} {y:.2f} Td ({escaped}) Tj ET Q"
 
 
+def _title_status(unit: str) -> str:
+    return "WORLD IR (METRIC)" if unit == "m" else "MODEL UNITS / RELATIVE"
+
+
 def _draw_title_block(sheet_num: int, total_sheets: int, sheet_code: str, sheet_title: str,
-                      world_id: str, scale_label: str) -> List[str]:
+                      world_id: str, scale_label: str,
+                      status_label: str = "MODEL UNITS / RELATIVE") -> List[str]:
     """Standard architectural title block at bottom right of landscape sheet."""
     ops: List[str] = []
     # Title block dimensions: 270 wide x 85 high at (547, 25)
@@ -753,7 +758,7 @@ def _draw_title_block(sheet_num: int, total_sheets: int, sheet_code: str, sheet_
     ops.append(_pdf_text_op(tx + 10, ty + 58, f"PROJECT: {world_id[:28]}", 8, bold=False))
 
     ops.append(_pdf_text_op(tx + 10, ty + 40, sheet_title, 10, bold=True))
-    ops.append(_pdf_text_op(tx + 10, ty + 31, f"SCALE: {scale_label}  |  STATUS: VERIFIED BIM/IR", 7.5, bold=False))
+    ops.append(_pdf_text_op(tx + 10, ty + 31, f"SCALE: {scale_label}  |  STATUS: {status_label}", 7.5, bold=False))
 
     ops.append(_pdf_text_op(tx + 10, ty + 12, "DATE: 2026-11-03  |  REV: 1.0", 7.5, bold=False))
     ops.append(_pdf_text_op(tx + 180, ty + 12, f"SHEET {sheet_num} OF {total_sheets} ({sheet_code})", 8.5, bold=True))
@@ -815,7 +820,7 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
     # Cover Title Banner
     ops.append(_pdf_text_op(40.0, 530.0, "ARCHITECTURAL DRAWING PACKAGE", 20.0, bold=True))
     ops.append(_pdf_text_op(40.0, 510.0, f"World Reconstruction: {world.id}", 11.0, bold=False))
-    ops.append(_pdf_text_op(40.0, 495.0, f"Coordinate Unit: {unit}  |  Scale State: {report.get('scale_state', 'metric').upper()}  |  Scale Kind: {str(report.get('scale_kind', 'unknown')).upper()}", 9.0, bold=False))
+    ops.append(_pdf_text_op(40.0, 495.0, f"Coordinate Unit: {unit}  |  Scale State: {report.get('scale_state', 'unknown').upper()}  |  Scale Kind: {str(report.get('scale_kind', 'unknown')).upper()}", 9.0, bold=False))
 
     # Room Schedule Section
     ops.append(_pdf_text_op(40.0, 460.0, "ROOM SCHEDULE & ARCHITECTURAL TAKEOFF", 12.0, bold=True))
@@ -875,13 +880,17 @@ def _sheet1_cover_and_rooms(world, report: dict, unit: str) -> List[str]:
     notes = [
         "1. All dimensions and wall geometries are reconstructed directly from canonical WorldIR evidence.",
         "2. Net wall area equals gross wall area minus volumetric opening cutouts (doors, windows, portals).",
-        "3. Dimensions stamped with VERIFIED or MEASURED correspond to calibrated metric sensor observations.",
-        "4. This package conforms to architectural drawing conventions for BIM model validation and export.",
+        (
+            "3. Metric units reflect the world's recorded scale; check each dimension's state for verification status."
+            if unit == "m"
+            else "3. Displayed values are in model units / relative scale; no metric calibration is recorded for this world."
+        ),
+        "4. This package summarizes WorldIR geometry and schedules; verify critical dimensions independently before construction.",
     ]
     for idx, note in enumerate(notes):
         ops.append(_pdf_text_op(40.0, notes_y - 14.0 * (idx + 1), note, 8.0, bold=False))
 
-    ops.extend(_draw_title_block(1, 3, "A-101", "COVER & ROOM SCHEDULE", world.id, "1:50"))
+    ops.extend(_draw_title_block(1, 3, "A-101", "COVER & ROOM SCHEDULE", world.id, "1:50", _title_status(unit)))
     return ops
 
 
@@ -986,7 +995,7 @@ def _sheet2_scaled_floorplan(world, rooms, walls, unit: str) -> List[str]:
     ])
     ops.append(_pdf_text_op(sx, sy + 6.0, f"0 — {bar_m:.1f} {unit}", 8.0, bold=False))
 
-    ops.extend(_draw_title_block(2, 3, "A-102", "LEVEL 0 OVERALL PLAN", world.id, "1:50"))
+    ops.extend(_draw_title_block(2, 3, "A-102", "LEVEL 0 OVERALL PLAN", world.id, "1:50", _title_status(unit)))
     return ops
 
 
@@ -1091,7 +1100,7 @@ def _sheet3_opening_schedules(world, report: dict, unit: str) -> List[str]:
         wall_rows.append(["—", "—", "—", "—", "—", "—", "—", "—"])
     ops.extend(_pdf_render_table(40.0, wall_y, wall_headers, wall_rows[:6], wall_widths, row_height=15.0))
 
-    ops.extend(_draw_title_block(3, 3, "A-103", "OPENING & WALL SCHEDULES", world.id, "AS NOTED"))
+    ops.extend(_draw_title_block(3, 3, "A-103", "OPENING & WALL SCHEDULES", world.id, "AS NOTED", _title_status(unit)))
     return ops
 
 

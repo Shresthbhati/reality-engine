@@ -477,16 +477,23 @@ class WorldStore:
             })
             return failures
         runs = json.loads(payload.decode("utf-8")).get("metadata", {}).get("ensemble_runs", {})
+        if not isinstance(runs, dict):
+            return [{"version": version_id, "reason": "malformed ensemble_runs record: not a mapping"}]
         for run_id, run in sorted(runs.items()):
-            outputs = [(m["model"], m) for m in run["members"]]
-            if "fused" in run:
-                outputs.append((run["fused"]["method"], run["fused"]))
-            for name, out in outputs:
+            try:  # the record can come from an imported package: report a bad one, never raise
+                outputs = [(m["model"], m["output_uri"], m["output_sha256"]) for m in run["members"]]
+                if "fused" in run:
+                    fused = run["fused"]
+                    outputs.append((fused["method"], fused["output_uri"], fused["output_sha256"]))
+            except (KeyError, TypeError):
+                failures.append({"version": version_id, "reason": f"malformed ensemble_runs record: {run_id}"})
+                continue
+            for name, uri, digest in outputs:
                 try:
-                    data = self._store.get(out["output_uri"])
+                    data = self._store.get(uri)
                 except Exception as exc:  # noqa: BLE001 -- reported, the other outputs are still checked
                     failures.append({"version": version_id, "reason": f"output of {name} in {run_id} is missing: {exc}"})
                     continue
-                if hashlib.sha256(data).hexdigest() != out["output_sha256"]:
+                if hashlib.sha256(data).hexdigest() != digest:
                     failures.append({"version": version_id, "reason": f"output of {name} in {run_id}: hash mismatch"})
         return failures

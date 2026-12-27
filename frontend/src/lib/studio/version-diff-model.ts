@@ -33,7 +33,8 @@ const GEOM_FIELDS = new Set(["transform", "geometry_ids", "footprint_polygon_xyz
 export function entityDiffCategories(d: EntityDiffDto): Set<DiffCategory> {
   const cats = new Set<DiffCategory>(["all"]);
   for (const c of d.changes) {
-    const f = c.field.toLowerCase();
+    const raw = c.field.toLowerCase();
+    const f = raw.startsWith("custom_properties.") ? raw.slice("custom_properties.".length) : raw;
     if (CLASS_FIELDS.has(f)) cats.add("classification");
     if (REL_FIELDS.has(f)) cats.add("relationships");
     if (CONF_FIELDS.has(f)) cats.add("confidence");

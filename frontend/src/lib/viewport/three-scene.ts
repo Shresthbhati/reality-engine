@@ -326,6 +326,10 @@ export class WorldSceneController {
   private multiSelectionOutlines: THREE.LineSegments[] = [];
   private isolatedSpaceId: string | null = null;
   private activeLevelIndex: number | null = null;
+  private activeStoreyEntityIds: Set<string> | null = null;
+  private atlasGeneration = 0;
+  private cachedObstacles: Obstacle[] | null = null;
+  private onTransformCommitCallback?: (entityId: string, before: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }, after: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }) => void;
   private previewCorrection: { entityId: string; type?: string; confidence?: number; originalPosition?: THREE.Vector3 } | null = null;
   private robustExtent = 1.0;
   private animationFrameId: number | null = null;
@@ -472,6 +476,8 @@ export class WorldSceneController {
     onMeasure?: (res: MeasurementResult | null) => void;
     onCameraChange?: (info: CameraInfo) => void;
     onContextLossChange?: (isLost: boolean) => void;
+    /** A finished gizmo drag; `position` in `after` is in entity space, ready to commit. */
+    onTransformCommit?: (entityId: string, before: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }, after: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }) => void;
   }) {
     this.onSelectCallback = callbacks.onSelect;
     this.onMultiSelectCallback = callbacks.onMultiSelect;
@@ -479,6 +485,7 @@ export class WorldSceneController {
     this.onMeasureCallback = callbacks.onMeasure;
     this.onCameraChangeCallback = callbacks.onCameraChange;
     this.onContextLossChangeCallback = callbacks.onContextLossChange;
+    this.onTransformCommitCallback = callbacks.onTransformCommit;
   }
 
   private initTransformGizmo() {
@@ -505,6 +512,11 @@ export class WorldSceneController {
             ent.transform.position = { x, y, z };
             ent.transform.scale = { x: state.scale[0], y: state.scale[1], z: state.scale[2] };
           }
+        },
+        onTransformCommit: (entityId, before, after) => {
+          const off = baseToCentre(this.world, entityId); // the gizmo moves the box centre
+          const position = after.position.map((c, i) => c - off[i] * after.scale[i]) as [number, number, number];
+          this.onTransformCommitCallback?.(entityId, before, { ...after, position });
         },
       });
       this.transformGizmo.setMode(this.transformMode);
@@ -918,7 +930,8 @@ export class WorldSceneController {
     }
   }
 
-  private disposeAtlases() {
+  private disposeAtlasCache() {
+    this.atlasGeneration += 1;
     for (const tex of this.atlasCache.values()) if (tex instanceof THREE.Texture) tex.dispose();
     this.atlasCache.clear();
     this.fitCache.clear();
@@ -1038,6 +1051,7 @@ export class WorldSceneController {
       this.shellSolid = [];
       this.shellWire = [];
     }
+    this.cachedObstacles = null;
     this.clearOutdoorLayer();
     if (this.layers.cameras) {
       this.root.remove(this.layers.cameras);
@@ -1118,7 +1132,7 @@ export class WorldSceneController {
 
     // 1.5 Real room shell from measured interior semantics (replaces the faint per-entity boxes where it applies).
     // Not drawn when the photos could not be placed in one space: it would present unplaced geometry as a room.
-    this.disposeAtlases();
+    this.disposeAtlasCache();
     this.shellParts = this.suppressLegacy ? [] : buildRoomShellParts(this.world);
     this.buildShell();
     this.buildOutdoorLayer();
@@ -1412,11 +1426,15 @@ export class WorldSceneController {
       const url = atlasUrl(uri, this.world?.id);
       if (!url) { this.atlasCache.set(uri, "failed"); return null; }
       this.atlasCache.set(uri, "loading");
+      const gen = this.atlasGeneration;
       new THREE.TextureLoader().load(
         url,
         (tex) => {
           // the cache was cleared while this was loading (or another load of the same atlas already won): drop it
-          if (this.atlasCache.get(uri) !== "loading") { tex.dispose(); return; }
+          if (gen !== this.atlasGeneration) {
+            tex.dispose();
+            return;
+          }
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
           this.atlasCache.set(uri, tex);
@@ -1424,7 +1442,7 @@ export class WorldSceneController {
           this.applyRenderMode();
         },
         undefined,
-        () => { this.atlasCache.set(uri, "failed"); this.applyRenderMode(); },
+        () => { if (gen === this.atlasGeneration) { this.atlasCache.set(uri, "failed"); this.applyRenderMode(); } },
       );
     }
     return null;
@@ -1772,7 +1790,9 @@ export class WorldSceneController {
       const forced = part.entityId === this.selectedEntityId;
       const userHidden = this.hiddenEntityIds.has(part.entityId);
       const cut = this.cutaway && !forced && !!meta && cutawayHides(part.kind, meta.center, meta.roomCenter, camPos);
-      const show = !userHidden && !cut;
+      const wallHidden = part.kind === "wall" && !this.layerVisibility.walls;
+      const levelHidden = (this.activeStoreyEntityIds !== null || this.activeLevelIndex !== null) && !this.isEntityOnActiveLevel(part.entityId);
+      const show = !userHidden && !wallHidden && !levelHidden && !cut;
       // the mesh arrays are rebuilt with the parts; a render-mode change that lands between the two has nothing to toggle yet
       const solid = this.shellSolid[i], wire = this.shellWire[i];
       if (solid) {
@@ -1893,6 +1913,7 @@ export class WorldSceneController {
   }
 
   public getObstacles(): Obstacle[] {
+    if (this.cachedObstacles !== null) return this.cachedObstacles;
     const obstacles: Obstacle[] = [];
     if (this.world) {
       const rooms = extractRoomBoundariesFromWorld(this.world);
@@ -1922,6 +1943,7 @@ export class WorldSceneController {
         }
       }
     }
+    this.cachedObstacles = obstacles;
     return obstacles;
   }
 
@@ -2121,13 +2143,14 @@ export class WorldSceneController {
     if (this.layers.points) {
       this.layers.points.visible = this.layerVisibility.points;
     }
-    if (this.layers.bounds) {
+    if (layers.bounds !== undefined && !this.layerVisibility.bounds && this.layers.bounds) {
       this.disposeBoundsLayer();
     }
     if (this.layers.entities) {
       this.layers.entities.visible = this.layerVisibility.entities;
     }
     this.updateMeshVisibilities();
+    if (layers.walls !== undefined) this.refreshShellVisibility();
 
     if (this.layers.shell) {
       this.layers.shell.visible = this.layerVisibility.shell;
@@ -2212,6 +2235,7 @@ export class WorldSceneController {
   }
 
   public isEntityOnActiveLevel(eid: string): boolean {
+    if (this.activeStoreyEntityIds !== null) return this.activeStoreyEntityIds.has(eid);
     if (this.activeLevelIndex === null) return true;
     if (!this.world?.entities?.[eid]) return false;
     const ent = this.world.entities[eid];
@@ -2233,11 +2257,42 @@ export class WorldSceneController {
 
   public setLevelFilter(levelIndex: number | null) {
     this.activeLevelIndex = levelIndex;
+    this.activeStoreyEntityIds = null;
+    this.applyLevelFilter();
+  }
+
+  /** Isolate one storey's members (null shows every storey). */
+  public setStoreyFilter(memberIds: Iterable<string> | null, isolate: boolean) {
+    this.activeLevelIndex = null;
+    this.activeStoreyEntityIds = memberIds && isolate ? new Set(memberIds) : null;
+    this.applyLevelFilter();
+  }
+
+  private applyLevelFilter() {
     if (this.isContextLost) return;
     if (this.selectedEntityId && !this.isEntityOnActiveLevel(this.selectedEntityId)) {
       this.selectEntity(null);
     }
+    this.refreshShellVisibility();
     this.updateMeshVisibilities();
+  }
+
+  /** Put a dragged entity back after its transform commit was refused. */
+  public revertEntityTransform(entityId: string, state: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }) {
+    const targets = [this.entityMeshes.get(entityId), this.selectedEntityId === entityId ? this.layers.selectionOutline : null];
+    for (const obj of targets) {
+      if (!obj) continue;
+      obj.position.set(...state.position);
+      obj.rotation.set(...state.rotation);
+      obj.scale.set(...state.scale);
+      obj.updateMatrixWorld(true);
+    }
+    const ent = this.world?.entities?.[entityId];
+    if (ent) {
+      const off = baseToCentre(this.world, entityId);
+      const [x, y, z] = state.position.map((c, i) => c - off[i] * state.scale[i]);
+      ent.transform = { ...(ent.transform ?? {}), position: { x, y, z }, scale: { x: state.scale[0], y: state.scale[1], z: state.scale[2] } };
+    }
   }
 
   /**
@@ -3026,6 +3081,7 @@ export class WorldSceneController {
       const dz = Math.max(0.15, clash.bounds_max[2] - clash.bounds_min[2]);
       const boxGeo = new THREE.BoxGeometry(dx, dy, dz);
       const wireGeo = new THREE.EdgesGeometry(boxGeo);
+      boxGeo.dispose();
       const wireMat = new THREE.LineBasicMaterial({
         color: hexCol,
         transparent: true,
@@ -3928,7 +3984,7 @@ export class WorldSceneController {
       this.resizeObserver = null;
     }
     this.clearSceneLayers();
-    this.disposeAtlases();
+    this.disposeAtlasCache();
     this.disposeDimensions();
     if (this.gridHelper) {
       this.scene.remove(this.gridHelper);

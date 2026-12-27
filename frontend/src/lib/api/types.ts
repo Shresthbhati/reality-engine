@@ -87,6 +87,7 @@ export interface WorldVersionDto {
   source_session_ids: string[];
   changed_entity_ids: string[];
   created_at: string | null;
+  label?: string | null;
   is_current: boolean;
 }
 

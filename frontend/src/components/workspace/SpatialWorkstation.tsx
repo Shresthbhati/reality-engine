@@ -772,6 +772,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               hiddenEntityIds={hiddenIds}
               activeStoreyId={selectedStoreyId ?? undefined}
               onSelectStorey={setSelectedStoreyId}
+              isHistoricalVersion={!viewingCurrent}
+              onCommitTransform={(eid, transform) => handleCommitCorrection(eid, { transform }, `Transform ${eid} in 3D viewport`)}
               isLoading={isIrLoading}
               hasNoWorldData={!has3DContent}
               onMeasurementChange={setMeasurement}
@@ -797,7 +799,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
             }
           />
 
-          {!has3DContent && viewMode === "3d" && (
+          {!has3DContent && !irError && viewMode === "3d" && (
             <NoGeometryExplanation status={reconStatus} worldId={worldId || null} onCreated={handlePhotosCreated} />
           )}
 
@@ -1040,7 +1042,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
         worldId={worldId}
         isOpen={diffModalOpen}
         onClose={() => dispatch({ type: "closeDrawer" })}
-        baseVersion={diffVersions.base || versions[0]?.parentVersionId || ""}
+        baseVersion={diffVersions.base || (diffVersions.head ? versions.find((v) => v.id === diffVersions.head)?.parentVersionId : versions[0]?.parentVersionId) || ""}
         headVersion={diffVersions.head || versions[0]?.id || ""}
         versions={versions.map((v) => ({
           id: v.id,

@@ -54,6 +54,7 @@ export function SpatialMarkupModal({
   const [selectedTrade, setSelectedTrade] = useState<MarkupTrade | "all">("all");
   const [selectedStatus, setSelectedStatus] = useState<MarkupStatus | "all">("all");
   const [isExportingBcf, setIsExportingBcf] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -77,9 +78,10 @@ export function SpatialMarkupModal({
   const handleExportBcf = async () => {
     try {
       setIsExportingBcf(true);
+      setExportError(null);
       await downloadCollabBcf(worldId);
     } catch (err) {
-      console.error("Failed to export BCF:", err);
+      setExportError(err instanceof Error ? `BCF export failed: ${err.message}` : "BCF export failed.");
     } finally {
       setIsExportingBcf(false);
     }
@@ -116,6 +118,12 @@ export function SpatialMarkupModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-studio-surface/80 backdrop-blur-sm pointer-events-auto"
     >
       <div className="flex flex-col w-full max-w-2xl max-h-[85vh] rounded-xl border border-studio-border bg-studio-surface text-studio-text shadow-2xl overflow-hidden">
+        {exportError && (
+          <div role="alert" data-testid="markup-export-error" className="mx-5 mt-3 rounded-md border border-[var(--error)]/40 bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--error)] flex items-center justify-between gap-2">
+            <span>{exportError}</span>
+            <button type="button" onClick={() => setExportError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss export error">×</button>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-studio-border/80 bg-studio-panel/50">
           <div className="flex items-center gap-2.5">

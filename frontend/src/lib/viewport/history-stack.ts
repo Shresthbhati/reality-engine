@@ -134,24 +134,48 @@ export class HistoryStack {
     }
   }
 
-  public async remoteUndo(): Promise<boolean> {
-    if (!this.worldId) return false;
+  public async remoteUndoResult(): Promise<{ ok: boolean; status?: number; error?: string }> {
+    if (!this.worldId) return { ok: false, error: "No world ID attached to history stack." };
     try {
-      const res = await fetch(`/api/worlds/${this.worldId}/undo`, { method: "POST" });
-      return res.ok;
-    } catch {
-      return false;
+      const res = await fetch(`/api/worlds/${encodeURIComponent(this.worldId)}/undo`, { method: "POST" });
+      if (res.ok) return { ok: true, status: res.status };
+      let detail = `Undo failed with HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { detail?: unknown };
+        if (typeof body?.detail === "string" && body.detail.trim()) detail = body.detail;
+      } catch {
+        // Keep status-based message
+      }
+      return { ok: false, status: res.status, error: detail };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Network error during undo." };
     }
   }
 
-  public async remoteRedo(): Promise<boolean> {
-    if (!this.worldId) return false;
+  public async remoteRedoResult(): Promise<{ ok: boolean; status?: number; error?: string }> {
+    if (!this.worldId) return { ok: false, error: "No world ID attached to history stack." };
     try {
-      const res = await fetch(`/api/worlds/${this.worldId}/redo`, { method: "POST" });
-      return res.ok;
-    } catch {
-      return false;
+      const res = await fetch(`/api/worlds/${encodeURIComponent(this.worldId)}/redo`, { method: "POST" });
+      if (res.ok) return { ok: true, status: res.status };
+      let detail = `Redo failed with HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { detail?: unknown };
+        if (typeof body?.detail === "string" && body.detail.trim()) detail = body.detail;
+      } catch {
+        // Keep status-based message
+      }
+      return { ok: false, status: res.status, error: detail };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Network error during redo." };
     }
+  }
+
+  public async remoteUndo(): Promise<boolean> {
+    return (await this.remoteUndoResult()).ok;
+  }
+
+  public async remoteRedo(): Promise<boolean> {
+    return (await this.remoteRedoResult()).ok;
   }
 
   public canUndo(): boolean {
@@ -225,4 +249,17 @@ export function getStudioHistory(worldId?: string): HistoryStack {
     defaultStudioHistoryInstance = new HistoryStack(50);
   }
   return defaultStudioHistoryInstance;
+}
+
+/** Clear and evict cached history stack for a world (or the global default stack). */
+export function clearWorldHistory(worldId?: string): void {
+  if (worldId) {
+    const stack = worldHistories.get(worldId);
+    if (stack) {
+      stack.clear();
+      worldHistories.delete(worldId);
+    }
+  } else if (defaultStudioHistoryInstance) {
+    defaultStudioHistoryInstance.clear();
+  }
 }

@@ -37,3 +37,42 @@ test("version diff categorizes classification, relationship, confidence, provena
     ["door-1"],
   );
 });
+
+test("version diff categorizes custom_properties.* fields emitted by world_ir/diff.py", () => {
+  const diff = {
+    from_world_id: "w1",
+    to_world_id: "w2",
+    summary: { entities_added: 0, entities_removed: 0, entities_modified: 2 },
+    entity_diffs: [
+      {
+        entity_id: "room-1",
+        kind: "modified" as const,
+        changes: [
+          {
+            field: "custom_properties.footprint_polygon_xyz_m",
+            old: [[0, 0, 0], [4, 0, 0], [4, 0, 4]],
+            new: [[0, 0, 0], [5, 0, 0], [5, 0, 4]],
+          },
+        ],
+      },
+      {
+        entity_id: "win-1",
+        kind: "modified" as const,
+        changes: [{ field: "custom_properties.host_wall_id", old: "wall-1", new: "wall-2" }],
+      },
+    ],
+    geometry_diffs: [],
+  };
+
+  const counts = summarizeDiffCategories(diff);
+  assert.equal(counts.geometry, 1);
+  assert.equal(counts.relationships, 1);
+  assert.deepEqual(
+    filterEntityDiffsByCategory(diff.entity_diffs, "geometry").map((d) => d.entity_id),
+    ["room-1"],
+  );
+  assert.deepEqual(
+    filterEntityDiffsByCategory(diff.entity_diffs, "relationships").map((d) => d.entity_id),
+    ["win-1"],
+  );
+});

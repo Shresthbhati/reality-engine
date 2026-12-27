@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
 
@@ -38,6 +40,26 @@ MATERIAL_OF = {
 
 #: class id map (H, W) over one photo, and id -> class name
 LabelMap = tuple[np.ndarray, dict[int, str]]
+
+#: the one-GPU lock folder (`mkdir` fails while another run holds it; spec S.2 rule 5)
+GPU_LOCK_DIR = Path.home() / ".reality_engine" / "gpu.lock"
+
+
+@contextmanager
+def _gpu_lock():
+    """Hold the shared GPU lock for the model run; released on success and on failure. Never steals a held lock."""
+    GPU_LOCK_DIR.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        GPU_LOCK_DIR.mkdir()
+    except FileExistsError as exc:
+        raise RuntimeError(f"GPU lock held ({GPU_LOCK_DIR}): another run owns the GPU; segmentation not started") from exc
+    try:
+        yield GPU_LOCK_DIR
+    finally:
+        try:
+            GPU_LOCK_DIR.rmdir()
+        except OSError:
+            pass  # the empty folder we made; a foreign file inside it is not ours to remove
 
 _STATED_BY_A_PERSON = {"user_stated", "user_confirmed", "user", "measured"}
 
@@ -111,13 +133,14 @@ def attach_surface_materials(surfaces: Sequence[PlanarSurface], entities: dict[s
                              views: Sequence[SurfaceView], *, model_key: str | None = None) -> dict:
     """Segment the photos and label every surface. ``entities`` maps surface_id -> entity."""
     model_key = model_key or os.environ.get(ENV_SEGMENTER) or DEFAULT_SEGMENTER
-    label_maps, source = segment_views(views, model_key)
-    with_depth = all(v.depth_z is not None for v in views)
-    named = 0
-    for surface in surfaces:
-        entity = entities.get(surface.surface_id)
-        if entity is None:
-            continue
-        label = label_surface(surface, views, label_maps)
-        named += attach_surface_material(entity, label, source=source, occlusion_tested=with_depth)["value"] is not None
-    return {"available": True, "model": source, "surfaces": len(surfaces), "with_material": named}
+    with _gpu_lock():                                # a learned model runs: the shared GPU lock (S.2 rule 5)
+        label_maps, source = segment_views(views, model_key)
+        with_depth = all(v.depth_z is not None for v in views)
+        named = 0
+        for surface in surfaces:
+            entity = entities.get(surface.surface_id)
+            if entity is None:
+                continue
+            label = label_surface(surface, views, label_maps)
+            named += attach_surface_material(entity, label, source=source, occlusion_tested=with_depth)["value"] is not None
+        return {"available": True, "model": source, "surfaces": len(surfaces), "with_material": named}

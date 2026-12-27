@@ -156,8 +156,17 @@ def _real_points_mesh(
 _UNMEASURED_PBR = {"roughness": {"value": None, "basis": "unknown"}, "metallic": {"value": None, "basis": "unknown"}}
 
 
-def _unmeasured_pbr() -> dict:
-    return {k: dict(v) for k, v in _UNMEASURED_PBR.items()}
+def _unmeasured_pbr(*names: str) -> dict:
+    return {k: dict(_UNMEASURED_PBR[k]) for k in (names or tuple(_UNMEASURED_PBR))}
+
+
+def _authored_factor(props: dict, name: str, default: float) -> tuple[float, bool]:
+    """(value, authored?) for one PBR factor: a missing/None/mapping value was never authored, so the viewer
+    default applies and the material extras must say so."""
+    raw = props.get(name)
+    if raw is None or isinstance(raw, dict):
+        return default, False
+    return float(raw), True
 
 
 _SURFACE_DEFAULTS = {
@@ -306,8 +315,8 @@ def _resolve_material(
         if any(c > 1.0 for c in rgb):
             rgb = [c / 255.0 for c in rgb]
         props = mat.properties if isinstance(mat.properties, dict) else {}
-        metallic = float(props.get("metallic", 0.0))
-        roughness = float(props.get("roughness", 0.7))
+        metallic, metallic_authored = _authored_factor(props, "metallic", 0.0)
+        roughness, roughness_authored = _authored_factor(props, "roughness", 0.7)
         mat_def = {
             "name": mat.name or mat.id,
             "pbrMetallicRoughness": {
@@ -316,6 +325,10 @@ def _resolve_material(
                 "roughnessFactor": roughness,
             },
         }
+        unmeasured = tuple(name for name, authored in
+                           (("roughness", roughness_authored), ("metallic", metallic_authored)) if not authored)
+        if unmeasured:
+            mat_def["extras"] = _unmeasured_pbr(*unmeasured)
         # Embed texture if available
         if tail_buffer is not None:
             img_bytes: Optional[bytes] = None

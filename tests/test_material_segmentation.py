@@ -5,10 +5,14 @@ import numpy as np
 from engine.math import Quat, Vec3
 from exporters.gltf.exporter import export_to_gltf
 from perception.materials.material_hypotheses import hypothesize_materials
-from perception.materials.segment_material import attach_surface_material, label_surface
+from perception.materials.segment_material import (
+    attach_surface_material,
+    attach_surface_materials,
+    label_surface,
+)
 from perception.materials.surface_appearance import PlanarSurface, SurfaceView
 from world_ir.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
-from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType
+from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Material
 from world_ir.world_v1 import WorldIR
 
 
@@ -109,3 +113,71 @@ def test_photo_and_fallback_materials_mark_roughness_and_metallic_unknown():
     for mat in (photo, fallback):
         assert mat["extras"]["roughness"] == {"value": None, "basis": "unknown"}
         assert mat["extras"]["metallic"] == {"value": None, "basis": "unknown"}
+
+
+def _authored_world(props):
+    world = WorldIR(id="w")
+    world.geometries["b"] = Geometry(id="b", type=GeometryType.BOX)
+    world.materials["m"] = Material(id="m", name="authored", color_rgb=(0.5, 0.4, 0.3), properties=props)
+    world.entities["e"] = Entity(id="e", type=EntityType.WALL, geometry_ids=["b"], material_ids=["m"],
+                                  transform={"position": {"x": 0, "y": 0, "z": 0}})
+    return export_to_gltf(world)["materials"][0]
+
+
+def test_authored_material_without_pbr_props_marks_both_factors_unknown():
+    mat = _authored_world({"category": "custom"})
+    assert mat["extras"] == {"roughness": {"value": None, "basis": "unknown"},
+                             "metallic": {"value": None, "basis": "unknown"}}
+    pbr = mat["pbrMetallicRoughness"]  # viewer defaults stay, explicitly not measurements
+    assert pbr["roughnessFactor"] == 0.7 and pbr["metallicFactor"] == 0.0
+
+
+def test_authored_material_with_one_factor_marks_only_the_other_unknown():
+    mat = _authored_world({"roughness": 0.33})
+    assert mat["extras"] == {"metallic": {"value": None, "basis": "unknown"}}
+    assert mat["pbrMetallicRoughness"]["roughnessFactor"] == 0.33
+
+
+def test_segmentation_holds_the_gpu_lock_and_releases_it(tmp_path, monkeypatch):
+    from perception.materials import segment_material
+
+    lock = tmp_path / "gpu.lock"
+    monkeypatch.setattr(segment_material, "GPU_LOCK_DIR", lock)
+    held = {}
+    monkeypatch.setattr(segment_material, "segment_views",
+                        lambda views, key: held.update(lock_held=lock.is_dir()) or ({}, "m@r"))
+    result = attach_surface_materials([], {}, [], model_key="oneformer_ade")
+    assert result == {"available": True, "model": "m@r", "surfaces": 0, "with_material": 0}
+    assert held["lock_held"] is True and not lock.exists()
+
+
+def test_segmentation_releases_the_gpu_lock_on_failure(tmp_path, monkeypatch):
+    import pytest
+
+    from perception.materials import segment_material
+
+    lock = tmp_path / "gpu.lock"
+    monkeypatch.setattr(segment_material, "GPU_LOCK_DIR", lock)
+
+    def boom(views, key):
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(segment_material, "segment_views", boom)
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        attach_surface_materials([], {}, [], model_key="oneformer_ade")
+    assert not lock.exists()
+
+
+def test_segmentation_never_starts_while_the_gpu_lock_is_held(tmp_path, monkeypatch):
+    import pytest
+
+    from perception.materials import segment_material
+
+    lock = tmp_path / "gpu.lock"
+    lock.mkdir()
+    monkeypatch.setattr(segment_material, "GPU_LOCK_DIR", lock)
+    called = []
+    monkeypatch.setattr(segment_material, "segment_views", lambda views, key: called.append(True) or ({}, "m@r"))
+    with pytest.raises(RuntimeError, match="GPU lock held"):
+        attach_surface_materials([], {}, [], model_key="oneformer_ade")
+    assert called == [] and lock.is_dir()  # somebody else's lock is left alone

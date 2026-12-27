@@ -29,7 +29,7 @@ import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { furnitureRecord, furnitureSurfaces, parseMesh, type FitMesh } from "./furniture-appearance";
-import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
+import { atlasUrl, buildRoomShellParts, confidenceRamp, drawsEdges, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
 import { blockPaint, entityDisplay, isGroup } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
@@ -1474,13 +1474,13 @@ export class WorldSceneController {
       // a textured part is never confidence mode (no atlas is used there)
       return surfaceMaterial(part.kind, {
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
-        depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        depthWrite: m.opacity >= 1, polygonOffset: drawsEdges(this.renderMode), polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
     const mat = surfaceMaterial(part.kind, {
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
-      depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      depthWrite: m.opacity >= 1, polygonOffset: drawsEdges(this.renderMode), polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }, this.renderMode === "confidence");
     if (m.hatch) {
       addHatch(mat);
@@ -1801,7 +1801,7 @@ export class WorldSceneController {
         solid.visible = show && !(this.renderMode === "wireframe" && part.kind === "window_glass");
         solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0;
       }
-      if (wire) wire.visible ||= show && this.renderMode !== "solid" && this.renderMode !== "clay";
+      if (wire) wire.visible ||= show && drawsEdges(this.renderMode);
       total.set(part.entityId, (total.get(part.entityId) ?? 0) + 1);
       if (!show) hidden.set(part.entityId, (hidden.get(part.entityId) ?? 0) + 1);
     });

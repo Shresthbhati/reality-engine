@@ -733,6 +733,14 @@ export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: Confid
   return { color, hatch: isEstimated(part), opacity: part.opacity, textured: false };
 }
 
+/**
+ * True when this style draws edge lines over the surfaces. Only then are surfaces pushed back in depth: without lines
+ * the same push lets the ground grid show through a floor seen at a slant.
+ */
+export function drawsEdges(mode: ShellRenderMode): boolean {
+  return mode !== "solid" && mode !== "clay";
+}
+
 export interface LegendItem { label: string; color: V3; hatch: boolean }
 
 export function legendFor(mode: ShellRenderMode, hasBlocks = false, hasPhotoShapes = false): LegendItem[] {

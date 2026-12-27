@@ -348,3 +348,9 @@ test("a placeholder uncertainty.confidence of 0 is not a measured confidence", (
     assert.notEqual(p.evidenceState, "CONFLICTED");
   }
 });
+
+test("only styles with edge lines push their surfaces back in depth", async () => {
+  const { drawsEdges } = await import("../../src/lib/viewport/room-shell-model.ts");
+  assert.deepEqual((["solid", "clay", "xray", "wireframe", "both", "confidence"] as const).filter(drawsEdges),
+    ["xray", "wireframe", "both", "confidence"]);
+});

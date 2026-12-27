@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from engine.multiengine.lifecycle import (
     EngineLifecycleState as S,
+)
+from engine.multiengine.lifecycle import (
     LifecycleEvidence as E,
+)
+from engine.multiengine.lifecycle import (
     build_status_report,
     classify_lifecycle,
 )
@@ -98,3 +102,62 @@ def test_status_report_machine_readable():
     assert report["engines"]["b"]["state"] == "INTEGRATED"
     assert report["engines"]["b"]["evidence"]["contribution_persisted"] is True
     assert "probe" in report["note"]
+
+
+def test_reconstruction_backend_registry_defaults_lifecycle_to_none():
+    from reconstruction.backend.registry import discover_backends
+
+    results = discover_backends()
+    assert results
+    assert all(r.lifecycle is None for r in results)
+
+
+def test_reconstruction_backend_registry_surfaces_model_registry_lifecycle(tmp_path, monkeypatch):
+    import hashlib
+    import json
+
+    from perception import model_registry as mr
+    from reconstruction.backend.registry import BackendDescriptor, discover_backends
+
+    monkeypatch.setattr(mr, "_REGISTRY", dict(mr._REGISTRY))
+    weights = tmp_path / "mapped.pth"
+    weights.write_bytes(b"weights")
+    sha = hashlib.sha256(b"weights").hexdigest()
+    mr.record_pretrained(
+        "mapped_backend",
+        "reconstruction",
+        "manual",
+        weights,
+        sha256=sha,
+        license="MIT",
+        status="active",
+    )
+    (tmp_path / "mapped_backend").mkdir()
+    (tmp_path / "mapped_backend" / "integration.json").write_text(
+        json.dumps({"model": "mapped_backend", "identity": sha, "passed": True})
+    )
+
+    registry = (
+        BackendDescriptor("mapped_backend", ("definitely_not_a_real_binary_xyz123",), "MIT"),
+        BackendDescriptor("unmapped_backend", ("definitely_not_a_real_binary_xyz123",), "BSD-3-Clause"),
+    )
+    expected_mapped = mr.lifecycle("mapped_backend", records_dir=tmp_path).state
+    assert expected_mapped == "INTEGRATED"
+
+    results = discover_backends(
+        registry=registry,
+        lifecycle_lookup=lambda name: mr.lifecycle(name, records_dir=tmp_path).state,
+    )
+    by_name = {r.name: r for r in results}
+    assert by_name["mapped_backend"].lifecycle == expected_mapped
+    assert by_name["unmapped_backend"].lifecycle == mr.lifecycle("unmapped_backend", records_dir=tmp_path).state
+    assert by_name["unmapped_backend"].lifecycle == "DISCOVERED"
+
+    # When lookup returns None for unmapped entries, lifecycle stays None.
+    results_sparse = discover_backends(
+        registry=registry,
+        lifecycle_lookup=lambda name: mr.lifecycle(name, records_dir=tmp_path).state if mr.get(name) else None,
+    )
+    by_name_sparse = {r.name: r for r in results_sparse}
+    assert by_name_sparse["mapped_backend"].lifecycle == expected_mapped
+    assert by_name_sparse["unmapped_backend"].lifecycle is None

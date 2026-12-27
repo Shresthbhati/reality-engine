@@ -290,7 +290,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_engine_ablation.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
 | `tests/test_engine_candidates.py` | @Shresthbhati | engine | gpu |  | yes |  |  |  |  | full |
 | `tests/test_engine_failure_detector.py` | @Shresthbhati | perception | unit |  |  |  |  |  |  | full |
-| `tests/test_engine_lifecycle.py` | @Shresthbhati | engine | unit |  |  |  |  |  |  | full |
+| `tests/test_engine_lifecycle.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  |  | full |
 | `tests/test_engine_matrix_bridge.py` | @Shresthbhati | worldstore | unit |  |  |  |  |  |  | full |
 | `tests/test_engine_reachability_and_wired_engines.py` | @Shresthbhati | perception | native |  | yes | yes |  | torch, torchvision | torch, torchvision | full |
 | `tests/test_engine_recommend.py` | @Shresthbhati | engine | gpu |  | yes |  |  |  |  | full |

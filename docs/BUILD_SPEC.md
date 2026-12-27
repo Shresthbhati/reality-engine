@@ -1537,13 +1537,15 @@ Log (2026-12-27, night/spec-audit): 1: the answer is in the `furniture_fit.py` d
 **Consumes:** `landmark.fit_landmark(points, up, kind_hint, baseline_m) -> LandmarkResult` (`kind`, `refusal_reason`, `scale_state`), `columns.detect_column`
 **Produces:** `promote_curved_features(world, clusters: Sequence[np.ndarray], up, *, artifact_store) -> dict`
 
-- [ ] 1. Input is only points that no wall, floor, ceiling or furniture claims, grouped with DBSCAN from open3d (0.10 m, at least 100 points).
+- [x] 1. Input is only points that no wall, floor, ceiling or furniture claims, grouped with DBSCAN from open3d (0.10 m, at least 100 points).
 - [x] 2. Failing tests: a dome of radius 3 m → one entity with radius within 3 cm; a flat patch → nothing; `kind == "none"` → nothing added and the reason counted.
-- [ ] 3. An arched door: when the top edge of an opening fits an arc better than a line (the GM01 gain rule), store `head: {"shape": "arc", "rise_m": …}` on the opening. The mesh cuts it as short pieces.
+- [x] 3. An arched door: when the top edge of an opening fits an arc better than a line (the GM01 gain rule), store `head: {"shape": "arc", "rise_m": …}` on the opening. The mesh cuts it as short pieces.
 - [x] 4. `scale_state == "relative"` → sizes are stored without metres.
-- [ ] 5. Report the hook position in the pipeline; add the one-line call in `apps/api/jobs.py` after GM04.
+- [x] 5. Report the hook position in the pipeline; add the one-line call in `apps/api/jobs.py` after GM04.
 
 Log (2026-12-27, night/spec-audit): 2 and 4: `tests/test_curved_features.py` passed. Tests pass today; that they failed first was not re-observed. Open: 1 and 5, `promote_curved_features` is called only by its test, so production never runs it; 3, the arched head is stored but no wall mesh reads it.
+
+Log (2026-12-27, night/gm05-curves): 1, 3 and 5: `attach_curved_features` runs in `apps/api/jobs.py` right after GM04; it drops points held by plane geometries and observed-object payloads, then clusters the rest. A head is cut into the straight host wall mesh as 24 upright pieces, recorded on `wall_slab["openings"]`, and cut as a circular segment in IFC; glTF takes the mesh. New tests failed first (missing function, then flat IFC void, then the job hook passing the wrong point type). Ran: `tests/test_curved_features.py` (22 passed, the job test failed; it passed alone after the fix), and 102 related tests passed. Not done: no real capture tried; object-point subtraction has no test of its own; floor plan areas still count the rectangle only; curved walls and relative scale get no cut.
 
 ---
 

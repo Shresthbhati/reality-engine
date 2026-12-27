@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import logging
 import math
 import os
@@ -20,6 +21,7 @@ import time
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -443,6 +445,32 @@ def _rate_limited(retry_after: float) -> JSONResponse:
     )
 
 
+def _is_local_name(netloc: str) -> bool:
+    """A Host no public DNS rebinding can use: an IP literal, a single label (localhost, testserver), *.localhost."""
+    try:
+        name = (urlsplit(f"//{netloc}").hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if "." not in name or name.endswith(".localhost"):
+        return bool(name)
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_local_origin(origin: str) -> bool:
+    """A page served by this machine (any port), or one the operator listed in CORS_ORIGINS."""
+    if origin in os.environ.get("CORS_ORIGINS", "").split(","):
+        return True
+    try:
+        name = urlsplit(origin).hostname or ""
+    except ValueError:
+        return False
+    return name in _LOOPBACK or name.endswith(".localhost")
+
+
 async def auth_middleware(request: Request, call_next):
     global _warned
     if request.method == "OPTIONS":
@@ -537,6 +565,10 @@ async def auth_middleware(request: Request, call_next):
                 # 401, not 403: the caller presented no usable credentials. 403 is reserved for an authenticated
                 # caller lacking permission, and for LOCAL_ONLY_PATHS (refused earlier, before any credential check).
                 return _unauthorized("REALITY_API_TOKEN is not set; only loopback clients are allowed")
+            # A browser on this machine is a loopback client for any page it has open: refuse foreign pages.
+            origin = request.headers.get("origin")
+            if not _is_local_name(request.headers.get("host", "")) or (origin is not None and not _is_local_origin(origin)):
+                return _forbidden("Cross-site request refused: without REALITY_API_TOKEN only local pages may call the API")
             if not _warned:
                 _warned = True
                 log.warning("REALITY_API_TOKEN is not set: API is unauthenticated (loopback clients only). "

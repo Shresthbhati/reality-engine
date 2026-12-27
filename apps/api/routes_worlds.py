@@ -116,6 +116,7 @@ async def import_world_package(
     Validates package integrity, manifest format, checksums, and restores enclosed artifacts.
     Registers the world in WorldStore and database.
     """
+    from apps.api.routes_misc import _read_bounded_upload
     from apps.api.storage import storage_root
     from apps.api.worldstore_service import commit_version, worldstore_root
     from world_ir.serialization import (
@@ -124,7 +125,7 @@ async def import_world_package(
         import_world_package_zip,
     )
 
-    content = await file.read()
+    content = await _read_bounded_upload(file)
     artifact_store = FileArtifactStore(worldstore_root() / "pipeline-artifacts")
 
     try:

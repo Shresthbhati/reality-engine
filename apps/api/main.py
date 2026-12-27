@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api import jobs as jobrunner
 from apps.api.auth import auth_middleware
+from apps.api.body_limit import BodyLimitMiddleware
 from apps.api.db import dispose_db, init_db
 from apps.api.routes_account import account_router, auth_router
 from apps.api.routes_adoptions import adoptions_router
@@ -111,6 +112,10 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={"detail": jsonable_encoder(exc.errors()), "code": _ERROR_CODES[422], "request_id": rid},
         headers={"X-Request-ID": rid},
     )
+
+
+# Added first, so it sits innermost: auth and rate limiting run before it, and it wraps what the route reads.
+app.add_middleware(BodyLimitMiddleware)
 
 
 @app.middleware("http")

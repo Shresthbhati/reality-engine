@@ -5,10 +5,14 @@ import numpy as np
 from engine.math import Quat, Vec3
 from exporters.gltf.exporter import export_to_gltf
 from perception.materials.material_hypotheses import hypothesize_materials
-from perception.materials.segment_material import attach_surface_material, label_surface
+from perception.materials.segment_material import (
+    attach_surface_material,
+    attach_surface_materials,
+    label_surface,
+)
 from perception.materials.surface_appearance import PlanarSurface, SurfaceView
 from world_ir.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
-from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType
+from world_ir.schema_v1 import Entity, EntityType, Geometry, GeometryType, Material
 from world_ir.world_v1 import WorldIR
 
 
@@ -86,3 +90,102 @@ def test_material_segmentation_runs_under_the_gpu_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(room_surfaces, "attach_surface_materials", lambda *a: {"held": lock.is_dir()})
     summary = room_surfaces.measure_world_appearance(WorldIR(id="w"), [_view()])
     assert summary["material_segmentation"] == {"held": True} and not lock.exists()
+
+
+def test_photo_and_fallback_materials_mark_roughness_and_metallic_unknown():
+    import io
+
+    from PIL import Image
+
+    from world_ir.artifact_store import MemoryArtifactStore
+    from world_ir.geometry_data import MeshData
+
+    store = MemoryArtifactStore()
+    buf = io.BytesIO()
+    Image.new("RGBA", (4, 2), (200, 30, 30, 255)).save(buf, format="PNG")
+    uri, _ = store.put(buf.getvalue())
+    world = WorldIR(id="w")
+    verts = ((1.0, 0.0, 2.5), (3.0, 0.0, 2.5), (3.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    geom = Geometry(id="g-photo", type=GeometryType.MESH)
+    geom.data_uri, geom.data_hash = store.put(MeshData(vertices=verts, faces=((0, 1, 2), (0, 2, 3))).to_bytes())
+    world.geometries[geom.id] = geom
+    appearance = {"color_rgb": [200, 30, 30], "color_state": "measured_approximate", "texture": {
+        "uri": uri, "frame": {"origin": [1.0, 0.0, 0.0], "u_axis": [1.0, 0.0, 0.0], "v_axis": [0.0, 0.0, 1.0],
+                           "u_range_m": [0.0, 2.0], "v_range_m": [0.0, 2.5]}}}
+    world.entities["photo"] = Entity(id="photo", type=EntityType.WALL, geometry_ids=[geom.id], custom_properties={
+        "appearance": appearance}, transform={"position": {"x": 2.0, "y": 0.0, "z": 1.25}})
+    # a wall nobody photographed uses the neutral surface material
+    box = Geometry(id="g-plain", type=GeometryType.BOX)
+    world.geometries[box.id] = box
+    world.entities["plain"] = Entity(id="plain", type=EntityType.WALL, geometry_ids=[box.id],
+                                     transform={"position": {"x": 8.0, "y": 0.0, "z": 1.25}})
+    gltf = export_to_gltf(world, store)
+    mats = {m["name"]: m for m in gltf["materials"]}
+    photo = next(m for name, m in mats.items() if name.startswith("photo_"))
+    fallback = mats["surface_wall"]
+    for mat in (photo, fallback):
+        assert set(mat["extras"]["unmeasured"]) == {"roughnessFactor", "metallicFactor"}
+
+
+def _authored_world(props):
+    world = WorldIR(id="w")
+    world.geometries["b"] = Geometry(id="b", type=GeometryType.BOX)
+    world.materials["m"] = Material(id="m", name="authored", color_rgb=(0.5, 0.4, 0.3), properties=props)
+    world.entities["e"] = Entity(id="e", type=EntityType.WALL, geometry_ids=["b"], material_ids=["m"],
+                                  transform={"position": {"x": 0, "y": 0, "z": 0}})
+    return export_to_gltf(world)["materials"][0]
+
+
+def test_authored_material_without_pbr_props_marks_both_factors_unknown():
+    mat = _authored_world({"category": "custom"})
+    assert mat["extras"] == {"roughness": {"value": None, "basis": "unknown"},
+                             "metallic": {"value": None, "basis": "unknown"}}
+    pbr = mat["pbrMetallicRoughness"]  # viewer defaults stay, explicitly not measurements
+    assert pbr["roughnessFactor"] == 0.7 and pbr["metallicFactor"] == 0.0
+
+
+def test_authored_material_with_one_factor_marks_only_the_other_unknown():
+    mat = _authored_world({"roughness": 0.33})
+    assert mat["extras"] == {"unmeasured": ["metallicFactor"]}
+    assert mat["pbrMetallicRoughness"]["roughnessFactor"] == 0.33
+
+
+def _measure_with_segmenter(tmp_path, monkeypatch, segment_views):
+    from engine.core import gpu_lock
+    from perception.materials import room_surfaces, segment_material
+
+    lock = tmp_path / "gpu.lock"
+    monkeypatch.setattr(gpu_lock, "LOCK", lock)
+    monkeypatch.setenv(room_surfaces.ENV_SEGMENTER, "oneformer_ade")
+    monkeypatch.setattr(room_surfaces, "surfaces_from_world", lambda world: ([_surface()], {}, []))
+    monkeypatch.setattr(segment_material, "segment_views", segment_views)
+    return lock, lambda: room_surfaces.measure_world_appearance(WorldIR(id="w"), [_view()])["material_segmentation"]
+
+
+def test_segmentation_does_not_collide_with_its_callers_lock(tmp_path, monkeypatch):
+    held = {}
+    lock, run = _measure_with_segmenter(
+        tmp_path, monkeypatch, lambda views, key: held.update(lock=(tmp_path / "gpu.lock").is_dir()) or ({}, "m@r"))
+    assert run() == {"available": True, "model": "m@r", "surfaces": 1, "with_material": 0}
+    assert held["lock"] is True and not lock.exists()
+
+
+def test_segmentation_releases_the_gpu_lock_on_failure(tmp_path, monkeypatch):
+    def boom(views, key):
+        raise RuntimeError("model unavailable")
+
+    lock, run = _measure_with_segmenter(tmp_path, monkeypatch, boom)
+    assert "model unavailable" in run()["reason"]
+    assert not lock.exists()
+
+
+def test_segmentation_never_starts_while_the_gpu_lock_is_held(tmp_path, monkeypatch):
+    from engine.core import gpu_lock
+
+    called = []
+    lock, run = _measure_with_segmenter(
+        tmp_path, monkeypatch, lambda views, key: called.append(True) or ({}, "m@r"))
+    lock.mkdir()
+    monkeypatch.setattr(gpu_lock, "WAIT_S", 0.0)
+    assert "GPU lock is held" in run()["reason"]
+    assert called == [] and lock.is_dir()  # somebody else's lock is left alone

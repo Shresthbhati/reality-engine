@@ -65,8 +65,6 @@ def _order_seen_by_colmap(tmp_path, ids):
     return seen
 
 
-@pytest.mark.xfail(strict=True, reason="B12 open: COLMAP reads images in {evidence_id}.jpg order, ids are random per upload; "
-                                       "names cannot change while consumers take the file stem as the evidence id")
 def test_image_order_does_not_depend_on_evidence_ids(tmp_path):
     """Ids are random per upload: the same photos must still reach COLMAP in the same order."""
     for name in ("a", "b"):
@@ -92,3 +90,21 @@ def test_two_real_runs_register_the_same_images(tmp_path):
     print("runs:", [(len(r), n) for r, n in runs])
     assert runs[0][0] == runs[1][0]
     assert abs(runs[0][1] - runs[1][1]) <= 0.01 * max(runs[0][1], runs[1][1])
+
+
+def test_consumers_read_the_evidence_id_back_from_a_content_name(tmp_path):
+    """COLMAP's file name is content-first; every reader of a model or database must still get the id (or old file name)."""
+    from reconstruction.capture_readiness import load_colmap_text_model
+    from reconstruction.image_names import content_name, evidence_id_of, plain_name
+    from reconstruction.registration_diagnostics import ColmapModel
+
+    src = tmp_path / "up.load.JPG"
+    src.write_bytes(b"photo")
+    name = f"size_4x3/{content_name('ev.1', src)}"
+    assert evidence_id_of(name) == "ev.1" and plain_name(name) == "size_4x3/ev.1.JPG"
+    assert evidence_id_of("P1180141.JPG") == "P1180141"
+    (tmp_path / "cameras.txt").write_text("1 PINHOLE 4 3 2 2 2 1\n")
+    (tmp_path / "images.txt").write_text(f"1 1 0 0 0 0 0 0 1 {name}\n1 1 -1\n")
+    (tmp_path / "points3D.txt").write_text("")
+    assert list(load_colmap_text_model(tmp_path)["cameras"]) == ["ev.1"]
+    assert ColmapModel.read(tmp_path).images[0]["name"] == "size_4x3/ev.1.JPG"

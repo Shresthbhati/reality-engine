@@ -43,6 +43,12 @@ def digest(directory: Path) -> str:
     return h.hexdigest()
 
 
+def colmap_name(plain: str) -> str:
+    """What the backend calls ``ev-<s>.jpg`` in the workspace (B12: content hash first). ``items`` writes ``jpeg-<s>``."""
+    s = plain.removeprefix("ev-").removesuffix(".jpg")
+    return f"{hashlib.sha256(b'jpeg-' + s.encode()).hexdigest()[:16]}~{plain}"
+
+
 class FakeColmap:
     """Stands in for ``run_owned``: dispatches on the COLMAP step name and writes COLMAP-shaped output."""
 
@@ -76,7 +82,7 @@ class FakeColmap:
                 (d / "images.txt").write_text(self.garbage)
                 (d / "points3D.txt").write_text(self.garbage)
             else:
-                poses = "".join(f"{i} 1 0 0 0 0 0 {i} 1 {n}\n1.0 1.0 -1\n" for i, n in enumerate(self.registered, 1))
+                poses = "".join(f"{i} 1 0 0 0 0 0 {i} 1 {n}\n1.0 1.0 -1\n" for i, n in enumerate(map(colmap_name, self.registered), 1))
                 (d / "images.txt").write_text("# Image list\n" + poses)
                 (d / "points3D.txt").write_text("# 3D point list\n1 0.0 0.0 1.0 255 255 255 0.5 1 0\n")
         elif step in ("image_registrator", "point_triangulator", "bundle_adjuster"):
@@ -288,4 +294,4 @@ def test_a_fault_inside_the_session_commit_never_loses_the_committed_model(tmp_p
     assert fresh.committed_manifest() is not None, "the committed model vanished when commit() was interrupted"
     assert digest(fresh.current) == before
     assert fresh.begin({"robust_sift": True, "guided_matching": False, "trusted_intrinsics": None},
-                       [f"ev-{A}.jpg", f"ev-{B}.jpg", f"ev-{C}.jpg"])[1] is not None, "the next run lost its incremental base"
+                       [colmap_name(f"ev-{s}.jpg") for s in (A, B, C)])[1] is not None, "the next run lost its incremental base"

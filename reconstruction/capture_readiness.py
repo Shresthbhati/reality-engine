@@ -35,6 +35,7 @@ try:  # optional runtime dependency of the repo (same convention as capture_qual
 except ImportError:  # pragma: no cover
     cv2 = None
 
+from reconstruction.image_names import evidence_id_of
 from reconstruction.capture_quality import (
     BLUR_DROP_BELOW,
     BLUR_WARN_BELOW,
@@ -682,7 +683,7 @@ def load_colmap_text_model(model_dir: str | Path, name_to_id: Mapping[str, str] 
             R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                           [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                           [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-            iid = (name_to_id or {}).get(t[9]) or (name_to_id or {}).get(Path(t[9]).stem) or Path(t[9]).stem
+            iid = (name_to_id or {}).get(t[9]) or (name_to_id or {}).get(evidence_id_of(t[9])) or evidence_id_of(t[9])
             cams[iid] = {"K": cam_k[int(t[8])], "R": R, "t": np.array([float(v) for v in t[5:8]])}
             image_id[int(t[0])] = iid
         obs: dict[tuple[str, int], tuple[float, float]] = {}

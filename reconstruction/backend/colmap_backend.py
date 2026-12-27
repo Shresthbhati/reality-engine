@@ -28,6 +28,7 @@ import numpy as np
 
 from evidence.session import EvidenceItem, EvidenceKind
 from provenance import Uncertainty
+from reconstruction.image_names import content_name, evidence_id_of
 
 from .colmap_config import ColmapConfig, detect_colmap_gpu
 from .interface import (
@@ -136,6 +137,12 @@ def _uniform_image_size(paths: List[Path]) -> bool:
     except Exception:  # noqa: BLE001 -- unreadable image: keep the default
         return False
     return len(paths) >= 2 and len(sizes) == 1
+
+
+def _image_names(evidence: List[EvidenceItem]) -> Dict[str, Tuple[EvidenceItem, Path]]:
+    """``{file name COLMAP sees: (item, source path)}``, in the content order COLMAP will read them."""
+    pairs = [(item, _uri_to_path(item.source_uri)) for item in evidence]
+    return dict(sorted((content_name(item.id, src), (item, src)) for item, src in pairs))
 
 
 def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
@@ -587,9 +594,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                     "--ImageReader.camera_params", f"{fx},{fy},{cx},{cy}",
                 ]
             is_det = self.is_deterministic(len(image_evidence))
-            items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-            sources = {f"{item.id}{_uri_to_path(item.source_uri).suffix or '.jpg'}": _uri_to_path(item.source_uri)
-                       for item in items}
+            sources = {name: src for name, (_, src) in _image_names(image_evidence).items()}
             # Mixed pixel sizes cannot share one camera: give each size its own folder, and COLMAP
             # gives each folder its own camera. Trusted intrinsics already pin one shared camera.
             folders = _size_folders(list(sources.values())) if trusted_intrinsics is None else None
@@ -599,7 +604,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 src = sources[dest_name]
                 (image_dir / rel_name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(src, image_dir / rel_name)
-                evidence_id_by_name[rel_name] = dest_name.split(".", 1)[0]
+                evidence_id_by_name[rel_name] = evidence_id_of(dest_name)
 
             def _run(step: str, args: List[str]) -> None:
                 self._run_step(step, args, env)
@@ -856,11 +861,10 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         n_input = len(image_evidence)
         is_det = self.is_deterministic(n_input)
         trusted = _trusted_intrinsics(image_evidence)
-        by_name: Dict[str, Tuple[EvidenceItem, Path]] = {}
-        items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-        for item in items:
-            src = _uri_to_path(item.source_uri)
-            by_name[f"{item.id}{src.suffix or '.jpg'}"] = (item, src)
+        # A photo the session already holds keeps its committed name: database.db and the model refer to it.
+        committed = (self.session.committed_manifest() or {}).get("images", {})
+        kept = {eid: Path(name).name for name, eid in committed.items()}
+        by_name = {kept.get(item.id, name): (item, src) for name, (item, src) in _image_names(image_evidence).items()}
         # Unknown intrinsics and one pixel size across the set: one device took these, so solve ONE shared camera.
         # Per-image cameras let COLMAP fit a different focal to every photo (observed spread 694-1109 px plus a
         # diverged 150,712 px camera on a ten-photo room), which no downstream stage can use.

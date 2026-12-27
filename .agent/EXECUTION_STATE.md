@@ -322,3 +322,33 @@ Adoption journey chain (not infrastructure, reported not fixed):
   succeeds; the post-restart assertion fails because the change set is 2x CONFLICTING (aligned
   candidate entities sit 5-15 cm from base entities), so the default commit keeps the base and
   adopts nothing. Change-set classification is the adoption/geometry workstream's.
+
+## Session 2026-12-26 — Build Spec section 21 + P0 foundation (Kilo)
+
+Directive: "get started on the new version of build spec" + "first add these to the freaking build spec then keep building the build spec target."
+
+Branch: `integration/product` (working tree clean). 28 of 36 re-* branches merged cleanly (HEAD 0fdfbaa7 -> 9b7ff227, 526 commits ahead of main). 4 branches conflicted and were NOT force-resolved (awaiting manual review): codex/december-directive-ci (40-file CI/auth/frontend divergence), build/CT01, build/UI06, build/UI07. All 6 dirty worktrees committed first so no user work lost.
+
+### Completed (NOT on main; on integration/product)
+1. docs/BUILD_SPEC.md section 21 appended: master engine/adapter/port blueprint (Parts 0-46) — engine hierarchy, adapter rules (20), evidence rules, model lifecycle (14 stages), full directory tree, engine registry/contracts, adapter & port system, hardware intelligence, 27 engine groups + 11 specialist groups, assembly line (27 stages), platform services, native models, training, benchmarking, tests, docs, add-model/add-group procedures, final acceptance criteria, final directive.
+2. engine_contracts, engine_registry, adapter_system, port_system, hardware_intelligence, model_management, runtime_management — P0 architecture & modularity foundation (all compile, ruff F401/F841-clean, UP035/UP045 match repo convention).
+3. engine_groups/depth_intelligence with TWO models:
+   - depth_anything_v2 (thin wrapper around real engine.adapters.depth_anything_v2)
+   - midas_dpt (thin wrapper around real engine.adapters.depth_midas_dpt)
+   No model code copied; each model has its own adapter, port, manifest, config, parameters, runtime, checkpoint, capabilities, resource_profile, license, validation, provenance, tests.
+4. scripts/p0_depth_e2e.py — P0 acceptance verification.
+
+### Verification (actual runs, reproduced)
+- 9028 tests collect cleanly (no regressions from new packages).
+- scripts/p0_depth_e2e.py: P0_ACCEPTANCE_MET — real hardware scan (cpu+cuda), registry integrity problems=[], honest compatibility (compatible=True) + capacity (fits=True), lifecycle LOAD_VERIFIED->INFERENCE_VERIFIED->OUTPUT_VALIDATED->ADAPTER_IMPLEMENTED for BOTH models, real inference on test images/photo_1_*.jpg (both ok=True, errors=[]), orchestrator runs both models on same input -> 2 evidence items all EvidenceState.PREDICTED (never OBSERVED), no port cycle, group adapter contract status=ok.
+- P0 rule #20 proved: midas_dpt added to depth_intelligence with ZERO changes to group.py/group_adapter.py/orchestrator.py/ports.py.
+
+### Next action (exact)
+- Continue P1 core world reconstruction per PART 44 priority order (calibration, feature matching, photogrammetry, SLAM, point clouds, registration, surface reconstruction, neural rendering, semantic perception), built incrementally with REAL wiring around existing engine.adapters/reconstruction implementations — NO empty directories, NO fake adapters.
+- Resolve the 4 conflicted branches (codex/december-directive-ci, CT01, UI06, UI07) via manual review before merging.
+- Consider bringing integration/product (with build-spec P0 + depth group) forward to main only with authorization.
+
+### Branch / Commit
+- Branch: integration/product (from origin/main)
+- Working tree: clean
+- Nothing committed to main in this session (not authorized)

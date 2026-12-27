@@ -1,0 +1,35 @@
+name: lightglue_disk
+version: "1.0.0"
+model_name: LightGlue DISK
+group_id: feature_matching
+upstream_repository: https://github.com/cvg/LightGlue
+upstream_version: lightglue
+model_type: feature_matching
+technical_discipline: computer_vision
+capabilities:
+  - feature_extraction
+  - feature_matching
+input_contract: image_pair
+output_contract: correspondences
+parameters:
+  image_a:
+  image_b:
+  eid_a:
+  eid_b:
+  max_side:
+  ransac_px:
+supported_backends:
+  - cpu
+  - cuda
+license_code: Apache-2.0
+adapter_id: lightglue_disk_adapter
+adapter_version: "1.0.0"
+port_id: feature_matching_port_001
+known_limitations:
+  - Requires downloadable DISK/LightGlue checkpoints.
+  - Wide-baseline matching quality varies with texture.
+failure_modes:
+  - Missing torch/kornia/lightglue dependencies
+  - Checkpoint download failure
+lifecycle_status: DISCOVERED
+production_approval: false

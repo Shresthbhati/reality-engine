@@ -1,0 +1,34 @@
+name: opencv_calibration
+version: "1.0.0"
+model_name: OpenCV Camera Calibration
+group_id: calibration
+upstream_repository: https://github.com/opencv/opencv
+model_type: camera_calibration
+technical_discipline: computer_vision
+capabilities:
+  - intrinsic_calibration
+  - extrinsic_calibration
+  - distortion_estimation
+input_contract: image_pair
+output_contract: camera_intrinsics
+parameters:
+  object_points:
+  image_points:
+  image_size:
+  camera_matrix:
+  dist_coeffs:
+  flags:
+supported_backends:
+  - cpu
+license_code: Apache-2.0
+adapter_id: opencv_calibration_adapter
+adapter_version: "1.0.0"
+port_id: calibration_port_001
+known_limitations:
+  - Requires object-image point correspondences (chessboard/charuco).
+  - Reprojection error is per-dataset, not a general accuracy claim.
+failure_modes:
+  - Insufficient or degenerate point correspondences
+  - Missing OpenCV
+lifecycle_status: DISCOVERED
+production_approval: false

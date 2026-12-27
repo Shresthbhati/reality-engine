@@ -7,6 +7,7 @@ segmentation, and tracking disciplines.
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
 import pkgutil
 
@@ -85,10 +86,47 @@ def discover_dropins() -> dict[str, tuple[EngineSpec, type[EngineAdapter]]]:
         if not isinstance(spec, EngineSpec) or not (isinstance(cls, type) and issubclass(cls, EngineAdapter)):
             log.error("adapter module %s needs ENGINE_SPEC (EngineSpec) and ENGINE_ADAPTER (class); not registered", info.name)
             continue
+        if inspect.isabstract(cls):
+            log.error("adapter module %s declares an abstract ENGINE_ADAPTER (unimplemented load/infer/...); not registered", info.name)
+            continue
+        class_spec = getattr(cls, "spec", None)
+        if class_spec is not None and (not isinstance(class_spec, EngineSpec) or class_spec.engine_id != spec.engine_id):
+            log.error("adapter module %s: ENGINE_ADAPTER.spec does not match ENGINE_SPEC; not registered", info.name)
+            continue
         if spec.engine_id in found:
             raise RegistryError(f"engine {spec.engine_id!r} is declared by more than one adapter module")
         found[spec.engine_id] = (spec, cls)
     return found
+
+
+def _build_adapter(cls: type[EngineAdapter], spec: EngineSpec) -> EngineAdapter:
+    """Build ``cls`` for ``spec``. The contract (``EngineAdapter``) needs no constructor argument -- a subclass may carry
+    ``spec`` as a class attribute -- while ``BaseModelEngineAdapter`` subclasses take it in ``__init__``. Both shapes build."""
+    try:
+        params = list(inspect.signature(cls).parameters.values())
+    except (TypeError, ValueError):  # a signature-less callable: fall back to the BaseModelEngineAdapter shape
+        params = []
+    positional = [
+        p for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    var_positional = any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params)
+    try:
+        if positional and positional[0].name == "spec":
+            adapter = cls(spec)
+        elif var_positional and not positional:
+            adapter = cls(spec)
+        else:
+            adapter = cls()
+    except TypeError as exc:
+        raise RegistryError(f"adapter {cls.__name__!r} for engine {spec.engine_id!r} could not be built: {exc}") from exc
+    if getattr(adapter, "spec", None) is None:
+        adapter.spec = spec
+    elif adapter.spec.engine_id != spec.engine_id:
+        raise RegistryError(
+            f"adapter {cls.__name__!r} carries spec for {adapter.spec.engine_id!r}, not {spec.engine_id!r}"
+        )
+    return adapter
 
 
 def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter]:
@@ -124,7 +162,7 @@ def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter
     for spec in reg.all():
         cls = mapping.get(spec.engine_id)
         if cls is not None:
-            adapters[spec.engine_id] = cls(spec)
+            adapters[spec.engine_id] = _build_adapter(cls, spec)
 
     return adapters
 

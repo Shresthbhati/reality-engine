@@ -1482,32 +1482,36 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
             return SegmentReport(warnings=[f"candidate not adopted ({decision['verdict']}); the kept version stands"])
 
         aw_commit_job_fields(stage="committing_version", heartbeat=True)
-        # Opt-in evidence-to-world stage (RE_EVIDENCE_WORLD=1): real engines -> Evidence Matrix -> canonical entities. It records
+        # Evidence-to-world stage (on unless RE_EVIDENCE_WORLD=0): real engines -> Evidence Matrix -> canonical entities. It records
         # its facts under stages.evidence_world and NEVER changes the job's grade; only an operator cancel stops the job.
         ew_facts = None
         from apps.api import evidence_world_stage as _evw
 
         if _evw.enabled():
-            def _evw_cancelled() -> bool:
-                aw(db.refresh(job, attribute_names=["cancel_requested"]))
-                return bool(job.cancel_requested)
+            try:
+                def _evw_cancelled() -> bool:
+                    aw(db.refresh(job, attribute_names=["cancel_requested"]))
+                    return bool(job.cancel_requested)
 
-            ew_intr = _evidence_intrinsics(intrinsics_record, holder.get("session"))
-            ew_poses = _registered_camera_poses(prog)
-            ew_idmap = {ei.item.id: ei.path for ei in (run_inputs or [])}
-            ew_cams = _evw.cameras_from_poses(ew_poses, ew_idmap, ew_intr.get("intrinsics"), ew_intr.get("image_size"))
-            ew_obs, ew_obs_facts = _evidence_observations(holder.get("session"), ew_poses, ew_idmap)
-            ew_facts = _evw.run_for_job(
-                team_id=world.team_id, world_id=world.id, job_id=job.id,  # keyed like the API authorizes: through the world
-                sources=[ei.path for ei in (run_inputs or [])], should_cancel=_evw_cancelled, cameras=ew_cams,
-                points3d=[(float(p[0]), float(p[1]), float(p[2])) for p in prog.points],  # sparse SfM points: fallback anchor
-                observations=ew_obs)  # each image's own keypoint observations: the occlusion-free depth anchor
-            # what the stage was handed: a drop between "registered" and "usable" is visible here, never silent
-            ew_facts["camera_inputs"] = {
-                "registered_poses": len(ew_poses), "evidence_files": len(ew_idmap), "pose_ids_matched_to_files": sum(p[0] in ew_idmap for p in ew_poses),
-                "cameras_built": len(ew_cams), "intrinsics_source": (ew_intr.get("intrinsics") or {}).get("source"),
-                "image_size": ew_intr.get("image_size"), "sparse_points": len(prog.points), "pose_id_sample": [p[0] for p in ew_poses[:2]],
-                "file_id_sample": list(ew_idmap)[:2], "observations": ew_obs_facts}
+                ew_intr = _evidence_intrinsics(intrinsics_record, holder.get("session"))
+                ew_poses = _registered_camera_poses(prog)
+                ew_idmap = {ei.item.id: ei.path for ei in (run_inputs or [])}
+                ew_cams = _evw.cameras_from_poses(ew_poses, ew_idmap, ew_intr.get("intrinsics"), ew_intr.get("image_size"))
+                ew_obs, ew_obs_facts = _evidence_observations(holder.get("session"), ew_poses, ew_idmap)
+                ew_facts = _evw.run_for_job(
+                    team_id=world.team_id, world_id=world.id, job_id=job.id,  # keyed like the API authorizes: through the world
+                    sources=[ei.path for ei in (run_inputs or [])], should_cancel=_evw_cancelled, cameras=ew_cams,
+                    points3d=[(float(p[0]), float(p[1]), float(p[2])) for p in prog.points],  # sparse SfM points: fallback anchor
+                    observations=ew_obs)  # each image's own keypoint observations: the occlusion-free depth anchor
+                # what the stage was handed: a drop between "registered" and "usable" is visible here, never silent
+                ew_facts["camera_inputs"] = {
+                    "registered_poses": len(ew_poses), "evidence_files": len(ew_idmap), "pose_ids_matched_to_files": sum(p[0] in ew_idmap for p in ew_poses),
+                    "cameras_built": len(ew_cams), "intrinsics_source": (ew_intr.get("intrinsics") or {}).get("source"),
+                    "image_size": ew_intr.get("image_size"), "sparse_points": len(prog.points), "pose_id_sample": [p[0] for p in ew_poses[:2]],
+                    "file_id_sample": list(ew_idmap)[:2], "observations": ew_obs_facts}
+            except Exception as exc:  # noqa: BLE001 -- the stage is additive: nothing it does may fail the job
+                log.warning("job %s: evidence-world stage failed: %s", job.id, exc, exc_info=True)
+                ew_facts = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "run_id": job.id}
             holder["evidence_world"] = ew_facts
             if ew_facts["status"] == "cancelled":
                 raise _JobCancelled(f"job {job.id} cancelled by operator")
@@ -1643,9 +1647,16 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
 
         if holder.get("evidence_world") and not (abandoned.is_set() or ctx.cancelled):  # tie this run's evidence world to the version committed beside it (frame / scale are then shared)
             try:
-                _evw.record_committed_version(world.team_id, world.id, job.id, version_row.id)
-            except Exception as exc:  # noqa: BLE001 -- bookkeeping only: without it the evidence world simply cannot be proposed to HEAD
-                log.warning("job %s: could not record the committed version beside the evidence run: %s", job.id, exc)
+                recorded = _evw.record_committed_version(world.team_id, world.id, job.id, version_row.id)
+                # the one supported path into the canonical world: a PENDING proposal the user reviews; nothing is committed here
+                if recorded and (ew_facts.get("world_ir") or {}).get("status") == "persisted":
+                    filed = _inline(_evw.propose_to_head, store, version_row.id, list(version_row.source_session_ids or []),
+                                    _evw.evidence_root(world.team_id, world.id, job.id), job.id)
+                    ew_facts["proposal"] = {"proposal_id": filed["proposal"].proposal_id, "status": filed["proposal"].status,
+                                            "added_entities": filed["added_entities"]}
+            except Exception as exc:  # noqa: BLE001 -- additive: the evidence world stays on disk and can be proposed through the API
+                log.warning("job %s: could not propose the evidence run to the committed version: %s", job.id, exc)
+                ew_facts["proposal"] = {"status": "not_filed", "reason": f"{type(exc).__name__}: {exc}"}
 
         # The version is adopted AND reads back cleanly: only now does this run's COLMAP state become
         # the base for the next incremental registration. A failure to persist it is not a job

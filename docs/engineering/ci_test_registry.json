@@ -5010,6 +5010,26 @@
    "slow": false
   },
   {
+   "area": "perception",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_evidence_world_defaults.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "torch"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "torch"
+   ],
+   "slow": false
+  },
+  {
    "area": "engine",
    "category": "unit",
    "collected_in_default_run": true,

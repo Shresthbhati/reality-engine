@@ -1,6 +1,6 @@
 """Job-side glue for the evidence-to-world flow.
 
-Runs INSIDE the production reconstruction job (``apps/api/jobs.py``), opt-in via ``RE_EVIDENCE_WORLD=1``. It never changes the job's
+Runs INSIDE the production reconstruction job (``apps/api/jobs.py``), on by default (``RE_EVIDENCE_WORLD=0`` turns it off). It never changes the job's
 grade: the outcome is recorded in the job report under ``stages.evidence_world`` and the durable evidence lives under the tenant's
 directory, so a failure here is visible but cannot turn a healthy reconstruction into a failed one. An operator cancel does stop the
 job (the flow checks the cancel flag between engines; whatever finished stays persisted).
@@ -33,10 +33,12 @@ class EvidenceWorldError(ValueError):
 
 
 def enabled() -> bool:
-    return os.environ.get(ENV_FLAG, "").strip().lower() in ("1", "true", "yes", "on")
+    """On unless the env turns it off. The product decision is default-on; :func:`enablement_gate` still reports the accuracy
+    criteria that are unmet, so nothing here may be read as a claim that they are met."""
+    return os.environ.get(ENV_FLAG, "1").strip().lower() not in ("0", "false", "no", "off", "")
 
 
-#: Production enablement gate. ``enabled()`` stays opt-in (default OFF); this table says what must hold before the DEFAULT may be turned on.
+#: Accuracy criteria for the default-on stage. ``enabled()`` is on by product decision; this table says which claims are still unproven.
 #: ``met`` is only True where a test in this repository executes the claim; everything else is honestly unmet.
 #: (id, claimed met, evidence test files, note). A claimed-met criterion is only counted when EVERY evidence file exists in the checkout:
 #: deleting the test demotes the claim. File existence is a floor, not proof the tests pass -- CI running them is the proof.
@@ -48,7 +50,7 @@ ENABLEMENT_CRITERIA: tuple[tuple[str, bool, tuple[str, ...], str], ...] = (
     ("covariance_propagation", True, ("tests/test_canonical_covariance_propagation.py", "tests/test_worldir_bridge_uncertainty_roundtrip.py"), ""),
     ("metric3d_producers_emit_contract", True, ("tests/test_metric3d_producers.py",),
      "depth + sparse-lift producers emit metric3d.v1 with recoverable raw arrays (real-model run on South Building recorded in the ledger); "
-     "wired into the stage only behind RE_EVIDENCE_WORLD_DEPTH_ENGINES"),
+     "wired into the stage (installed, commercially licensed engines by default)"),
     ("depth_feeds_fusion", True, ("tests/test_lift_stage_e2e.py",),
      "aligned relative depth + registered cameras + sparse SfM points -> position/dimensions observations that join the detection's entity "
      "(SfM gauge units, never metres); proven on a SYNTHETIC scene only -- no real-photo accuracy result exists"),
@@ -61,7 +63,8 @@ ENABLEMENT_CRITERIA: tuple[tuple[str, bool, tuple[str, ...], str], ...] = (
 
 
 def enablement_gate(repo_root: Path | None = None) -> dict[str, Any]:
-    """Whether the stage may be on BY DEFAULT. ``ready`` only when every criterion is met; the env flag is unaffected."""
+    """The accuracy criteria for default-on. ``ready`` only when every one is met. The stage is on by default by product
+    decision regardless; this report says which of the criteria are still unproven."""
     root = repo_root or Path(__file__).resolve().parents[2]
     rows = []
     for cid, claimed, files, note in ENABLEMENT_CRITERIA:
@@ -118,6 +121,40 @@ def cameras_from_poses(poses, id_to_path: Mapping[str, str], intrinsics: Mapping
     return out
 
 
+#: engine id -> perception.model_registry key, for the memory / VRAM / licence gate
+_DEPTH_MODEL_KEYS = {"depth_anything": "depth_anything_v2", "midas": "midas_dpt_hybrid"}
+
+
+def default_depth_engines(adapters: Mapping[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
+    """(engines to run, engines skipped with the reason): every registered depth engine whose licence is declared commercial,
+    whose weights are already on this machine and which the hardware gate allows. Never downloads, never loads a model."""
+    from engine.hardware import model_gate
+    from engine.multiengine.adapters.depth_adapters import midas_hybrid_missing
+    from engine.multiengine.contract import Task
+    from perception.model_registry import ALLOWED_PRODUCTION_LICENCES
+
+    selected: list[str] = []
+    skipped: list[dict[str, str]] = []
+    for eid, adapter in sorted(adapters.items()):
+        spec = getattr(adapter, "spec", None)
+        if Task.DEPTH not in (getattr(spec, "tasks", None) or ()):
+            continue
+        if spec.commercial_ok is not True or spec.licence not in ALLOWED_PRODUCTION_LICENCES:
+            why = f"licence {spec.licence or 'undeclared'!r} is not cleared for production"
+        else:
+            avail = adapter.check_available()
+            why = None if avail.ok else str(avail.reason)
+            if why is None and eid == "midas":
+                why = midas_hybrid_missing()
+            if why is None:
+                why = model_gate.refusal(_DEPTH_MODEL_KEYS.get(eid, eid))
+        if why:
+            skipped.append({"engine_id": eid, "reason": why})
+        else:
+            selected.append(eid)
+    return selected, skipped
+
+
 def _default_flow_inputs():
     from engine.multiengine.adapters import create_adapters_for_registry
     from engine.multiengine.executor import TorchResourceProbe
@@ -151,7 +188,8 @@ def run_for_job(
     ``detection_pipeline`` engine (tiled inference, sub-part crops, class filtering, SAM masks over the REAL registered detector);
     if it cannot be installed the run falls back to the legacy whole-image detectors and says so (status ``partial``).
 
-    ``depth_engines`` (default: the ``RE_EVIDENCE_WORLD_DEPTH_ENGINES`` env, comma separated; empty = none) runs those depth
+    ``depth_engines`` (default: the ``RE_EVIDENCE_WORLD_DEPTH_ENGINES`` env, comma separated; unset =
+    :func:`default_depth_engines`; "none" or empty = no depth) runs those depth
     adapters ONE AT A TIME after the detection flow and persists their ``metric3d.v1`` records + raw depth arrays in the same
     run's evidence matrix. An engine that is unknown, fails or is rejected is reported in ``depth`` -- never skipped silently.
 
@@ -239,9 +277,15 @@ def run_for_job(
                             "caveat": "thresholds are untuned starting values; epipolar geometry is necessary, not sufficient"}
         from engine.multiengine.identity import IdentityRegistry
 
-        wanted = list(depth_engines) if depth_engines is not None else [
-            e.strip() for e in os.environ.get(ENV_DEPTH_ENGINES, "").split(",") if e.strip()
-        ]
+        requested = list(depth_engines) if depth_engines is not None else os.environ.get(ENV_DEPTH_ENGINES)
+        if isinstance(requested, str):
+            requested = [e.strip() for e in requested.split(",") if e.strip() and e.strip().lower() != "none"]
+        if requested is None:
+            wanted, not_run = default_depth_engines(adapters)
+            depth_selection = {"mode": "default", "selected": wanted, "skipped": not_run}
+        else:
+            wanted = requested
+            depth_selection = {"mode": "requested" if wanted else "off", "selected": wanted, "skipped": []}
 
         if wanted:  # depth is requested, so detections may carry lifted 3D boxes: associate across views by 3D overlap first
             from engine.multiengine.pair_scoring_3d import MIN_IOU, make_geometry_pair_scorer
@@ -275,7 +319,7 @@ def run_for_job(
             entity derivation see the result. Lifting needs depth + registered cameras + the job's sparse SfM points."""
             from engine.multiengine.lift_stage import run_lift_stage
 
-            out: dict[str, Any] = {"status": "skipped", "reason": "no depth engines requested (RE_EVIDENCE_WORLD_DEPTH_ENGINES)"}
+            out: dict[str, Any] = {"status": "skipped", "reason": "no depth engine to run (see depth_selection)"}
             if not wanted:
                 return out
             depth = _run_depth(root, job_id, real, wanted, adapters, matrix=matrix)
@@ -306,6 +350,7 @@ def run_for_job(
         return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "run_id": job_id, "skipped_sources": skipped,
                 "where": [ln.strip() for ln in traceback.format_exc().splitlines() if ln.lstrip().startswith("File ")][-4:]}
     facts = _facts(res.snapshot, job_id, skipped, status=res.status)
+    facts["depth_selection"] = depth_selection
     facts["detection_pipeline"] = _detection_facts(mode, det_stage, det_note, adapters, res.snapshot)
     if facts["detection_pipeline"].get("problems") and facts["status"] == "complete":
         facts["status"] = "partial"  # a missing pipeline / missing masks is never reported as a finished detection stage
@@ -407,6 +452,42 @@ def run_for_job(
 WORLDSTORE_REL = "worldstore"
 
 
+class ProposalRefused(Exception):
+    """The run's evidence cannot be proposed against this HEAD (frame, verification or id clash)."""
+
+
+def propose_to_head(store: Any, head_id: str, source_session_ids: Sequence[str], run_dir: Path, run_id: str) -> dict[str, Any]:
+    """File the run's evidence entities as a PENDING change proposal against ``head_id`` (adoption protocol). Commits nothing.
+    The caller has already proven that ``head_id`` was committed by the same job as the run (one frame, one scale state)."""
+    from world_ir.schema_v1 import Entity
+    from world_ir.world_v1 import WorldIR
+    from worldstore.proposals import propose_update
+    from worldstore.store import WorldStore
+
+    vid = head_version(run_dir)
+    if not vid:
+        raise ProposalRefused("this run has no persisted evidence world")
+    ev_store = WorldStore(Path(run_dir) / WORLDSTORE_REL)
+    problems = ev_store.verify_version(vid)
+    if problems:
+        raise ProposalRefused(f"the persisted evidence world fails verification: {problems[:3]}")
+    evidence = ev_store.load_version(vid)
+    candidate = WorldIR.from_dict(store.load_version(head_id).to_dict())
+    clash = sorted((set(evidence.entities) & set(candidate.entities)) | (set(evidence.geometries) & set(candidate.geometries))
+                   | (set(evidence.materials) & set(candidate.materials)))
+    if clash:
+        raise ProposalRefused(f"ids already exist in HEAD, nothing proposed: {clash[:5]}")
+    for k, e in evidence.entities.items():
+        ent = Entity.from_dict(e.to_dict())
+        ent.custom_properties = {**(ent.custom_properties or {}), "promoted_from_evidence_run": run_id, "evidence_world_version": vid}
+        candidate.entities[k] = ent
+    candidate.geometries.update(evidence.geometries)
+    candidate.materials.update(evidence.materials)
+    p = propose_update(store, head_id, candidate, list(source_session_ids))
+    return {"proposal": p, "added_entities": len(evidence.entities), "evidence_version": vid,
+            "scale_states": sorted({str((e.transform or {}).get("scale_state") or "undeclared") for e in evidence.entities.values()})}
+
+
 def run_artifact_store(run_dir: Path) -> Any:
     """The stores that hold one run's geometry payloads, in resolution order.
 
@@ -490,11 +571,12 @@ def _record_depth_ensemble(world: Any, artifacts: Any, root: Path, job_id: str) 
         revision = rec.checkpoint_sha256 or rec.checkpoint_id or obs.model_version
         if not rec.raw_artifact_ref or not revision or not obs.engine_id:
             continue
-        photo_sha = hashlib.sha256(Path(obs.source_id).read_bytes()).hexdigest()
-        members.append({"model": obs.engine_id, "revision": revision, "input_sha256": [photo_sha],
+        members.append({"model": obs.engine_id, "revision": revision, "photo": obs.source_id,
                         "data": matrix.artifacts.get(rec.raw_artifact_ref)})
     if len({m["model"] for m in members}) < 2:
-        return
+        return  # checked before any photo is read: one engine must not be able to fail the persist
+    for m in members:
+        m["input_sha256"] = [hashlib.sha256(Path(m.pop("photo")).read_bytes()).hexdigest()]
     members.sort(key=lambda m: (m["model"], m["input_sha256"][0]))
     record_ensemble_run(world, artifacts, f"depth:{job_id}", "depth", members)
 

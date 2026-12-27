@@ -66,10 +66,14 @@ def align_depth_record(matrix: EvidenceMatrix, drec: Metric3DObservation, cam: A
     """Align ONE relative-depth record to the job's geometry (shared by every stage that lifts). Returns the ``ScaleAlignmentResult``
     (``is_aligned`` False carries the reason) and records the reference used and the alignment facts in ``info``. Raises if the raw
     depth artifact cannot be read -- the caller reports that, it is never skipped silently."""
+    K = cam.intrinsics
+    return align_depth_map(_resize(_load_depth(matrix, drec), K.width, K.height), cam, own, pts_list, info)
+
+
+def align_depth_map(depth: np.ndarray, cam: Any, own: Mapping[str, Any] | None, pts_list: Sequence[Sequence[float]], info: dict[str, Any]):
+    """:func:`align_depth_record` for a map already at camera resolution (a fused map has no record of its own)."""
     from engine.multiengine.depth_scale_alignment import align_relative_depth_to_metric
 
-    K = cam.intrinsics
-    depth = _resize(_load_depth(matrix, drec), K.width, K.height)
     if own is not None and len(own["xy"]) >= 4:
         # the image's OWN observed keypoints (pixel <-> 3D point): occlusion-free reference for the depth alignment
         al = align_relative_depth_to_metric(depth, cam, [tuple(p) for p in own["xyz"]], [tuple(p) for p in own["xy"]],

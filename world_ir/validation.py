@@ -148,10 +148,14 @@ def _check_geometry(world: WorldIR, issues: List[ValidationIssue]) -> None:
             ))
 
 
+#: transform keys that name a frame edge of the whole world, not an entity (reconstruction.scale.georeferencing)
+_WORLD_TRANSFORM_KEYS = frozenset({"world_to_enu"})
+
+
 def _check_transforms(world: WorldIR, issues: List[ValidationIssue]) -> None:
     for entity_id in sorted(world.transforms):
         transform = world.transforms[entity_id]
-        if entity_id not in world.entities:
+        if entity_id not in world.entities and entity_id not in _WORLD_TRANSFORM_KEYS:
             issues.append(ValidationIssue(
                 severity=ValidationSeverity.ERROR,
                 code="transform_unknown_entity",

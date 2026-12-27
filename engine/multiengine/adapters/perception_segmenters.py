@@ -184,14 +184,19 @@ class SamEngineAdapter(BaseModelEngineAdapter):
                         coordinate_system=f"image:{Path(str(s)).stem}",
                         image_region=(float(b[0]), float(b[1]), float(b[2]), float(b[3])),
                         predicted={
-                            "mask": mask,
                             "net_area_px": area,
                             "num_holes": num_holes,
                             "exterior_vertices": len(contours[0]) if contours else 0,
                             "mask_score": float(scores[0]),
                             "is_valid_area": is_valid_area,
                         },
-                        original_coordinates={"box": b, "mask_shape": list(mask.shape)},
+                        original_coordinates={
+                            "box": b,
+                            "mask_shape": list(mask.shape),
+                            # the raw mask pixels stay out of `predicted` (the observation
+                            # contract is scalar-only); the topology stats above are the
+                            # validated, contract-safe summary of the mask
+                        },
                         confidence=float(scores[0]),
                     )
                 )

@@ -18,7 +18,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from engine.multiengine.adapters import create_adapters_for_registry
 from engine.multiengine.capture_requests import (
     CaptureRequestSpec,
     ProblemEvidence,
@@ -130,6 +129,8 @@ class SequentialMaximumFidelityPipeline:
         allow_unestablished_licence: bool = False,
     ) -> None:
         self.registry = registry if registry is not None else maximum_fidelity_registry()
+        from engine.multiengine.adapters import create_adapters_for_registry
+
         self.adapters = create_adapters_for_registry(self.registry)
         self.store = store if store is not None else EvidenceStore()
         self.probe = probe if probe is not None else TorchResourceProbe()

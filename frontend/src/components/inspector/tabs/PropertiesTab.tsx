@@ -12,6 +12,7 @@ import { PhotoThumb } from "./EvidenceTab";
 export function PropertiesTab({
   world,
   worldId,
+  version,
   entity,
   entities,
   photo,
@@ -31,6 +32,7 @@ export function PropertiesTab({
 }: {
   world: WorldIR | null;
   worldId: string;
+  version?: string;
   entity: Entity;
   entities: Record<string, Entity>;
   photo?: EntityEvidenceRef;
@@ -107,7 +109,7 @@ export function PropertiesTab({
           </div>
         </div>
 
-        <InspectorAttributes entity={entity} />
+        <InspectorAttributes entity={entity} worldId={worldId} version={version} />
 
         <PartsTree rootId={entity.id} entities={entities} onSelect={onFocusEntity} />
 

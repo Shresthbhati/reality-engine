@@ -32,6 +32,7 @@ from apps.api.routes_assets import assets_router
 from apps.api.routes_assistant import assistant, assistant_tools
 from apps.api.routes_completion import completion
 from apps.api.routes_construction import construction
+from apps.api.routes_crops import crops
 from apps.api.routes_evidence_quality import quality
 from apps.api.routes_export import export
 from apps.api.routes_furniture import furniture_router
@@ -152,7 +153,7 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
-for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):
+for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router, crops):
     app.include_router(router)
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])

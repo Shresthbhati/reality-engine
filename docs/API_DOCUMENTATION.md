@@ -110,6 +110,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/engines`**: List Engines
 - **`GET /api/engines/catalogue`**: Get Target Model Catalogue
 - **`GET /api/engines/catalogue/{slot_id}`**: Get Catalogue Slot
+- **`GET /api/engines/ensemble`**: Get Ensemble Runs
 - **`GET /api/engines/evidence`**: List Evidence
 - **`GET /api/engines/evidence-matrix`**: List Evidence Matrix
 - **`POST /api/engines/image-to-3d`**: Image To 3D
@@ -180,6 +181,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 ### geo
 
 - **`POST /api/geo/context`**: Import Context
+- **`POST /api/geo/terrain`**: Import Terrain Tile
 
 ### health
 
@@ -433,6 +435,7 @@ The Reality Engine API is an asynchronous HTTP/REST service for spatial reconstr
 - **`GET /api/worlds/{world_id}/entities/{entity_id}/confidence`**: Entity Confidence
 - **`GET /api/worlds/{world_id}/entities/{entity_id}/provenance`**: Entity Provenance
 - **`GET /api/worlds/{world_id}/find`**: Find In World
+- **`GET /api/worlds/{world_id}/observation-crop`**: Observation Crop
 - **`GET /api/worlds/{world_id}/options`**: List Design Options
 - **`POST /api/worlds/{world_id}/options`**: Create Design Option
 - **`GET /api/worlds/{world_id}/options/compare`**: Compare Design Options

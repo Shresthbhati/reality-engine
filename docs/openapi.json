@@ -5420,6 +5420,50 @@
         }
       }
     },
+    "/api/geo/terrain": {
+      "post": {
+        "tags": [
+          "geo"
+        ],
+        "summary": "Import Terrain Tile",
+        "description": "Import one user-supplied single-band GeoTIFF elevation tile (GE04).\n\nValidates provenance metadata and georeferencing via\n``geo.terrain.import_elevation_tile_geotiff``. Missing/nodata cells are\ncounted and preserved as missing -- never filled with 0.",
+        "operationId": "import_terrain_tile_api_geo_terrain_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_terrain_tile_api_geo_terrain_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Import Terrain Tile Api Geo Terrain Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sites": {
       "get": {
         "tags": [
@@ -10039,6 +10083,30 @@
         }
       }
     },
+    "/api/engines/ensemble": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Get Ensemble Runs",
+        "description": "Recorded ensemble runs on this machine's repository, exactly as written; an unreadable one is named, not hidden.",
+        "operationId": "get_ensemble_runs_api_engines_ensemble_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Ensemble Runs Api Engines Ensemble Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/engines/recommendations": {
       "get": {
         "tags": [
@@ -10353,7 +10421,7 @@
           "engines"
         ],
         "summary": "Execute Universal Reconstruction",
-        "description": "Execute complete 14-stage universal multi-engine reconstruction & fusion on real evidence.",
+        "description": "Execute complete 14-stage universal multi-engine reconstruction & fusion on real evidence (global administrators only).",
         "operationId": "execute_universal_reconstruction_api_engines_universal_reconstruct_post",
         "requestBody": {
           "content": {
@@ -16089,6 +16157,72 @@
         }
       }
     },
+    "/api/worlds/{world_id}/observation-crop": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Observation Crop",
+        "operationId": "observation_crop_api_worlds__world_id__observation_crop_get",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "obs_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:#-]{1,64}$",
+              "title": "Obs Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/signup": {
       "post": {
         "tags": [
@@ -17714,6 +17848,40 @@
           "file"
         ],
         "title": "Body_import_bcf_package_api_worlds__world_id__bcf_import_post"
+      },
+      "Body_import_terrain_tile_api_geo_terrain_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "vertical_accuracy_m": {
+            "type": "number",
+            "title": "Vertical Accuracy M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "source",
+          "licence",
+          "year",
+          "vertical_accuracy_m"
+        ],
+        "title": "Body_import_terrain_tile_api_geo_terrain_post"
       },
       "Body_import_world_package_api_worlds_import_package_post": {
         "properties": {

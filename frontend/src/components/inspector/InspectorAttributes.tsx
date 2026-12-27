@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Tag, CheckCircle2, HelpCircle, User } from "lucide-react";
 import type { Entity } from "@/types/worldir";
-import { parseAttributes, type AttributeBasis } from "@/lib/inspector/parts-attributes-model";
+import { cropUrl, parseAttributes, type AttributeBasis } from "@/lib/inspector/parts-attributes-model";
 import { Disclosure } from "./InspectorParts";
 
 const BASIS_BADGES: Record<AttributeBasis, { label: string; bg: string; text: string; icon: typeof Tag }> = {
@@ -15,7 +16,33 @@ const BASIS_BADGES: Record<AttributeBasis, { label: string; bg: string; text: st
   unknown: { label: "Not seen", bg: "bg-[var(--border-subtle)]", text: "text-[var(--text-tertiary)]", icon: HelpCircle },
 };
 
-export function InspectorAttributes({ entity, testId = "inspector-attributes" }: { entity: Entity; testId?: string }) {
+/** The recorded photo crop behind a value. 404 (no photo or box recorded) is said in words, never replaced by another image. */
+function EvidenceCrop({ src, label }: { src: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p className="text-[10px] text-[var(--text-tertiary)]">No photo crop recorded</p>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={`Photo crop for ${label}`}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="max-h-24 max-w-full rounded border border-[var(--border)]"
+    />
+  );
+}
+
+export function InspectorAttributes({
+  entity,
+  worldId,
+  version,
+  testId = "inspector-attributes",
+}: {
+  entity: Entity;
+  worldId: string;
+  version?: string;
+  testId?: string;
+}) {
   const rows = parseAttributes(entity);
 
   if (rows.length === 0) {
@@ -63,6 +90,10 @@ export function InspectorAttributes({ entity, testId = "inspector-attributes" }:
                   </span>
                 )}
               </div>
+
+              {attr.basis !== "unknown" && attr.obsIds.length > 0 && (
+                <EvidenceCrop key={cropUrl(worldId, attr.obsIds[0], version)} src={cropUrl(worldId, attr.obsIds[0], version)} label={label} />
+              )}
             </li>
           );
         })}

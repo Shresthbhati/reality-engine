@@ -84,7 +84,7 @@ export default async function MobileWorldDetailPage({
           Capture Here
         </Link>
         <Link
-          href="/m/sessions"
+          href="/m"
           className="flex items-center justify-center gap-2 h-11 rounded-md text-sm font-medium"
           style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)", color: "var(--text-secondary)" }}
         >

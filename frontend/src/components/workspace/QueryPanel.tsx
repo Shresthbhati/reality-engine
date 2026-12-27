@@ -63,7 +63,7 @@ export default function QueryPanel({
 
   return (
     <div
-      className="absolute top-4 left-4 z-20 w-80 rounded-lg p-4 flex flex-col gap-3 shadow-xl max-h-[calc(100%-2rem)] overflow-y-auto"
+      className="absolute top-4 left-4 z-40 w-80 rounded-lg p-4 flex flex-col gap-3 shadow-xl max-h-[calc(100%-2rem)] overflow-y-auto"
       style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
     >
       <div className="flex items-center justify-between">

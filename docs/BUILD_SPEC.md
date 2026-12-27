@@ -1715,6 +1715,8 @@ Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_buildi
 | Export panel | tabs usable | Add Pin / Markups toolbar floats over the panel's tabs | UI03 |
 | Second visit | worlds listed with times | both listed; "Update time unknown"; minutes-old jobs shown as "5 hours ago" (UTC read as local) | - |
 
+Log (night/journey-fixes): fixes with unit tests, not yet re-walked in a browser, for five findings: the two Look rows on styles and counts, advice, the panel tabs, update time. The minutes-old job times were already fixed by 2c48b7b7. Open: the Process, Export and checklist rows.
+
 ### QA04 — Limits
  **Level** B · **Needs** Waves 1–4
 

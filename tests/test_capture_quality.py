@@ -13,6 +13,7 @@ cv2 = pytest.importorskip("cv2")
 np = pytest.importorskip("numpy")
 
 from reconstruction import capture_quality as cq  # noqa: E402
+from reconstruction import scene_identity as cq_scene  # noqa: E402
 
 
 def _scene(seed=0, size=(480, 640)) -> "np.ndarray":
@@ -224,3 +225,13 @@ def test_capture_quality_carries_that_cause_into_the_unregistered_list():
     rep = ContributionReport(True, "ok", [ImageContribution("c", "disconnected", "a", 3, status="INSUFFICIENT_MATCHES")])
     q = capture_quality(3, ["a", "b"], 900, input_ids=["a", "b", "c"], reasons_by_id=rep.reasons_by_id())
     assert q["unregistered"][0]["evidence_id"] == "c" and q["unregistered"][0]["reason"].startswith("disconnected")
+
+
+def test_advice_never_suggests_the_photos_were_generated_or_edited():
+    # nothing here detects generated images, so no verdict may tell a real photo set that it looks like one
+    ids = [f"e{i}" for i in range(32)]
+    for q in (cq_scene.capture_quality(32, ids[:25], 5000, input_ids=ids),
+              cq_scene.capture_quality(32, ids[:2], 10),
+              cq_scene.capture_quality(32, ids[:1], 10, layout_shell={"chosen": "e0"})):
+        assert q["advice"]
+        assert not any(w in " ".join(q["advice"]).lower() for w in ("generated", "edited"))

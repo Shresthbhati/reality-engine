@@ -51,7 +51,7 @@ class DbCheckpointStore:
             rows = (await s.execute(
                 select(JobStageRun)
                 .where(JobStageRun.job_id == job_id, JobStageRun.name == name,
-                       JobStageRun.inputs_hash == inputs_hash, JobStageRun.status == "succeeded",
+                       JobStageRun.inputs_hash == inputs_hash, JobStageRun.status.in_(("succeeded", "degraded")),  # caller filters
                        JobStageRun.team_id == self._team_id)
                 .order_by(JobStageRun.attempt.desc())
             )).scalars().all()

@@ -58,7 +58,7 @@ Three kinds of evidence are never mixed, and each box says which it rests on:
 
 ## Known open facts
 
-- Fine stages resume from stored checkpoints (`DbCheckpointStore` in `apps/api/stage_checkpoints.py`) when their content-addressed output artifacts still verify on disk (B01). The coarse host segments `evidence_resolve`, `evidence_quality`, `reconstruct`, `compile_validate` and `changeset_commit` are never resumed, so a crashed real job redoes `reconstruct` (`apps/api/jobs.py:654`; `docs/status.yaml` S5-03).
+- A retried job resumes fine stages and `reconstruct` from stored checkpoints (`apps/api/stage_checkpoints.py`, `apps/api/reconstruct_resume.py`) while their outputs still verify and, for `reconstruct`, its inputs are unchanged (B01). `evidence_resolve`, `evidence_quality`, `compile_validate` and `changeset_commit` always rerun (`docs/status.yaml` S5-03).
 - SfM output is deterministic for captures ≤ 60 photos (seed 0, sorted filename order, single-threaded matching; B12).
 - Furniture tops, shelves, and steps are classified as `support_surface` via B09 and separated from room floors.
 - Small-object detection has low precision and is off by default.

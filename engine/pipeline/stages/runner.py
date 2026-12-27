@@ -98,6 +98,10 @@ def _memory_exhaustion(exc: BaseException) -> bool:
     return "out of memory" in text or "bad_alloc" in text
 
 
+def _reusable(spec) -> tuple[str, ...]:
+    return ("succeeded", "degraded") if getattr(spec, "reuse_degraded", False) else ("succeeded",)
+
+
 def _cache_result_valid(hit, spec, declared, ctx, inputs_hash: str, manifest) -> bool:
     """A cached StageResult may be reused ONLY when all integrity checks pass.
 
@@ -113,7 +117,7 @@ def _cache_result_valid(hit, spec, declared, ctx, inputs_hash: str, manifest) ->
       5. Provenance: cached result carries its own inputs_hash; if it disagrees
          with the computed hash the entry is corrupt or from another branch.
     """
-    if hit is None or hit.status != "succeeded":
+    if hit is None or hit.status not in _reusable(spec):
         return False
     if getattr(hit, "inputs_hash", None) != inputs_hash:
         return False
@@ -185,7 +189,7 @@ def run_stages(
         hit = checkpoints.lookup(ctx.job_id, spec.name, inputs_hash)
         if hit is not None and not _cache_result_valid(hit, spec, declared, ctx, inputs_hash, manifest):
             hit = None  # invalid cache entry: never reused, no downstream dereference
-        if hit is not None and hit.status == "succeeded":  # only a succeeded stage is reusable
+        if hit is not None and hit.status in _reusable(spec):
             result = hit
         else:
             if on_start:

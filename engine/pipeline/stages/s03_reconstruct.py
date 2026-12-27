@@ -11,4 +11,4 @@ from engine.pipeline.stages.registry import SegmentStage
 
 
 class Reconstruct(SegmentStage):
-    spec = StageSpec(name="reconstruct", version="1", resource_class="gpu", required=True)
+    spec = StageSpec(name="reconstruct", version="1", resource_class="gpu", required=True, reuse_degraded=True)

@@ -557,6 +557,8 @@ Each package is one branch and one commit: `build/<ID>`. Order is dependency ord
 **Tests:** `tests/test_stage_resume.py` — run three counted stages, crash the third once, rerun: counters `[1,1,2]`; delete one output file → that stage reruns; changing a param changes `inputs_hash` → rerun.
 **Done:** `RELEASE.md` "Known open facts" line about crash-resume can be deleted.
 
+**Log (night/b01-reconstruct, 2026-12-27):** a retried job reuses a completed `reconstruct` (degraded too, and it stays degraded) when the fingerprint of evidence, prior ids, HEAD, scale references, camera declaration, options and `REALITY_*`/`RE_*` environment is unchanged and the saved state, its geometry artifacts and the COLMAP staging manifest verify; otherwise it reruns (`tests/test_reconstruct_resume.py`). State is a pickle in the content store (`apps/api/reconstruct_resume.py`); `artifacts.py` typed inputs/outputs per stage is not done.
+
 ### B02 — Persist every observation (`ObservationTable`)
 **Needs:** B01. **Files:** new `world_ir/observation_table.py`, `engine/pipeline/stages/s09_perception.py`, `apps/api/routes_worlds.py` (one read endpoint).
 **Build:** section 2.2 exactly. `s09` output artifact `observations` = the saved table. Endpoint `GET /api/worlds/{id}/versions/{vid}/observations?image_id=&entity_id=` returns rows as JSON (tenant check copied from the neighbouring handler).

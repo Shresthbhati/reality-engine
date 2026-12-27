@@ -58,8 +58,17 @@ export function CapturePlanPanel({
     >
       {/* Header */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
         className="flex items-center justify-between px-3 py-2.5 bg-elevated/60 border-b border-line/50 cursor-pointer select-none"
         onClick={() => setIsExpanded(!isExpanded)}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            setIsExpanded(!isExpanded);
+          }
+        }}
       >
         <div className="flex items-center gap-2">
           <div className="p-1 rounded-md bg-accent-subtle text-accent">
@@ -81,6 +90,7 @@ export function CapturePlanPanel({
         <div className="flex items-center gap-1 text-fg-muted hover:text-fg">
           <button
             type="button"
+            aria-label={showCameraCones ? "Hide camera cones" : "Show camera cones"}
             className="p-1 hover:bg-line/50 rounded transition-colors"
             onClick={(e) => {
               e.stopPropagation();
@@ -111,7 +121,15 @@ export function CapturePlanPanel({
               return (
                 <div
                   key={vp.viewpoint_id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectViewpoint(vp.viewpoint_id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectViewpoint(vp.viewpoint_id);
+                    }
+                  }}
                   className={`p-2 rounded-lg border transition-all cursor-pointer ${
                     isSelected
                       ? "bg-accent/40 border-accent/80 shadow-md ring-1 ring-accent/40"

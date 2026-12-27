@@ -380,6 +380,7 @@ export function ThermalEnvelopeModal({
                     <div>
                       <label className="text-xs text-muted-fg block mb-1">ASHRAE Climate Zone</label>
                       <select
+                        aria-label="ASHRAE Climate Zone"
                         value={climateZone}
                         onChange={(e) => setClimateZone(e.target.value as ClimateZone)}
                         className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-panel text-fg"
@@ -402,6 +403,7 @@ export function ThermalEnvelopeModal({
                         min="10"
                         max="45"
                         step="1"
+                        aria-label="Design Temperature Difference (ΔT)"
                         value={designDeltaT}
                         onChange={(e) => setDesignDeltaT(parseFloat(e.target.value))}
                         className="w-full"
@@ -417,6 +419,7 @@ export function ThermalEnvelopeModal({
                           <input
                             type="number"
                             step="0.01"
+                            aria-label="Opaque Wall U-factor"
                             value={customUOverrides.wall_u ?? 0.30}
                             onChange={(e) =>
                               setCustomUOverrides((prev) => ({ ...prev, wall_u: parseFloat(e.target.value) || 0 }))
@@ -430,6 +433,7 @@ export function ThermalEnvelopeModal({
                           <input
                             type="number"
                             step="0.01"
+                            aria-label="Roof Assembly U-factor"
                             value={customUOverrides.roof_u ?? 0.16}
                             onChange={(e) =>
                               setCustomUOverrides((prev) => ({ ...prev, roof_u: parseFloat(e.target.value) || 0 }))
@@ -443,6 +447,7 @@ export function ThermalEnvelopeModal({
                           <input
                             type="number"
                             step="0.01"
+                            aria-label="Fenestration U-factor"
                             value={customUOverrides.fenestration_u ?? 1.90}
                             onChange={(e) =>
                               setCustomUOverrides((prev) => ({ ...prev, fenestration_u: parseFloat(e.target.value) || 0 }))

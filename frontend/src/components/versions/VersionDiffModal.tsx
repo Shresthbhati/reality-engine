@@ -141,6 +141,7 @@ export default function VersionDiffModal({
           </div>
           <button
             type="button"
+            aria-label="Close version comparison"
             onClick={onClose}
             className="p-1.5 rounded-md text-fg-muted hover:text-fg hover:bg-elevated transition-colors"
           >

@@ -341,6 +341,7 @@ export default function ExportPanel({
           </div>
           <button
             type="button"
+            aria-label="Retry format status check"
             onClick={fetchFormats}
             className="p-1 rounded hover:bg-warning-subtle text-warning transition-colors"
             title="Retry format status check"

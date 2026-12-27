@@ -109,6 +109,7 @@ export function CorrectionFields({
                   <input
                     type="number"
                     step="0.05"
+                    aria-label={`${axis} position`}
                     value={val}
                     onChange={(e) => setVal(e.target.value)}
                     className="w-full h-7 px-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] font-mono focus:border-[var(--accent)] focus:outline-none"
@@ -171,6 +172,7 @@ export function CorrectionFields({
                     <span>{wId}</span>
                     <button
                       type="button"
+                      aria-label={`Remove boundary wall ${wId}`}
                       onClick={() => setEditedBoundaryIds(editedBoundaryIds.filter((id) => id !== wId))}
                       className="hover:text-[var(--error)] cursor-pointer"
                     >
@@ -183,6 +185,7 @@ export function CorrectionFields({
 
             <div className="flex gap-1.5 mt-1">
               <select
+                aria-label="Select wall to add"
                 value={selectedWallToAdd}
                 onChange={(e) => setSelectedWallToAdd(e.target.value)}
                 className="flex-1 h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
@@ -234,6 +237,7 @@ export function CorrectionFields({
                     <span>{rId}</span>
                     <button
                       type="button"
+                      aria-label={`Remove connected room ${rId}`}
                       onClick={() => setEditedConnectedRoomIds(editedConnectedRoomIds.filter((id) => id !== rId))}
                       className="hover:text-[var(--error)] cursor-pointer"
                     >
@@ -246,6 +250,7 @@ export function CorrectionFields({
 
             <div className="flex gap-1.5 mt-1">
               <select
+                aria-label="Select room to connect"
                 value={selectedRoomToAdd}
                 onChange={(e) => setSelectedRoomToAdd(e.target.value)}
                 className="flex-1 h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
@@ -330,6 +335,7 @@ export function CorrectionFields({
                     <span>{lvlId}</span>
                     <button
                       type="button"
+                      aria-label={`Remove connected level ${lvlId}`}
                       onClick={() => setEditedConnectedLevelIds(editedConnectedLevelIds.filter((id) => id !== lvlId))}
                       className="hover:text-[var(--error)] cursor-pointer"
                     >
@@ -342,6 +348,7 @@ export function CorrectionFields({
 
             <div className="flex gap-1.5 mt-1">
               <select
+                aria-label="Select level to connect"
                 value={selectedLevelToAdd}
                 onChange={(e) => setSelectedLevelToAdd(e.target.value)}
                 className="flex-1 h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
@@ -384,6 +391,7 @@ export function CorrectionFields({
           <div className="space-y-1">
             <label className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider">Semantic Classification</label>
             <select
+              aria-label="Semantic Classification"
               value={editedType}
               onChange={(e) => setEditedType(e.target.value)}
               className="w-full h-7 px-2 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
@@ -407,6 +415,7 @@ export function CorrectionFields({
             <label className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider">Semantic Labels</label>
             <input
               type="text"
+              aria-label="Semantic Labels"
               value={editedLabels}
               onChange={(e) => setEditedLabels(e.target.value)}
               placeholder="e.g. office, meeting_room, primary_corridor"

@@ -125,6 +125,8 @@ export function SectionDrawingModal({
           <div className="flex items-center gap-2">
             <div className="flex items-center rounded-lg border border-border bg-panel p-0.5">
               <button
+                type="button"
+                aria-label="Studio dark preview"
                 onClick={() => setTheme("dark")}
                 className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
                   theme === "dark" ? "bg-accent/15 text-accent" : "text-muted-fg hover:text-fg"
@@ -134,6 +136,8 @@ export function SectionDrawingModal({
                 <Moon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Print light sheet"
                 onClick={() => setTheme("light")}
                 className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
                   theme === "light" ? "bg-accent/15 text-accent" : "text-muted-fg hover:text-fg"

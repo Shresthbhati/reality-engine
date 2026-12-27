@@ -538,6 +538,7 @@ interface SpatialAnchor {
         </div>
         <div className="relative">
           <select
+            aria-label="Active world"
             value={activeWorldId}
             onChange={(e) => onSelectWorld(e.target.value)}
             className="w-full h-8 pl-2.5 pr-7 rounded bg-[var(--bg-elevated)] border border-[var(--border)] text-xs text-[var(--text-primary)] font-medium appearance-none focus:border-[var(--accent)] focus:outline-none cursor-pointer truncate"
@@ -1003,6 +1004,7 @@ interface SpatialAnchor {
                           </button>
                           <button
                             type="button"
+                            aria-label="Frame room in viewport"
                             onClick={(ev) => {
                               ev.stopPropagation();
                               onFrameEntity(room.id);
@@ -1110,6 +1112,7 @@ interface SpatialAnchor {
                         </button>
                         <button
                           type="button"
+                          aria-label="Frame corridor in viewport"
                           onClick={(ev) => {
                             ev.stopPropagation();
                             onFrameEntity(corridor.id);
@@ -1196,6 +1199,7 @@ interface SpatialAnchor {
 
                       <button
                         type="button"
+                        aria-label="Frame camera viewpoint"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectEvidence?.(ev.id);
@@ -1370,6 +1374,7 @@ interface SpatialAnchor {
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
+                          aria-label="Fly to camera pose"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleFlyToBookmark(bm);
@@ -1381,6 +1386,7 @@ interface SpatialAnchor {
                         </button>
                         <button
                           type="button"
+                          aria-label="Delete bookmark"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDeleteBookmark(bm.id);
@@ -1517,6 +1523,7 @@ interface SpatialAnchor {
             <div className="relative">
               <input
                 type="text"
+                aria-label="Filter entities by ID, semantic label, or type"
                 value={filterText}
                 onChange={(e) => handleApplyQuery(undefined, undefined, e.target.value)}
                 placeholder="Query ID, semantic label, type..."
@@ -1536,6 +1543,7 @@ interface SpatialAnchor {
                 min="0"
                 max="0.9"
                 step="0.05"
+                aria-label="Minimum confidence threshold"
                 value={minConfFilter}
                 onChange={(e) => handleApplyQuery(undefined, parseFloat(e.target.value), undefined)}
                 className="w-full accent-[var(--accent)] cursor-pointer"
@@ -1614,6 +1622,7 @@ function HierarchyElementRow({
         </span>
         <button
           type="button"
+          aria-label="Frame entity in viewport"
           onClick={(ev) => {
             ev.stopPropagation();
             onFrame();
@@ -1969,6 +1978,7 @@ function HierarchyExplorer({
             )}
             <button
               type="button"
+              aria-label={`Frame room ${room.name || room.id}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onFrameEntity(room.id);
@@ -2115,6 +2125,7 @@ function HierarchyExplorer({
           <div className="flex items-center gap-1 shrink-0 text-[10px]">
             <button
               type="button"
+              aria-label={`Frame corridor ${corridor.name || corridor.id}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onFrameEntity(corridor.id);
@@ -2176,6 +2187,7 @@ function HierarchyExplorer({
         </div>
         <button
           type="button"
+          aria-label={`Frame stair ${stair.name || stair.id}`}
           onClick={(e) => {
             e.stopPropagation();
             onFrameEntity(stair.id);
@@ -2241,6 +2253,7 @@ function HierarchyExplorer({
               {buildingEntity && (
                 <button
                   type="button"
+                  aria-label="Frame building in viewport"
                   onClick={(e) => {
                     e.stopPropagation();
                     onFrameEntity(buildingEntity.id);
@@ -2347,6 +2360,7 @@ function HierarchyExplorer({
                           {lvl.entity && (
                             <button
                               type="button"
+                              aria-label="Frame level in viewport"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onFrameEntity(lvl.entity!.id);
@@ -2856,6 +2870,7 @@ export function BuildingTopologyInspector({
                   </div>
                   <button
                     type="button"
+                    aria-label={`Frame room ${room.name || room.id}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onFrameEntity(room.id);
@@ -3001,6 +3016,7 @@ export function BuildingTopologyInspector({
                   </div>
                   <button
                     type="button"
+                    aria-label={`Frame stair ${stair.name || stair.id}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onFrameEntity(stair.id);

@@ -156,6 +156,7 @@ export function ClashDetectionPanel({
           <Search className="w-3 h-3 absolute left-2 top-2 text-fg-subtle" />
           <input
             type="text"
+            aria-label="Search clashes"
             placeholder="Search clashes by name, element, or trade..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -183,7 +184,15 @@ export function ClashDetectionPanel({
             return (
               <div
                 key={clash.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectClash(isSelected ? null : clash)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectClash(isSelected ? null : clash);
+                  }
+                }}
                 className={`p-2 rounded-lg border cursor-pointer transition-all ${
                   isSelected
                     ? "bg-elevated border-accent ring-1 ring-accent/60"

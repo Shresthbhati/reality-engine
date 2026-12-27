@@ -147,6 +147,8 @@ export default function WorldCard({
         <div className="absolute top-2 right-2 z-10">
           <button
             type="button"
+            aria-label={`Options for ${world.name}`}
+            aria-expanded={menuOpen}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -260,6 +262,7 @@ export default function WorldCard({
             <form onSubmit={handleRename} className="flex items-center gap-1">
               <input
                 type="text"
+                aria-label="New world name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 autoFocus

@@ -468,6 +468,7 @@ export function TakeoffScheduleModal({
                               <label className="text-[10px] text-muted-fg block">Mat ($/u)</label>
                               <input
                                 type="number"
+                                aria-label={`Material cost rate for ${code}`}
                                 value={rate.material_cost ?? 0}
                                 onChange={(e) =>
                                   setRateOverrides((prev) => ({
@@ -483,6 +484,7 @@ export function TakeoffScheduleModal({
                               <label className="text-[10px] text-muted-fg block">Lab ($/u)</label>
                               <input
                                 type="number"
+                                aria-label={`Labor cost rate for ${code}`}
                                 value={rate.labor_cost ?? 0}
                                 onChange={(e) =>
                                   setRateOverrides((prev) => ({
@@ -498,6 +500,7 @@ export function TakeoffScheduleModal({
                               <label className="text-[10px] text-muted-fg block">Waste %</label>
                               <input
                                 type="number"
+                                aria-label={`Waste percent for ${code}`}
                                 value={rate.waste_percent ?? 0}
                                 onChange={(e) =>
                                   setRateOverrides((prev) => ({

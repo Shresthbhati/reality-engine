@@ -57,6 +57,7 @@ export function ProfileSelector() {
     <div className="flex items-center gap-3">
       <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Engine profile</span>
       <select
+        aria-label="Engine profile"
         value={profile}
         onChange={(e) => handleChange(e.target.value)}
         className="text-xs px-2 py-1 rounded border"

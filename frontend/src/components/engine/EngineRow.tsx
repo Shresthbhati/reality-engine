@@ -63,6 +63,7 @@ export function EngineRow({ engine, onChange }: EngineRowProps) {
                 type="button"
                 role="switch"
                 aria-checked={isSelected}
+                aria-label={`Toggle ${engine.name}`}
                 disabled={toggling || !canToggle}
                 onClick={handleToggle}
                 className="w-10 h-6 rounded-full shrink-0 relative transition-colors disabled:opacity-50 disabled:pointer-events-none"

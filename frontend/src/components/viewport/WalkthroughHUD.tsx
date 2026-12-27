@@ -96,6 +96,7 @@ export default function WalkthroughHUD({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            aria-label="Previous stop"
             onClick={onPrevStop}
             title="Previous stop"
             className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -116,6 +117,7 @@ export default function WalkthroughHUD({
 
           <button
             type="button"
+            aria-label="Next stop"
             onClick={onNextStop}
             title="Next stop"
             className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -145,6 +147,7 @@ export default function WalkthroughHUD({
         {/* Bookmarks Selector */}
         {navData && navData.suggested_bookmarks.length > 0 && (
           <select
+            aria-label="Suggested bookmarks"
             onChange={(e) => {
               const bmk = navData.suggested_bookmarks.find((b) => b.bookmark_id === e.target.value);
               if (bmk) onSelectBookmark(bmk);
@@ -166,6 +169,7 @@ export default function WalkthroughHUD({
         {/* Add Bookmark Button */}
         <button
           type="button"
+          aria-label="Save current viewpoint"
           onClick={() => setShowAddBookmark(!showAddBookmark)}
           title="Save current viewpoint"
           className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -215,6 +219,7 @@ export default function WalkthroughHUD({
           <Bookmark className="w-3.5 h-3.5 text-[var(--accent)]" />
           <input
             type="text"
+            aria-label="Bookmark name"
             value={newBookmarkName}
             onChange={(e) => setNewBookmarkName(e.target.value)}
             placeholder="e.g. Master Suite Window"
@@ -230,6 +235,7 @@ export default function WalkthroughHUD({
           </button>
           <button
             type="button"
+            aria-label="Cancel bookmark"
             onClick={() => setShowAddBookmark(false)}
             className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
           >

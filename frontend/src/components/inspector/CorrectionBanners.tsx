@@ -48,6 +48,7 @@ export function CorrectionBanners({
             </span>
             <button
               type="button"
+              aria-label="Dismiss error"
               onClick={() => {
                 setCommitError(null);
                 setCommitIsStale(false);
@@ -90,6 +91,7 @@ export function CorrectionBanners({
             </span>
             <button
               type="button"
+              aria-label="Dismiss saved banner"
               onClick={() => {
                 setCommittedVersionResult(null);
                 setCommittedSuccess(false);

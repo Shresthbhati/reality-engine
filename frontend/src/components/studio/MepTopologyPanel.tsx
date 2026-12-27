@@ -244,7 +244,15 @@ export function MepTopologyPanel({
                 return (
                   <div
                     key={seg.segment_id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onSelectSegment(isSelected ? null : seg)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectSegment(isSelected ? null : seg);
+                      }
+                    }}
                     className={`cursor-pointer rounded-lg border p-2.5 transition-colors ${
                       isSelected
                         ? "border-fg bg-base shadow-sm"

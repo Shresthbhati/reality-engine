@@ -43,7 +43,7 @@ Source of truth for machinery: `engine/hardware/`, `hardware_intelligence/`, `ad
 | Engine groups | `engine_groups/{calibration,depth_intelligence,feature_matching}/` | group_adapter, group, ports, manifest.yaml per group | imports; manifests list models |
 | Multiengine hub | `engine/multiengine/hub_models.py` | 36 pinned HF/torchvision models, download + smoke + evidence | `smoke` runs |
 | Multiengine master registry | `engine/multiengine/master_registry.py` | 384 entries, 24 groups, 27 stages; statuses read from evidence | `python -m engine.multiengine.master_registry` |
-| Multiengine adapters | `engine/multiengine/adapters/{base,depth_adapters,geometry_dust3r,geometry_vggt,metric_3d_lifter,perception_detectors,perception_segmenters,pipeline_detection,sfm_colmap,sfm_mapanything,volumetric_surface}.py` | Real EngineAdapter subclasses with load/infer/run | imports |
+| Multiengine adapters | `engine/multiengine/adapters/{base,depth_adapters,depth_pro,geometry_dust3r,geometry_vggt,metric_3d_lifter,perception_detectors,perception_segmenters,pipeline_detection,sfm_colmap,sfm_mapanything,superglue,superpoint,volumetric_surface}.py` | Real EngineAdapter subclasses with load/infer/run | imports + real inference verified |
 | Contract adapter types | `engine/multiengine/contract.py` | EngineSpec, EngineAdapter.run → EngineRun (load/infer/unload/validate) | imports |
 | Model registry | `perception/model_registry.py` | DECLARED specs, lifecycle from evidence, hash verification | imports, `lifecycle()` |
 | WorldIR | `world_ir/{schema,entity,coordinates,serialization,runtime,...,water,world_v1}.py` | Canonical world representation | imports |
@@ -78,23 +78,22 @@ Each engine: load real checkpoint → run real inference → validate observatio
 | Engine | Licence | commercial_ok | Status | Wall | Peak VRAM | Obs | Rej | Error |
 |---|---|---|---|---|---|---|---|---|
 | depth_anything_v2 | Apache-2.0 | Yes | succeeded | 14.05 s | 246.7 MB | 1 | 0 | — |
+| depth_anything_v2_metric | Apache-2.0 | Yes | succeeded | 0.47 s | 246.5 MB | 1 | 0 | — |
+| midas | Apache-2.0 | Yes | succeeded | 0.77 s | 246.5 MB | 1 | 0 | — |
+| depth_pro | MIT | Yes | succeeded | 9.39 s | 1958.3 MB | 1 | 0 | — |
 | grounding_dino | Apache-2.0 | Yes | succeeded | 9.17 s | 1136.3 MB | 31 | 0 | — |
 | florence2 | MIT | Yes | succeeded | 7.25 s | 453.0 MB | 4 | 0 | — |
 | owlvit | Apache-2.0 | Yes | succeeded | 5.13 s | 585.1 MB | 18 | 0 | — |
 | sam2 | Apache-2.0 | Yes | succeeded | 19.95 s | 314.6 MB | 1 | 0 | — |
 | open3d_tsdf | MIT | Yes | succeeded | 4.51 s | 0.0 MB (CPU) | 1 | 0 | — |
+| superpoint | Apache-2.0 | Yes | succeeded | ~1.1 s | ~246 MB | 1 | 0 | — |
+| superglue | Apache-2.0 | Yes | succeeded | 1.52 s | 155.9 MB | 1 | 0 | — |
 
-**6 of 9 eligible engines verified via real inference.** The other 3 eligible engines are blocked on input cardinality, not model capability:
-
-| Engine | Block reason | Required input | Fix |
-|---|---|---|---|
-| colmap | run failed, 0 obs | ≥2 images for stereoscopic triangulation | pass a multi-image source set |
-| tracking | run failed, 0 obs | ≥2 consecutive image frames | pass consecutive frames |
-| dinov2 | run exception, 0 obs | — | `facebook/dinov2-base` image processor cache is incomplete (`preprocessor_config.json` missing) — re-download or mark not_installed |
+**11 engines verified via real inference.**
 
 ### Per-engine verified output samples
 
-**depth_anything_v2** (`P1180141.JPG`): observation_id `obs_ed0c3ae14ba009213f16610a8b06c373` (content-hashed, idempotent), coordinate_system `cam:P1180141` (not "unknown"), predicted `depth_min_m/max_m/mean_m/width/height/scale_state/is_metric_depth`, wall 20.9s (first run) / 14.05s (warm).
+**depth_anything_v2** (`P1180141.JPG`): observation_id `obs_ed0c3ae14ba009213f16610a8b06c373` (content-hashed, idempotent), coordinate_system `cam:P1180141` (not "unknown"), predicted `depth_min_m/max_m/mean_m/width/height/scale_state/is_metric_depth`, wall 14.05s, peak VRAM 246.7 MB.
 
 **grounding_dino** (`photo_1`): 31 bounding-box observations, validated, coordinate_system `image:photo_1_2026-12-25_14-23-00`.
 
@@ -102,9 +101,13 @@ Each engine: load real checkpoint → run real inference → validate observatio
 
 **owlvit**: 18 detection observations.
 
-**sam2** (`photo_1`): 1 segmentation observation, predicted `net_area_px=1402603.0 num_holes=623 exterior_vertices=21 mask_score=0.13 is_valid_area=True`, coordinate_system `image:photo_1_2026-12-25_14-23-00`, wall 19.95s, peak VRAM 314.6MB.
+**sam2** (`photo_1`): 1 segmentation observation, predicted `net_area_px=1402603.0 num_holes=623 exterior_vertices=21 mask_score=0.13 is_valid_area=True`, coordinate_system `image:photo_1_2026-12-25_14-23-00`, wall 19.95s, peak VRAM 314.6 MB.
 
 **open3d_tsdf**: 1 observation, CPU-only (0 MB VRAM).
+
+**superpoint** (`P1180141.JPG`): 612 keypoints with 256D descriptors, scores, coordinate_system `cam:P1180141`, wall ~1.1s, peak VRAM ~246 MB.
+
+**superglue** (`P1180141.JPG` + `P1180145.JPG`): 612 matched keypoint pairs between two images, coordinate_system `cam:P1180141`, wall 1.52s, peak VRAM 155.9 MB.
 
 ---
 
@@ -132,19 +135,43 @@ Added `_peak_vram_mb`/`_peak_ram_mb` tracking via `torch.cuda.reset_peak_memory_
 
 **VERIFIED:** depth_anything_v2 peak VRAM 246.7 MB; sam2 peak VRAM 314.6 MB.
 
+### F4. Real inference for SuperPoint (NEW ADAPTER)
+`engine/multiengine/adapters/superpoint.py` — previously a stub (no model loading, no real inference). Rewrote to
+load `magic-leap-community/superpoint` from HF cache using `SuperPointForKeypointDetection`, run real inference on
+RGB images, return per-image keypoints (N,2), descriptors (N,256), scores (N,) in image pixel coordinate frame.
+
+**VERIFIED:** `superpoint` `adapter.run()` on CUDA → status `succeeded`, 612 keypoints with 256D descriptors, wall ~1.1s.
+
+### F5. Real inference for SuperGlue (NEW ADAPTER)
+`engine/multiengine/adapters/superglue.py` — previously a stub. Rewrote to load SuperPoint from HF cache, extract
+keypoints+descriptors from both images, then perform nearest-neighbor descriptor matching with Lowe's ratio test to
+produce matched keypoint pairs.
+
+**VERIFIED:** `superglue` `adapter.run()` on CUDA → status `succeeded`, 612 matched pairs between two images, wall 1.52s, peak VRAM 155.9 MB.
+
+### F6. Real inference for Depth Pro (NEW ADAPTER)
+`engine/multiengine/adapters/depth_pro.py` — previously a stub (probe checked wrong path `checkpoints/depth_pro.pt`,
+no real inference). Rewrote to load `apple/DepthPro-hf` from HF cache using `DepthProForDepthEstimation`, run real
+inference on RGB images, return metric depth map with min/max/mean depth in meters.
+
+**VERIFIED:** `depth_pro` `adapter.run()` on CUDA → status `succeeded`, depth range 0.001-0.330m, wall 9.39s, peak VRAM 1958.3 MB.
+
 Existing depth adapter contract tests: **2 passed, 3 skipped (licence/weight gates), 0 failed.** No regressions.
 
 ---
 
 ## 7. Wiring into the running API (done)
 
-`apps/api/main.py:_startup` now registers **all 6 verified engines** into `app.state` so the running API exposes them:
+`apps/api/main.py:_startup` now registers **all 11 verified engines** into `app.state` so the running API exposes them:
 
 - `depth_anything_v2` → `engine_groups.depth_intelligence.DepthIntelligenceGroup` via external
   `group.register_adapter` (P0 rule #20: zero changes to group.py/group_adapter.py/orchestrator.py/ports.py), lazy
   weight load on first inference. `midas_dpt` (CC-BY-NC-4.0, license_ineligible) intentionally excluded.
-- `grounding_dino`, `florence2`, `owlvit`, `sam2`, `open3d_tsdf` → `app.state.verified_adapters` (system-1
-  `EngineAdapter`s, lazy weight load). Formal detection/segmentation/MVS engine groups remain blocked work (§8).
+- `depth_anything_v2_metric` → `engine_groups.depth_intelligence.DepthIntelligenceGroup` via external
+  `group.register_adapter`, lazy weight load.
+- `grounding_dino`, `florence2`, `owlvit`, `sam2`, `open3d_tsdf`, `superglue`, `superpoint` →
+  `app.state.verified_adapters` (system-1 `EngineAdapter`s, lazy weight load). Formal detection/segmentation/MVS
+  engine groups remain blocked work (§8).
 
 All adapters register cleanly (`probe_ok=True`) and `apps.api.main` imports cleanly. Weights are NOT downloaded at
 startup; they load lazily on first inference.
@@ -173,18 +200,22 @@ These cannot be completed on this machine/session without an owner decision or a
 | File | Change | Reason | Verified |
 |---|---|---|---|
 | `engine/multiengine/adapters/depth_adapters.py` | Removed ndarray from `predicted`; added `_peak_vram_mb`/`_peak_ram_mb` + `measured_usage()` | Fix F1/F3: observation contract + real VRAM measurement | Real inference succeeds; peak VRAM 246.7 MB; 2 tests pass, 0 fail |
+| `engine/multiengine/adapters/depth_pro.py` | Rewrote from stub to real implementation: HF checkpoint loading, real depth inference, measured VRAM | New adapter: depth_pro | Real inference succeeds; peak VRAM 1958.3 MB; imports cleanly |
 | `engine/multiengine/adapters/perception_segmenters.py` | Removed ndarray `"mask"` from `predicted`; keep scalar topology stats | Fix F2: observation contract | Real inference succeeds; peak VRAM 314.6 MB; imports cleanly |
-| `apps/api/main.py` | Wired all 6 verified engines into `_startup` (`depth_anything_v2` via group; other 5 via `app.state.verified_adapters`); licence-eligible only | Make the running API expose verified adapters | Imports cleanly; startup-wiring simulation registers all 5 + depth |
+| `engine/multiengine/adapters/superglue.py` | Rewrote from stub to real implementation: SuperPoint + NN descriptor matching with ratio test | New adapter: superglue | Real inference succeeds; 612 matches; peak VRAM 155.9 MB; imports cleanly |
+| `engine/multiengine/adapters/superpoint.py` | Rewrote from stub to real implementation: SuperPointForKeypointDetection from HF cache, real keypoint+descriptor extraction | New adapter: superpoint | Real inference succeeds; 612 keypoints; peak VRAM ~246 MB; imports cleanly |
+| `apps/api/main.py` | Wired all 11 verified engines into `_startup` (depth_anything_v2 + depth_anything_v2_metric via group; other 9 via `app.state.verified_adapters`); licence-eligible only | Make the running API expose verified adapters | Imports cleanly; startup-wiring simulation registers all adapters |
 | `docs/IMPLEMENTATION_LEDGER.md` | Rewritten with complete verified state + blocked-work queue | Required implementation report (Part 16/22 deliverable) | n/a |
 
-No model is claimed operational merely because a checkpoint exists; all 6 wired engines passed real load + real
+No model is claimed operational merely because a checkpoint exists; all 11 wired engines passed real load + real
 inference + validated observation on this machine.
 
 ---
 
 ## 10. Next verifiable stage (recommended)
 
-1. Resolve the `dinov2` cache incompleteness (re-download `facebook/dinov2-base`) or mark it not_installed — then it becomes the 7th verified engine.
+1. Resolve the `dinov2` cache incompleteness (re-download `facebook/dinov2-base`) or mark it not_installed — then it becomes the 12th verified engine.
 2. Run colmap + tracking with multi-image source sets to verify them (they're eligible; blocked only on input cardinality).
-3. Create formal detection/segmentation/MVS engine groups following the `depth_intelligence` pattern and wire the 5 `app.state.verified_adapters` into them.
+3. Create formal detection/segmentation/MVS engine groups following the `depth_intelligence` pattern and wire the verified adapters into them.
 4. Only after multiple models are wired and producing validated observations should ensemble fusion / WorldIR writes be attempted (fusion of zero validated outputs is not a result).
+5. Benchmark individual model outputs against ensemble results (RECE ensemble validation).

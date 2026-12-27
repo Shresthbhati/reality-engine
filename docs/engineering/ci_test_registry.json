@@ -5963,6 +5963,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_gpu_lock.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -6111,11 +6127,11 @@
   },
   {
    "area": "world_ir",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_hierarchy_stage.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],

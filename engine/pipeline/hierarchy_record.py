@@ -8,7 +8,7 @@ import numpy as np
 
 from engine.core.gpu_lock import gpu_lock
 from engine.core.image_io import open_oriented
-from engine.pipeline.open_vocab_furniture import item_path
+from engine.pipeline.open_vocab_furniture import item_path, unload_open_vocab_furniture
 from perception.detection.hierarchical import detect_hierarchy
 from perception.ontology import get_default_ontology
 from world_ir.observation_table import _SCHEMA, ObservationTable
@@ -29,14 +29,17 @@ def observe_hierarchy(evidence_items, detector=None) -> tuple[ObservationTable |
             ok, why = det.available()
             if not ok:
                 return None, {"status": "unavailable", "reason": why}
-            tables, offset = [], 0
-            for item in evidence_items:
-                image_id = getattr(item, "id", None) or item.evidence_id
-                t = detect_hierarchy(np.asarray(open_oriented(item_path(item)).convert("RGB")), image_id, det, onto, roots,
-                                     model=f"{getattr(det, 'name', 'detector')}@local")
-                t.parent_obs[t.parent_obs >= 0] += offset   # parent rows index the joined table
-                offset += len(t)
-                tables.append(t)
+            try:
+                tables, offset = [], 0
+                for item in evidence_items:
+                    image_id = getattr(item, "id", None) or item.evidence_id
+                    t = detect_hierarchy(np.asarray(open_oriented(item_path(item)).convert("RGB")), image_id, det, onto, roots,
+                                         model=f"{getattr(det, 'name', 'detector')}@local")
+                    t.parent_obs[t.parent_obs >= 0] += offset   # parent rows index the joined table
+                    offset += len(t)
+                    tables.append(t)
+            finally:
+                unload_open_vocab_furniture()  # inside the lock: Grounding DINO is cached in a module global
         table = ObservationTable(**{k: np.concatenate([getattr(t, k) for t in tables]) for k in _SCHEMA}) if tables \
             else ObservationTable.empty()
         return table, {"status": "ran", "images": len(tables), "observations": len(table),

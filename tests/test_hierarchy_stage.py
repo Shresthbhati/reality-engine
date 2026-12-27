@@ -61,3 +61,24 @@ def test_stage_writes_the_observations_artifact(items, monkeypatch, tmp_path):
         "depth": N(metric_maps=[]), "vertical_slice_options": vs.VerticalSliceOptions(perception_hierarchy=True)})
     result = s09_perception.Perception().run(ctx)
     assert result.outputs["observations"] == "abc" and isinstance(saved["t"], ObservationTable) and len(saved["t"])
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_detector_model_is_dropped_before_the_gpu_lock_releases(items, monkeypatch, tmp_path, fails):
+    from engine.core import gpu_lock
+    from engine.pipeline import open_vocab_furniture
+
+    monkeypatch.setattr(gpu_lock, "LOCK", tmp_path / "gpu.lock")
+    monkeypatch.setattr(open_vocab_furniture, "_MODEL", None)
+    held = []
+    monkeypatch.setattr(gpu_lock, "release_vram", lambda: held.append(open_vocab_furniture._MODEL))
+
+    class Loading(_Det):
+        def detect(self, img, queries):
+            open_vocab_furniture._MODEL = object()  # what GroundedSmallDetector's _load() leaves behind
+            if fails:
+                raise RuntimeError("out of memory")
+            return super().detect(img, queries)
+
+    hierarchy_record.observe_hierarchy(items, detector=Loading())
+    assert held == [None]

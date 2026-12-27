@@ -110,3 +110,25 @@ def test_job_records_water_only_when_asked(client, tmp_path, monkeypatch):
     (water,) = [e for e in world["entities"].values() if e["type"] == "water"]
     assert water["custom_properties"]["water"]["water_level"]["level"] is None  # the fake backend has no observations
     assert not lock.exists()
+
+
+def test_one_water_pixel_is_not_a_water_body(tmp_path, monkeypatch):
+    import numpy as np
+    from PIL import Image
+
+    from engine.pipeline.photo_records import record_water
+    from world_ir.world_v1 import WorldIR
+
+    photo = tmp_path / "a.png"
+    Image.new("RGB", (100, 100)).save(photo)
+
+    def one_pixel(image):
+        mask = np.zeros(image.size[::-1], bool)
+        mask[0, 0] = True
+        return mask
+
+    _fake_detector(monkeypatch, tmp_path, one_pixel)
+    world = WorldIR(id="w")
+    record_water(world, {"a": photo}, {}, model_key="m", up=None, units="sfm_units", metric_status="relative")
+    assert not world.entities and not world.materials
+    assert world.metadata["water"]["available"] and world.metadata["water"]["photos_with_water"] == 0

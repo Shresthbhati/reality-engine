@@ -1070,7 +1070,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
         info: Dict[str, object] = {
             "prior_images": len(prior["images"]) if prior else 0,
-            "new_images": [evidence_id_by_name[n] for n in new_names],
+            "new_images": sorted(evidence_id_by_name[n] for n in new_names),
             "prior_registered": len(prior["registered"]) if prior else 0,
             "colmap_version": self._get_colmap_version(),
             "seed": 0,

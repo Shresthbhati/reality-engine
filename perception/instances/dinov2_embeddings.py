@@ -26,7 +26,7 @@ from typing import Any, Dict, Optional, Sequence, Tuple, Union
 import numpy as np
 
 from engine.core.torch_paths import torch_hub_checkpoints, torch_hub_dir
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import default_pool, holds_models
 
 DINOV2_MODEL_NAME = "dinov2_vits14"
 DINOV2_EMBEDDING_DIM = 384
@@ -157,6 +157,7 @@ def _extract_mock_embedding(crop: np.ndarray, dim: int = DINOV2_EMBEDDING_DIM) -
     return emb / norm if norm > 1e-9 else np.ones(dim, dtype=np.float32) / np.sqrt(dim)
 
 
+@holds_models
 def extract_dinov2_embedding(
     image: Union[np.ndarray, Sequence[Sequence[Tuple[int, int, int]]]],
     mask: Optional[Sequence[Sequence[bool]]] = None,

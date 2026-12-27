@@ -8,6 +8,7 @@ import numpy as np
 
 from engine.core.gpu_lock import gpu_lock
 from engine.core.image_io import open_oriented
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from engine.pipeline.open_vocab_furniture import item_path, unload_open_vocab_furniture
 from perception.detection.hierarchical import detect_hierarchy
 from perception.ontology import get_default_ontology
@@ -20,11 +21,14 @@ def _default_detector():
     return GroundedSmallDetector()
 
 
+@holds_models
 def observe_hierarchy(evidence_items, detector=None) -> tuple[ObservationTable | None, dict]:
     try:
         onto = get_default_ontology()
         roots = [p for p, n in onto.nodes.items() if n.components]
         with gpu_lock():
+            if detector is None:
+                default_pool().make_room("grounding_dino_tiny_fp16")
             det = detector or _default_detector()
             ok, why = det.available()
             if not ok:
@@ -44,5 +48,7 @@ def observe_hierarchy(evidence_items, detector=None) -> tuple[ObservationTable |
             else ObservationTable.empty()
         return table, {"status": "ran", "images": len(tables), "observations": len(table),
                        "parts": int((table.parent_obs >= 0).sum())}
+    except ResourceUnavailable as exc:
+        return None, {"status": "skipped", "reason": str(exc)}
     except Exception as exc:  # noqa: BLE001 -- an optional pass never fails the stage
         return None, {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}

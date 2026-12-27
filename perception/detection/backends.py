@@ -81,7 +81,7 @@ class OwlVitDetector:
         from engine.core.device import select_device
         from engine.hardware.model_gate import require_allowed
         require_allowed(self.repo)
-        self._device = select_device().device
+        self._device = self._device or select_device().device
         # local_files_only: never triggers a download
         self._proc = OwlViTProcessor.from_pretrained(self.repo, local_files_only=True)
         self._model = OwlViTForObjectDetection.from_pretrained(self.repo, local_files_only=True).to(self._device).eval()

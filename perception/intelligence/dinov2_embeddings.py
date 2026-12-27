@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.intelligence.data_model import (
     AppearanceDescriptor,
     NormalizedPerceptionObservation,
@@ -52,6 +52,7 @@ def probe_dinov2_checkpoint() -> str | None:
     return None
 
 
+@holds_models
 def extract_dinov2_embeddings(
     observations: Sequence[NormalizedPerceptionObservation],
     images_rgb: Mapping[str, np.ndarray],
@@ -114,7 +115,7 @@ def extract_dinov2_embeddings(
     except Exception as exc:
         return list(observations), Dinov2ExtractionReport(
             model_id=ckpt,
-            status="failed",
+            status="skipped" if isinstance(exc, ResourceUnavailable) else "failed",
             device_used=device,
             observations_embedded=0,
             embedding_dim=0,

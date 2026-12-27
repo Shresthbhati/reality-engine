@@ -212,3 +212,72 @@ def test_every_gpu_load_site_in_perception_and_reconstruction_uses_the_pool():
                     if loads.search(body) and to_gpu.search(body) and "pooled(" not in marks and "make_room(" not in body:
                         missing.append(f"{path.name}:{fn.name}")
     assert not missing, missing
+
+
+# ---- CPU fallback, refusal as a recorded skip, load-use-drop models counted while running ---------------------------
+
+def test_backend_that_does_not_fit_runs_on_cpu(gpu):
+    pool = mp.ModelPool(budget_mb=100)
+    a = _Backend(gpu)
+    a._device = None
+    assert pool.admit("mask_rcnn", a, a.load) is not None
+    assert a._device == "cpu" and pool.used_mb == 0
+
+
+def test_gpu_out_of_memory_falls_back_to_cpu(gpu):
+    a = _Backend(gpu)
+    a._device = None
+
+    def load():
+        if a._device != "cpu":
+            raise RuntimeError("CUDA out of memory")
+        return "on cpu"
+
+    assert mp.ModelPool().admit("mask_rcnn", a, load) == "on cpu"
+
+
+def test_load_use_drop_model_is_counted_until_the_function_returns(gpu):
+    pool = mp.ModelPool(budget_mb=2000)
+
+    @mp.holds_models
+    def run():
+        pool.make_room("mask_rcnn")
+        assert pool.used_mb == 1550
+        with pytest.raises(mp.ResourceUnavailable):
+            pool.admit("grounding_dino_tiny_fp16", _Backend(gpu), lambda: None)
+
+    run()
+    assert pool.used_mb == 0
+
+
+def test_refused_adapter_is_unavailable_with_the_reason(gpu, monkeypatch, tmp_path):
+    from perception.maskrcnn_adapter import _maskrcnn_run
+
+    monkeypatch.setattr(mp, "_DEFAULT", mp.ModelPool(budget_mb=10))
+    out = _maskrcnn_run([str(tmp_path / "a.png")], run_id="r")
+    assert out.status == "unavailable" and "budget" in out.error_message
+
+
+def test_small_fittings_holds_the_gpu_lock_unloads_and_skips_when_refused(gpu, monkeypatch, tmp_path):
+    from engine.core import gpu_lock
+    from engine.pipeline import open_vocab_furniture, vertical_slice
+    from perception.detection import grounded_small
+
+    monkeypatch.setattr(gpu_lock, "LOCK", tmp_path / "gpu.lock")
+    seen = []
+
+    class _Down:
+        threshold = 0.45
+
+        def __init__(self):
+            seen.append((gpu_lock.LOCK.exists(), mp.default_pool().used_mb))
+
+    monkeypatch.setattr(grounded_small, "GroundedSmallDetector", _Down)
+    monkeypatch.setattr(open_vocab_furniture, "unload_open_vocab_furniture", lambda: seen.append("unloaded"))
+    monkeypatch.setattr(mp, "_DEFAULT", mp.ModelPool(budget_mb=2000))
+    vertical_slice._small_fittings_facts(True, [], {})
+    assert seen == [(True, 1700), "unloaded"] and not gpu_lock.LOCK.exists()
+
+    monkeypatch.setattr(mp, "_DEFAULT", mp.ModelPool(budget_mb=10))
+    facts = vertical_slice._small_fittings_facts(True, [], {})
+    assert facts["status"] == "skipped" and "budget" in facts["note"]

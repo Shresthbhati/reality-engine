@@ -29,7 +29,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import default_pool, holds_models
 
 log = logging.getLogger(__name__)
 
@@ -163,6 +163,7 @@ def readable_image(path) -> bool:
         return False
 
 
+@holds_models
 def classify_scene_type(image_paths: Iterable[Path], *, device: Optional[str] = None, models=None) -> SceneTypeResult:
     """Segment up to MAX_VIEWS evenly spaced photographs with the cached ADE20K UperNet and apply the decision rule.
 

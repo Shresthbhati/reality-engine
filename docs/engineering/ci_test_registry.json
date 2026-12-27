@@ -8298,7 +8298,7 @@
    "slow": false
   },
   {
-   "area": "engine",
+   "area": "perception",
    "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],

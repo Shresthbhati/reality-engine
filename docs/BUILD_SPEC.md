@@ -33,14 +33,14 @@ Base branch: `feat/engine-candidates`, **local only, not pushed**. `main` does n
 
 ### S.2 Running several agents at once
 
-1. One agent per lane (S.4). Say your lane in your first commit message.
-2. Own worktree and branch, run from `C:/Users/shres/OneDrive/Desktop/codes/reality-engine`: `git worktree add ../re-night-L<n> -b night/L<n>-<name> feat/engine-candidates`. An agent without access to this machine cannot see the base branch and must not start.
-3. Edit only the files your lane owns. Needing another lane's file is a finding for your log, not an edit.
+1. **Any number of agents, any card, any file.** Lanes (S.4), card **Needs**, the file orders in §9.4 and "run one at a time" notes are advice for avoiding merge conflicts, not gates. This rule beats any older line that says otherwise; S.3 still applies.
+2. One worktree and branch per task, so agents never overwrite each other's uncommitted work: `git worktree add ../re-<task> -b night/<task> night/integration`, run from `C:/Users/shres/OneDrive/Desktop/codes/reality-engine`.
+3. Edit whatever the task needs. Whoever merges resolves conflicts and keeps both sides' behaviour.
 4. Commit locally, often, one concern per commit, no attribution lines.
 5. **One GPU.** Before any model, COLMAP or gate run, create the lock folder `~/.reality_engine/gpu.lock` with plain `mkdir` (it fails if held: do CPU work, retry later). Release it when the run ends, including on failure. A test failure while another agent held the GPU proves nothing: rerun it alone.
 6. Stop only processes you started. Use a port above 8200 for your own server.
-7. Record progress only in your lane's **Log** in S.4 and in commit messages, so branches merge without conflicts.
-8. A swarm is one lane doing one concern across many sources in parallel. A swarm writes its findings to the lane's owned files, then the lane commits once with a summary, not once per source. A swarm never edits another lane's files or starts a GPU run.
+7. Record progress in the card's or lane's **Log** and in commit messages.
+8. Swarms may be any size and mix cards, lanes and files. If a card's Needs are not merged, build against the interface the spec describes and say so in the report.
 
 ### S.3 Safety rules (nothing below this overrides them)
 
@@ -573,7 +573,7 @@ Existing `world_ir.entity.Entity` (`id, type, transform, semantic_labels, relati
 
 ## 3. Work packages
 
-Each package is one branch and one commit: `build/<ID>`. Order is dependency order. Run a package only when its **Needs** are merged. Tests named here are written first and must fail before the code exists. Regression after every package:
+Each package is one branch and one commit: `build/<ID>`. Order is a suggested dependency order; an unmerged **Needs** does not block a start (S.2). Tests named here are written first and must fail before the code exists. Regression after every package:
 `python -m pytest tests/test_golden_path_api_to_glb.py tests/test_durable_job_queue.py tests/test_world_adoption_api.py tests/test_stage_runner.py -q --tb=short -p no:warnings`
 
 ### B01 — Stages exchange artifacts; a crashed job resumes
@@ -823,7 +823,7 @@ editing a test to make it pass unless the package names it; a second copy of som
 | B19 | B08 | `exporters/ifc_bridge.py`, `exporters/gltf/*` | `pytest tests -q -k "ifc or gltf"` |
 | B20 | all | `RELEASE.md` only | the checklist in `RELEASE.md` |
 
-B12 and D01 both touch `colmap_backend.py` — never run them at the same time. B02, B04, B06, B07 all touch `s09_perception.py` — run in the listed order, one at a time.
+B12 and D01 both touch `colmap_backend.py`, and B02, B04, B06, B07 all touch `s09_perception.py`: expect merge conflicts if they run together (S.2).
 
 ### D01 — Diagnose two failing crash-recovery tests (do first)
 
@@ -877,7 +877,7 @@ Not known: whether they fail on `main` @ `3ceb60b5` too.
    ```
    For the next card, in the same worktree: `git switch -c build/<ID> integration/product`.
 2. **Commit locally. Do not push, open a PR, stash, rebase, or delete a branch or worktree.**
-3. **Only touch the files in the card.** Another file is needed → stop and report which and why.
+3. **Start with the files in the card.** Touch others when the task needs it, and name them in the report.
 4. **Test first.** Write the named test, run it, see it fail for the stated reason, then write code.
 5. **Three failed attempts at the same step → stop** and report. Do not weaken a test, raise a tolerance, or add `skip`.
 6. **Unknown stays unknown.** Never put a default number, colour, confidence or place name where the data is missing.
@@ -907,13 +907,15 @@ NOTICED, NOT CHANGED: <other problems seen>
 
 ### 9.3 Who does what
 
-Any agent may take any card. Take the highest-priority unblocked card whose Needs are merged (§9.5 / §10–§17c, then B-packages in dependency order). Respect shared-file order (§9.4) and lane file domains (§S.4). Do not claim a card by agent name — the first agent to start a card owns it for that branch only.
+Any agent may take any card, in parallel with any other (S.2). Prefer higher priority (§9.5 / §10–§17c, then B-packages).
 
 Level A cards need judgement across files. Level B are contained but need care. Level C are fully specified. On a level A card, reproduce and write the failing test first, then hand off if you cannot complete it.
 
 A finished card may be merged by any agent who did not author it, following §19.8.
 
-### 9.4 Shared files: one owner at a time
+### 9.4 Shared files: likely merge conflicts
+
+Advice, not a gate: cards sharing a file may run together; merging them in this order is usually easiest.
 
 | File | Order of cards |
 |---|---|
@@ -1906,14 +1908,14 @@ anything you did not run.
 ### 19.2 Agent prompt template (any agent)
 
 ```
-ROLE: Reality Engine implementer. You may take any card; pick the highest-priority unblocked card whose Needs are merged.
+ROLE: Reality Engine implementer. You may take any card (S.2).
 SKILLS: read the card's named files first; use the skills the card names, else none.
-OFF LIMITS: none by agent — respect shared-file order (§9.4) and lane file domains (§S.4); do not touch files outside your card unless the card names them.
+OFF LIMITS: nothing by agent, lane or file; S.3 still applies.
 WATCH FOR: metres vs model units; plan coordinates (a, b) vs world x, y, z; unknown stays unknown — never invent a default number, colour, confidence, or place.
 GPU: only one GPU job at a time (§S.3, §9.2 rule 9); create `~/.reality_engine/gpu.lock` before any model/COLMAP/gate run and release it after, including on failure.
 Write down which frame every number is in. Check numbers by an independent sum.
-YOUR CARDS, IN ORDER: take the next unblocked card from §9.5 / §10–§17c in priority order; do not skip a blocked dependency.
-CARD NOW: the highest-priority unblocked card you can start.
+YOUR CARDS: any card, higher priority first (§9.5 / §10–§17c); an unmerged Needs does not block a start.
+CARD NOW: the highest-priority card nobody else has started.
 ```
 
 TEST FIRST: write the card's test, run it, confirm it fails, then implement. Never weaken or skip a test.

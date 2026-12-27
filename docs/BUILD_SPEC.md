@@ -12,19 +12,19 @@ This file is the only plan. Read this section, your lane, then only the sections
 
 **Order of authority:** safety rules (S.3) → this section → `RELEASE.md` (what ships) → sections 0–21 → the appendices (sections 22–27, the owner's specifications, verbatim). Where an appendix says "you are the sole agent", "do not create tasks for other agents" or assumes a single session, S.2 and S.4 replace it, and they also replace the run instructions in sections 8, 9 and 19. Appendices describe the target; they are not evidence that anything exists.
 
-### S.1 What is true now (2026-12-26)
+### S.1 What is true now (updated 2026-12-27, from the lane Logs in S.4)
 
 Base branch: `feat/engine-candidates`, **local only, not pushed**. `main` does not have this work or this section.
 
 | Area | State |
 |---|---|
-| Model adapters (`engine/multiengine/hub_models.py`) | 36 pinned; 20–21 produce output on real photos (`benchmarks/hub_models/evidence.json`). Not yet run: sam2_tiny, sam2_large, grounding_dino_base, deformable_detr, rtdetr, dinov2_base, siglip2, clip, superpoint, superglue, lightglue_superpoint, lightglue_disk, efficientloftr, raft_small, raft_large. owlvit loads and finds nothing |
+| Model adapters (`engine/multiengine/hub_models.py`) | 36 pinned, all with weights. L2 Log: 34 recorded runs on real photos (`benchmarks/hub_models/evidence.json`); `owlvit` loads but returns no boxes; `lightglue_disk` fails to load (no DISK model type in the installed transformers). Runs are sanity checks: output quality not verified |
 | TripoSR, one photo to a mesh | runs from the Home page; generated, never measured |
-| Depth ensemble (`engine/multiengine/ensemble.py`) | 10 models, 8 South Building photos: 1.1–3.0% median depth error; fusion 1.11% did **not** beat the best single model at 1.00% |
-| Registry (`engine/multiengine/master_registry.py`) | 384 entries, 24 groups, 27 stages; 289 are only listed (no adapter, licence unread) |
-| Real-photo release gate | **failing**. Last full run 5 failed, 6 passed; the hard-overlap test was fixed afterwards; full gate not rerun. `RELEASE.md` still ticks this loop: treat that tick as unproven |
+| Depth ensemble (`engine/multiengine/ensemble.py`) | 10 models, 32 South Building photos, held-out points (mean of 5 splits; L3 Log): best single per photo 1.07%, region fusion 1.10%, global fusion 1.13%. Fusion does **not** beat the best single model. Matching pose results are in `benchmarks/ensemble/matching/` (L3 Log) |
+| Registry (`engine/multiengine/master_registry.py`) | 384 entries, 24 groups, 27 stages; 289 are only listed (no adapter). Each listed entry has a licence record in `.agent/LICENSES.yaml` (L6 Log): 130 read from a source, 122 with no software licence to read, 37 unknown. Statuses unchanged |
+| Real-photo release gate | **failing**. L1 Log: release gate and product journey 8 passed, 3 failed (`real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`), all three from the two owner-decision rules; this run predates commits ca8cd7d8 and eb0e12d6. Also open on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` (`geometry_duplicate_payload`), plus four more tests in that file and `test_reconstruction_lifecycle_semantics.py` (not individually checked). `RELEASE.md` still ticks this loop: treat that tick as unproven |
 | `tests/test_stage_layout.py` | 2 failing (the outdoor rule below) |
-| Also failing before this work | living-room acceptance (`/points` 404), a Mask R-CNN test that uses synthetic images, mypy gate (413 errors), ruff baseline |
+| Also failing before this work | a Mask R-CNN test that uses synthetic images, mypy gate (413 errors), ruff baseline. Living-room `/points` 404: L1 Log says fixed by point-cloud ownership commits ece3d78b, 733a7921, ca8cd7d8, eb0e12d6; not re-run in the gate above |
 | Real-photo data | `datasets/south_building` only. `datasets/real_room_capture` is synthetic renders. No measured room exists, so no accuracy claim is allowed |
 | Machine | Windows 11, RTX 4050 Laptop 6 GB, about 126 GB free. Python: `C:/Users/shres/OneDrive/Desktop/codes/reality-engine/.venv/Scripts/python.exe` |
 | Security scan | not run (`HAWK_API_KEY` unset); the upload endpoint `/api/engines/image-to-3d` is unscanned |

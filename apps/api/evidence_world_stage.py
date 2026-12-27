@@ -131,7 +131,6 @@ def default_depth_engines(adapters: Mapping[str, Any]) -> tuple[list[str], list[
     from engine.hardware import model_gate
     from engine.multiengine.adapters.depth_adapters import midas_hybrid_missing
     from engine.multiengine.contract import Task
-    from perception.model_registry import ALLOWED_PRODUCTION_LICENCES
 
     selected: list[str] = []
     skipped: list[dict[str, str]] = []
@@ -139,7 +138,7 @@ def default_depth_engines(adapters: Mapping[str, Any]) -> tuple[list[str], list[
         spec = getattr(adapter, "spec", None)
         if Task.DEPTH not in (getattr(spec, "tasks", None) or ()):
             continue
-        if spec.commercial_ok is not True or spec.licence not in ALLOWED_PRODUCTION_LICENCES:
+        if spec.commercial_ok is not True or not model_gate.licence_cleared(spec.licence):
             why = f"licence {spec.licence or 'undeclared'!r} is not cleared for production"
         else:
             avail = adapter.check_available()

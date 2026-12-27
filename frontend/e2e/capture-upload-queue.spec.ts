@@ -386,3 +386,16 @@ test("leaving Capture while a job runs and coming back shows the same job", asyn
   await page.reload();
   await expect(job).toContainText("job_e2e");
 });
+
+test("photos uploaded for a chosen world land in a session attached to that world (QA03)", async ({ page, request }) => {
+  const world = await request.post(`${API_URL}/api/worlds`, { data: { name: `Attach ${Date.now()}` } });
+  const { id: worldId } = (await world.json()) as { id: string };
+
+  await page.goto(`/capture?world=${worldId}`);
+  await page.getByRole("button", { name: "Add Photographs" }).click();
+  await page.getByTestId("capture-photo-input").setInputFiles(makePngFixtures(2, "attach", true));
+  await expect(page.getByTestId("start-reconstruction-btn")).toBeVisible();
+
+  const sessions = await request.get(`${API_URL}/api/sessions?world_id=${worldId}`);
+  expect(((await sessions.json()) as { items: unknown[] }).items).toHaveLength(1);
+});

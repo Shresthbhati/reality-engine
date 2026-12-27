@@ -439,7 +439,6 @@ def capture_quality(n_input: int, registered_ids: Sequence[str], n_points: int, 
         out["advice"] = [
             "For a model built from all photos, take them from different positions in the same room with roughly 60-80% "
             "overlap between neighbouring views, without changing the scene between shots.",
-            "Real photographs of the real room usually register far better than generated images.",
         ]
         return out
     path_failure = _workspace_path_failure(attempts)
@@ -477,8 +476,7 @@ def capture_quality(n_input: int, registered_ids: Sequence[str], n_points: int, 
                       f"({n_points} points). The model is " + ("incomplete." if state == "partial" else
                       "too sparse to build a trustworthy room."))
     out["advice"] = [
-        "Photos must show one fixed scene: objects, lighting and layout must not change between shots (generated or "
-        "edited images usually fail this).",
+        "Photos must show one fixed scene: objects, lighting and layout must not change between shots.",
         "Move between shots, don't only rotate in place; keep roughly 60-80% overlap between neighbouring views.",
         "Plain walls and glossy surfaces give no features: include furniture, door frames and edges in every view.",
     ]

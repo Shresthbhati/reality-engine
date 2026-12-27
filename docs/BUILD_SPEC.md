@@ -1728,6 +1728,8 @@ Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_buildi
 
 - [ ] Measure each and report the number, pass or fail. Over the limit → a finding with the slowest function named, not a changed limit.
 
+Log (2026-12-27, night/quality-speed): evidence-quality matching, 32 South Building photos, CPU SIFT, thresholds unchanged, outputs identical (496 pair records, scene grouping, readiness report bar its runtime field): scene gate 727 s -> 302 s, readiness (budget lifted) 218 s -> 99 s. Shared machine, one run each. Slowest: brute-force descriptor matching in `SiftMatcher.match` / `capture_readiness._match_pair`; threads scale poorly. Readiness still over its 90 s budget on this run.
+
 ---
 
 ## 17b. Wave 7 — the wider vision

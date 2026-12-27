@@ -549,6 +549,7 @@ function EntityDetails({
           <PropertiesTab
             world={world}
             worldId={worldId}
+            version={activeVersion}
             entity={entity}
             entities={entities}
             photo={photos[0]}

@@ -131,3 +131,9 @@ export function parseAttributes(entity: Entity | null | undefined): AttributeRow
 
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** Same-origin URL of the photo crop behind one observation (apps/api/routes_crops.py). */
+export function cropUrl(worldId: string, obsId: string, version?: string): string {
+  const query = new URLSearchParams({ obs_id: obsId, ...(version ? { version } : {}) });
+  return `/api/worlds/${encodeURIComponent(worldId)}/observation-crop?${query}`;
+}

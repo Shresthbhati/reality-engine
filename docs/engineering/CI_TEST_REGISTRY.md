@@ -563,6 +563,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_object_points_kept.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_object_resolution.py` | @Shresthbhati | provenance | unit |  |  |  |  |  |  | full |
 | `tests/test_observability_job_logs.py` | @Shresthbhati | apps | unit |  |  |  |  |  | aiosqlite, fastapi, greenlet, sqlalchemy | core, full |
+| `tests/test_observation_crop.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_observation_table.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_observations_roundtrip.py` | @Shresthbhati | worldstore | unit |  |  |  |  |  |  | full |
 | `tests/test_ocr_attributes.py` | @Shresthbhati | perception | unit |  |  |  |  | torch | torch | full |

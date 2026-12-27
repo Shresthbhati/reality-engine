@@ -11,6 +11,7 @@ from typing import Any
 
 from PIL import Image
 
+from engine.hardware.model_pool import JOB_UNLOADERS
 from engine.quality.autonomous_correction_loop import RefinementKind, RefinementTask
 from perception.availability import real_models_by_name
 from perception.detection.redetect_crop_engine import _load_crop_evidence
@@ -32,6 +33,9 @@ def unload_shared_sam2_prompter() -> None:
     global _PROMPTER
     if _PROMPTER is not None:
         _PROMPTER.unload()
+
+
+JOB_UNLOADERS.append(unload_shared_sam2_prompter)
 
 
 def sam2_segment_engine(

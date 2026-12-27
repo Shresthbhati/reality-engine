@@ -634,10 +634,9 @@ def _release_job_models() -> None:
     """After a job, succeeded or not: unload every model it left loaded and collect. The API process outlives the job, and
     the next job's admission needs that memory. Never raises."""
     from engine.hardware.admission import release_resources
-    from engine.hardware.model_pool import default_pool
-    from perception.segmentation.sam2_segment_engine import unload_shared_sam2_prompter
+    from engine.hardware.model_pool import JOB_UNLOADERS, default_pool
 
-    for unload in (unload_furniture_model, unload_open_vocab_furniture, unload_shared_sam2_prompter,
+    for unload in (unload_furniture_model, unload_open_vocab_furniture, *JOB_UNLOADERS,
                    default_pool().clear, release_resources):
         try:
             unload()

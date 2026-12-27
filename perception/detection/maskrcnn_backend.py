@@ -203,6 +203,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
     def segment(self, evidence: List[EvidenceItem]) -> List[SegmentationResult]:
         import numpy as np
 
+        from engine.core.image_io import open_oriented
+
         results = []
         for item, pred in self._infer(evidence):
             try:

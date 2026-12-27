@@ -1,0 +1,94 @@
+"""BUILD_SPEC FX04 / S.3 in the refinement specialists: unknown stays unknown."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from engine.math import Quat, Vec3
+from engine.quality.autonomous_correction_loop import (
+    AutonomousCorrectionLoop,
+    RefinementKind,
+    RefinementTask,
+)
+from perception.segmentation.sam2_segment_engine import sam2_segment_engine
+from perception.specialists.more_views import more_views_specialist
+from perception.specialists.reassociate import reassociate_specialist
+from perception.specialists.redetect_crop import classify_crop_features, redetect_crop_specialist
+from perception.specialists.segment import segment_specialist
+from world_ir import Entity, EntityType, WorldIR
+from world_ir.camera import CameraExtrinsics, CameraIntrinsics, PinholeCamera
+
+
+def _one(name: str = "Thing", **kwargs) -> tuple[WorldIR, Entity]:
+    world = WorldIR(id="w")
+    ent = Entity(id="e", name=name, type=EntityType.FURNITURE, **kwargs)
+    world.entities[ent.id] = ent
+    return world, ent
+
+
+def _task(kind: RefinementKind, **metadata) -> RefinementTask:
+    return RefinementTask(kind=kind, target="e", expected_gain=1.0, cost_s=1.0, metadata={"entity_id": "e", **metadata})
+
+
+@pytest.mark.parametrize(
+    "name,attribute",
+    [
+        ("Oak Desk", "material"),
+        ("Window", "material"),
+        ("Radiator", "material_finish"),
+        ("Stool", "material"),
+        ("Stool", "lock_type"),
+        ("Safe", "lock_type"),
+        ("Stool", "handle_type"),
+        ("Window", "handle_type"),
+        ("Kitchen Cabinet", "handle_type"),
+        ("Wall", "switch_configuration"),
+        ("Wall", "socket_type"),
+    ],
+)
+def test_a_name_does_not_say_what_an_object_is_made_of(name, attribute):
+    world, ent = _one(name)
+    assert redetect_crop_specialist(_task(RefinementKind.REDETECT_CROP, attribute=attribute), world) is False
+    assert attribute not in ent.extra_fields.get("attributes", {})
+
+
+@pytest.mark.parametrize("attribute", ["lock_type", "material", "socket_type", "switch_configuration", "handle_type", "colour"])
+def test_crop_contrast_does_not_identify_a_detail(attribute):
+    crop = np.zeros((80, 80, 3), dtype=np.uint8)
+    crop[35:45, 10:70] = 220
+    value, _, _, is_visual = classify_crop_features(crop, attribute, entity_hint="stool")
+    assert (value, is_visual) == ("unknown", False)
+
+
+def test_a_supplied_value_without_confidence_has_none_and_is_not_visual_inference():
+    world, ent = _one()
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    image[200:260, 280:360] = 230
+    camera = PinholeCamera(
+        intrinsics=CameraIntrinsics(fx=500.0, fy=500.0, cx=320.0, cy=240.0, width=640, height=480),
+        extrinsics=CameraExtrinsics(position=Vec3(0.0, 0.0, 0.0), rotation=Quat.identity()),
+    )
+    ent.transform = {"position": [0.0, 0.0, 2.5]}
+    task = _task(RefinementKind.REDETECT_CROP, attribute="handle_type", detected_value="knob", image=image, camera=camera)
+    assert redetect_crop_specialist(task, world) is True
+    got = ent.extra_fields["attributes"]["handle_type"]
+    assert got["p"] is None and got["confidence"] is None
+    assert got["is_visual_inference"] is False
+    assert got["basis"] == "specialist_crop_observation"
+
+
+def test_no_position_means_no_crop():
+    world, ent = _one()
+    camera = PinholeCamera(
+        intrinsics=CameraIntrinsics(fx=500.0, fy=500.0, cx=320.0, cy=240.0, width=640, height=480),
+        extrinsics=CameraExtrinsics(position=Vec3(0.0, 0.0, 0.0), rotation=Quat.identity()),
+    )
+    task = _task(
+        RefinementKind.REDETECT_CROP, attribute="material",
+        image=np.random.default_rng(0).integers(0, 255, (480, 640, 3), dtype=np.uint8), camera=camera,
+    )
+    redetect_crop_specialist(task, world)
+    assert "crop_metadata" not in ent.extra_fields
+
+

@@ -191,10 +191,12 @@ export function PropertiesTab({
                     const relKind = String(rel.kind || rel.type || "rel").toLowerCase();
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={idx}
+                        disabled={!targetId}
                         onClick={() => targetId && onSelectEntity(targetId)}
-                        className="group p-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors flex items-center justify-between font-mono cursor-pointer"
+                        className="w-full text-left group p-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors flex items-center justify-between font-mono cursor-pointer disabled:cursor-default disabled:hover:border-[var(--border)]"
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-[9px] px-1 py-0.2 rounded bg-[var(--warning)]/15 text-[var(--warning)] uppercase font-semibold">
@@ -208,7 +210,7 @@ export function PropertiesTab({
                           {targetEnt && <span className="capitalize">{targetEnt.type}</span>}
                           <Maximize2 className="w-3 h-3 text-[var(--text-tertiary)] group-hover:text-[var(--accent)]" />
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

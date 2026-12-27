@@ -54,7 +54,10 @@ class ProductionAdapterError(RuntimeError):
 
 
 def assert_production_adapter(adapter: Any, role: str) -> None:
-    from engine.multiengine.spatial_intelligence.detection_pipeline import RuleBasedDetectorAdapter, ThresholdSegmenterAdapter
+    from engine.multiengine.spatial_intelligence.detection_pipeline import (
+        RuleBasedDetectorAdapter,
+        ThresholdSegmenterAdapter,
+    )
 
     if isinstance(adapter, (RuleBasedDetectorAdapter, ThresholdSegmenterAdapter)):
         raise ProductionAdapterError(f"{type(adapter).__name__} is a deterministic reference stand-in, not a model; refused as the production {role}")

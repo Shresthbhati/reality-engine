@@ -1,0 +1,228 @@
+{
+  "device": "cuda:0",
+  "image_dir": "datasets\\south_building\\images",
+  "pairs": [
+    [
+      "P1180141.JPG",
+      "P1180145.JPG",
+      "adjacent"
+    ],
+    [
+      "P1180149.JPG",
+      "P1180153.JPG",
+      "adjacent"
+    ],
+    [
+      "P1180157.JPG",
+      "P1180161.JPG",
+      "adjacent"
+    ],
+    [
+      "P1180165.JPG",
+      "P1180169.JPG",
+      "adjacent"
+    ],
+    [
+      "P1180141.JPG",
+      "P1180161.JPG",
+      "non-adjacent"
+    ],
+    [
+      "P1180145.JPG",
+      "P1180173.JPG",
+      "non-adjacent"
+    ],
+    [
+      "P1180141.JPG",
+      "P1180177.JPG",
+      "non-adjacent"
+    ]
+  ],
+  "results": [
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180145.JPG",
+      "relationship": "adjacent",
+      "num_matches": 445,
+      "confidence_mean": 0.46165990829467773,
+      "match_time_s": 0.7566630840301514,
+      "elapsed_s": 2.1000161999982083,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180149.JPG",
+      "image_b": "P1180153.JPG",
+      "relationship": "adjacent",
+      "num_matches": 226,
+      "confidence_mean": 0.5865815877914429,
+      "match_time_s": 0.044501304626464844,
+      "elapsed_s": 0.3752886000002036,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180157.JPG",
+      "image_b": "P1180161.JPG",
+      "relationship": "adjacent",
+      "num_matches": 325,
+      "confidence_mean": 0.6574233770370483,
+      "match_time_s": 0.04031538963317871,
+      "elapsed_s": 0.30177439999533817,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180165.JPG",
+      "image_b": "P1180169.JPG",
+      "relationship": "adjacent",
+      "num_matches": 315,
+      "confidence_mean": 0.803402841091156,
+      "match_time_s": 0.0461881160736084,
+      "elapsed_s": 0.29487840000365395,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180161.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 29,
+      "confidence_mean": 0.2510838210582733,
+      "match_time_s": 0.04178333282470703,
+      "elapsed_s": 0.28490859999874374,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180145.JPG",
+      "image_b": "P1180173.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 41,
+      "confidence_mean": 0.2570871412754059,
+      "match_time_s": 0.027491092681884766,
+      "elapsed_s": 0.2460326999935205,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "lightglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180177.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 32,
+      "confidence_mean": 0.20118093490600586,
+      "match_time_s": 0.032274484634399414,
+      "elapsed_s": 0.17331900000135647,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180145.JPG",
+      "relationship": "adjacent",
+      "num_matches": 445,
+      "confidence_mean": 0.46165990829467773,
+      "match_time_s": 0.05581545829772949,
+      "elapsed_s": 0.307038900005864,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180149.JPG",
+      "image_b": "P1180153.JPG",
+      "relationship": "adjacent",
+      "num_matches": 226,
+      "confidence_mean": 0.5865815877914429,
+      "match_time_s": 0.04810070991516113,
+      "elapsed_s": 0.18648119999852497,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180157.JPG",
+      "image_b": "P1180161.JPG",
+      "relationship": "adjacent",
+      "num_matches": 325,
+      "confidence_mean": 0.6574233770370483,
+      "match_time_s": 0.05217289924621582,
+      "elapsed_s": 0.1726760999954422,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180165.JPG",
+      "image_b": "P1180169.JPG",
+      "relationship": "adjacent",
+      "num_matches": 315,
+      "confidence_mean": 0.803402841091156,
+      "match_time_s": 0.03639721870422363,
+      "elapsed_s": 0.18567410000105156,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180161.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 29,
+      "confidence_mean": 0.2510838210582733,
+      "match_time_s": 0.06785011291503906,
+      "elapsed_s": 0.37696390000201063,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180145.JPG",
+      "image_b": "P1180173.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 41,
+      "confidence_mean": 0.2570871412754059,
+      "match_time_s": 0.025372743606567383,
+      "elapsed_s": 0.17649819999496685,
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "adapter": "superglue",
+      "image_a": "P1180141.JPG",
+      "image_b": "P1180177.JPG",
+      "relationship": "non-adjacent",
+      "num_matches": 32,
+      "confidence_mean": 0.20118093490600586,
+      "match_time_s": 0.03774523735046387,
+      "elapsed_s": 0.18955060000007506,
+      "status": "succeeded",
+      "error": null
+    }
+  ],
+  "failures": [],
+  "no_load_edge_case": [
+    {
+      "adapter": "lightglue",
+      "no_load": "EngineError",
+      "error": null,
+      "kind": "model_error",
+      "ok": true
+    },
+    {
+      "adapter": "superglue",
+      "no_load": "EngineError",
+      "error": null,
+      "kind": "model_error",
+      "ok": true
+    }
+  ]
+}

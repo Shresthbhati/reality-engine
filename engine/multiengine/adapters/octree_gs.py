@@ -14,8 +14,6 @@ import importlib.util
 from collections.abc import Sequence
 from pathlib import Path
 
-import numpy as np
-
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
 from engine.multiengine.contract import (
     Availability,

@@ -207,7 +207,7 @@ def test_end_to_end_loop_with_registered_specialists():
             executor=registered_executor,
         )
 
-        assert report.tasks_succeeded >= 3
+        assert report.tasks_succeeded == 2
         assert report.tasks_unavailable == 0
         assert ent1.extra_fields["attributes"]["lock_type"]["value"] is None
         assert "has_mask" not in ent2.extra_fields

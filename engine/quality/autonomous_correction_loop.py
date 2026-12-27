@@ -663,7 +663,7 @@ class AutonomousCorrectionLoop:
         Uses a priority queue keyed by (-expected_gain / cost_s, seq).
         Stops on: empty heap, max_iterations (default 5), time budget exceeded,
         or 2 consecutive iterations where entity state remained unchanged and every task still queued has already been
-        tried. Each task runs at most twice.
+        tried. A task runs at most twice if it keeps failing and is not run again once it succeeded.
         """
         priors: Dict[RefinementKind, RefinementPrior] = {
             RefinementKind.REDETECT_CROP: RefinementPrior(successes=2, attempts=3),
@@ -733,6 +733,8 @@ class AutonomousCorrectionLoop:
             priors[task.kind].record_outcome(success)
             if success:
                 tasks_succeeded += 1
+                # Settled: a success that leaves its trigger in place (both vote keys survive) must not run or count again.
+                attempts_tracker[(task.target, task.kind)] = 2
 
             history.append({
                 "iteration": it,

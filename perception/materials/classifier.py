@@ -498,6 +498,9 @@ def assign_pbr_material(
         "ior": pbr.ior,
         "transmission": pbr.transmission,
         "albedo_rgb": list(pbr.albedo_rgb),
+        # roughness/metallic are category-table values (blended with texture only at the table's weight), not measured;
+        # named the way exporters/gltf/exporter.py names exporter defaults. Values above are unchanged.
+        "extras": {"unmeasured": ["metallicFactor", "roughnessFactor"]},
     }
 
     material = Material(

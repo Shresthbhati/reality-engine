@@ -27,8 +27,8 @@ import numpy as np
 
 from engine.multiengine.association import Candidate
 from engine.multiengine.association import PairScore as EvidencePairScore
-from engine.multiengine.evidence_matrix import EvidenceContext, EvidenceMatrix
 from engine.multiengine.ensemble import family, fuse
+from engine.multiengine.evidence_matrix import EvidenceContext, EvidenceMatrix
 from engine.multiengine.lift_stage import LIFT_ENGINE_PREFIX, align_depth_map, align_depth_record
 from engine.multiengine.lift_stage import LIMITATIONS as LIFT_LIMITATIONS
 from engine.multiengine.metric3d import Metric3DObservation, ScaleState, ingest
@@ -203,7 +203,10 @@ def run_spatial_stage(
 ) -> dict[str, Any]:
     from PIL import Image
 
-    from engine.multiengine.spatial_intelligence.integration import DetectionInput, reconstruct_spatial_scene
+    from engine.multiengine.spatial_intelligence.integration import (
+        DetectionInput,
+        reconstruct_spatial_scene,
+    )
 
     state = state if state is not None else {}
     report: dict[str, Any] = {"status": "ran", "limitations": list(LIMITATIONS), "images": [], "lifted": 0, "rejected": 0,

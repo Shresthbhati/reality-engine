@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, Sequence, Tuple, Union
+from typing import Tuple, Union
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
 from perception.detection.interface import DetectorUnavailable, ImageDetection, register_detector
 from perception.detection.policy import canonical
-from engine.hardware.model_pool import pooled
 
 _OWL_REPO = "google/owlvit-base-patch32"
 
@@ -52,6 +53,7 @@ class OwlVitDetector:
         self._device = None
         try:
             import gc
+
             import torch
             gc.collect()
             if torch.cuda.is_available():
@@ -78,6 +80,7 @@ class OwlVitDetector:
         if self._model is not None:
             return
         from transformers import OwlViTForObjectDetection, OwlViTProcessor
+
         from engine.core.device import select_device
         from engine.hardware.model_gate import require_allowed
         require_allowed(self.repo)

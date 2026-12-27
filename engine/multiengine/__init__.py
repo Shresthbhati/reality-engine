@@ -34,7 +34,6 @@ from engine.multiengine.executor import (
 )
 from engine.multiengine.observation import EngineObservation, ObservationDraft, make_observation
 from engine.multiengine.registry import EngineRegistry, RegistryError, default_registry
-from engine.multiengine.stages import STAGE_DEFINITIONS, PipelineStage, StageId
 
 # sequential_pipeline imports from adapters, which needs the parent package fully
 # initialized first. Import it last to avoid a circular import.
@@ -42,6 +41,7 @@ from engine.multiengine.sequential_pipeline import (
     MaximumFidelityJobReport,
     SequentialMaximumFidelityPipeline,
 )
+from engine.multiengine.stages import STAGE_DEFINITIONS, PipelineStage, StageId
 
 __all__ = [
     "Availability",

@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, Tuple
 
 import numpy as np
 
-from reconstruction.matching.interface import MatchResult
 from engine.hardware.model_pool import pooled
+from reconstruction.matching.interface import MatchResult
+
+if TYPE_CHECKING:
+    import torch
 
 
 class LightGlueMatcher:
@@ -30,7 +33,7 @@ class LightGlueMatcher:
         paths: Dict[str, Path],
         max_side: int = 960,
         ransac_px: float = 1.0,
-        device: Optional[str] = None,
+        device: str | None = None,
         features: str = "disk",
     ):
         self.paths = dict(paths)
@@ -44,15 +47,16 @@ class LightGlueMatcher:
         self._matcher = None
         self._device = None
         # eid -> (keypoints_np, keypoints_tensor, descriptors_tensor, (width, height))
-        self._feat: Dict[str, Tuple[np.ndarray, "torch.Tensor", "torch.Tensor", Tuple[int, int]]] = {}
+        self._feat: Dict[str, Tuple[np.ndarray, torch.Tensor, torch.Tensor, Tuple[int, int]]] = {}
 
     @pooled(lambda self: f"lightglue_{self.features}")
     def _ensure_models(self):
         if self._detector is not None:
             return
 
-        import torch
         import kornia.feature as kf
+        import torch
+
         from engine.core.device import select_device
 
         if self._custom_device:

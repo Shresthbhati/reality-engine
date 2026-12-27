@@ -37,13 +37,13 @@ try:  # optional runtime dependency of the repo (same convention as capture_qual
 except ImportError:  # pragma: no cover
     cv2 = None
 
-from reconstruction.image_names import evidence_id_of
 from reconstruction.capture_quality import (
     BLUR_DROP_BELOW,
     BLUR_WARN_BELOW,
     judge_photo,
     photo_metrics,
 )
+from reconstruction.image_names import evidence_id_of
 
 SCHEMA = "capture_readiness/1"
 READY, NEEDS_MORE, BLOCKED, UNKNOWN = "ready", "needs_more_photos", "blocked", "unknown"

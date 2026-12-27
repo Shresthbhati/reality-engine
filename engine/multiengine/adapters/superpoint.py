@@ -9,13 +9,11 @@ Licenced under Apache-2.0.
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter

@@ -25,12 +25,12 @@ Key capabilities:
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Tuple
 from uuid import uuid4
 
 from provenance import Provenance
@@ -103,10 +103,10 @@ class HypothesisSet:
     target_id: str
     domain: str                         # "classification", "geometry", "room_role", "material"
     hypotheses: List[CompetingHypothesis] = field(default_factory=list)
-    resolved_hypothesis_id: Optional[str] = None
+    resolved_hypothesis_id: str | None = None
     strategy_used: str = ReconciliationStrategy.HIGHEST_CONFIDENCE.value
     conflict_detected: bool = False
-    conflict_note: Optional[str] = None
+    conflict_note: str | None = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -274,7 +274,7 @@ def attach_competing_hypothesis(
     return hyp_set
 
 
-def get_active_hypothesis(entity: Entity, domain: str) -> Optional[CompetingHypothesis]:
+def get_active_hypothesis(entity: Entity, domain: str) -> CompetingHypothesis | None:
     """Retrieve the currently active hypothesis for an entity in the specified domain."""
     hyp_dict = entity.custom_properties.get("hypotheses", {}).get(domain)
     if not hyp_dict:
@@ -295,7 +295,7 @@ def get_competing_hypotheses(entity: Entity, domain: str) -> List[CompetingHypot
     return list(hyp_set.hypotheses)
 
 
-def carried_hypotheses(entity: Entity, sources: Sequence[Entity]) -> Optional[Dict[str, Any]]:
+def carried_hypotheses(entity: Entity, sources: Sequence[Entity]) -> Dict[str, Any] | None:
     """``entity.custom_properties`` plus every hypothesis of ``sources`` it does not hold, or None if it holds them all.
 
     For the places that replace or absorb an entity (merge, incremental update, scan adoption). ``entity``'s own choice
@@ -333,7 +333,7 @@ def record_ensemble_run(
     run_id: str,
     task: str,
     members: Sequence[Dict[str, Any]],
-    fused: Optional[Dict[str, Any]] = None,
+    fused: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """Record one ensemble run in ``world`` and keep every output in ``artifacts``, so the next saved version holds it.
 

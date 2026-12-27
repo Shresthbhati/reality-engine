@@ -102,6 +102,13 @@ export function getClashTypeColor(type: ClashType): ClashColorToken {
 /**
  * Summarizes counts by severity.
  */
+/** The line for an empty clash list. "None found" is said only about a report that was actually received. */
+export function emptyClashText(checked: boolean, total: number, failed: boolean): string {
+  if (failed) return "Could not check for clashes. Press Rescan to try again.";
+  if (!checked) return "Not checked yet. Press Rescan.";
+  return total === 0 ? "No clashes detected in this model." : "No clashes match the selected filters.";
+}
+
 export function countClashesBySeverity(clashes: ClashItem[]): Record<ClashSeverity, number> {
   const counts: Record<ClashSeverity, number> = {
     critical: 0,

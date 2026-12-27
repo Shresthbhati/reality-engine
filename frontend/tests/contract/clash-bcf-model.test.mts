@@ -153,3 +153,10 @@ test("ClashReportSummary supports trade breakdown and camera viewpoints", () => 
   assert.equal(report.by_trade_pair["structure-mep"], 2);
   assert.equal(report.items[0].clash_point[0], 2.0);
 });
+
+test("an unreceived or failed clash report never reads as no clashes", async () => {
+  const { emptyClashText } = await import("../../src/lib/studio/clash-bcf-model.ts");
+  assert.ok(!emptyClashText(false, 0, false).startsWith("No clashes"));
+  assert.ok(!emptyClashText(false, 0, true).startsWith("No clashes"));
+  assert.equal(emptyClashText(true, 0, false), "No clashes detected in this model.");
+});

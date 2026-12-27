@@ -659,6 +659,7 @@ export default function World3DViewport({
   const [clashReport, setClashReport] = useState<ClashReportSummary | null>(null);
   const [selectedClash, setSelectedClash] = useState<ClashItem | null>(null);
   const [isClashLoading, setIsClashLoading] = useState(false);
+  const [clashFailed, setClashFailed] = useState(false);
 
   const handleToggleClashes = useCallback(async () => {
     const next = toggleDrawer("clash");
@@ -667,8 +668,10 @@ export default function World3DViewport({
       try {
         const report = await fetchWorldClashes(world.id);
         setClashReport(report);
+        setClashFailed(false);
       } catch (err) {
         console.warn("Failed to fetch clashes:", err);
+        setClashFailed(true);
       } finally {
         setIsClashLoading(false);
       }
@@ -681,9 +684,11 @@ export default function World3DViewport({
     try {
       const report = await fetchWorldClashes(world.id);
       setClashReport(report);
+      setClashFailed(false);
       setSelectedClash(null);
     } catch (err) {
       console.warn("Failed to refresh clashes:", err);
+      setClashFailed(true);
     } finally {
       setIsClashLoading(false);
     }
@@ -2086,6 +2091,7 @@ export default function World3DViewport({
               onExportBcf={handleExportBcf}
               onRefreshClashes={handleRefreshClashes}
               isLoading={isClashLoading}
+              failed={clashFailed}
             />
           )}
           {showLifeSafetyModal && (

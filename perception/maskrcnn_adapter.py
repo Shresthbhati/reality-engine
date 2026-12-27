@@ -85,6 +85,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
     failed_images: list[str] = []
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
+        torch.cuda.init()  # resetting stats before CUDA has started raises "Invalid device argument"
         torch.cuda.reset_peak_memory_stats(0)
 
     try:

@@ -31,7 +31,7 @@ import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { furnitureRecord, furnitureSurfaces, parseMesh, type FitMesh } from "./furniture-appearance";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
-import { blockPaint, entityDisplay } from "./entity-display";
+import { blockPaint, entityDisplay, isGroup } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
 import type { MeasureKind, Vec3 } from "./measure-model";
@@ -1201,6 +1201,7 @@ export class WorldSceneController {
         mesh.userData = {
           home: mesh.position.clone(),
           coveredByShell: this.isCoveredByShell(e),
+          contains: (e.relationships ?? []).some((r) => (r.kind ?? r.type) === "contains"),
           entityId: e.id,
           entityType: e.type.toLowerCase(),
           confidence: conf,
@@ -2309,11 +2310,12 @@ export class WorldSceneController {
       const mat = mesh.material as THREE.MeshStandardMaterial;
       const show = entityDisplay(
         // hasMesh: the viewer loads no per-entity mesh yet, so an entity is at most its bounds
-        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell },
+        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell, contains: u.contains },
         mode, this.selectedEntityIds.has(eid),
       );
       const paint = show === "hidden" ? "none" : blockPaint(mode, {
         cloudShown, photoShape: !!furnitureRecord(this.world, eid), selected: this.selectedEntityIds.has(eid),
+        group: isGroup({ type: u.entityType, contains: u.contains }),
       });
       const block = paint === "solid";
       mat.visible = block || paint === "tint"; // the mesh itself stays as an invisible picking proxy

@@ -431,10 +431,10 @@ One row per promise: where it lives, how far it is, what proves it, what is left
 | R02 | A world survives a restart, a correction and an export | `apps/api/worldstore_service.py` | VERIFIED | `tests/test_golden_loop.py` | — |
 | R03 | Failure never looks like success | `apps/api/jobs.py` | VERIFIED | `tests/integration/test_reliability_journey.py` | — |
 | R04 | Two people cannot overwrite each other | `worldstore/store.py` | IMPLEMENTED | `tests/test_concurrent_version.py` | — |
-| R05 | Bad files are refused with a reason | `apps/api/routes_misc.py` | PARTIAL | `tests/test_local_import_security.py` | CT01, CT02 |
+| R05 | Bad files are refused with a reason | `apps/api/routes_misc.py` | VERIFIED | `tests/test_local_import_security.py`, `tests/test_resumable_upload.py`, `tests/test_world_package_export_import_task11_2.py` | — |
 | R06 | Photos of two places are not mixed | `reconstruction/scene_identity.py` | EXPERIMENTAL | `tests/test_scene_identity.py` | QA01 |
-| R07 | A second visit updates the world | `apps/api/routes_adoptions.py` | IMPLEMENTED | `tests/test_world_adoption_api.py` | CT04 |
-| R08 | No invented number anywhere | `world_ir/validation.py` | PARTIAL | `tests/test_no_invented_defaults.py` | CT05 |
+| R07 | A second visit updates the world | `apps/api/routes_adoptions.py` | VERIFIED | `tests/test_world_adoption_api.py` | — |
+| R08 | No invented number anywhere | `world_ir/validation.py` | IMPLEMENTED | `tests/test_no_invented_defaults.py` | — |
 | R09 | Sizes are accurate to a stated error | `benchmarks/measured_rooms` | BLOCKED | `tests/test_measured_room_accuracy_report.py` | QA02 |
 | R10 | Every object in the photos is found once | `perception/entities` | PARTIAL | `tests/test_b03_unified_ontology.py` | QA01, QA02 |
 | R11 | Walls show the real photo, sharp | `perception/materials/surface_appearance.py` | EXPERIMENTAL | `tests/test_furniture_appearance_export.py` | QA01 |
@@ -445,9 +445,9 @@ One row per promise: where it lives, how far it is, what proves it, what is left
 | R16 | An AI agent can do the same work | `apps/mcp/server.py` | EXPERIMENTAL | `tests/test_mcp_server.py` | MC05 |
 | R17 | The world sits at its real place | `geo/place_resolver.py` | EXPERIMENTAL | `tests/test_api_places.py` | PL05, PL07 |
 | R18 | Real ground height | `geo/terrain.py` | EXPERIMENTAL | `tests/test_terrain_elevation_import.py` | — |
-| R19 | IFC, DXF, PDF and GLB open elsewhere | `exporters` | IMPLEMENTED | `tests/test_ifc_bridge.py` | CT05 |
-| R20 | Only models we may sell run | `perception/model_registry.py` | IMPLEMENTED | `tests/test_model_licence_gate.py` | EN01 |
-| R21 | One photo to a 3D object, labelled generated | — | MISSING | — | EN02 |
+| R19 | IFC, DXF, PDF and GLB open elsewhere | `exporters` | IMPLEMENTED | `tests/test_ifc_bridge.py` | — |
+| R20 | Only models we may sell run | `perception/model_registry.py` | IMPLEMENTED | `tests/test_model_licence_gate.py`, `tests/test_engine_lifecycle.py` | EN01 (old list cleanup pending owner yes) |
+| R21 | One photo to a 3D object, labelled generated | `engine/multiengine/image_to_3d_triposr.py` | EXPERIMENTAL | `tests/test_image_to_3d_triposr.py`, `tests/test_image_to_3d_api.py` | EN02 (generated, never measured) |
 | R22 | Tenants are kept apart | `apps/api/tenancy.py` | IMPLEMENTED | `tests/test_tenant_adversarial.py` | — |
 | R23 | Backup and restore lose nothing | `apps/backup.py` | IMPLEMENTED | `tests/test_backup_durability.py` | — |
 
@@ -1719,16 +1719,16 @@ The owner's consolidated vision (23 December 2026) is summarised in `docs/bluepr
 | Borders, "which place is this" | Section 16 | PL02–PL05 |
 | Real map | Section 16 | PL06, PL07 |
 | Device position during capture | Exists: `CaptureScreen.tsx` | GE02 uses it |
-| GPS tracks | A `.gpx`/`.nmea` upload is stored and labelled `gnss`; nothing reads it | **GE01, GE02** |
-| Address search | None; the UI shows coordinates only | **GE03** |
-| Terrain | `geo/terrain.py` works on a grid it is given; no elevation source | **GE04** |
+| GPS tracks | GPX/NMEA parsing (`evidence/importers.py`) and photo-track suggestion (`geo/site_suggest.py`) implemented and tested | GE01, GE02 |
+| Address search | Client helper exists (`frontend/src/lib/map/geocoder.ts`); UI unverified in browser | **GE03** |
+| Terrain | `geo/terrain.py` imports user-supplied GeoTIFF elevation tiles (`tests/test_terrain_elevation_import.py`) | GE04 |
 | LAS, LAZ, E57, PLY import | Exists: `evidence/importers.py` | — |
 | IFC in and out | Exists: `exporters/ifc_bridge.py` | — |
 | 3D Tiles, CityJSON, CityGML export | Exists: `exporters/` | — |
 | Observed / reconstructed / inferred / generated | Exists: `Provenance` in WorldIR | FX04 removes the leaks |
 | Splats beside meshes | Viewing and storage exist; for looking only | — |
-| Engine registry with a lifecycle | Four separate lists with different status words | **EN01** |
-| One photo → 3D object | None | **EN02** |
+| Engine registry with a lifecycle | Evidence-derived `LIFECYCLE` in `perception/model_registry.py` (`tests/test_engine_lifecycle.py`); old list cleanup awaits owner yes | **EN01** |
+| One photo → 3D object | TripoSR adapter (`engine/multiengine/image_to_3d_triposr.py`) and `/api/engines/image-to-3d` exist; generated, never measured | **EN02** |
 | Street-level pictures (Mapillary, KartaView) | None | Later: needs an account key and a licence check |
 | Whole-scene generation, rigging, motion | None | Later: no current user needs it, and it is not evidence |
 | Routing between places | None | Later: no current user needs it |
@@ -1741,13 +1741,14 @@ These cards are outlines. Before one starts, whoever takes it reads the named co
 
 Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTIVE` needs a recorded inference (`benchmarks/model_evidence/`).
 
-- [ ] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`.
-- [ ] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
-- [ ] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`.
+- [x] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`. (Replaced by `LIFECYCLE` in `perception/model_registry.py` via VS01.)
+- [x] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
+- [x] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`. (`tests/test_engine_lifecycle.py`.)
 - [ ] Extend the list the production path reads (`perception/model_registry.py`). The others become views of it or are proposed for deletion to the owner.
 
 ### EN02 — One photo to a 3D object, labelled as generated
 **Level** B · **Needs** EN01, GM04 · GPU, one job at a time
+**Status note:** TripoSR adapter exists (`engine/multiengine/image_to_3d_triposr.py`, `tests/test_image_to_3d_triposr.py`, `tests/test_image_to_3d_api.py`) and runs from Home via `/api/engines/image-to-3d`; output is `GENERATED` and has never been measured.
 - [ ] 1. Compare at most three candidates on the same ten object photos: shape against a measured object, time, peak GPU memory, licence of the code **and** the weights. Start with TripoSR and Stable Fast 3D (smaller), then TRELLIS.2, Hunyuan3D 2.1, SAM 3D Objects, PartPacker if they fit 6 GB. Pixel3D: confirm which project is meant.
 - [ ] 2. A licence that forbids commercial use, or is undeclared, ends that candidate.
 - [ ] 3. The winner sits behind one adapter, off by default. Its mesh is always `GENERATED`, never replaces measured geometry, and never feeds a measurement. Size comes only from the scene.
@@ -1756,13 +1757,14 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 ### GE01 — Read a GPS track
 **Level** B · **Needs** nothing
 **Files:** `evidence/importers.py`; test **NEW** `tests/test_gps_track_import.py`
-- [ ] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
-- [ ] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
+- [x] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
+- [x] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
 
 ### GE02 — Photos and tracks suggest where the building is
 **Level** B · **Needs** GE01, PL08
-- [ ] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
-- [ ] Failing test: photos far apart give "these photos are not in one place", not an average.
+**Files:** `geo/site_suggest.py`; test `tests/test_site_suggest.py`
+- [x] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
+- [x] Failing test: photos far apart give "these photos are not in one place", not an average.
 
 ### GE03 — Find an address
 **Level** C · **Needs** PL06
@@ -1771,8 +1773,9 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 
 ### GE04 — Real ground height
 **Level** B · **Needs** PL08
-- [ ] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
-- [ ] Missing heights stay missing. They are never filled with 0.
+**Files:** `geo/terrain.py`; test `tests/test_terrain_elevation_import.py`
+- [x] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
+- [x] Missing heights stay missing. They are never filled with 0.
 
 ---
 

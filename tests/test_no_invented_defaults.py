@@ -88,3 +88,23 @@ def test_a_correction_without_a_note_is_saved_with_no_note(client, op, body):
     assert res.status_code == 200, res.text
     assert _head(client, wid) != head
     assert client.get(f"/api/worlds/{wid}/worldir").json()["metadata"]["user_decisions"][-1]["note"] is None
+
+
+@pytest.mark.parametrize("note, expected_note, expected_basis", [
+    (None, None, "user-entered"),
+    ("", None, "user-entered"),
+    ("   ", None, "user-entered"),
+    ("measured", "measured", "user-entered (measured)"),
+])
+def test_make_correction_handles_null_and_blank_notes(note, expected_note, expected_basis):
+    """CT05: make_correction accepts None/blank notes without AttributeError or storing empty strings."""
+    from world_ir.corrections import make_correction
+    from world_ir.schema_v1 import Entity, EntityType
+    from world_ir.world_v1 import WorldIR
+
+    world = WorldIR(metadata={"scale": {"state": "metric", "meters_per_unit": 1.0}})
+    world.entities["wall-1"] = Entity(id="wall-1", type=EntityType.WALL, name="Wall 1")
+    rec = make_correction(world, "wall-1", "length_m", 4.2, note=note)
+    assert rec["note"] == expected_note
+    assert rec["dimension"]["basis"] == expected_basis
+    assert rec["dimension"]["state"] == "VERIFIED"

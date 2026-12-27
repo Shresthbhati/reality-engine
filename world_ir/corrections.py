@@ -62,7 +62,7 @@ def _anchor_of(entity) -> Optional[List[float]]:
     return None
 
 
-def make_correction(world, entity_id: str, property: str, value: float, note: str = "") -> dict:
+def make_correction(world, entity_id: str, property: str, value: float, note: str | None = None) -> dict:
     """Validate and shape one dimension correction (not yet applied). Raises CorrectionError."""
     entity = (world.entities or {}).get(entity_id)
     if entity is None:
@@ -75,15 +75,16 @@ def make_correction(world, entity_id: str, property: str, value: float, note: st
     if state != "metric":
         raise CorrectionError(
             "this world is not in metres: enter one known distance (scale) first, then correct dimensions")
+    clean_note = (note or "").strip() or None
     # A user-stated fact replaces a typical-size estimate: VERIFIED sits above the accepted prior's ESTIMATED cap.
-    dim =dimension_from_metadata(float(value), getattr(world, "metadata", None), state="VERIFIED",
-                                  basis=f"user-entered ({note.strip()})" if note.strip() else "user-entered",
+    dim = dimension_from_metadata(float(value), getattr(world, "metadata", None), state="VERIFIED",
+                                  basis=f"user-entered ({clean_note})" if clean_note else "user-entered",
                                   kind="area" if property.endswith("_m2") else "distance")
     if dim["state"] != "VERIFIED":
         raise CorrectionError(f"the correction could only be recorded as {dim['state']}; check the world's scale state")
     return {
         "kind": "dimension", "entity_id": entity_id, "entity_type": getattr(entity.type, "value", str(entity.type)),
-        "property": property, "value": float(value), "dimension": dim, "note": note.strip() or None,
+        "property": property, "value": float(value), "dimension": dim, "note": clean_note,
         "created_at": time.time(), "anchor": _anchor_of(entity),
     }
 

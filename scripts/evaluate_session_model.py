@@ -53,13 +53,14 @@ def main() -> int:
     from reconstruction.backend.colmap_backend import _parse_images_txt, _parse_points3d_txt
     from reconstruction.diagnostics import analyze
     from reconstruction.evaluation import evaluate_absolute_poses, evaluate_point_cloud
+    from reconstruction.image_names import evidence_id_of
 
     name_of = {r[0]: r[1] for r in sqlite3.connect(a.db).execute("select id,name from evidence")}
     session = Path(a.workspace) / "colmap-sessions" / a.world / "current"
     model = session / "sparse" / "0"
     id_by_image, _ = _read_images(model / "images.txt")
-    ev_by_image = {k: v[:-4] if v.endswith(".jpg") else v for k, v in id_by_image.items()}
-    poses = [replace(p, evidence_id=name_of[p.evidence_id[:-4]])
+    ev_by_image = {k: evidence_id_of(v) for k, v in id_by_image.items()}
+    poses = [replace(p, evidence_id=name_of[evidence_id_of(p.evidence_id)])
              for p in _parse_images_txt((model / "images.txt").read_text(), {})]
     points = _parse_points3d_txt((model / "points3D.txt").read_text(), {k: name_of[v] for k, v in ev_by_image.items()})
     input_names = sorted(name_of.values())
@@ -84,7 +85,7 @@ def main() -> int:
     con = sqlite3.connect(session / "database.db")
     imgs = {i: n for i, n in con.execute("select image_id,name from images")}
     keypoints = {i: r for i, r in con.execute("select image_id,rows from keypoints")}
-    nm = lambda i: name_of[imgs[i][:-4]]  # noqa: E731
+    nm = lambda i: name_of[evidence_id_of(imgs[i])]  # noqa: E731
     inliers = {}
     for pid, rows, _cfg in con.execute("select pair_id,rows,config from two_view_geometries"):
         lo, hi = divmod(pid, 2147483647)
@@ -107,7 +108,7 @@ def main() -> int:
 
         cams = json.load(open(a.report))["cameras"]
         raw = _parse_images_txt((model / "images.txt").read_text(), {})
-        centres = {p.evidence_id[:-4]: np.array(p.position) for p in raw}
+        centres = {evidence_id_of(p.evidence_id): np.array(p.position) for p in raw}
         ids = sorted(centres)
         R, t, s = umeyama_sim3([tuple(centres[i]) for i in ids], [tuple(cams[i]) for i in ids])
         R, t = np.array(R), np.array(t)

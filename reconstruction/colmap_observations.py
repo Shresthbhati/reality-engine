@@ -19,11 +19,12 @@ from typing import Any
 
 import numpy as np
 
+from reconstruction.image_names import evidence_id_of
 from reconstruction.similarity import umeyama
 
 
 def read_model(model_dir: Path) -> dict[str, dict[str, Any]]:
-    """``{image stem: {"centre": raw camera centre, "xy": Nx2 pixels, "xyz": Nx3 raw points}}`` for the registered images.
+    """``{evidence id: {"centre": raw camera centre, "xy": Nx2 pixels, "xyz": Nx3 raw points}}`` for the registered images.
     ``{}`` when pycolmap is unavailable or the model cannot be read."""
     try:
         import pycolmap
@@ -38,7 +39,7 @@ def read_model(model_dir: Path) -> dict[str, dict[str, Any]]:
                 if p.has_point3D():
                     xy.append(np.asarray(p.xy, float))
                     xyz.append(np.asarray(rec.points3D[p.point3D_id].xyz, float))
-            out[Path(im.name).stem] = {"centre": -R.T @ t, "xy": np.array(xy).reshape(-1, 2), "xyz": np.array(xyz).reshape(-1, 3)}
+            out[evidence_id_of(im.name)] = {"centre": -R.T @ t, "xy": np.array(xy).reshape(-1, 2), "xyz": np.array(xyz).reshape(-1, 3)}
         return out
     except Exception:  # noqa: BLE001 -- missing library or unreadable model: no observations, never invented ones
         return {}
@@ -50,7 +51,7 @@ def observations_in_job_frame(
     *,
     max_resid: float = 1e-3,
 ) -> tuple[dict[str, dict[str, np.ndarray]], dict[str, Any]]:
-    """Map the model's observations into the job frame. ``job_centres`` is ``{image stem: camera centre in the job frame}``.
+    """Map the model's observations into the job frame. ``job_centres`` is ``{evidence id: camera centre in the job frame}``.
     Returns ``(observations, facts)``; ``observations`` is empty (with the reason in ``facts``) when fewer than 4 cameras match or the
     similarity residual exceeds ``max_resid`` x the trajectory extent."""
     names = sorted(set(model) & set(job_centres))

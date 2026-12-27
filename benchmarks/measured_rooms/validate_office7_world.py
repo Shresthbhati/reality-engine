@@ -22,6 +22,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
+from reconstruction.image_names import evidence_id_of
 from reconstruction.similarity import umeyama
 
 K = (585.0, 585.0, 320.0, 240.0)  # published 7-Scenes Kinect RGB intrinsics (fx, fy, cx, cy)
@@ -173,7 +174,7 @@ def main(run_dir: Path, frames: Path) -> int:
     names = sorted(p.name.replace(".color.png", "") for p in frames.glob("frame-*.color.png"))
     orig = {n: _small(frames / f"{n}.color.png") for n in names}
     sess = glob.glob(str(run_dir / "ws/colmap-sessions/*/current/images"))[0]
-    ev2n = {os.path.splitext(f)[0]: min(orig, key=lambda n: ((orig[n] - _small(os.path.join(sess, f))) ** 2).mean()) for f in os.listdir(sess)}
+    ev2n = {evidence_id_of(f): min(orig, key=lambda n: ((orig[n] - _small(os.path.join(sess, f))) ** 2).mean()) for f in os.listdir(sess)}
     ks = sorted(set(cams) & set(ev2n))
     A = np.array([cams[k] for k in ks])
     B = np.array([np.loadtxt(frames / f"{ev2n[k]}.pose.txt").reshape(4, 4)[:3, 3] for k in ks])

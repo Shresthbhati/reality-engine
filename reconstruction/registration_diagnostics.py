@@ -32,6 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
+from reconstruction.image_names import plain_name
+
 #: A photograph observing fewer triangulated points than this was placed on thin evidence. Mirrors COLMAP's own
 #: absolute-pose minimum (30 inliers) and ``reconstruction.diagnostics.WEAK_OBSERVATIONS``.
 WEAK_OBSERVATIONS = 30
@@ -134,7 +136,7 @@ class ColmapModel:
                 "qvec": tuple(float(x) for x in f[1:5]),
                 "tvec": tuple(float(x) for x in f[5:8]),
                 "camera_id": int(f[8]),
-                "name": f[9],
+                "name": plain_name(f[9]),
                 "points2d": obs,
             })
 
@@ -364,7 +366,7 @@ def _verified_pairs(db_path: Path, name_of: dict[int, str]) -> dict[str, dict]:
 
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        img = {i: n for i, n in con.execute("select image_id, name from images")}
+        img = {i: plain_name(n) for i, n in con.execute("select image_id, name from images")}
         per: dict[str, dict] = {}
         for pid, rows in con.execute("select pair_id, rows from two_view_geometries"):
             lo, hi = divmod(pid, 2147483647)

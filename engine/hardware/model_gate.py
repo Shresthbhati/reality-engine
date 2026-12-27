@@ -1,7 +1,8 @@
 """Which models this machine may run, and which one each pipeline stage uses.
 
 A short benchmark (:func:`run_benchmark`) is saved to disk; from then on a model is allowed only when its declared VRAM
-and RAM need fit and its licence is cleared for production. ``REALITY_DEV_MODE=1`` allows everything. With no saved
+and RAM need fit, its licence is cleared for production, and any checkpoint bytes present match the registry's
+recorded sha256. ``REALITY_DEV_MODE=1`` allows everything. With no saved
 benchmark (library and CLI use before the app has ever started) nothing is gated.
 
 ``REALITY_BENCHMARK_PATH`` moves the saved result (default ``~/.reality_engine/benchmark.json``).
@@ -120,6 +121,14 @@ def refusal(key: str) -> str | None:
         return "not in the model registry"
     if not spec.commercial_ok or spec.license not in model_registry.ALLOWED_PRODUCTION_LICENCES:
         return f"licence {spec.license!r} is not cleared for production"
+    declared_sha = getattr(spec, "sha256", None)
+    checkpoint = getattr(spec, "checkpoint", None)
+    if declared_sha and checkpoint is not None and Path(checkpoint).exists():
+        # a recorded hash is a gate, not decoration: present weights that do not match it may not run
+        matches = getattr(model_registry, "_hash_matches", None)
+        ok = matches(checkpoint, declared_sha) if matches else model_registry.verify_checkpoint(checkpoint, declared_sha)
+        if not ok:
+            return f"checkpoint sha256 does not match the registry hash for {key}"
     if spec.vram_need_mb is None or spec.ram_need_mb is None:
         return "its memory need is unknown"
     vram, ram = bench.get("vram_mb", 0), bench.get("ram_mb", 0)

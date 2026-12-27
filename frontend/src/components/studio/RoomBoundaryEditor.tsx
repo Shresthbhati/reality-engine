@@ -39,6 +39,18 @@ export default function RoomBoundaryEditor({
   const [draft, setDraft] = useState(() =>
     extracted ? createRoomBoundaryDraft(entity.id, extracted.vertices, extracted.elevationY) : null,
   );
+  const extractedKey = useMemo(
+    () => (extracted ? JSON.stringify([entity.id, extracted.elevationY, extracted.vertices]) : ""),
+    [entity.id, extracted],
+  );
+  // A different room or a freshly committed polygon replaces the unsaved draft.
+  const [draftKey, setDraftKey] = useState(extractedKey);
+  if (draftKey !== extractedKey) {
+    setDraftKey(extractedKey);
+    setDraft(
+      extracted ? createRoomBoundaryDraft(entity.id, extracted.vertices, extracted.elevationY) : null,
+    );
+  }
   const [snapGrid, setSnapGrid] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

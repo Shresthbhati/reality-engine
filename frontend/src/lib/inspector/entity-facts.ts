@@ -163,6 +163,19 @@ const isAssumedDefault = (key: string, d: DimensionEvidence, cp: Props): boolean
  * The few dimensions a person asks about, in reading order, with plain labels.
  * Everything else the entity records is available through `allDimensionRows` (Details).
  */
+/** Canonical dimension keys accepted by world_ir/corrections.py::CORRECTABLE_PROPERTIES. */
+export const CORRECTABLE_DIMENSION_KEYS: ReadonlySet<string> = new Set([
+  "length_m",
+  "width_m",
+  "height_m",
+  "depth_m",
+  "area_m2",
+  "floor_area_m2",
+  "thickness_m",
+  "floor_dimension_u_m",
+  "floor_dimension_v_m",
+]);
+
 export function primaryDimensionRows(e: EntityLike, dims: DimensionEvidence[]): DimensionRow[] {
   const cp = isRec(e.custom_properties) ? e.custom_properties : {};
   const kind = entityKind(e);
@@ -173,7 +186,17 @@ export function primaryDimensionRows(e: EntityLike, dims: DimensionEvidence[]): 
     const d = byKey.get(key);
     if (!d || seenLabels.has(label)) continue;
     seenLabels.add(label);
-    rows.push({ key, label, value: d.value, unit: d.unit, state: d.state, basis: d.basis, uncertaintyM: d.uncertaintyM, assumedDefault: isAssumedDefault(key, d, cp), correctable: true });
+    rows.push({
+      key,
+      label,
+      value: d.value,
+      unit: d.unit,
+      state: d.state,
+      basis: d.basis,
+      uncertaintyM: d.uncertaintyM,
+      assumedDefault: isAssumedDefault(key, d, cp),
+      correctable: CORRECTABLE_DIMENSION_KEYS.has(key),
+    });
   }
   if (kind === "furniture") {
     // The footprint is recorded as a plan-view box, with no per-value state.
@@ -189,7 +212,17 @@ export function primaryDimensionRows(e: EntityLike, dims: DimensionEvidence[]): 
 
 export function allDimensionRows(e: EntityLike, dims: DimensionEvidence[]): DimensionRow[] {
   const cp = isRec(e.custom_properties) ? e.custom_properties : {};
-  return dims.map((d) => ({ key: d.key, label: humanize(d.key), value: d.value, unit: d.unit, state: d.state, basis: d.basis, uncertaintyM: d.uncertaintyM, assumedDefault: isAssumedDefault(d.key, d, cp), correctable: true }));
+  return dims.map((d) => ({
+    key: d.key,
+    label: humanize(d.key),
+    value: d.value,
+    unit: d.unit,
+    state: d.state,
+    basis: d.basis,
+    uncertaintyM: d.uncertaintyM,
+    assumedDefault: isAssumedDefault(d.key, d, cp),
+    correctable: CORRECTABLE_DIMENSION_KEYS.has(d.key),
+  }));
 }
 
 /** Text for the (i) tooltip: state, basis, uncertainty. */

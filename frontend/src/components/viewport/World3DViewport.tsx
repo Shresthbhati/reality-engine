@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { Euler, Quaternion } from "three";
 import {
   Maximize2,
   Eye,
@@ -158,6 +159,13 @@ const NO_SHELL_REASON =
 const PANEL = { background: "var(--bg-surface)", border: "1px solid var(--border)" } as const;
 
 interface World3DViewportProps {
+  /** An immutable historical version is on screen: no transform gizmo. */
+  isHistoricalVersion?: boolean;
+  /** Commits a gizmo drag through the WorldStore; a rejection rolls the mesh back and shows the reason. */
+  onCommitTransform?: (
+    entityId: string,
+    transform: { position: { x: number; y: number; z: number }; rotation: { w: number; x: number; y: number; z: number } },
+  ) => Promise<unknown>;
   /** share this camera's view with the other panes of a split view */
   focusLink?: FocusLink;
   /** Engineer overlays (stats, layer toggles, compass, empty/failed explanations). Default on; Simple mode turns it off. */
@@ -270,6 +278,8 @@ export default function World3DViewport({
   bandOverlay = null,
   frameSignal = 0,
   focusLink,
+  isHistoricalVersion = false,
+  onCommitTransform,
 }: World3DViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<WorldSceneController | null>(null);
@@ -626,12 +636,21 @@ export default function World3DViewport({
     }
   }, [world]);
 
+  const [actionError, setActionError] = useState<string | null>(null);
+  const commitTransformRef = useRef(onCommitTransform);
+  const isHistoricalRef = useRef(isHistoricalVersion);
+  useEffect(() => {
+    commitTransformRef.current = onCommitTransform;
+    isHistoricalRef.current = isHistoricalVersion;
+  }, [onCommitTransform, isHistoricalVersion]);
+
   const handleDownloadCertificate = useCallback(async () => {
     if (!world?.id) return;
+    setActionError(null);
     try {
       await downloadSurfaceCertificatePdf(world.id, world.name || "Surface Quality Audit");
     } catch (err) {
-      console.warn("Failed to download certificate:", err);
+      setActionError(`Surface quality certificate download failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }, [world]);
 
@@ -677,8 +696,10 @@ export default function World3DViewport({
 
   const handleExportBcf = useCallback(async () => {
     if (!world?.id) return;
+    setActionError(null);
     try {
       const blob = await downloadBcfZip(world.id);
+      if (blob.size === 0) throw new Error("Server returned an empty BCF archive.");
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -688,7 +709,7 @@ export default function World3DViewport({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.warn("Failed to export BCF:", err);
+      setActionError(`BCF export failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }, [world]);
 
@@ -811,6 +832,20 @@ export default function World3DViewport({
       onContextLossChange: (lost) => {
         setIsContextLost(lost);
       },
+      onTransformCommit: (entityId, before, after) => {
+        const commit = commitTransformRef.current;
+        if (!commit || isHistoricalRef.current) {
+          controller.revertEntityTransform(entityId, before);
+          return;
+        }
+        setActionError(null);
+        const q = new Quaternion().setFromEuler(new Euler(...after.rotation));
+        const [x, y, z] = after.position;
+        void commit(entityId, { position: { x, y, z }, rotation: { w: q.w, x: q.x, y: q.y, z: q.z } }).catch((err: unknown) => {
+          controller.revertEntityTransform(entityId, before);
+          setActionError(`Transform could not be saved and was reverted: ${err instanceof Error ? err.message : String(err)}`);
+        });
+      },
     });
 
     return () => {
@@ -818,6 +853,28 @@ export default function World3DViewport({
       controllerRef.current = null;
     };
   }, []);
+
+  // Storey selector -> 3D: isolating a storey hides everything that does not belong to it (children and hosted openings included).
+  useEffect(() => {
+    const target = isolateStorey && activeStorey !== "all" ? resolvedStoreys?.find((s) => s.storey_id === activeStorey) : undefined;
+    if (!target) {
+      controllerRef.current?.setStoreyFilter(null, false);
+      return;
+    }
+    const members = new Set<string>([target.storey_id, ...target.room_ids, ...target.entity_ids]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const e of Object.values(world?.entities ?? {})) {
+        const cp = (e.custom_properties ?? {}) as Record<string, unknown>;
+        if (!members.has(e.id) && [e.parent_id, cp.room_id, cp.host_wall_id].some((id) => typeof id === "string" && members.has(id))) {
+          members.add(e.id);
+          added = true;
+        }
+      }
+    }
+    controllerRef.current?.setStoreyFilter(members, true);
+  }, [activeStorey, isolateStorey, resolvedStoreys, world]);
 
   // The transform gizmo exists only in Edit mode.
   const studioMode = useStudioStore((s) => s.mode);
@@ -1777,7 +1834,18 @@ export default function World3DViewport({
         </div>
 
         {/* Interactive 3D Transform Gizmo Toolbar */}
-        {studioMode === "edit" && selectedEntityId && tool === "select" && (
+        {actionError && (
+          <div
+            role="alert"
+            data-testid="transform-error-banner"
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-md border border-[var(--error)]/50 bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--error)] shadow-lg pointer-events-auto"
+          >
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss error">×</button>
+          </div>
+        )}
+
+        {studioMode === "edit" && !isHistoricalVersion && selectedEntityId && tool === "select" && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
             <TransformGizmoToolbar
               mode={gizmoMode}

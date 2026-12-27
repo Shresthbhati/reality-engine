@@ -1,0 +1,80 @@
+{
+  "schema_version": "reality-engine.dataset-integrity/1",
+  "audited_at": "2026-12-22",
+  "git_commit": "65e8f9de",
+  "summary": {
+    "datasets_audited": 6,
+    "real_surveyed_metric": 0,
+    "real_unanchored": 1,
+    "synthetic_quarantined": 4,
+    "mixed_quarantined": 1
+  },
+  "datasets": [
+    {
+      "id": "datasets/south_building",
+      "classification": "real_unanchored",
+      "image_count": 32,
+      "has_sha256_manifest": true,
+      "is_physically_surveyed": false,
+      "ground_truth": "COLMAP sparse text model (32 cameras, 49,608 points, arbitrary SfM scale; NOT independent metric GT)",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": true,
+      "notes": "Only real photographic dataset currently on disk."
+    },
+    {
+      "id": "datasets/real_room_capture",
+      "classification": "synthetic",
+      "image_count": 21,
+      "has_sha256_manifest": false,
+      "is_physically_surveyed": false,
+      "ground_truth": "Synthetic room dimensions, poses, and 2D boxes (manifest explicitly declares dataset=synthetic_room_capture)",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": false,
+      "notes": "Misleading folder name; quarantined as synthetic."
+    },
+    {
+      "id": "datasets/room_capture",
+      "classification": "synthetic",
+      "image_count": 28,
+      "has_sha256_manifest": false,
+      "is_physically_surveyed": false,
+      "ground_truth": "Synthetic room bounds and camera stations (manifest declares dataset=synthetic-room-capture)",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": false,
+      "notes": "Do not cite scripts/real_photo_*.py results on this dataset as real-photo accuracy."
+    },
+    {
+      "id": "datasets/scene_disjoint_evaluation",
+      "classification": "mixed",
+      "image_count": 10,
+      "has_sha256_manifest": false,
+      "is_physically_surveyed": false,
+      "ground_truth": "2D multi-view bbox and identity links only (no 3D GT or poses)",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": false,
+      "notes": "Declares synthetic_labels_allowed=false yet mixes 5 real south_building images with 5 synthetic real_room_capture images."
+    },
+    {
+      "id": "datasets/gt_perception_benchmark",
+      "classification": "synthetic",
+      "image_count": 0,
+      "has_sha256_manifest": false,
+      "is_physically_surveyed": false,
+      "ground_truth": "Annotation-only COCO-style JSON referencing 8 missing image files",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": false,
+      "notes": "No images present on disk."
+    },
+    {
+      "id": "benchmarks/measured_rooms/room_01..06",
+      "classification": "synthetic",
+      "image_count": 21,
+      "has_sha256_manifest": false,
+      "is_physically_surveyed": false,
+      "ground_truth": "Pre-filled placeholder ground_truth.json; 0/6 physically captured (room_01 holds SHA256-identical copies of synthetic real_room_capture)",
+      "eligible_for_metric_accuracy": false,
+      "eligible_for_relative_consistency": false,
+      "notes": "Physical capture pending (task E208)."
+    }
+  ]
+}

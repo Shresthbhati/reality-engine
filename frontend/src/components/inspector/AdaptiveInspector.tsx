@@ -37,6 +37,7 @@ import {
   stateWord,
   type EntityKind,
   type Fact,
+  CORRECTABLE_DIMENSION_KEYS,
 } from "@/lib/inspector/entity-facts";
 import { WorldFindSearchBar } from "./WorldFindSearchBar";
 import { CorrectionForm } from "./CorrectionForm";
@@ -279,7 +280,7 @@ function EntityDetails({
   // F6: a typed real dimension is VERIFIED evidence, carried across rebuilds by the server.
   const dimensionEntries = Object.entries(
     ((entity.custom_properties?.dimensions as Record<string, { value?: number; unit?: string; state?: string }>) || {})
-  ).filter(([, v]) => v && typeof v.value === "number");
+  ).filter(([k, v]) => CORRECTABLE_DIMENSION_KEYS.has(k) && v && typeof v.value === "number");
   const [dimensionProp, setDimensionProp] = useState<string>(dimensionEntries[0]?.[0] ?? "");
   const [isPreviewing, setIsPreviewing] = useState(false);
   if (!canEdit && isPreviewing) setIsPreviewing(false);

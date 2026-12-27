@@ -43,6 +43,7 @@ export function MepTopologyPanel({
   const [systemFilter, setSystemFilter] = useState<MepSystemType | "all">("all");
   const [isExportingIfc, setIsExportingIfc] = useState(false);
   const [isExportingGeoJson, setIsExportingGeoJson] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -56,10 +57,11 @@ export function MepTopologyPanel({
 
   const handleExportIfc = async () => {
     setIsExportingIfc(true);
+    setExportError(null);
     try {
       await downloadMepIfc(worldId);
     } catch (err) {
-      console.warn("Failed to export IFC4x3:", err);
+      setExportError(err instanceof Error ? `IFC export failed: ${err.message}` : "IFC export failed.");
     } finally {
       setIsExportingIfc(false);
     }
@@ -67,10 +69,11 @@ export function MepTopologyPanel({
 
   const handleExportGeoJson = async () => {
     setIsExportingGeoJson(true);
+    setExportError(null);
     try {
       await downloadMepGeoJson(worldId);
     } catch (err) {
-      console.warn("Failed to export GeoJSON:", err);
+      setExportError(err instanceof Error ? `GeoJSON export failed: ${err.message}` : "GeoJSON export failed.");
     } finally {
       setIsExportingGeoJson(false);
     }
@@ -80,6 +83,12 @@ export function MepTopologyPanel({
     <div
       className="flex h-full w-full flex-col text-fg"
     >
+      {exportError && (
+        <div role="alert" data-testid="mep-export-error" className="mx-4 mt-3 rounded-md border border-[var(--error)]/40 bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--error)] flex items-center justify-between gap-2">
+          <span>{exportError}</span>
+          <button type="button" onClick={() => setExportError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss export error">×</button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">

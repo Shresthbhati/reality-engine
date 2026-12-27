@@ -25,6 +25,7 @@ export interface TransformGizmoOptions {
   orbitControls?: OrbitControls;
   history?: HistoryStack;
   onTransformChange?: (entityId: string, state: TransformState) => void;
+  onTransformCommit?: (entityId: string, before: TransformState, after: TransformState) => void;
   snapConfig?: Partial<SnapConfig>;
 }
 
@@ -46,6 +47,7 @@ export class TransformGizmoController {
   private domElement: HTMLElement;
   private orbitControls?: OrbitControls;
   private onTransformChange?: (entityId: string, state: TransformState) => void;
+  private onTransformCommit?: (entityId: string, before: TransformState, after: TransformState) => void;
 
   constructor(options: TransformGizmoOptions) {
     this.scene = options.scene;
@@ -54,6 +56,7 @@ export class TransformGizmoController {
     this.orbitControls = options.orbitControls;
     this.history = options.history ?? getStudioHistory();
     this.onTransformChange = options.onTransformChange;
+    this.onTransformCommit = options.onTransformCommit;
     this.snapConfig = { ...DEFAULT_SNAP_CONFIG, ...options.snapConfig };
 
     this.initControls();
@@ -91,7 +94,9 @@ export class TransformGizmoController {
           if (this.attachedObject && this.initialTransform && this.attachedEntityId) {
             const finalTransform = this.captureState(this.attachedObject);
             if (this.hasTransformChanged(this.initialTransform, finalTransform)) {
-              this.recordHistory(this.attachedEntityId, this.attachedObject, this.initialTransform, finalTransform);
+              const before = this.initialTransform;
+              this.recordHistory(this.attachedEntityId, this.attachedObject, before, finalTransform);
+              this.onTransformCommit?.(this.attachedEntityId, before, finalTransform);
             }
           }
           this.initialTransform = null;
@@ -296,6 +301,13 @@ export class TransformGizmoController {
     });
 
     this.onTransformChange?.(entityId, after);
+  }
+
+  public applyState(object: THREE.Object3D, state: TransformState) {
+    object.position.set(...state.position);
+    object.rotation.set(...state.rotation);
+    object.scale.set(...state.scale);
+    object.updateMatrixWorld(true);
   }
 
   public undo(): boolean {

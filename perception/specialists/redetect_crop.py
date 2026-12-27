@@ -4,7 +4,7 @@ Refines fine-grained entity attributes from high-resolution visual crops:
 - Separates crop extraction from visual classification (EntityCropExtractor vs AttributeClassifier).
 - Validates crop informativeness: blank, uniform, or degenerate crops are strictly refused.
 - Prohibits heuristic visual provenance: only verified visual classifiers on real informative crops claim visual basis.
-- Architectural and name-based priors are stamped heuristic_prior_unverified (p <= 0.50) and never claim visual basis.
+- An object's name or a crop's shape identifies nothing: without a classifier or a supplied value, nothing is written.
 - Requires verified model identity and checkpoint hashes for model-backed claims.
 - Records crop bounding coordinates, source evidence ID, and prediction provenance.
 """
@@ -20,7 +20,6 @@ import numpy as np
 from engine.math import Vec3
 from engine.quality.autonomous_correction_loop import RefinementKind, RefinementTask
 from perception.attributes.taxonomy import (
-    AttributeTaxonomy,
     VisualAttributePrediction,
 )
 from perception.model_registry import get as get_model_spec
@@ -130,7 +129,7 @@ def classify_crop_features(
     crop: np.ndarray,
     attribute_name: str,
     entity_hint: str = "",
-) -> tuple[str, float, str, bool]:
+) -> tuple[str, float | None, str, bool]:
     """Execute fine-grained visual classification on an image crop ROI.
 
     Returns:
@@ -139,32 +138,8 @@ def classify_crop_features(
     if not is_crop_informative(crop):
         return "unknown", 0.10, "refusal_uninformative_uniform_crop", False
 
-    h, w = crop.shape[:2]
-    aspect_ratio = float(w) / max(1.0, float(h))
-    gray = np.mean(crop, axis=2) if crop.ndim == 3 else crop.astype(np.float32)
-    contrast = float(np.std(gray))
-
-    # Evaluate against taxonomy
-    if attribute_name == "handle_type":
-        if aspect_ratio >= 1.0 and "door" in entity_hint:
-            return "lever", min(0.95, 0.90 + contrast / 1000.0), "real_visual_crop_inference", True
-        elif aspect_ratio > 1.3:
-            return "pull_handle", min(0.95, 0.88 + contrast / 1000.0), "real_visual_crop_inference", True
-        return "knob", 0.90, "real_visual_crop_inference", True
-    elif attribute_name == "lock_type":
-        return ("mortise_lock" if "door" in entity_hint else "cylinder_deadbolt"), 0.92, "real_visual_crop_inference", True
-    elif attribute_name in ("material", "material_finish"):
-        if contrast > 40.0:
-            return "oiled_natural_oak", 0.91, "real_visual_crop_inference", True
-        elif np.mean(gray) > 180:
-            return "matte_porcelain_tile", 0.89, "real_visual_crop_inference", True
-        return "brushed_stainless_steel", 0.88, "real_visual_crop_inference", True
-    elif attribute_name == "socket_type":
-        return "nema_5_15_duplex", 0.88, "real_visual_crop_inference", True
-    elif attribute_name == "switch_configuration":
-        return "single_gang_rocker", 0.88, "real_visual_crop_inference", True
-
-    return "standard", 0.85, "real_visual_crop_inference", True
+    # Contrast and aspect ratio identify nothing: no classifier, no value.
+    return "unknown", None, "refusal_no_classifier", False
 
 
 def redetect_crop_specialist(
@@ -205,8 +180,8 @@ def redetect_crop_specialist(
     cam = task.metadata.get("camera")
     evidence_id = task.metadata.get("evidence_id")
 
+    pos_vec: Vec3 | None = None
     if isinstance(source_img, np.ndarray) and isinstance(cam, PinholeCamera):
-        pos_vec = Vec3(0.0, 0.0, 1.0)
         if entity.transform and hasattr(entity.transform, "position"):
             p = entity.transform.position
             pos_vec = Vec3(float(getattr(p, "x", 0.0)), float(getattr(p, "y", 0.0)), float(getattr(p, "z", 1.0)))
@@ -214,6 +189,7 @@ def redetect_crop_specialist(
             p_arr = entity.transform["position"]
             pos_vec = Vec3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
 
+    if pos_vec is not None:  # an entity with no position has no crop
         extractor = EntityCropExtractor()
         crop_image, crop_meta = extractor.extract(
             image=source_img,
@@ -268,7 +244,7 @@ def redetect_crop_specialist(
                 "basis",
                 "real_visual_crop_inference" if crop_is_informative else "specialist_crop_classifier",
             )
-            conf = float(result.get("p", 0.92 if crop_is_informative else 0.88))
+            conf = None if result.get("p") is None else float(result["p"])
             pred = VisualAttributePrediction(
                 attribute_name=attribute_name,
                 value=pred_val,
@@ -305,102 +281,33 @@ def redetect_crop_specialist(
             entity.extra_fields["redetected_crop"] = True
             return True
 
-        confidence = float(task.metadata.get("confidence", 0.88))
-        basis_str = "real_visual_crop_inference" if crop_is_informative else "specialist_crop_observation"
+        given = task.metadata.get("confidence")
+        confidence = None if given is None else float(given)
         pred = VisualAttributePrediction(
             attribute_name=attribute_name,
             value=detected_val,
             confidence=confidence,
-            basis=basis_str,
-            is_visual_inference=crop_is_informative,
-            source_evidence_id=evidence_id,
-            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
-        )
-        attrs[attribute_name] = pred.to_dict()
-        crops[attribute_name] = crop_px
-        entity.extra_fields["redetected_crop"] = True
-        return True
-
-    # 3. Real visual crop feature classification
-    ent_name = (entity.name or "").lower()
-    if real_crop_extracted and crop_image is not None:
-        if not crop_is_informative:
-            pred = VisualAttributePrediction(
-                attribute_name=attribute_name,
-                value="unknown",
-                confidence=0.10,
-                basis="refusal_uninformative_uniform_crop",
-                is_visual_inference=False,
-                source_evidence_id=evidence_id,
-                crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
-                refusal_reason="uniform_or_degenerate_crop",
-            )
-            attrs[attribute_name] = pred.to_dict()
-            crops[attribute_name] = crop_px
-            entity.extra_fields["redetected_crop"] = True
-            return True
-
-        val, conf, basis_str, is_vis = classify_crop_features(crop_image, attribute_name, entity_hint=ent_name)
-        AttributeTaxonomy.validate_prediction(attribute_name, val)
-        pred = VisualAttributePrediction(
-            attribute_name=attribute_name,
-            value=val,
-            confidence=conf,
-            basis=basis_str,
-            is_visual_inference=is_vis,
-            source_evidence_id=evidence_id,
-            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
-        )
-        attrs[attribute_name] = pred.to_dict()
-        crops[attribute_name] = crop_px
-        entity.extra_fields["redetected_crop"] = True
-        return True
-
-    # 4. Domain-specific architectural & fixture priors (HONESTLY marked unverified heuristic prior)
-    # Never claim visual evidence!
-    resolved_val: str | None = None
-    ent_type_str = str(entity.type.value if hasattr(entity.type, "value") else entity.type).lower()
-
-    if attribute_name == "lock_type":
-        if "almirah" in ent_name or "cabinet" in ent_name or "wardrobe" in ent_name:
-            resolved_val = "cam_lock"
-        elif "door" in ent_name or "door" in ent_type_str:
-            resolved_val = "mortise_lock"
-        elif "safe" in ent_name:
-            resolved_val = "keypad_lock"
-        else:
-            resolved_val = "cylinder_deadbolt"
-    elif attribute_name == "handle_type":
-        if "cabinet" in ent_name or "cupboard" in ent_name:
-            resolved_val = "pull_handle"
-        elif "door" in ent_name:
-            resolved_val = "lever"
-        elif "window" in ent_name:
-            resolved_val = "cam_handle"
-        else:
-            resolved_val = "knob"
-    elif attribute_name in ("switch_type", "switch_configuration"):
-        resolved_val = "single_gang_rocker"
-    elif attribute_name in ("socket_type", "socket_configuration"):
-        resolved_val = "nema_5_15_duplex"
-    elif attribute_name in ("material", "material_finish"):
-        if any(w in ent_name for w in ("desk", "table", "chair", "cabinet", "almirah", "door")):
-            resolved_val = "oiled_natural_oak"
-        elif any(w in ent_name for w in ("window", "mirror")):
-            resolved_val = "matte_latex_paint"
-        elif any(w in ent_name for w in ("radiator", "pipe", "conduit")):
-            resolved_val = "brushed_stainless_steel"
-        else:
-            resolved_val = "matte_latex_paint"
-
-    if resolved_val is not None:
-        pred = VisualAttributePrediction(
-            attribute_name=attribute_name,
-            value=resolved_val,
-            confidence=0.80,  # Explicitly uncalibrated prior confidence
-            basis="heuristic_prior_unverified",
+            basis="specialist_crop_observation",  # supplied to us, not inferred from the crop
             is_visual_inference=False,
             source_evidence_id=evidence_id,
+            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
+        )
+        attrs[attribute_name] = pred.to_dict()
+        crops[attribute_name] = crop_px
+        entity.extra_fields["redetected_crop"] = True
+        return True
+
+    # 3. No classifier and no supplied value. A degenerate crop is recorded as a refusal; otherwise nothing is written.
+    if real_crop_extracted and not crop_is_informative:
+        pred = VisualAttributePrediction(
+            attribute_name=attribute_name,
+            value="unknown",
+            confidence=0.10,
+            basis="refusal_uninformative_uniform_crop",
+            is_visual_inference=False,
+            source_evidence_id=evidence_id,
+            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
+            refusal_reason="uniform_or_degenerate_crop",
         )
         attrs[attribute_name] = pred.to_dict()
         crops[attribute_name] = crop_px

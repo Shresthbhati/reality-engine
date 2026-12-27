@@ -59,7 +59,7 @@ def sam2_segment_engine(
     ef = ent.extra_fields if getattr(ent, "extra_fields", None) is not None else {}
     _mask_ref = ef.get("mask_ref")
     has_mask = (isinstance(_mask_ref, (int, float)) and not isinstance(_mask_ref, bool) and _mask_ref >= 0) or bool(ef.get("has_mask", False))
-    if has_mask:
+    if has_mask and ef.get("is_visual_mask") is not False:  # an approximate outline is not a mask
         return False
 
     if prompter_factory is None:
@@ -99,7 +99,7 @@ def sam2_segment_engine(
     ef = ent.extra_fields
     ef["mask_state"] = MaskState.VISUAL_MASK.value
     ef["has_mask"] = True
-    ef["mask_ref"] = (task.metadata or {}).get("mask_ref", 1)
+    ef["mask_ref"] = (task.metadata or {}).get("mask_ref")
     ef["is_visual_mask"] = True
     ef["segmentation"] = {
         "mask_state": MaskState.VISUAL_MASK.value,

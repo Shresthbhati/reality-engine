@@ -318,11 +318,14 @@ def reassociate_specialist(
             p_arr = entity.transform["position"]
             pos_vec = Vec3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
 
+        # Without a score on every observation, count votes instead of inventing weights.
+        scored = all(o.get("confidence") is not None for o in observations)
         for i in range(len(observations)):
             obs_i = observations[i]
-            cls_i = obs_i.get("label") or obs_i.get("class_label") or "unknown"
-            conf_i = float(obs_i.get("confidence", 0.8))
-            weighted_votes[cls_i] = weighted_votes.get(cls_i, 0.0) + conf_i
+            cls_i = obs_i.get("label") or obs_i.get("class_label")
+            if cls_i:
+                weight = float(obs_i["confidence"]) if scored else 1.0
+                weighted_votes[cls_i] = weighted_votes.get(cls_i, 0.0) + weight
 
             for j in range(i + 1, len(observations)):
                 obs_j = observations[j]
@@ -354,6 +357,8 @@ def reassociate_specialist(
             return False
 
         ranked = sorted(weighted_votes.items(), key=lambda kv: -kv[1])
+        if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+            return False  # tied: unresolved
         winner = ranked[0][0]
 
         mean_geom = float(np.mean(geom_scores)) if geom_scores else None
@@ -367,11 +372,12 @@ def reassociate_specialist(
         elif mean_app is not None:
             calibrated_conf = round(mean_app, 4)
         else:
-            calibrated_conf = 0.50
+            calibrated_conf = None
+        basis = "class_vote_majority" if calibrated_conf is None else "multi_view_geometric_appearance_consensus"
 
         entity.extra_fields["class_votes"] = {k: int(round(v)) for k, v in weighted_votes.items()}
         entity.extra_fields["resolved_class"] = winner
-        entity.extra_fields["reassociated_by"] = "multi_view_geometric_appearance_consensus"
+        entity.extra_fields["reassociated_by"] = basis
         entity.extra_fields["geometric_consistency"] = round(mean_geom, 4) if mean_geom is not None else None
         entity.extra_fields["appearance_similarity"] = round(mean_app, 4) if mean_app is not None else None
         entity.extra_fields["missing_evidence"] = sorted(list(missing_evidence_set))
@@ -379,7 +385,7 @@ def reassociate_specialist(
         attrs = entity.extra_fields.setdefault("attributes", {})
         attrs["semantic_class"] = {
             "value": winner,
-            "basis": "multi_view_geometric_appearance_consensus",
+            "basis": basis,
             "p": calibrated_conf,
             "missing_evidence": sorted(list(missing_evidence_set)),
         }
@@ -430,13 +436,13 @@ def reassociate_specialist(
                 is_tie_broken_by_context = True
 
         if winner_cls is None:
-            winner_cls = tied_candidates[0]
+            return False  # tied: unresolved
 
     attrs = entity.extra_fields.setdefault("attributes", {})
     attrs["semantic_class"] = {
         "value": winner_cls,
         "basis": "context_prior_vote_entropy" if is_tie_broken_by_context else "class_vote_majority",
-        "p": 0.88 if not is_tie_broken_by_context else 0.80,
+        "p": None,  # a vote count is not a measured confidence
     }
     entity.extra_fields["resolved_class"] = winner_cls
     try:

@@ -482,8 +482,8 @@ export function resolveEvidenceState(
 function annotate(world: WorldIR, raw: RawPart[]): ShellPart[] {
   return raw.map((p) => {
     const e = world.entities[p.entityId];
-    const c = typeof e?.confidence === "number" ? e.confidence
-      : typeof e?.uncertainty?.confidence === "number" ? e.uncertainty.confidence : null;
+    // uncertainty.confidence is never read: the compiler writes 0.0 there as a placeholder
+    const c = typeof e?.confidence === "number" ? e.confidence : null;
     const provenance = typeof e?.provenance === "string" ? e.provenance : null;
     const cpr = (e?.custom_properties ?? {}) as Props;
     const rawEvState = typeof cpr.evidence_state === "string" ? cpr.evidence_state : null;

@@ -336,3 +336,15 @@ test("the legend explains blocks only when the scene has them, in the styles tha
   assert.equal(has("clay", false), false);
   for (const mode of ["xray", "wireframe", "confidence"] as const) assert.equal(has(mode, true), false); // outlines there
 });
+
+test("a placeholder uncertainty.confidence of 0 is not a measured confidence", () => {
+  const w = lRoomWorld() as unknown as { entities: Record<string, Record<string, unknown>> };
+  for (const e of Object.values(w.entities)) { delete e.confidence; e.uncertainty = { confidence: 0 }; }
+  const parts = buildRoomShellParts(w as never);
+  assert.ok(parts.length > 0);
+  for (const p of parts) {
+    assert.equal(p.confidence, null);
+    assert.equal(p.confidenceState, "unknown");
+    assert.notEqual(p.evidenceState, "CONFLICTED");
+  }
+});

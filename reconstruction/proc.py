@@ -46,6 +46,7 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 log = logging.getLogger("reality.proc")
 
@@ -397,7 +398,6 @@ class WorkerSandbox:
 
     def resolve_path(self, rel_path: str) -> Path:
         """Safely resolve path within sandbox; raises ValueError if path escapes."""
-        from pathlib import Path
         # A backslash is a path separator on Windows but an ordinary filename character on POSIX, so "..\\..\\x" would
         # escape on one OS and stay inside on the other. Treat it as a separator everywhere: the same input is refused
         # on every platform (and a path that later reaches a Windows consumer cannot smuggle a traversal).

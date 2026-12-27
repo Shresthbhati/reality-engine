@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from engine.core.device import drop_models
+from engine.core.image_io import open_oriented
 from evidence.session import EvidenceItem
 from provenance import Uncertainty
 

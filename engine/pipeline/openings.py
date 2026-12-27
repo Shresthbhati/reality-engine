@@ -86,8 +86,8 @@ def detect_opening_candidates(
     ys, xs = np.nonzero(mask)
     if area < 400 or xs.size == 0:
         return []
-    wy0, wy1 = int(ys.min()), int(ys.max())
-    wx0, wx1 = int(xs.min()), int(xs.max())
+    wy0, wy1 = int(np.min(ys)), int(np.max(ys))
+    wx0, wx1 = int(np.min(xs)), int(np.max(xs))
     wall_h = max(1, wy1 - wy0)
     wall_w = max(1, wx1 - wx0)
 

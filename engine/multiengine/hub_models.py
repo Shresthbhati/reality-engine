@@ -124,7 +124,6 @@ def _raft_weights(m: HubModel):
 
 
 def _local(m: HubModel) -> str:
-
     # the snapshot folder itself: newer huggingface_hub calls a filtered download "incomplete" and refuses it
     from huggingface_hub.constants import HF_HUB_CACHE
 

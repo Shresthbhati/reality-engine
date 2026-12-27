@@ -133,7 +133,7 @@ class AdapterSegmenter:
     def segment_box(self, image_rgb: np.ndarray, box_2d: tuple[float, float, float, float]) -> np.ndarray | None:
         pred = getattr(self.inner, "_predictor", None)
         if pred is None:
-            raise EngineError(EngineErrorKind.RUNTIME_ERROR, f"segmenter {self.inner.spec.engine_id} is not loaded")
+            raise EngineError(EngineErrorKind.MODEL_ERROR, f"segmenter {self.inner.spec.engine_id} is not loaded")
         self.calls += 1
         try:
             key = (id(image_rgb), image_rgb.shape)

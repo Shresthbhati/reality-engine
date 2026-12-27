@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
 from engine.multiengine.contract import (
@@ -237,7 +238,7 @@ class GroundingDinoEngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._model is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
             )
         if virtual_run:
@@ -407,7 +408,7 @@ class Florence2EngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._model is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
             )
         if virtual_run:
@@ -522,7 +523,7 @@ class MaskRCNNEngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._model is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
             )
         if virtual_run:
@@ -633,7 +634,7 @@ class OwlVitEngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._model is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
             )
         if virtual_run:

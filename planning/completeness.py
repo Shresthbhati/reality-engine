@@ -224,7 +224,7 @@ def evaluate_reconstruction_completeness(world: WorldIR) -> SceneCompletenessRep
         # Floor coverage
         rm_area = _get_entity_area(world, rm)
         if rm_floors:
-            floor_obs_fraction = np.mean([coverage_heatmap.get(f.id, 0.5) for f in rm_floors])
+            floor_obs_fraction = float(np.mean([coverage_heatmap.get(f.id, 0.5) for f in rm_floors]))
             if rm_area <= 0.0:
                 rm_area = sum(_get_entity_area(world, f) for f in rm_floors)
         else:
@@ -237,7 +237,7 @@ def evaluate_reconstruction_completeness(world: WorldIR) -> SceneCompletenessRep
 
         # Ceiling coverage
         if rm_ceilings:
-            ceiling_obs_fraction = np.mean([coverage_heatmap.get(c.id, 0.5) for c in rm_ceilings])
+            ceiling_obs_fraction = float(np.mean([coverage_heatmap.get(c.id, 0.5) for c in rm_ceilings]))
         else:
             ceiling_obs_fraction = 0.0
             missing_aspects.append("Ceiling surface unobserved (open top)")

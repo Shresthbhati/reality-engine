@@ -114,7 +114,7 @@ def detect_room_planes(result, up: Tuple[float, float, float] = (0.0, 1.0, 0.0))
         t = math.radians(deg)
         u = xz[:, 0] * math.cos(t) + xz[:, 1] * math.sin(t)
         v = -xz[:, 0] * math.sin(t) + xz[:, 1] * math.cos(t)
-        s = sum(float(np.sum(np.histogram(a, bins=np.arange(a.min(), a.max() + BIN, BIN))[0].astype(float) ** 2))
+        s = sum(float(np.sum(np.histogram(a, bins=np.arange(float(np.min(a)), float(np.max(a)) + BIN, BIN))[0].astype(float) ** 2))
                 for a in (u, v))
         if s > best_s:
             best_t, best_s = t, s
@@ -153,7 +153,7 @@ def detect_room_planes(result, up: Tuple[float, float, float] = (0.0, 1.0, 0.0))
         claimed |= m
         rms, cnt = _fit(P[m], n, d)
         detected.append(DetectedPlane(
-            plane_id=f"plane-{seq:03d}", normal=tuple(float(v) for v in n), d=float(d),
+            plane_id=f"plane-{seq:03d}", normal=(float(n[0]), float(n[1]), float(n[2])), d=float(d),
             inlier_ids=sorted(ids[i] for i in np.flatnonzero(m)), inlier_rms_distance_m=rms,
             uncertainty=Uncertainty(confidence=min(1.0, cnt / (cnt + 10.0)),
                                     note=f"room-prior plane: histogram peak, {cnt} pts, rms {rms:.3f}")))

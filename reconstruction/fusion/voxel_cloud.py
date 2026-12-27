@@ -16,7 +16,7 @@ _OFF = 2 ** 20
 
 def _keys(points: np.ndarray, voxel_m: float) -> np.ndarray:
     ijk = np.floor(points / voxel_m).astype(np.int64) + _OFF
-    if ijk.min() < 0 or ijk.max() >= 2 ** 21:
+    if int(np.min(ijk)) < 0 or int(np.max(ijk)) >= 2 ** 21:
         raise ValueError("points outside the packable voxel range for this voxel size")
     return (ijk[:, 0] << 42) | (ijk[:, 1] << 21) | ijk[:, 2]
 

@@ -285,7 +285,12 @@ class DINOv2ReID:
             if obs.image_id not in images:
                 continue
             img = images[obs.image_id]
-            emb = self.extract_embedding(img, bbox=obs.bbox_px)
+            bbox_arg = (
+                (int(obs.bbox_px[0]), int(obs.bbox_px[1]), int(obs.bbox_px[2]), int(obs.bbox_px[3]))
+                if obs.bbox_px is not None
+                else None
+            )
+            emb = self.extract_embedding(img, bbox=bbox_arg)
             result[obs.observation_id] = [float(v) for v in emb]
         return result
 
@@ -312,13 +317,13 @@ def benchmark_reid_vs_color_histogram(
         # 1. DINOv2 embedding extraction and cosine similarity
         d_emb_a = dinov2.extract_embedding(item.image_a, mask=item.mask_a)
         d_emb_b = dinov2.extract_embedding(item.image_b, mask=item.mask_b)
-        d_sim = DINOv2ReID.compute_similarity(d_emb_a, d_emb_b)
+        d_sim = DINOv2ReID.compute_similarity(d_emb_a.tolist(), d_emb_b.tolist())
 
         # 2. Color histogram extraction and intersection similarity
         # Convert images to tuple-based structures expected by compute_color_histogram
         ha, wa = item.image_a.shape[:2]
         img_a_tuples = [
-            [tuple(int(c) for c in item.image_a[y, x][:3]) for x in range(wa)]
+            [(int(item.image_a[y, x, 0]), int(item.image_a[y, x, 1]), int(item.image_a[y, x, 2])) for x in range(wa)]
             for y in range(ha)
         ]
         mask_a_bool = (
@@ -329,7 +334,7 @@ def benchmark_reid_vs_color_histogram(
 
         hb, wb = item.image_b.shape[:2]
         img_b_tuples = [
-            [tuple(int(c) for c in item.image_b[y, x][:3]) for x in range(wb)]
+            [(int(item.image_b[y, x, 0]), int(item.image_b[y, x, 1]), int(item.image_b[y, x, 2])) for x in range(wb)]
             for y in range(hb)
         ]
         mask_b_bool = (
@@ -364,16 +369,16 @@ def benchmark_reid_vs_color_histogram(
     d_thresh = (np.mean(dinov2_pos_scores) + np.mean(dinov2_neg_scores)) / 2.0
     h_thresh = (np.mean(hist_pos_scores) + np.mean(hist_neg_scores)) / 2.0
 
-    d_correct = sum(s >= d_thresh for s in dinov2_pos_scores) + sum(
-        s < d_thresh for s in dinov2_neg_scores
+    d_correct = sum(1 for s in dinov2_pos_scores if s >= d_thresh) + sum(
+        1 for s in dinov2_neg_scores if s < d_thresh
     )
-    h_correct = sum(s >= h_thresh for s in hist_pos_scores) + sum(
-        s < h_thresh for s in hist_neg_scores
+    h_correct = sum(1 for s in hist_pos_scores if s >= h_thresh) + sum(
+        1 for s in hist_neg_scores if s < h_thresh
     )
 
     total = len(dinov2_pos_scores) + len(dinov2_neg_scores)
-    d_acc = d_correct / total if total > 0 else 0.0
-    h_acc = h_correct / total if total > 0 else 0.0
+    d_acc = float(d_correct) / total if total > 0 else 0.0
+    h_acc = float(h_correct) / total if total > 0 else 0.0
 
     # Decision rule: DINOv2 adopted if margin and accuracy beat color histogram
     adopted = bool(d_margin > h_margin and d_acc >= h_acc)

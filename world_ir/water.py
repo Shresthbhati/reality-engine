@@ -21,13 +21,34 @@ from .world_v1 import WorldIR
 def captured_appearance(views: Sequence[tuple[np.ndarray, np.ndarray]]) -> dict | None:
     """Median colour of the water pixels in ``(RGB array, water mask)`` photos.
 
-    This is what the camera saw, reflections and sky included -- not the colour of the water itself.
+    Arrays are 8-bit integers (0-255, as decoded photos are) or floats already in 0-1; anything else is refused
+    rather than rescaled by a guess. This is what the camera saw, reflections and sky included -- not the colour
+    of the water itself.
     """
-    pixels = [np.asarray(rgb)[mask][:, :3] for rgb, mask in views if mask.any()]
-    if not pixels:
+    chunks: list[np.ndarray] = []
+    photos = 0
+    for rgb, mask in views:
+        if not mask.any():
+            continue
+        arr = np.asarray(rgb)
+        if arr.ndim != 3 or arr.shape[:2] != mask.shape:
+            raise ValueError(f"photo {arr.shape} does not match its mask {mask.shape}")
+        vals = arr[mask][:, :3].astype(float)
+        if np.issubdtype(arr.dtype, np.floating):
+            if not np.isfinite(vals).all() or vals.min() < 0.0 or vals.max() > 1.0:
+                raise ValueError("float photos must already be in 0-1; refusing to guess a scale")
+        elif np.issubdtype(arr.dtype, np.integer):
+            if vals.size and vals.max() > 255:
+                raise ValueError("integer photos must be 8-bit (0-255); refusing to guess a scale")
+            vals = vals / 255.0
+        else:
+            raise ValueError(f"photo dtype {arr.dtype} has no defined colour scale")
+        chunks.append(vals)
+        photos += 1
+    if not chunks:
         return None
-    every = np.concatenate(pixels)
-    return {"color_rgb": (np.median(every, axis=0) / 255.0).tolist(), "pixels": int(len(every)), "photos": len(pixels)}
+    every = np.concatenate(chunks)
+    return {"color_rgb": np.median(every, axis=0).tolist(), "pixels": int(len(every)), "photos": photos}
 
 
 def record_water_body(
@@ -43,7 +64,8 @@ def record_water_body(
 ) -> Entity:
     """Put a water body in ``world``: ``level`` from ``geometry.water.water_level``, ``detections`` from
     ``perception.water.detect_water``. ``units``/``metric_status`` are those of the reconstruction, never assumed."""
-    if entity is None:
+    created = entity is None
+    if created:
         if not detections:
             raise ValueError("a new water body needs a detection to say it is there")
         entity = Entity(type=EntityType.WATER, name="water body", provenance=Provenance.INFERRED,
@@ -52,6 +74,8 @@ def record_water_body(
         raise ValueError(f"{entity.id} is {entity.type}, not water")
 
     known = level.get("level") is not None
+    if known and ("bounds_min" not in level or "bounds_max" not in level):
+        raise ValueError("a known level needs the supporting points' bounds (bounds_min/bounds_max)")
     record = {
         "water_level": {k: level.get(k) for k in ("level", "basis", "reason", "up", "std", "tolerance", "points", "inliers")},
         "units": units,
@@ -74,9 +98,14 @@ def record_water_body(
         )
         world.geometries[geometry.id] = geometry
         if geometry.id not in entity.geometry_ids:
-            entity.geometry_ids = [geometry.id, *entity.geometry_ids]  # observed level before a mapped outline
-        centre = (np.add(lo, hi) / 2.0).tolist()
-        entity.transform = {**(entity.transform or {}), "position": dict(zip("xyz", centre))}
+            # A pre-existing body's outline (e.g. an OSM footprint, in its own frame) stays first -- exporters use
+            # the first BOX/PLANE geometry as the extent. The plane from supporting points is appended, and only a
+            # body created here (no prior frame to clobber) gets a transform position from those points.
+            entity.geometry_ids = ([geometry.id, *entity.geometry_ids] if created
+                                   else [*entity.geometry_ids, geometry.id])
+        if created:
+            centre = (np.add(lo, hi) / 2.0).tolist()
+            entity.transform = {**(entity.transform or {}), "position": dict(zip("xyz", centre))}
 
     if appearance:
         material = Material(

@@ -101,6 +101,45 @@ def test_record_survives_reload_and_exports(tmp_path):
     assert [b.id for b in collect_boxes(back)[0]] == [ent.id]
 
 
+def test_detect_water_calls_the_segmenter_and_labels_the_prediction(monkeypatch):
+    from PIL import Image
+
+    from engine.multiengine import hub_models
+
+    seg = np.array([[0, 1], [1, 0]])
+    monkeypatch.setattr(hub_models, "infer",
+                          lambda key, loaded, images: {"segmentation": seg, "labels": ["sky", "water"]})
+    got = detect_water(Image.new("RGB", (2, 2)), loaded=object())
+    assert got["labels"] == ["water"] and got["area_fraction"] == 0.5
+    assert got["prediction"]["provenance"] == "INFERRED" and got["prediction"]["confidence"] is None
+    assert got["shoreline"].sum() == 2  # both water pixels touch non-water; the frame edge does not count
+
+
+def test_unknown_segmenter_key_is_refused():
+    with pytest.raises(ValueError, match="unknown model"):
+        detect_water(None, key="no_such_model")
+
+
+def test_captured_appearance_float_photos_are_already_unit_scale():
+    mask = np.ones((2, 2), bool)
+    got = captured_appearance([(np.full((2, 2, 3), 0.2), mask)])
+    assert got["color_rgb"] == pytest.approx([0.2, 0.2, 0.2])
+    with pytest.raises(ValueError):
+        captured_appearance([(np.full((2, 2, 3), 51.0), mask)])  # 0-255 floats: refusing to guess the scale
+
+
+def test_known_level_on_existing_body_keeps_its_outline_and_transform():
+    world = WorldIR()
+    mapped = Entity(type=EntityType.WATER, name="osm lake", geometry_ids=["osm-outline"],
+                    transform={"position": {"x": 10.0, "y": 20.0, "z": 0.0}})
+    level = water_level({"surface": _plane()}, UP)
+    ent = record_water_body(world, level, entity=mapped)
+    assert ent.geometry_ids == ["osm-outline", f"geom-{ent.id}-water"]
+    assert ent.transform == {"position": {"x": 10.0, "y": 20.0, "z": 0.0}}
+    with pytest.raises(ValueError, match="bounds"):
+        record_water_body(WorldIR(), {"level": 1.0}, entity=Entity(type=EntityType.WATER))
+
+
 def test_unknown_level_adds_no_geometry_and_extends_a_mapped_body():
     world = WorldIR()
     mapped = Entity(type=EntityType.WATER, name="osm lake", geometry_ids=["osm-outline"])

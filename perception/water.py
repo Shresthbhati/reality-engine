@@ -40,6 +40,9 @@ def detect_water(image: Image.Image, key: str = DEFAULT_MODEL, loaded: Any = Non
     """Run a hub segmenter on one photo. Pass ``loaded`` (``hub_models.load(key)``) to reuse a model."""
     from engine.multiengine import hub_models
 
+    if key not in hub_models.BY_KEY:
+        choices = sorted(k for k, m in hub_models.BY_KEY.items() if m.task in ("semantic", "oneformer"))
+        raise ValueError(f"unknown model {key!r}; water segmenters: {choices}")
     spec = hub_models.BY_KEY[key]
     if spec.task not in ("semantic", "oneformer"):
         raise ValueError(f"{key}: task {spec.task!r} has no water classes; use a semantic ADE20K segmenter")
@@ -49,5 +52,7 @@ def detect_water(image: Image.Image, key: str = DEFAULT_MODEL, loaded: Any = Non
         "shoreline": shoreline(mask),
         "labels": names,
         "area_fraction": float(mask.mean()),  # of this photo, not of the water body
-        "prediction": {"model": key, "repo": spec.repo, "revision": spec.revision, "confidence": None},
+        # a segmenter's output is a prediction (INFERRED in world_ir terms), never an OBSERVED measurement
+        "prediction": {"model": key, "repo": spec.repo, "revision": spec.revision, "confidence": None,
+                       "provenance": "INFERRED"},
     }

@@ -94,6 +94,7 @@ Log:
 - Failed: `lightglue_disk`: `ValueError: Unrecognized model type for subconfig: disk`. `superpoint` is not scored: its adapter returns keypoints without descriptors.
 - Earlier `efficientloftr` output on its 8 px grid (transformers 5.23.0) is fixed in commit 3f946f54 (`hub_models.py`); the matching numbers above are from the rerun after that fix.
 - Not verified: anything against surveyed ground truth (COLMAP only, and its poses come from SIFT); any other scene; `superglue` uses the indoor weights on this outdoor scene. No security scan (`HAWK_API_KEY` unset).
+- Verified on night/L3-ensemble before the rescore merge (this session, CPU, no GPU run): `pytest tests/test_ensemble.py tests/test_ensemble_matching.py` -> 9 passed; `scripts/ci_test_registry.py` then `--check` -> exit 0, 925 files, no diff; `scripts/ci_shard_tests.py --of 8 --check` -> OK, 925 files in 8 shards; `ruff check` clean on `ensemble.py`, `ensemble_matching.py`, `tests/test_ensemble*.py` (`ruff format --check` would reformat these and base files such as `hub_models.py`, so it is not the enforced gate here and was not applied). Recomputed from the stored JSONs: depth means best-single 0.0107 / weighted 0.0113 / region 0.0110, region beats global on 19/32 and best-single on 12/32; matching medians per source recompute to the stored values.
 
 **L4 — Hypotheses in WorldIR** (CPU). Owns `world_ir/`, `worldstore/`, their tests.
 1. Read `world_ir/hypotheses.py`, `provenance_graph.py`, `representations.py`, `uncertainty_model.py` first and extend them.

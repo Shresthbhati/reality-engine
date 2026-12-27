@@ -101,8 +101,17 @@ Log:
 
 Log:
 - Done (3ca76b3a, branch night/L5-studio): `/engines` page (local model status with smoke date and licence, recorded depth ensemble, technology registry) and `GET /api/engines/ensemble`; linked from Settings and the command palette.
-- Verified: tests/test_engines_ensemble_route.py; lint and type check; page inspected in the browser at desktop width.
-- Not verified: the loading, error and unreadable-report states, keyboard and screen reader use, the look at phone width (the licence column needs sideways scrolling), no security scan (HAWK_API_KEY is not set).
+- Done (branch night/L5-states): hardened `/engines` loading/error/unreadable-report/empty states (`Promise.allSettled` partial-failure resilience, Retry button using `reloadKey`/`settledKey` without synchronous `setState` in effect, unreadable files rendered as `role="alert"` list, non-finite percent guarded as `"unknown"`, missing arrays/objects guarded), keyboard/screen-reader accessibility (`aria-labelledby` on sections, `<caption className="sr-only">` on tables, `scope="col"`, `focus-visible` outlines on Retry and `<summary>`, `aria-busy`/`aria-live`), and phone-width layout (stacked `dl` card list below `sm:` so the licence column wraps without sideways scrolling; `overflow-x-auto` and `tabular-nums` on ensemble tables; `break-words` on registry items).
+- Verified:
+  - `npm run test:contract` -> exit 0, 655/655 passed.
+  - `npx eslint "src/app/(desktop)/engines/page.tsx"` -> exit 0 (`ESLINT_RC=0`, no errors or warnings).
+  - `npx tsc --noEmit` -> exit 2 (`TSC_RC=2`), zero errors in `src/`; pre-existing errors only in `e2e/a11y.spec.ts` (missing `@axe-core/playwright` types).
+  - `python -m pytest tests/test_engines_ensemble_route.py -q` -> `1 passed in 12.09s` (`PYTEST_RC=0`).
+  - `python -m ruff check apps/api/routes_engines.py tests/test_engines_ensemble_route.py` -> `All checks passed!` (`RUFF_RC=0`).
+  - `python scripts/ci_test_registry.py` and `--check` -> exit 0 (924 files; zero content diff).
+  - `python scripts/ci_shard_tests.py --of 8 --check` -> exit 0 (`OK: 924 test files in 8 shards (113, 116, 115, 116, 116, 116, 116, 116)`).
+- Not verified: live browser visual inspection at 1280 px and 375 px (no browser tool available in this subagent session), live screen-reader traversal, real-server rendering of loading/error/unreadable-report states, full `next build` (not run), no security scan (`HAWK_API_KEY` is not set).
+- Note: `frontend/AGENTS.md` already had an uncommitted heading change (`##` -> `#`) before takeover; left untouched and not committed with this change.
 
 **L6 — Licences and registry** (CPU, web reading). Owns `engine/multiengine/candidates.py`, `master_registry.py`, `catalogue.py`, `.agent/LICENSES.yaml`, their tests.
 1. For `listed` entries, read the official repository: code licence, weight licence, whether it exists. Record with source; unknown stays unknown.

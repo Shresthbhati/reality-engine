@@ -1,6 +1,70 @@
 {
  "entries": [
   {
+   "area": "engine_groups",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "engine_groups/calibration/models/opencv_calibration/tests/test_adapter_contract.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine_groups",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "engine_groups/depth_intelligence/models/depth_anything_v2/tests/test_adapter_contract.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine_groups",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "engine_groups/depth_intelligence/models/midas_dpt/tests/test_adapter_contract.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine_groups",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "engine_groups/feature_matching/models/lightglue_disk/tests/test_adapter_contract.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "physical-data",
    "collected_in_default_run": true,
@@ -4525,6 +4589,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_engine_failure_detector.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_engine_groups_registry.py",
    "gpu": false,
    "lanes": [
     "full"

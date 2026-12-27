@@ -53,6 +53,7 @@ class Task(str, Enum):
     TRACKING = "tracking"
     SCENE_UNDERSTANDING = "scene_understanding"
     LAYOUT = "layout"
+    CALIBRATION = "calibration"
 
 
 class AvailabilityStatus(str, Enum):

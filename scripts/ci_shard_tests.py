@@ -1,10 +1,10 @@
 """Split EVERY test file into N balanced shards, so CI can run the whole suite instead of a hand-kept allowlist.
 
     python scripts/ci_shard_tests.py --shard 3 --of 8      # prints shard 3's test files, one per line
-    python scripts/ci_shard_tests.py --of 8 --check        # verifies the shards partition tests/ exactly
+    python scripts/ci_shard_tests.py --of 8 --check        # verifies the shards partition the test files exactly
 
 Deterministic (size-weighted greedy, ties broken by path) so a shard's content is the same on every runner. A new
-``tests/**/test_*.py`` file is picked up automatically: nothing can be forgotten by omission.
+``test_*.py`` file under ``TEST_ROOTS`` is picked up automatically: nothing can be forgotten by omission.
 """
 from __future__ import annotations
 
@@ -12,9 +12,12 @@ import argparse
 import sys
 from pathlib import Path
 
+TEST_ROOTS = ("tests", "engine_groups")
 
-def all_test_files(root: Path = Path("tests")) -> list[str]:
-    return sorted(p.as_posix() for p in root.rglob("test_*.py"))
+
+def all_test_files(base: Path = Path(".")) -> list[str]:
+    """Every test file under ``TEST_ROOTS``, as posix paths relative to ``base``."""
+    return sorted(p.relative_to(base).as_posix() for r in TEST_ROOTS for p in (base / r).rglob("test_*.py"))
 
 
 def shards(files: list[str], n: int, base: Path = Path(".")) -> list[list[str]]:

@@ -180,3 +180,25 @@ def test_worldir_serialization_with_hypotheses():
     active = get_active_hypothesis(reloaded_ent, "role")
     assert active is not None
     assert active.statement["role"] == "kitchen"
+
+
+def test_hypothesis_gained_in_a_new_domain_arrives_inactive():
+    """carried_hypotheses: what an entity gains from a merged source stays inactive, its own choice stays active."""
+    from world_ir.hypotheses import carried_hypotheses
+
+    own = Entity(id="ent-a", type=EntityType.ROOM, name="A")
+    attach_competing_hypothesis(entity=own, domain="room_role", statement={"role": "bedroom"},
+                                producer="m1", confidence=0.9, supporting_evidence_ids=["img-1"], rationale="r")
+    source = Entity(id="ent-b", type=EntityType.ROOM, name="B")
+    attach_competing_hypothesis(entity=source, domain="material", statement={"material": "oak"},
+                                producer="m2", confidence=0.8, supporting_evidence_ids=["img-2"], rationale="r")
+    attach_competing_hypothesis(entity=source, domain="material", statement={"material": "pine"},
+                                producer="m3", confidence=0.6, supporting_evidence_ids=["img-3"], rationale="r")
+
+    carried = carried_hypotheses(own, [source])
+    assert carried is not None
+    gained = carried["hypotheses"]["material"]["hypotheses"]
+    assert len(gained) == 2
+    assert not any(h["is_active"] for h in gained), "a gained hypothesis must arrive inactive"
+    kept = carried["hypotheses"]["room_role"]["hypotheses"]
+    assert [h["is_active"] for h in kept] == [True]

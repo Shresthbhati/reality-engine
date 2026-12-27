@@ -311,7 +311,9 @@ def carried_hypotheses(entity: Entity, sources: Sequence[Entity]) -> Optional[Di
             if not new:
                 continue
             if mine is None:
-                held[domain] = {**raw, "target_id": entity.id}
+                # a new domain has no choice on this entity yet: everything it gains arrives inactive, like the branch below
+                held[domain] = {**raw, "target_id": entity.id, "resolved_hypothesis_id": None,
+                                "hypotheses": [{**h, "is_active": False} for h in raw.get("hypotheses", [])]}
             else:
                 held[domain] = {**mine, "hypotheses": mine["hypotheses"] + [{**h, "is_active": False} for h in new]}
             changed = True

@@ -21,6 +21,8 @@ from enum import Enum
 
 import numpy as np
 
+from engine.hardware.model_pool import ModelPool, ResourceUnavailable  # noqa: F401  -- re-exported for B13
+
 logger = logging.getLogger(__name__)
 
 # Hardware budget constants (RTX 4050 6GB Laptop Target)
@@ -29,6 +31,9 @@ RTX4050_OS_RESERVE_MB: float = 944.0
 RTX4050_MAX_USABLE_VRAM_MB: float = 5200.0  # Hard ceiling for Reality Engine
 MAX_SYSTEM_RAM_MB: float = 12000.0
 POINT_CLOUD_TILING_THRESHOLD: int = 2_000_000  # Points
+
+# B13: 6 GB total minus 1.0 GB headroom reserved for the GPU to manage itself.
+B13_VRAM_BUDGET_MB: float = 5000.0
 
 
 class ExecutionDevice(str, Enum):
@@ -192,6 +197,10 @@ class HardwareExecutionOrchestrator:
 
     def __init__(self, budget: HardwareMemoryBudget | None = None):
         self.budget = budget or HardwareMemoryBudget()
+
+    def model_pool(self, budget_mb: float = B13_VRAM_BUDGET_MB) -> ModelPool:
+        """Return a B13 ModelPool sized to the 6 GB budget minus 1.0 GB headroom."""
+        return ModelPool(budget_mb=budget_mb)
 
     def select_execution_strategy(
         self,

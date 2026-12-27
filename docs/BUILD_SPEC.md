@@ -22,7 +22,7 @@ Base branch: `feat/engine-candidates`, **local only, not pushed**. `main` does n
 | TripoSR, one photo to a mesh | runs from the Home page; generated, never measured |
 | Depth ensemble (`engine/multiengine/ensemble.py`) | 10 models, 32 South Building photos, held-out points (mean of 5 splits; L3 Log): best single per photo 1.07%, region fusion 1.10%, global fusion 1.13%. Fusion does **not** beat the best single model. Matching pose results are in `benchmarks/ensemble/matching/` (L3 Log) |
 | Registry (`engine/multiengine/master_registry.py`) | 384 entries, 24 groups, 27 stages; 289 are only listed (no adapter). Each listed entry has a licence record in `.agent/LICENSES.yaml` (L6 Log): 130 read from a source, 122 with no software licence to read, 37 unknown. Statuses unchanged |
-| Real-photo release gate | **failing**. L1 Log: release gate and product journey 8 passed, 3 failed (`real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`), all three from the two owner-decision rules; this run predates commits ca8cd7d8 and eb0e12d6. Also open on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` (`geometry_duplicate_payload`), plus four more tests in that file and `test_reconstruction_lifecycle_semantics.py` (not individually checked). `RELEASE.md` still ticks this loop: treat that tick as unproven |
+| Real-photo release gate | **failing**. L1 Log: release gate and product journey 8 passed, 3 failed (`real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`), all three from the two owner-decision rules; this run predates commits ca8cd7d8 and eb0e12d6. Also open on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` (`geometry_duplicate_payload`), plus four more tests in that file and `test_reconstruction_lifecycle_semantics.py` (not individually checked). `RELEASE.md` no longer ticks this loop or the same-input box (B20) |
 | `tests/test_stage_layout.py` | 2 failing (the outdoor rule below) |
 | Also failing before this work | a Mask R-CNN test that uses synthetic images, mypy gate (413 errors), ruff baseline. Living-room `/points` 404: L1 Log says fixed by point-cloud ownership commits ece3d78b, 733a7921, ca8cd7d8, eb0e12d6; not re-run in the gate above |
 | Real-photo data | `datasets/south_building` only. `datasets/real_room_capture` is synthetic renders. No measured room exists, so no accuracy claim is allowed |
@@ -704,6 +704,8 @@ Every dimension shown or exported comes from this function and carries `used`/`r
 **Build:** task = `(kind, target, expected_gain, cost_s)`. Kinds: `redetect_crop` (attribute unknown and crop ≥ 96 px in another view), `segment` (no mask), `reassociate` (entity with conflicting class votes), `more_views` (→ a capture request, no compute). `heapq` keyed by `(-expected_gain / cost_s, seq)`. `expected_gain` = current entropy of the thing in question × probability the operation resolves it (table of priors per kind, updated from outcomes: successes/attempts with a +1/+2 prior). Loop: pop → run → recompute affected entities only → push follow-ups. Stop on: empty heap, 5 iterations, time budget, or two consecutive iterations where no entity's state changed (compare a hash of `(entity_id, type, attributes)`).
 **Tests:** unknown attribute + better crop available → one `redetect_crop`, resolved; nothing to gain → zero tasks; a task that never helps is not retried more than twice.
 
+**Log (night/b16-b20, 2026-12-27):** the three named tests already existed; fixed a stop-condition defect (a reassociation to a class outside `EntityType` did not count as a state change, so the loop quit with entities left; `tests/test_refinement_loop_b16.py`). Not done: `pytest tests -q -k correction_loop` selects only one unrelated test in `tests/test_interior_invariants.py`, not these.
+
 ### B17 — Video in, through the API
 **Files:** `apps/api/routes_reconstructions.py::_pick_video_frames`, `engine/pipeline/facade.py::score_and_pick_video_frames`, `tests/integration/test_progressive_product_journey.py`.
 **Build:** the picker already keeps sharp, distinct frames. Fix the stale journey test `test_H_video_is_sampled_into_frame_evidence_and_duplicates_are_measured`: a clip of 6 views repeated 3× yields 6 photo evidences, and the response reports `frames_seen: 18, frames_kept: 6, duplicates_dropped: 12`. Add those three counters to the API response (additive).
@@ -721,6 +723,8 @@ Every dimension shown or exported comes from this function and carries `used`/`r
 
 ### B20 — Golden loop and release
 Run the `RELEASE.md` "Must pass" list on real photos, twice. Tick boxes with the evidence.
+
+**Log (night/b16-b20, 2026-12-27):** unticked the golden-loop and same-input boxes, whose own evidence is failing (guard: `tests/test_release_claims.py`). Not done: the two real-photo runs (they need the GPU, this session was CPU only; the owner-decision partial rules still fail the gate).
 
 ## 4. Object families for December (go into `config/ontology.yaml` in B03)
 

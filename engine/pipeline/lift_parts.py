@@ -115,7 +115,9 @@ def lift_parts(world, table, detections_2d, evidence_items, cameras, depth_by_id
         values = np.asarray(depth.values, dtype=float)
         mask = sam_refined_mask(values, masks[row]) if row in masks else None
         if mask is None:
-            mask = depth_refined_mask(values, tuple(float(v) for v in original[row]), sizes[row])
+            box = original[row]
+            xyxy = (float(box[0]), float(box[1]), float(box[2]), float(box[3]))
+            mask = depth_refined_mask(values, xyxy, sizes[row])
         if mask is None:
             return None
         score = float(min(1.0, max(0.0, table.score[row])))

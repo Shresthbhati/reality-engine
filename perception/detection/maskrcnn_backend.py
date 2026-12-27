@@ -32,13 +32,12 @@ nearest-neighbor resampled back to the source image plane so every
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from engine.core.device import drop_models
 from engine.core.image_io import open_oriented
+from engine.hardware.model_pool import default_pool
 from evidence.session import EvidenceItem
-from provenance import Uncertainty
-
 from perception.detection.interface import (
     Detection,
     DetectionResult,
@@ -46,10 +45,10 @@ from perception.detection.interface import (
 )
 from perception.segmentation.interface import (
     ISegmentationBackend,
-    SegmentedRegion,
     SegmentationResult,
+    SegmentedRegion,
 )
-from engine.hardware.model_pool import default_pool
+from provenance import Uncertainty
 
 MODEL_NAME = "maskrcnn_resnet50_fpn"
 MODEL_VERSION = "coco_v1"
@@ -78,12 +77,15 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
         score_threshold: float = DEFAULT_SCORE_THRESHOLD,
         min_mask_pixels: int = DEFAULT_MIN_MASK_PIXELS,
         device: str = "cpu",
-        weights_download_root: Optional[str] = None,
+        weights_download_root: str | None = None,
     ):
         try:
             import torch
             import torchvision
-            from torchvision.models.detection import maskrcnn_resnet50_fpn, MaskRCNN_ResNet50_FPN_Weights
+            from torchvision.models.detection import (
+                MaskRCNN_ResNet50_FPN_Weights,
+                maskrcnn_resnet50_fpn,
+            )
         except ImportError as exc:
             raise DetectionBackendUnavailableError(
                 f"torch/torchvision unavailable: {exc} -- install torch+torchvision "
@@ -103,7 +105,6 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
             if str(device) != "cpu":
                 default_pool().make_room("mask_rcnn")
             if weights_download_root:
-                import torchvision.models.detection as _det
                 # Route the download through an explicit root so operators
                 # can pre-seed it; the URL/checksum stays torchvision's.
                 torch.hub.set_dir(weights_download_root)
@@ -152,7 +153,6 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
         """Run the model on each decodable image. Returns a list of
         (item, result_dict) for items actually processed -- items that
         fail to decode are skipped, never fabricated."""
-        from engine.core.image_io import open_oriented
         import numpy as np
 
         self._torch.set_grad_enabled(False)
@@ -204,7 +204,6 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
     def segment(self, evidence: List[EvidenceItem]) -> List[SegmentationResult]:
         import numpy as np
 
-        from engine.core.image_io import open_oriented
 
         results = []
         for item, pred in self._infer(evidence):
@@ -254,7 +253,7 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
 def _uri_to_path(uri: str) -> str:
     """Convert evidence source_uri to a filesystem path. Evidence URIs are
     plain paths or file:// URIs; handle both without failing."""
-    from urllib.parse import urlparse, unquote
+    from urllib.parse import unquote, urlparse
     if "://" not in uri:
         return uri
     parsed = urlparse(uri)

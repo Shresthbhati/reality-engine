@@ -5,9 +5,9 @@ from __future__ import annotations
 import io
 
 try:  # pragma: no cover - exercised implicitly by every image test
-    from PIL import Image  # type: ignore
+    from PIL import Image  # type: ignore[import-not-found,unused-ignore]
 except ImportError:  # pragma: no cover
-    Image = None  # type: ignore
+    Image = None  # type: ignore[assignment,unused-ignore]
 
 
 def _on_earth(lat: float | None, lon: float | None) -> bool:

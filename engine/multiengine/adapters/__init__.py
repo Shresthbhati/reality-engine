@@ -10,6 +10,7 @@ import importlib
 import inspect
 import logging
 import pkgutil
+from typing import Any
 
 from engine.multiengine.adapters.appearance_tracking import (
     Dinov2EngineAdapter,
@@ -101,7 +102,7 @@ def discover_dropins() -> dict[str, tuple[EngineSpec, type[EngineAdapter]]]:
     return found
 
 
-def _build_adapter(cls: type[EngineAdapter], spec: EngineSpec) -> EngineAdapter:
+def _build_adapter(cls: type[Any], spec: EngineSpec) -> EngineAdapter:
     """Build ``cls`` for ``spec``. The contract (``EngineAdapter``) needs no constructor argument -- a subclass may carry
     ``spec`` as a class attribute -- while ``BaseModelEngineAdapter`` subclasses take it in ``__init__``. Both shapes build."""
     try:
@@ -135,7 +136,7 @@ def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter
     """Instantiate concrete EngineAdapter objects for every registered engine specification."""
     adapters: dict[str, EngineAdapter] = {}
 
-    mapping = {
+    mapping: dict[str, type[Any]] = {
         "colmap": ColmapEngineAdapter,
         "mapanything": MapAnythingEngineAdapter,
         "vggt": VggtEngineAdapter,

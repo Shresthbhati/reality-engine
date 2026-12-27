@@ -285,10 +285,12 @@ def segment_specialist(
             mask_data = res.get("mask")
             if mask_data is None:
                 mask_data = res.get("binary_mask")
+            area: float | None
+            mask_topo: MaskTopology | None
             if mask_data is not None:
-                contour, area_px, topo = extract_mask_topology(mask_data)
+                contour, area, mask_topo = extract_mask_topology(mask_data)
             else:
-                contour, area_px, topo = res.get("contour") or [], res.get("area_px"), None
+                contour, area, mask_topo = res.get("contour") or [], res.get("area_px"), None
             if not contour:
                 return False  # nothing segmented
 
@@ -306,11 +308,11 @@ def segment_specialist(
                 "mask_state": state.value,
                 "contour": contour,
                 "num_vertices": len(contour),
-                "area_px": area_px,
+                "area_px": area,
                 "confidence": conf,
                 "backend": backend_str,
                 "is_visual_mask": is_visual,
-                "topology": topo.to_dict() if topo else None,
+                "topology": mask_topo.to_dict() if mask_topo else None,
             }
             attrs = ef.setdefault("attributes", {})
             attrs["segmentation"] = {"value": "segmented", "basis": basis_str, "p": conf, "mask_state": state.value}

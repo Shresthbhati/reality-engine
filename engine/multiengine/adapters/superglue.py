@@ -10,12 +10,12 @@ Licenced under Apache-2.0.
 from __future__ import annotations
 
 import importlib.util
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
@@ -43,9 +43,6 @@ def _hf_snapshot_dir(repo_id: str) -> Path | None:
         return None
     snapshots = list((cache_dir / "snapshots").iterdir()) if (cache_dir / "snapshots").is_dir() else []
     return snapshots[0] if snapshots else None
-
-
-import os
 
 
 def probe_superglue() -> Availability:
@@ -170,6 +167,8 @@ class SuperglueEngineAdapter(BaseModelEngineAdapter):
         inputs = self._sp_processor(images=img, return_tensors="pt")
         if self._device_str.startswith("cuda"):
             inputs = {k: v.cuda() for k, v in inputs.items()}
+
+        import torch
 
         with torch.no_grad():
             outputs = self._sp_model(**inputs)

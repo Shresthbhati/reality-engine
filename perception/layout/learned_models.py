@@ -12,9 +12,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import numpy as np
+
 from engine.hardware.model_pool import pooled
 
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf"
@@ -43,11 +44,11 @@ class ImageAnalysis:
     masks: Dict[str, np.ndarray]  # solver surface masks
     label_map: np.ndarray  # (H, W) ADE20K class ids
     id2label: Dict[int, str]
-    rgb: Optional[np.ndarray] = None  # (H, W, 3) uint8: lets the engine match features between photos
+    rgb: np.ndarray | None = None  # (H, W, 3) uint8: lets the engine match features between photos
 
 
 class LayoutModels:
-    def __init__(self, device: Optional[str] = None) -> None:
+    def __init__(self, device: str | None = None) -> None:
         self._device = device
         self._depth: Any = None
         self._depth_proc: Any = None
@@ -66,7 +67,11 @@ class LayoutModels:
         if self._depth is not None:
             return
         try:
-            from transformers import AutoImageProcessor, AutoModelForDepthEstimation, UperNetForSemanticSegmentation
+            from transformers import (
+                AutoImageProcessor,
+                AutoModelForDepthEstimation,
+                UperNetForSemanticSegmentation,
+            )
 
             from engine.hardware.model_gate import require_allowed
             require_allowed(DEPTH_MODEL)

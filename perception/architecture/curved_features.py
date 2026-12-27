@@ -125,11 +125,11 @@ def _best_shape(local: np.ndarray, metric: bool):
     fits = []  # (kind, sizes, centre, radius, rms, confidence, bend)
 
     dome = fit_landmark(pts, _Z, kind_hint="dome")
-    if dome.kind == "dome":
+    if dome.dome is not None:
         s = dome.dome.sphere
         fits.append(("dome", {"radius": s.radius_m}, s.center, s.radius_m, s.rms_residual_m, dome.dome.confidence, spread[2]))
     arch = fit_landmark(pts, _Z, kind_hint="arch")
-    if arch.kind == "arch":
+    if arch.arch is not None:
         c = arch.arch.circle
         sizes = {"radius": c.radius_m, "span": arch.arch.span_m, "rise": arch.arch.rise_m}
         fits.append(("arch", sizes, c.center, c.radius_m, c.rms_residual_m, arch.arch.confidence, spread[1]))

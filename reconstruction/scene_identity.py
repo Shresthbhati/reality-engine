@@ -31,11 +31,12 @@ import math
 import os
 import re
 import time
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 
@@ -150,10 +151,10 @@ class SceneGrouping:
     thresholds: GroupingThresholds
 
     @property
-    def primary(self) -> Optional[SceneGroup]:
+    def primary(self) -> SceneGroup | None:
         return self.groups[0] if self.groups else None
 
-    def group_of(self, evidence_id: str) -> Optional[SceneGroup]:
+    def group_of(self, evidence_id: str) -> SceneGroup | None:
         return next((g for g in self.groups if evidence_id in g.members), None)
 
     def to_dict(self) -> dict:
@@ -169,7 +170,7 @@ def _group_id(members: Iterable[str]) -> str:
 
 def group_images(ids: Sequence[str], verifier: PairVerifier,
                  thresholds: GroupingThresholds = GroupingThresholds(),
-                 declared_sessions: Optional[Dict[str, Sequence[str]]] = None,
+                 declared_sessions: Dict[str, Sequence[str]] | None = None,
                  neighbour_window: int = 8, max_exhaustive_pairs: int = 2000) -> SceneGrouping:
     """Partition ``ids`` into scene groups using verified correspondences only."""
     ids = list(dict.fromkeys(ids))
@@ -254,16 +255,16 @@ class RegistrationDiagnostics:
     n_input: int
     registered_images: int
     registered_fraction: float
-    verified_pairs: Optional[int]
-    scene_groups: Optional[int]
-    components: Optional[int]
-    mean_reprojection_error_px: Optional[float]
-    camera_coverage: Optional[float]
+    verified_pairs: int | None
+    scene_groups: int | None
+    components: int | None
+    mean_reprojection_error_px: float | None
+    camera_coverage: float | None
     sparse_points: int
-    dense_points: Optional[int]
-    mesh_valid: Optional[bool]
+    dense_points: int | None
+    mesh_valid: bool | None
     runtime_s: float
-    failure_reason: Optional[str]
+    failure_reason: str | None
     reasons: List[str]
     unmeasured: List[str]
     refused_components: List[dict] = field(default_factory=list)
@@ -296,7 +297,7 @@ def check_poses(result: ReconstructionResult) -> List[str]:
     return issues
 
 
-def camera_coverage(result: ReconstructionResult) -> Optional[float]:
+def camera_coverage(result: ReconstructionResult) -> float | None:
     """1 - |mean unit direction from the point-cloud centroid to each camera|: 0 = all cameras on one side,
     ->1 = cameras surround the scene. Gauge-invariant (no assumed up axis or scale)."""
     if not result.points or len(result.camera_poses) < 2:
@@ -308,9 +309,9 @@ def camera_coverage(result: ReconstructionResult) -> Optional[float]:
     return float(1.0 - np.linalg.norm(d.mean(axis=0))) if len(d) >= 2 else None
 
 
-def diagnose(result: Optional[ReconstructionResult], n_input: int, *, runtime_s: float = 0.0,
-             grouping: Optional[SceneGrouping] = None, error: Optional[str] = None,
-             require_single_scene: bool = False, mesh_valid: Optional[bool] = None,
+def diagnose(result: ReconstructionResult | None, n_input: int, *, runtime_s: float = 0.0,
+             grouping: SceneGrouping | None = None, error: str | None = None,
+             require_single_scene: bool = False, mesh_valid: bool | None = None,
              thresholds: QualityThresholds = QualityThresholds()) -> RegistrationDiagnostics:
     unmeasured: List[str] = []
     reasons: List[str] = []
@@ -372,7 +373,7 @@ def diagnose(result: Optional[ReconstructionResult], n_input: int, *, runtime_s:
 
 
 def diagnose_counts(n_input: int, registered_ids: Sequence[str], n_points: int, *,
-                    grouping: Optional[SceneGrouping] = None, runtime_s: float = 0.0,
+                    grouping: SceneGrouping | None = None, runtime_s: float = 0.0,
                     thresholds: QualityThresholds = QualityThresholds()) -> RegistrationDiagnostics:
     """Outcome from counts alone, for callers (the job layer) that only hold the registered ids. Reprojection
     error, coverage and components were not measured at this layer and are reported as such."""
@@ -394,7 +395,7 @@ def diagnose_counts(n_input: int, registered_ids: Sequence[str], n_points: int, 
 _PATH_TOO_LONG = re.compile(r"WorkspacePathTooLong: COLMAP workspace path is (\d+) characters \(limit (\d+)\)")
 
 
-def _workspace_path_failure(attempts: Optional[Sequence[dict]]) -> Optional[Tuple[int, int]]:
+def _workspace_path_failure(attempts: Sequence[dict] | None) -> Tuple[int, int] | None:
     """(characters, limit) when a multi-view attempt failed ONLY because COLMAP's workspace path is too long: a setup
     problem that says nothing about the photos."""
     for a in attempts or ():
@@ -406,9 +407,9 @@ def _workspace_path_failure(attempts: Optional[Sequence[dict]]) -> Optional[Tupl
 
 
 def capture_quality(n_input: int, registered_ids: Sequence[str], n_points: int, *,
-                    n_duplicates_dropped: int = 0, structure: Optional[Dict[str, int]] = None,
-                    attempts: Optional[Sequence[dict]] = None, layout_shell: Optional[dict] = None,
-                    input_ids: Optional[Sequence[str]] = None, reasons_by_id: Optional[Dict[str, str]] = None) -> dict:
+                    n_duplicates_dropped: int = 0, structure: Dict[str, int] | None = None,
+                    attempts: Sequence[dict] | None = None, layout_shell: dict | None = None,
+                    input_ids: Sequence[str] | None = None, reasons_by_id: Dict[str, str] | None = None) -> dict:
     """Plain-language verdict on whether the photos could be placed in one shared 3D space.
 
     Pairwise 2D matching cannot tell a consistent set from an inconsistent one (measured: an inconsistent set
@@ -501,7 +502,7 @@ def _rotmat(q) -> np.ndarray:
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-def pose_agreement_deg(a: ReconstructionResult, b: ReconstructionResult, min_shared: int = 3) -> Optional[float]:
+def pose_agreement_deg(a: ReconstructionResult, b: ReconstructionResult, min_shared: int = 3) -> float | None:
     """Median gauge-invariant disagreement (degrees) of relative camera rotations on cameras both models
     registered. None when fewer than ``min_shared`` cameras are shared (agreement cannot be assessed)."""
     pa = {p.evidence_id: _rotmat(p.rotation) for p in a.camera_poses}
@@ -535,8 +536,8 @@ class Attempt:
 @dataclass
 class CorrectionTrace:
     attempts: List[Attempt]
-    best_result: Optional[ReconstructionResult]
-    best: Optional[RegistrationDiagnostics]
+    best_result: ReconstructionResult | None
+    best: RegistrationDiagnostics | None
     stop_reason: str          # success | budget_exhausted | additional_evidence_required | no_correction_available
     additional_evidence_needed: List[str] = field(default_factory=list)
 
@@ -559,7 +560,7 @@ _RETRY_LADDER = [{"robust_sift": True, "guided_matching": True}, {"robust_sift":
 
 
 def reconstruct_group(evidence: list, backend_factory: Callable[[dict], IReconstructionBackend], *,
-                      grouping: Optional[SceneGrouping] = None, max_retries: int = 2,
+                      grouping: SceneGrouping | None = None, max_retries: int = 2,
                       thresholds: QualityThresholds = QualityThresholds(),
                       require_single_scene: bool = False) -> CorrectionTrace:
     """Reconstruct ``evidence`` (one scene group) with a bounded measured-improvement retry loop.
@@ -569,8 +570,8 @@ def reconstruct_group(evidence: list, backend_factory: Callable[[dict], IReconst
     """
     n = len(evidence)
     attempts: List[Attempt] = []
-    best_res: Optional[ReconstructionResult] = None
-    best: Optional[RegistrationDiagnostics] = None
+    best_res: ReconstructionResult | None = None
+    best: RegistrationDiagnostics | None = None
     i = 0
     while True:
         cfg = _DEFAULT_CFG if i == 0 else _RETRY_LADDER[i - 1]
@@ -604,13 +605,13 @@ def reconstruct_group(evidence: list, backend_factory: Callable[[dict], IReconst
             return CorrectionTrace(attempts, best_res, best, "no_correction_available", missing)
 
 
-def _unregistered(evidence: list, result: Optional[ReconstructionResult]) -> List[str]:
+def _unregistered(evidence: list, result: ReconstructionResult | None) -> List[str]:
     got = {p.evidence_id for p in result.camera_poses} if result else set()
     return sorted(e.id for e in evidence if e.id not in got)
 
 
 def _accept(new: RegistrationDiagnostics, new_res, best: RegistrationDiagnostics, best_res, cfg: dict,
-            grouping: Optional[SceneGrouping] = None):
+            grouping: SceneGrouping | None = None):
     if new_res is None or new.outcome not in _VALID:
         return False, f"retry produced {new.outcome.value}; last valid result kept"
     if new.registered_images <= best.registered_images:
@@ -686,7 +687,7 @@ class SceneRegistry:
         return out
 
     def commit_reconstruction(self, world_id: str, group_id: str, diag: RegistrationDiagnostics,
-                              version_id: Optional[str], registered_ids: Sequence[str]) -> Tuple[bool, str]:
+                              version_id: str | None, registered_ids: Sequence[str]) -> Tuple[bool, str]:
         """Adopt as the world's last valid reconstruction only if valid and not worse than the current one."""
         state = self.load(world_id)
         entry = {"group_id": group_id, "version_id": version_id, "registered_ids": sorted(registered_ids),

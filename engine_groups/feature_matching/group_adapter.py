@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from engine_contracts.base_group_adapter import BaseGroupAdapter
-from engine_contracts.core_contracts import ExecutionRequest, ExecutionResult
+from engine_contracts.core_contracts import ExecutionRequest, ExecutionResult, ResourceDeclaration
 from engine_contracts.engine_io import EngineInput, EngineOutput
 from engine_contracts.evidence_contract import EvidenceBundle
 from engine_contracts.provenance_contract import Provenance
@@ -26,8 +26,8 @@ class FeatureMatchingGroupAdapter(BaseGroupAdapter):
     def declare_capabilities(self) -> Dict[str, Any]:
         return self._group.capabilities()
 
-    def declare_resources(self) -> Dict[str, Any]:
-        return {"vram_mb": None, "ram_mb": None, "gpu_required": False}
+    def declare_resources(self) -> ResourceDeclaration:
+        return ResourceDeclaration()
 
     def health(self) -> Dict[str, Any]:
         return self._group.health()

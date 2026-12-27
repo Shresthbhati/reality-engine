@@ -89,6 +89,7 @@ def detect_hierarchy(image_rgb: np.ndarray, image_id: str, detector, ontology: O
         x0, y0, x1, y1 = crop
         if kind == "root":
             node = ontology.get(path)
+            assert node is not None  # only roots the ontology knows are queued
             queries = {ph: (path, node.name) for ph in (node.prompts or (node.name,))}
         elif min(x1 - x0, y1 - y0) < min_crop_px:
             continue
@@ -163,8 +164,8 @@ def detect_hierarchy(image_rgb: np.ndarray, image_id: str, detector, ontology: O
                     bx = (int(max(b[i, 0], 0)), int(max(b[i, 1], 0)), int(min(b[i, 2], w)), int(min(b[i, 3], h)))
                     queue.append(("part", cpath, bx, len(rows) - 1, depth + 1))
     t = ObservationTable.empty(len(rows))
-    for i, r in enumerate(rows):
-        t.obs_id[i] = f"{image_id}#{i}"; t.image_id[i] = image_id; t.class_path[i] = r["path"]
-        t.parent_obs[i] = r["parent"]; t.bbox_px[i] = r["box"]; t.score[i] = r["score"]; t.model[i] = model
+    for i, row in enumerate(rows):
+        t.obs_id[i] = f"{image_id}#{i}"; t.image_id[i] = image_id; t.class_path[i] = row["path"]
+        t.parent_obs[i] = row["parent"]; t.bbox_px[i] = row["box"]; t.score[i] = row["score"]; t.model[i] = model
     t.reindex()
     return t

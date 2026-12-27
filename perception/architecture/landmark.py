@@ -394,26 +394,26 @@ def fit_landmark(
                     measured_fact=_dome_fact(fit, scale_factor),
                 )
             if cand == "arch":
-                fit = fit_arch(pts, up)
-                scale_state, scale_factor = _scale_state(fit.span_m, baseline_m)
+                arch_fit = fit_arch(pts, up)
+                scale_state, scale_factor = _scale_state(arch_fit.span_m, baseline_m)
                 return LandmarkResult(
                     kind="arch",
-                    arch=fit,
+                    arch=arch_fit,
                     scale_state=scale_state,
                     scale_factor=scale_factor,
-                    measured_fact=_arch_fact(fit, scale_factor),
+                    measured_fact=_arch_fact(arch_fit, scale_factor),
                 )
             if cand == "tower":
-                fit = fit_tower(pts, up)
+                tower_fit = fit_tower(pts, up)
                 scale_state, scale_factor = _scale_state(
-                    cylinder_height(cylinder_fit=fit.cylinder), baseline_m
+                    cylinder_height(cylinder_fit=tower_fit.cylinder), baseline_m
                 )
                 return LandmarkResult(
                     kind="tower",
-                    tower=fit,
+                    tower=tower_fit,
                     scale_state=scale_state,
                     scale_factor=scale_factor,
-                    measured_fact=_tower_fact(fit, scale_factor),
+                    measured_fact=_tower_fact(tower_fit, scale_factor),
                 )
         except FitRefused as exc:
             last_error = str(exc)

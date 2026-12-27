@@ -5,6 +5,8 @@ Nothing is changed when any view lacks a metric extent or a sigma, or there is o
 written at promotion stay."""
 from __future__ import annotations
 
+from typing import Any
+
 from reconstruction.fusion.measurements import fuse
 
 _AXES = ("width_m", "height_m", "depth_m")
@@ -17,7 +19,7 @@ def fuse_entity_dimensions(entity, candidate, box) -> bool:
     if len(hyps) < 2 or any(getattr(h, "metric_extents_m", None) is None or not getattr(h, "sigma_m", None) for h in hyps):
         return False
     ids = [f"{h.evidence_id}|{h.region_id}" for h in hyps]
-    record = {}
+    record: dict[str, dict[str, Any]] = {}
     for i, key in enumerate(_AXES):
         r = fuse([h.metric_extents_m[i] for h in hyps], [h.sigma_m for h in hyps], group=[h.evidence_id for h in hyps])
         record[key] = {"value": r.value, "sigma": r.sigma,

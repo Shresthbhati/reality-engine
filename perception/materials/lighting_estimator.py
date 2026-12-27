@@ -257,7 +257,7 @@ def fit_spherical_harmonics_lighting(
         sh_coefficients=sh_coeffs,
         ambient_irradiance_rgb=(ambient_rgb[0], ambient_rgb[1], ambient_rgb[2]),
         dominant_light_direction=(dominant_direction[0], dominant_direction[1], dominant_direction[2]),
-        directional_intensity_rgb=dir_intensity,
+        directional_intensity_rgb=(dir_intensity[0], dir_intensity[1], dir_intensity[2]),
         diagnostics=diag,
     )
 
@@ -313,9 +313,12 @@ def _gps_lat_lon(exif: Any) -> tuple[float | None, float | None]:
             if raw is None:
                 return None
             parts = [_rational_to_float(c) for c in raw]
-            if len(parts) != 3 or None in parts:
+            if len(parts) != 3:
                 return None
-            return parts[0] + parts[1] / 60.0 + parts[2] / 3600.0
+            d, m, sec = parts
+            if d is None or m is None or sec is None:
+                return None
+            return d + m / 60.0 + sec / 3600.0
 
         lat, lon = _dms(gps.get(2)), _dms(gps.get(4))
         if lat is None or lon is None:
@@ -331,7 +334,7 @@ def _capture_time_utc(exif: Any) -> tuple[datetime | None, str]:
     date, clock = gps.get(29), gps.get(7)  # GPSDateStamp, GPSTimeStamp: UTC by definition
     if isinstance(date, str) and clock is not None and len(clock) == 3:
         h, m, sec = (_rational_to_float(v) for v in clock)
-        if None not in (h, m, sec):
+        if h is not None and m is not None and sec is not None:
             try:
                 day = datetime.strptime(date.strip("\x00 "), "%Y:%m:%d").replace(tzinfo=timezone.utc)
                 return day + timedelta(hours=h, minutes=m, seconds=sec), "gps_timestamp"

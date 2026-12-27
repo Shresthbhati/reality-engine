@@ -84,13 +84,23 @@ def _checker(hole: bool = False) -> bytes:
     return out.getvalue()
 
 
+def _outward(verts, tri, mid) -> bool:
+    a, b, c = (verts[i] for i in tri)
+    u, v = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+    n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    return sum(n[i] * (a[i] - mid[i]) for i in range(3)) > 0
+
+
 def _textured_furniture(wir: WorldIR, room: Entity, store) -> None:
     """A fitted-furniture box with photos on its front and top, in the shape the reconstruct job records (TX06)."""
     lo, hi = (3.4, 0.0, 0.3), (4.6, 0.8, 0.9)
     # GM04 order: bit 0 takes the high x, bit 1 the high depth (z here), bit 2 the high height (y)
     verts = tuple((hi[0] if i & 1 else lo[0], hi[1] if i & 4 else lo[1], hi[2] if i & 2 else lo[2]) for i in range(8))
-    tris = ((0, 2, 3), (0, 3, 1), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4),
-            (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5))
+    # wound outwards for this corner order (furniture_fit orders y before z, so its triples are reversed here)
+    tris = ((0, 3, 2), (0, 1, 3), (4, 7, 5), (4, 6, 7), (0, 5, 1), (0, 4, 5),
+            (2, 7, 6), (2, 3, 7), (0, 6, 4), (0, 2, 6), (1, 7, 3), (1, 5, 7))
+    mid = [sum(v[i] for v in verts) / 8 for i in range(3)]
+    assert all(_outward(verts, t, mid) for t in tris), "sideboard mesh is wound inwards"
     eid = "demo-textured-sideboard"
     ent = _box(wir, eid, EntityType.FURNITURE, lo, hi, name="Sideboard (demo, photo on an estimated shape)",
                prov=Provenance.ESTIMATED)

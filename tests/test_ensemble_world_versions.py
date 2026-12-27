@@ -1,6 +1,10 @@
 """Lane L4: ensemble runs in world versions, hypotheses through fusion, observed/inferred/generated kept apart."""
 
 import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -57,6 +61,52 @@ def test_run_reloads_unchanged_after_restart(tmp_path):
         assert hashlib.sha256(data).hexdigest() == member["output_sha256"]
     assert run["fused"]["member_output_sha256"] == [m["output_sha256"] for m in run["members"]]
     assert reopened.verify_version(version.version_id) == []
+
+
+def test_run_reloads_unchanged_in_a_new_process(tmp_path):
+    """Actual restart: a fresh interpreter (no shared in-memory store) loads the version and its outputs."""
+    store = WorldStore(tmp_path)
+    world = _world_with_run(store)
+    version = store.save_version(world, parent=None)
+    expected = world.metadata["ensemble_runs"]["run-1"]
+
+    code = (
+        "import hashlib, json, sys\n"
+        "from worldstore.store import WorldStore\n"
+        "store = WorldStore(sys.argv[1])\n"
+        "loaded = store.load_version(sys.argv[2])\n"
+        "run = loaded.metadata['ensemble_runs']['run-1']\n"
+        "digests = [hashlib.sha256(store.artifacts.get(m['output_uri'])).hexdigest() for m in run['members']]\n"
+        "digests.append(hashlib.sha256(store.artifacts.get(run['fused']['output_uri'])).hexdigest())\n"
+        "print(json.dumps({'run': run, 'digests': digests, 'failures': store.verify_version(sys.argv[2])}))\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code, str(tmp_path), version.version_id],
+                          cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    assert got["run"] == expected
+    assert got["digests"] == [m["output_sha256"] for m in expected["members"]] + [expected["fused"]["output_sha256"]]
+    assert got["failures"] == []
+
+
+def test_generated_member_fuses_as_generated_never_inferred(tmp_path):
+    store = WorldStore(tmp_path)
+    world = WorldIR(id="w1")
+    record_ensemble_run(world, store.artifacts, "run-gen", "depth",
+                        [{**_members()[0], "provenance": Provenance.GENERATED}, _members()[1]],
+                        fused={"method": "weighted_median", "data": b"fused depth"})
+
+    run = world.metadata["ensemble_runs"]["run-gen"]
+    assert run["members"][0]["provenance"] == Provenance.GENERATED.value
+    assert run["members"][1]["provenance"] == Provenance.INFERRED.value
+    assert run["fused"]["provenance"] == Provenance.GENERATED.value
+
+
+def test_missing_hypothesis_confidence_is_unknown_not_invented_half():
+    assert CompetingHypothesis.from_dict({}).confidence == 0.0
+    assert CompetingHypothesis.from_dict({"confidence": None}).confidence == 0.0
+    assert CompetingHypothesis.from_dict({"confidence": 0.5}).confidence == 0.5  # an explicit legacy value is preserved
 
 
 def test_verify_version_reports_lost_model_output(tmp_path):
@@ -141,6 +191,38 @@ def test_observed_inferred_generated_stay_distinct(provenance, state, tmp_path):
     profile = propagate_entity_uncertainty(loaded, "e")
     assert profile.existence.state is state and profile.semantic.state is state
     assert get_competing_hypotheses(loaded.entities["e"], "classification")[0].provenance is provenance
+
+
+@pytest.mark.parametrize("provenance,state", [
+    (Provenance.OBSERVED, EpistemicState.DIRECTLY_OBSERVED),
+    (Provenance.INFERRED, EpistemicState.GEOMETRICALLY_INFERRED),
+    (Provenance.GENERATED, EpistemicState.GENERATED),
+])
+def test_facets_keep_provenance_state_when_confidence_unmeasured(provenance, state):
+    """With geometry attached but no measured confidence, facets keep their provenance state and confidence stays None."""
+    entity = Entity(id="e", type=EntityType.FURNITURE, name="e", provenance=provenance,
+                    semantic_labels=["chair"], geometry_ids=["g"])
+    geom = Geometry(id="g", type=GeometryType.BOX, bounds_min=Vector3(0, 0, 0), bounds_max=Vector3(1, 1, 1),
+                    provenance=provenance)
+    world = WorldIR(id="w", entities={"e": entity}, geometries={"g": geom})
+
+    profile = propagate_entity_uncertainty(world, "e")
+    assert profile.existence.state is state and profile.existence.confidence is None
+    assert profile.geometry.state is state and profile.geometry.confidence is None
+    assert profile.position.state is state and profile.position.confidence is None
+    assert profile.dimensions.state is state
+    if provenance is Provenance.GENERATED:
+        assert profile.semantic.state is state
+    elif provenance is Provenance.INFERRED:
+        assert profile.semantic.state is EpistemicState.SEMANTICALLY_INFERRED
+
+
+def test_generated_semantic_stays_generated_with_fallback_label():
+    entity = Entity(id="e", type=EntityType.FURNITURE, name="e", provenance=Provenance.GENERATED,
+                    semantic_labels=["unknown"])
+    profile = propagate_entity_uncertainty(WorldIR(id="w", entities={"e": entity}), "e")
+    assert profile.semantic.state is EpistemicState.GENERATED
+    assert profile.existence.state is EpistemicState.GENERATED
 
 
 def test_unrecognised_hypothesis_provenance_is_unknown_not_inferred():

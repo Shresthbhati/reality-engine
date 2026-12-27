@@ -154,7 +154,7 @@ def lift_parts(world, table, detections_2d, evidence_items, cameras, depth_by_id
                                               bounds_max=hi, source_hypotheses=hyps,
                                               confidence=sum(h.confidence for h in hyps) / len(hyps))
             made = promote_object_to_entity(candidate, world, entity_id=entity_id, artifact_store=artifact_store)
-            fuse_entity_dimensions(made.entity, candidate)
+            fuse_entity_dimensions(made.entity, candidate, made.geometry)
             if made.geometry.data_uri:
                 made.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
             made.entity.custom_properties["class_path"] = class_path

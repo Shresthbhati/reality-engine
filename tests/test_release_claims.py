@@ -44,3 +44,11 @@ def test_branch_protection_box_is_not_ticked_without_a_recorded_inspection():
     if box == "x":
         assert re.search(r"inspected \d{4}-\d{2}-\d{2}", RELEASE, re.IGNORECASE), (
             "branch protection may be ticked only with a dated inspection recorded next to it")
+
+
+def test_boxes_resting_on_the_real_photo_gate_are_not_ticked_while_it_is_recorded_failing():
+    spec = (ROOT / "docs" / "BUILD_SPEC.md").read_text(encoding="utf-8")
+    if not re.search(r"^\| Real-photo release gate \| \*\*failing\*\*", spec, re.MULTILINE):
+        return
+    for label in (r"Golden loop on real photos", r"Same photos, two runs"):
+        assert _box(label) == " ", f"RELEASE.md ticks '{label}' but docs/BUILD_SPEC.md S.1 records the gate failing"

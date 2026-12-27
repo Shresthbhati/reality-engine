@@ -139,11 +139,11 @@ Log:
 3. No inverse rendering without a model whose source and licence you have read; say what is missing.
 
 Log:
-- Done (f2cd5acc, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal); `world_ir/lighting_record.py` keeps captured appearance, estimated illumination and relighting apart in `world.environment["lighting_record"]`.
-- Verified: tests/test_lighting_record.py and tests/test_lighting_estimator.py, 14 passed (sun checked against the NREL SPA worked example to 0.1 degrees); CI registry and 8-shard check pass; ruff clean on new files (older findings in lighting_estimator.py remain).
+- Done (f2cd5acc, b1ca667a, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `perception/materials/lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal; malformed GPS stamps fall back to camera clock with offset; removed `evidence.importers` dependency by reading EXIF GPS locally). Split lighting record across the import boundary: `world_ir/lighting_record.py` is dependency-light storage (`build_lighting_record`, `attach_lighting_record`, `set_relighting` with deep copies so edits never touch captured/estimated parts or alias across re-attaches), and `perception/lighting_record.py` builds and attaches records from photo bytes and an optional SH fit (clearing placeholder `+Z` dominant direction when confidence is 0).
+- Verified: `pytest tests/test_lighting_estimator.py tests/test_lighting_record.py tests/test_import_boundaries.py -v` -> 27 passed; `ruff check` on all 5 L10 files -> All checks passed; `scripts/ci_test_registry.py` + `--check` -> 925 files; `scripts/ci_shard_tests.py --of 8 --check` -> OK (925 test files in 8 shards).
 - Real photos: the 32 South Building images all give `unknown` (`no_capture_time`). The computed path on a real geotagged photo is not verified.
 - Not done: no inverse rendering (light sources, intensity, colour, shadows, reflections, indirect light). It needs a model whose source and licence have been read; none has been. The spherical-harmonics fit assumes uniform albedo, so it mixes surface colour with light.
-- Requests: L1 (`engine/pipeline/`) to call `attach_lighting_record` with the job's original photo bytes; nothing calls it yet. L5 to display it. No schema change needed.
+- Requests: L1 (`engine/pipeline/`) to call `perception.lighting_record.attach_lighting_record` with the job's original photo bytes; nothing calls it yet. L5 to display it. No schema change needed.
 
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 

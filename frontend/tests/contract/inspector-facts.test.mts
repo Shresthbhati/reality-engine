@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   entityKind, displayName, kindLabel, primaryDimensionRows, dimensionTooltip, roomFacts, hostedOpeningIds,
-  openingHostId, materialSwatches, colourName, countWorld, describeWorldCounts, scaleSentence, unitText, fmtValue,
+  openingHostId, materialSwatches, colourName, countWorld, describeWorldCounts, worldSummary, scaleSentence, unitText, fmtValue,
 } from "../../src/lib/inspector/entity-facts.ts";
 import { buildDimensionEvidence } from "../../src/lib/viewport/inspector-evidence-model.ts";
 
@@ -144,4 +144,13 @@ test("four real tabs with arrow keys, and a header that shows size and photo cou
   const s = src("AdaptiveInspector.tsx");
   for (const m of ['role="tablist"', 'role="tab"', "ArrowRight", "ArrowLeft", "tabIndex={tab === t.id ? 0 : -1}", "inspector-main-size", "inspector-photo-count",
     'label: "Properties"', 'label: "Evidence"', 'label: "Measurements"', 'label: "Issues"']) assert.ok(s.includes(m), `missing ${m}`);
+});
+
+test("the overview accounts for every entity the header counts", () => {
+  const ents = Object.fromEntries([0, 1, 2, 3].map((i) => [`struct-plane-00${i}`, { id: `struct-plane-00${i}`, type: "plane", custom_properties: { slab_id: "s" } }]));
+  assert.equal(worldSummary(4, countWorld(ents)),
+    "A reconstructed space with nothing recognised in it yet. Its 4 entities are not among rooms, walls, doors, windows or furniture.");
+  assert.equal(worldSummary(0, countWorld({})), "A reconstructed space with nothing recognised in it yet.");
+  assert.equal(worldSummary(2, countWorld({ w: { id: "w", type: "wall" }, x: { id: "x", type: "plane" } })),
+    "A reconstructed space with 1 wall. 1 other entity is not counted here.");
 });

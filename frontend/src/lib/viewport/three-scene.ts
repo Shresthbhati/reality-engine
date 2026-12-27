@@ -3950,7 +3950,7 @@ export class WorldSceneController {
   public getStatistics(): ViewportStatistics {
     const pts = this.pointsData ? this.pointsData.length / 3 : 0;
     const cams = this.camerasData ? (this.camerasData.cameras || []).length : 0;
-    const ents = this.entityMeshes.size + this.outdoor.parts.length;
+    const ents = Object.keys(this.world?.entities ?? {}).length;
     return {
       points: pts,
       canonicalPoints: pts,

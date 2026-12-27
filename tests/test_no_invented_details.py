@@ -139,3 +139,30 @@ def test_an_approximate_outline_does_not_block_a_real_mask():
     assert ent.extra_fields["mask_ref"] is None
 
 
+def test_an_unbroken_vote_tie_stays_unresolved():
+    world, ent = _one()
+    task = _task(RefinementKind.REASSOCIATE, votes={"chair": 2, "stool": 2})
+    assert reassociate_specialist(task, world) is False
+    assert "resolved_class" not in ent.extra_fields
+
+
+def test_a_vote_count_is_not_a_confidence():
+    world, ent = _one()
+    assert reassociate_specialist(_task(RefinementKind.REASSOCIATE, votes={"chair": 3, "stool": 1}), world) is True
+    assert ent.extra_fields["attributes"]["semantic_class"]["p"] is None
+
+
+def test_observations_without_evidence_claim_none():
+    world, ent = _one()
+    observations = [{"evidence_id": "a", "label": "chair"}, {"evidence_id": "b", "label": "chair"}]
+    assert reassociate_specialist(_task(RefinementKind.REASSOCIATE, observations=observations), world) is True
+    got = ent.extra_fields["attributes"]["semantic_class"]
+    assert got["p"] is None
+    assert got["basis"] == ent.extra_fields["reassociated_by"] == "class_vote_majority"
+    assert ent.extra_fields["class_votes"] == {"chair": 2}
+
+
+def test_capture_guidance_has_no_confidence():
+    world, ent = _one(transform={"position": [1.0, 1.0, 1.0]})
+    assert more_views_specialist(_task(RefinementKind.MORE_VIEWS), world) is True
+    assert ent.extra_fields["attributes"]["coverage"]["p"] is None

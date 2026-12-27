@@ -264,6 +264,6 @@ def more_views_specialist(
     entity.extra_fields["needs_more_views"] = False
     entity.extra_fields["capture_guidance_provided"] = True
     attrs = entity.extra_fields.setdefault("attributes", {})
-    attrs["coverage"] = {"value": "guidance_provided", "basis": "specialist_more_views", "p": 1.0}
+    attrs["coverage"] = {"value": "guidance_provided", "basis": "specialist_more_views", "p": None}
 
     return True

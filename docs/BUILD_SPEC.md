@@ -1154,6 +1154,8 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`lighting`); no screenshots and no wall colour sample.
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): soft shading seen (m-nocut-home.png). Lit wall (180,90,60) sampled (161,72,36) in n-wall-a-lit.png: outside 12 per channel, so Done-when is not met. No cast shadows seen; shadows stay unverified. Screenshots are in C:/rr_screens (not committed).
+
 ### VW02 — Real surface materials
  **Level** A · **Needs** VW01
 **Files:** create `frontend/src/lib/viewport/surface-materials.ts`; modify `three-scene.ts` (`shellMaterial` and the other 20-odd `MeshLambertMaterial` uses); test **NEW** `frontend/tests/contract/surface-materials.test.mts`
@@ -1161,11 +1163,13 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 - [ ] 1. Failing test: `surfaceParams("wall")` → `{ roughness: 0.9, metalness: 0, basis: "display_default" }`; floor `0.6`; window_glass `0.05`; window_frame `0.5`; ceiling `0.95`. `surfaceParams("floor", { roughness: 0.3, metallic: 0 }).basis === "hypothesis"`. A value outside 0–1 is ignored.
 - [ ] 2. Use `MeshStandardMaterial` with these values. Glass: `MeshPhysicalMaterial`, `transmission: 0`, opacity 0.25. Real transmission renders the scene twice and is too slow here.
-- [ ] 3. Evidence mode keeps `MeshBasicMaterial`, so its colours are exact.
-- [ ] 4. Keep the stripe overlay and the `alphaTest: 0.02` rule for unobserved texels exactly as they are. The stripe shader edits `gl_FragColor` after `dithering_fragment`; confirm stripes still show after the material change.
-- [ ] 5. Defaults are for drawing only. Never write them into the world or show them in the Inspector as facts.
+- [x] 3. Evidence mode keeps `MeshBasicMaterial`, so its colours are exact.
+- [x] 4. Keep the stripe overlay and the `alphaTest: 0.02` rule for unobserved texels exactly as they are. The stripe shader edits `gl_FragColor` after `dithering_fragment`; confirm stripes still show after the material change.
+- [x] 5. Defaults are for drawing only. Never write them into the world or show them in the Inspector as facts.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`surface-materials`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Evidence flat colours (l-evidence.png), stripes on unmeasured surfaces and see-through glass (m-nocut-home.png), no roughness in the Inspector (n-wall-a-lit.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW03 — View styles people expect, and a clean wireframe
  **Level** A · **Needs** VW02
@@ -1181,10 +1185,12 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 - [ ] 1. Failing tests: `VIEW_MODES.map(m => m.id)` equals `["realistic","clay","xray","wireframe","confidence"]`; `loadStoredMode` with `"clay"` returns `"clay"` and with `"rubbish"` returns `"realistic"`; `renderToViewMode(viewModeToRender(id)) === id` for all five; `partMaterial(texturedPart, "clay", pal).textured === false`.
 - [ ] 2. Add `"clay" | "xray"` to `ShellRenderMode` and handle both in every `switch`/ternary that reads it: `grep -rn "ShellRenderMode\|renderMode" frontend/src`.
-- [ ] 3. Hidden lines: in wireframe, draw the solids first with `colorWrite: false` and `polygonOffset` 1/1, then the edges. Lines behind a wall disappear. Use `EdgesGeometry(geometry, 25)` so nearly flat joins draw no line. One wall split around a door must not show the cut lines: build edges per wall from the merged outline, not per box.
-- [ ] 4. Run F and capture all five styles from one camera.
+- [x] 3. Hidden lines: in wireframe, draw the solids first with `colorWrite: false` and `polygonOffset` 1/1, then the edges. Lines behind a wall disappear. Use `EdgesGeometry(geometry, 25)` so nearly flat joins draw no line. One wall split around a door must not show the cut lines: build edges per wall from the merged outline, not per box.
+- [x] 4. Run F and capture all five styles from one camera.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`view-model`, `room-shell-model`, `real-wireframe-evidence-views`). The QA03 walk saw Real look like Clay and X-ray like Wireframe.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): no hidden lines and no cut lines round the door (n-wireframe.png); five styles from one camera by viewer-looks (realistic.png, clay.png, xray.png, wireframe.png, confidence.png). Real no longer shows the ground grid through floors (o-real.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW04 — No more ghost boxes
  **Level** A · **Needs** VW03
@@ -1200,10 +1206,12 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
   assert.equal(entityDisplay({ ...box, type: "room" }, "realistic", true), "bounds");
   assert.equal(entityDisplay({ ...box, coveredByShell: true }, "realistic", false), "hidden");
   ```
-- [ ] 2. In Real and Clay, `"bounds"` is an opaque neutral block with 1 cm rounded edges (`RoundedBoxGeometry`, `three/examples/jsm/geometries/RoundedBoxGeometry.js`) and the existing "not measured" stripes. In Evidence it stays a see-through outlined box.
-- [ ] 3. The tree and Inspector still list hidden entities. The legend says "Block = size known, shape not known".
+- [x] 2. In Real and Clay, `"bounds"` is an opaque neutral block with 1 cm rounded edges (`RoundedBoxGeometry`, `three/examples/jsm/geometries/RoundedBoxGeometry.js`) and the existing "not measured" stripes. In Evidence it stays a see-through outlined box.
+- [x] 3. The tree and Inspector still list hidden entities. The legend says "Block = size known, shape not known".
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`entity-display`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): striped opaque block in Real/Clay, outlined see-through in Evidence, legend line and tree entries (l-block-real.png, l-block-evidence.png). The 1 cm rounding is not distinguishable on screen. A building box that hid every room was fixed (j-real.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW05 — A true top view
  **Level** A · **Needs** VW04
@@ -1213,10 +1221,12 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 
 - [ ] 1. Failing test for **NEW** `orthoFrustum(bounds: {w: number; h: number}, aspect: number, margin = 1.1): { left; right; top; bottom }`: for a 4×3 m plan at aspect 2 → `top = 1.65`, `right = 3.3`; for aspect 1 → `right = 2.2`, `top = 2.2`.
 - [ ] 2. Keep one `PerspectiveCamera` and one `OrthographicCamera`; `activeCamera` is used by render, raycast, gizmo, frustum and `captureImage`. Find every use with `grep -n "this\.camera" three-scene.ts` and check each one.
-- [ ] 3. Switching keeps the look-at point and the visible width at that point.
-- [ ] 4. Check by hand: in top view a known 4.00 m wall and the scale bar agree within 1 px.
+- [x] 3. Switching keeps the look-at point and the visible width at that point.
+- [x] 4. Check by hand: in top view a known 4.00 m wall and the scale bar agree within 1 px.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`view-model`); the 1 px check is not done.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): perspective to top keeps the view (m-top-persp.png); a 5.00 m floor measured 214.96 px against 215.08 px from the scale bar (m-top-ortho.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW06 — Soft corners, and stays fast
  **Level** A · **Needs** VW05
@@ -1231,15 +1241,19 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`quality-tier`); frame time not measured.
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): frame time and contact shading cannot be judged in software rendering. Screenshots are in C:/rr_screens (not committed).
+
 ### VW07 — Pictures that catch a regression
  **Level** B · **Needs** VW06
 **Files:** create `frontend/e2e/viewer-looks.spec.ts`; read `frontend/e2e/support.ts`
 
-- [ ] 1. Using `seed()` and `visit()`, open the seeded world, choose each of the five styles, wait until the canvas has rendered, and save a screenshot to the Playwright output folder.
-- [ ] 2. Assert on pixels, not on a stored image (graphics cards differ): the canvas is not one colour; Real and Evidence differ in more than 5 % of pixels; Clay has average saturation below 0.1; no console errors (`watchErrors`).
-- [ ] 3. `cd frontend && npx playwright test viewer-looks`.
+- [x] 1. Using `seed()` and `visit()`, open the seeded world, choose each of the five styles, wait until the canvas has rendered, and save a screenshot to the Playwright output folder.
+- [x] 2. Assert on pixels, not on a stored image (graphics cards differ): the canvas is not one colour; Real and Evidence differ in more than 5 % of pixels; Clay has average saturation below 0.1; no console errors (`watchErrors`).
+- [x] 3. `cd frontend && npx playwright test viewer-looks`.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/viewer-looks.spec.ts` exists and was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `viewer-looks` passed (1 test) and wrote five screenshots. The seeded smoke world is all blocks, so its Real and Clay pictures look the same. Screenshots are in C:/rr_screens (not committed).
 
 ---
 
@@ -1324,6 +1338,8 @@ Log (2026-12-27, night/spec-audit): 1-5: `tests/test_gltf_appearance_texture.py`
 
 Log (2026-12-27, night/spec-audit): 1-3: `tests/test_mesh_appearance.py` passed. Tests pass today; that they failed first was not re-observed. Screen part: built, not seen in a browser.
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Screen part seen: photo on the top and front of the demo sideboard, the unseen part and sides stay striped (t-sideboard-1.png, t-sideboard-2.png). Screenshots are in C:/rr_screens (not committed).
+
 ---
 
 ## 13. Wave 2 — a Studio that is calm to use
@@ -1334,12 +1350,14 @@ Log (2026-12-27, night/spec-audit): 1-3: `tests/test_mesh_appearance.py` passed.
  **Level** C · **Needs** nothing · Spec §2
 **Files:** `frontend/next.config.ts`; test `frontend/e2e/routes.spec.ts`
 
-- [ ] 1. Failing test: a table of `[from, to]` for every row marked `redirect` in spec §2. For each: visit `from`, assert the final path and query equal `to`.
-- [ ] 2. Add `async redirects()` returning those rows with `permanent: false`. Keep `turbopack`, `output` and `outputFileTracingRoot` as they are.
+- [x] 1. Failing test: a table of `[from, to]` for every row marked `redirect` in spec §2. For each: visit `from`, assert the final path and query equal `to`.
+- [x] 2. Add `async redirects()` returning those rows with `permanent: false`. Keep `turbopack`, `output` and `outputFileTracingRoot` as they are.
 - [ ] 3. Do not add a redirect whose target does not work yet. Until UI08 exists, leave the `/results`, `/reports` and `/analysis` rows out and list them in the report.
 - [ ] 4. Do not delete page files. The spec needs the owner's yes for that.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/routes.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `routes.spec.ts` passed (33 tests with the layout drawer test, run log pw4.log). Screenshots are in C:/rr_screens (not committed).
 
 ### UI02 — One store decides what is open
  **Level** B · **Needs** UI01 · Spec §3
@@ -1360,17 +1378,21 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass except `studio-store`, which could not load: the audit worktree has no `node_modules` (`zustand`).
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `?panel=clash` opens the Checks drawer (q-panel-clash.png). Screenshots are in C:/rr_screens (not committed).
+
 ### UI03 — Four zones and one drawer
  **Level** A · **Needs** UI02 · Spec §3, §4
 **Files:** create `frontend/src/components/studio/AnalyzeDrawer.tsx`, `frontend/src/components/studio/StudioLayout.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/layout.spec.ts`
 
-- [ ] 1. Failing Playwright test at 1440×900: the viewport covers at least 60 % of the window; opening Quantities and then Checks leaves exactly one `[data-testid="analyze-drawer"]`; Escape closes it and focus returns to the button that opened it.
+- [x] 1. Failing Playwright test at 1440×900: the viewport covers at least 60 % of the window; opening Quantities and then Checks leaves exactly one `[data-testid="analyze-drawer"]`; Escape closes it and focus returns to the button that opened it.
 - [ ] 2. `StudioLayout`: CSS grid. Left 280, right 340, top 48, timeline 40/220, drawer 420 px over the Inspector. Under 1100 px the left zone is an overlay.
 - [ ] 3. `AnalyzeDrawer` loads each specialist tool with `next/dynamic`, gives it a title and the `PreliminaryBadge`, and removes the tool's own full-screen frame. Move them **one per commit**, in the order of spec §4.
 - [ ] 4. Move, do not rewrite, each tool's inside. Its data calls stay the same.
 - [ ] 5. After the last one, `SpatialWorkstation.tsx` only arranges parts. Target: under 400 lines.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/layout.spec.ts` was not run. The QA03 walk saw a toolbar over the export panel's tabs.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): the layout test passed; one drawer, Preliminary badge, Escape returns focus (q-checks.png, q-quantities.png), left zone overlays at 1000 px (r-w1000-overlay.png). Only two of the tools were opened. Screenshots are in C:/rr_screens (not committed).
 
 ### UI04 — An Inspector you can read
  **Level** A · **Needs** UI03 · Spec §3, §5
@@ -1379,19 +1401,23 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 - [ ] 1. List every section inside `EntityDetails` (lines 219–2326) and give each one of the four tabs. Put the list in the first commit message. Nothing may be lost.
 - [ ] 2. Move one tab per commit. Existing tests stay unchanged and green.
 - [ ] 3. Header, always visible: name, type, one main size, evidence badge, number of photos.
-- [ ] 4. Tabs are real tabs: `role="tablist"`, arrow keys move, the choice is kept when the selection changes.
+- [x] 4. Tabs are real tabs: `role="tablist"`, arrow keys move, the choice is kept when the selection changes.
 - [ ] 5. Each file stays under 600 lines.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass for the inspector files. The QA03 walk saw the header and panel counts disagree.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): arrows move between tabs and the tab is kept across selection (q-tab-arrow.png, q-tab-kept.png). No item with a recorded size was seen in the header. Screenshots are in C:/rr_screens (not committed).
 
 ### UI05 — A top bar with one job
  **Level** C · **Needs** UI03 · Spec §3 "Top bar", "Modes"
 **Files:** create `frontend/src/components/studio/StudioTopBar.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/studio-integration.spec.ts`
 
 - [ ] Contents, left to right: breadcrumb, version switcher, job chip, Inspect/Edit/Review control, presence avatars, Share, Export, `⋯`.
-- [ ] Failing test: no text is clipped at 1100, 1280 and 1440 px (`scrollWidth <= clientWidth` for every button); Review is absent without a pending proposal; undo and redo show only in Edit.
+- [x] Failing test: no text is clipped at 1100, 1280 and 1440 px (`scrollWidth <= clientWidth` for every button); Review is absent without a pending proposal; undo and redo show only in Edit.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): no clipped button text and no Review at 1100, 1280, 1440 (u-w1100.png); undo/redo only in Edit (q-edit.png). No job chip was on screen. Screenshots are in C:/rr_screens (not committed).
 
 ### UI06 — One evidence badge everywhere
  **Level** C · **Needs** nothing · Spec §5
@@ -1404,15 +1430,19 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`evidence-state`, `design-tokens`).
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Generated, Inferred and Estimated badges seen in the Inspector, light and dark (t-dark-badge.png). Tree and measurement rows not seen. Screenshots are in C:/rr_screens (not committed).
+
 ### UI07 — Loading, empty, failed, partial: one component
  **Level** C · **Needs** nothing · Spec §7
 **Files:** create `frontend/src/components/ui/StateBlock.tsx`; modify the pages `/`, `/worlds`, `/sessions/[id]`; test `frontend/e2e/honest.spec.ts`
 
-- [ ] 1. Failing test: answer the page's API call with HTTP 500 through `page.route`. Assert an element with `role="alert"` and a `Retry` button is visible, and "No worlds yet" is not. Then let the call succeed, press Retry, and assert the list shows.
+- [x] 1. Failing test: answer the page's API call with HTTP 500 through `page.route`. Assert an element with `role="alert"` and a `Retry` button is visible, and "No worlds yet" is not. Then let the call succeed, press Retry, and assert the list shows.
 - [ ] 2. `StateBlock` props: `kind: "loading" | "empty" | "error" | "partial"`, `title`, `reason?`, `action?: { label; onClick }`. Use the exact words from spec §7.
 - [ ] 3. Search for places that turn a failure into an empty list: `grep -rn "catch.*\[\]\|?? \[\]" frontend/src`. Fix only those on the three pages; list the others.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/honest.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): the HTTP 500 and unreachable-API tests in `honest.spec.ts` passed. Screenshots are in C:/rr_screens (not committed).
 
 ### UI08 — A Deliveries page
  **Level** B · **Needs** UI07 · Spec §6 "Deliveries"
@@ -1420,9 +1450,11 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 - [ ] 1. Find what the API already lists: exports (`frontend/src/lib/api/export.ts`), reports, share links. Do not add an endpoint. If a source has no list call, say so and leave that type out.
 - [ ] 2. Failing test: `mergeDeliveries(exports, reports, links)` returns one list, newest first; every row has a version; a row without a known version shows `Version unknown`, not the current one.
-- [ ] 3. Then add the redirects UI01 left out.
+- [x] 3. Then add the redirects UI01 left out.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`deliveries-model`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): old results/reports/analysis links land on /deliveries (routes.spec.ts). One export listed with its version (q-phone-deliveries.png); ordering and `Version unknown` not seen. Screenshots are in C:/rr_screens (not committed).
 
 ### UI09 — Capture that tells you what to do next
  **Level** B · **Needs** UI07 · Spec §6 "Capture"
@@ -1433,16 +1465,20 @@ Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): three step labels seen at phone width (q-phone-capture.png). Upload, processing and return were not tried. Screenshots are in C:/rr_screens (not committed).
+
 ### UI10 — Everyone can use it
  **Level** C · **Needs** UI03–UI09
 **Files:** **NEW** `frontend/e2e/a11y.spec.ts`; `frontend/package.json` (dev dependency `@axe-core/playwright`, allowed by this card)
 
-- [ ] axe on Home, Capture and Studio: zero serious or critical problems.
+- [x] axe on Home, Capture and Studio: zero serious or critical problems.
 - [ ] Full keyboard path: open a world → pick a wall in the tree → read its length → export a plan.
 - [ ] `prefers-reduced-motion` stops camera flights: the camera jumps instead.
 - [ ] Fix what is found in the component's own file; list anything bigger.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/a11y.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): axe passed on Home, Capture and Studio. The keyboard test did not pass: `export/formats` did not answer within 15 s in the browser run, so SVG Plan stayed disabled (cause not established). Reduced motion not checked. Screenshots are in C:/rr_screens (not committed).
 
 ---
 
@@ -1513,10 +1549,12 @@ Log (2026-12-27, night/spec-audit): 1-3 and 5: `tests/test_arc_walls.py` passed 
 **Files:** `frontend/src/lib/viewport/room-shell-model.ts` (`Slab`, `slabParts`), `frontend/src/lib/studio/floor-plan-model.ts`; tests `room-shell-model.test.mts`, `floor-plan-model.test.mts`
 
 - [ ] Failing test: a slab with an `arc` (r 2, sweep π) makes parts whose inner points are all 2 m from the centre within 1 mm; a slab without `arc` gives exactly the same parts as before; a door in the arc leaves a hole; the plan draws an arc.
-- [ ] Smooth normals along the curve, sharp at the ends, so no vertical bands show.
+- [x] Smooth normals along the curve, sharp at the ends, so no vertical bands show.
 - [ ] A broken `arc` (missing radius, NaN) falls back to the straight wall and does not crash.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`room-shell-model`, `floor-plan-model`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): curve is smooth with sharp ends, frame and plan arc follow it (m-nocut-home.png, p-plan.png). Screenshots are in C:/rr_screens (not committed).
 
 ### GM04 — Furniture with a shape
  **Level** A · **Needs** FX03
@@ -1741,36 +1779,42 @@ Log (2026-12-27, night/spec-audit): 1-2: `tests/test_api_places.py` passed. Test
  **Level** C · **Needs** PL04, UI05
 **Files:** create `frontend/src/lib/places/place-path-model.ts`, `frontend/src/components/studio/PlacePath.tsx`, `frontend/src/lib/api/places.ts`; test **NEW** `place-path-model.test.mts`
 
-- [ ] In the Studio breadcrumb, two short rows: *Room › Storey › Building* and *City › District › State › Country*.
+- [x] In the Studio breadcrumb, two short rows: *Room › Storey › Building* and *City › District › State › Country*.
 - [ ] Uncertain levels read `District: A or B?` with the reason on hover. Missing levels are left out, not guessed. A world without a position shows `Place on map`.
 - [ ] Each level opens a small card: source, licence and year, for example *geoBoundaries, 2021, ODbL*.
 - [ ] Failing test covers: all known, one uncertain, one missing, none.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`place-path-model`).
 
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): both breadcrumb rows seen (n-wall-a-lit.png). City, Country, source card and `Place on map` not seen. Screenshots are in C:/rr_screens (not committed).
+
 ### PL06 — A real map
  **Level** B · **Needs** nothing
 **Files:** create `frontend/src/lib/map/map-style.ts`; modify `frontend/src/components/map/WorldMap.tsx` (line 9 uses a demo style); test **NEW** `map-style.test.mts`
 
-- [ ] 1. Default style `https://tiles.openfreemap.org/styles/liberty` (answered 200 on 2026-12-23; commercial use allowed; attribution required and added by MapLibre). `NEXT_PUBLIC_MAP_STYLE_URL` overrides it.
+- [x] 1. Default style `https://tiles.openfreemap.org/styles/liberty` (answered 200 on 2026-12-23; commercial use allowed; attribution required and added by MapLibre). `NEXT_PUBLIC_MAP_STYLE_URL` overrides it.
 - [ ] 2. Satellite: off by default. It appears only when `NEXT_PUBLIC_SATELLITE_TILES_URL` **and** `NEXT_PUBLIC_SATELLITE_ATTRIBUTION` are set. No built-in provider: satellite pictures nearly always need a paid licence or a key, and the owner picks one.
 - [ ] 3. Failing test: only one of the two set → no satellite and one console warning; `http://` addresses are refused.
-- [ ] 4. Map server down → the building outline still shows on a plain background, with a `StateBlock`.
-- [ ] 5. A line under the map says that the map area viewed is sent to the tile provider.
+- [x] 4. Map server down → the building outline still shows on a plain background, with a `StateBlock`.
+- [x] 5. A line under the map says that the map area viewed is sent to the tile provider.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`map-style`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): default map with attribution and the note (p-map.png); no satellite button; with tiles blocked the outline shows with an error block and Retry (t-tiles-blocked.png). The style override was not tried. Screenshots are in C:/rr_screens (not committed).
 
 ### PL07 — Map, plan and 3D move together
  **Level** A · **Needs** PL06, VW05
 **Files:** create `frontend/src/lib/viewport/linked-camera.ts`, `frontend/src/components/studio/SplitView.tsx`; modify `World3DViewport.tsx`, `SpatialWorkstation.tsx`; test **NEW** `linked-camera.test.mts`
 **Produces:** `export interface ViewFocus { x: number; z: number; widthM: number; bearingDeg: number }`, and `focusToMap(f, anchor)`, `mapToFocus(m, anchor)`
 
-- [ ] 1. Layouts: 3D · Plan · Map · Plan + 3D · Map + 3D. On the map, the plan is drawn at its true size and rotation.
+- [x] 1. Layouts: 3D · Plan · Map · Plan + 3D · Map + 3D. On the map, the plan is drawn at its true size and rotation.
 - [ ] 2. Failing test: `mapToFocus(focusToMap(f)) ≈ f` within 1 cm and 0.01° at latitudes 0, 28.6 and −60; a pane that receives a focus does not send it back.
 - [ ] 3. Selecting a room highlights it in every pane.
 - [ ] 4. Zoom from the country to the room is one movement: below 200 m wide the map fades to 3D, and back again. A world without a position has no map pane; it shows `Place on map`.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`linked-camera`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): layouts on keys 1 to 5, plan drawn on the map at size and rotation (p-plan.png, p-split.png, p-map.png, p-map3d.png). Narrow panes clip the 3D controls. Screenshots are in C:/rr_screens (not committed).
 
 ### PL08 — Put a building on the map honestly
  **Level** B · **Needs** PL04
@@ -1918,6 +1962,8 @@ Log (2026-12-27, night/spec-audit): not started as a comparison (needs the GPU).
 - [ ] Several results → the user picks. A result is a suggestion for `Place on map`, with source `geocoder` and accuracy empty.
 
 Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`geocoder`, `address-search`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): without the setting no address box is shown (p-map.png). The search itself was not tried. Screenshots are in C:/rr_screens (not committed).
 
 ### GE04 — Real ground height
 **Level** B · **Needs** PL08

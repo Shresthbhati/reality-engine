@@ -89,11 +89,91 @@ def test_geojson_with_an_origin_projects_to_wgs84_and_records_its_assumptions():
 
     doc = export_to_geojson(_world(), origin_lonlat=(8.0, 47.0))
     assert "EPSG:4326" in doc["worldir"]["frame"] and "east" in doc["worldir"]["assumption"]
+    assert "pyproj" in doc["worldir"]["projection"] and "aeqd" in doc["worldir"]["projection"]
+    assert doc["worldir"]["origin_lonlat"] == [8.0, 47.0]
     lon, lat = doc["features"][[f["id"] for f in doc["features"]].index("bld-1")]["geometry"]["coordinates"][0][0]
     assert lat == pytest.approx(47.0 + 49.0 / 111_320.0, abs=2e-5)               # 49 m north of the origin
     assert lon == pytest.approx(8.0 + 49.0 / (111_320.0 * 0.6820), abs=3e-5)     # 49 m east, cos(47 deg) = 0.682
     with pytest.raises(ValueError):
         export_to_geojson(_world(), origin_lonlat=(200.0, 0.0))
+
+
+def test_geojson_pyproj_round_trip_origin_and_high_latitude():
+    from pyproj import CRS, Transformer
+
+    from exporters.gis.exporter import export_to_geojson
+
+    origin = (15.5, 78.2)  # Svalbard: equirectangular diverges strongly over km-scale offsets
+    world = WorldIR()
+    world.geometries["g-origin"] = Geometry(
+        id="g-origin", type=GeometryType.BOX, bounds_min=Vector3(0.0, 0.0, 0.0), bounds_max=Vector3(10.0, 10.0, 3.0)
+    )
+    world.entities["at-origin"] = Entity(
+        id="at-origin", name="at-origin", type=EntityType.BUILDING, geometry_ids=["g-origin"],
+        transform={"position": {"x": 5.0, "y": 5.0, "z": 1.5}}, provenance=Provenance.OBSERVED,
+    )
+    world.geometries["g-far"] = Geometry(
+        id="g-far", type=GeometryType.BOX, bounds_min=Vector3(4990.0, 4990.0, 0.0), bounds_max=Vector3(5010.0, 5010.0, 4.0)
+    )
+    world.entities["far"] = Entity(
+        id="far", name="far", type=EntityType.BUILDING, geometry_ids=["g-far"],
+        transform={"position": {"x": 5000.0, "y": 5000.0, "z": 2.0}}, provenance=Provenance.OBSERVED,
+    )
+
+    doc = export_to_geojson(world, origin_lonlat=origin)
+    feats = {f["id"]: f for f in doc["features"]}
+
+    # Local (0, 0) maps to exact origin_lonlat (lon, lat axis order)
+    origin_corner = feats["at-origin"]["geometry"]["coordinates"][0][0]
+    assert origin_corner == [15.5, 78.2]
+
+    # Round-trip back to local metres using pyproj matches input box corners to sub-millimetre precision
+    aeqd_crs = CRS.from_proj4(f"+proj=aeqd +lat_0={origin[1]} +lon_0={origin[0]} +datum=WGS84 +units=m +no_defs")
+    inverse = Transformer.from_crs("EPSG:4326", aeqd_crs, always_xy=True)
+    expected_far_ring = [(4990.0, 4990.0), (5010.0, 4990.0), (5010.0, 5010.0), (4990.0, 5010.0), (4990.0, 4990.0)]
+    for (lon, lat), (ex, ey) in zip(feats["far"]["geometry"]["coordinates"][0], expected_far_ring):
+        rx, ry = inverse.transform(lon, lat)
+        assert rx == pytest.approx(ex, abs=1e-3)
+        assert ry == pytest.approx(ey, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    "bad_origin",
+    [
+        (float("nan"), 0.0),
+        (0.0, float("inf")),
+        (float("-inf"), 45.0),
+        (200.0, 0.0),
+        (0.0, 91.0),
+        (True, 0.0),
+        (0.0, False),
+        ("8.0,47.0"),
+        (8.0,),
+        (8.0, 47.0, 100.0),
+    ],
+)
+def test_geojson_rejects_invalid_origin_lonlat(bad_origin):
+    from exporters.gis.exporter import export_to_geojson
+
+    with pytest.raises(ValueError, match="origin_lonlat"):
+        export_to_geojson(_world(), origin_lonlat=bad_origin)
+
+
+def test_geojson_raises_explicit_error_when_pyproj_missing(monkeypatch):
+    import builtins
+
+    from exporters.gis.exporter import export_to_geojson
+
+    real_import = builtins.__import__
+
+    def _no_pyproj(name, *args, **kwargs):
+        if name == "pyproj":
+            raise ImportError("No module named 'pyproj'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _no_pyproj)
+    with pytest.raises(RuntimeError, match="pyproj is required"):
+        export_to_geojson(_world(), origin_lonlat=(8.0, 47.0))
 
 
 # ------------------------------------------------------------------------------------------------ SDF (ROS)

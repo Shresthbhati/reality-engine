@@ -354,7 +354,12 @@ export function buildSceneTreeDetailed(world: WorldIR | null | undefined): Build
     const o = e ? entityOrigin(e) : "captured";
     if (o !== "captured") n.badge = ORIGIN_BADGE[o];
     if (e) {
-      if (typeof e.confidence === "number" && Number.isFinite(e.confidence) && e.confidence < 0.5) {
+      const prov = typeof e.provenance === "string" ? e.provenance.toUpperCase() : "";
+      if (
+        (typeof e.confidence === "number" && Number.isFinite(e.confidence) && e.confidence < 0.5) ||
+        prov === "INFERRED" ||
+        prov === "SYNTHESIZED"
+      ) {
         n.uncertain = true;
       }
       if (

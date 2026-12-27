@@ -80,6 +80,7 @@ export function WorldFindSearchBar({
         />
         <input
           type="text"
+          aria-label="Find in world"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);

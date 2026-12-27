@@ -54,6 +54,7 @@ export function SpatialMarkupModal({
   const [selectedTrade, setSelectedTrade] = useState<MarkupTrade | "all">("all");
   const [selectedStatus, setSelectedStatus] = useState<MarkupStatus | "all">("all");
   const [isExportingBcf, setIsExportingBcf] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -77,9 +78,10 @@ export function SpatialMarkupModal({
   const handleExportBcf = async () => {
     try {
       setIsExportingBcf(true);
+      setExportError(null);
       await downloadCollabBcf(worldId);
     } catch (err) {
-      console.error("Failed to export BCF:", err);
+      setExportError(err instanceof Error ? `BCF export failed: ${err.message}` : "BCF export failed.");
     } finally {
       setIsExportingBcf(false);
     }
@@ -116,6 +118,12 @@ export function SpatialMarkupModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-studio-surface/80 backdrop-blur-sm pointer-events-auto"
     >
       <div className="flex flex-col w-full max-w-2xl max-h-[85vh] rounded-xl border border-studio-border bg-studio-surface text-studio-text shadow-2xl overflow-hidden">
+        {exportError && (
+          <div role="alert" data-testid="markup-export-error" className="mx-5 mt-3 rounded-md border border-[var(--error)]/40 bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--error)] flex items-center justify-between gap-2">
+            <span>{exportError}</span>
+            <button type="button" onClick={() => setExportError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss export error">×</button>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-studio-border/80 bg-studio-panel/50">
           <div className="flex items-center gap-2.5">
@@ -146,6 +154,7 @@ export function SpatialMarkupModal({
             </button>
             <button
               type="button"
+              aria-label="Close spatial markups"
               onClick={onClose}
               className="p-1 rounded-md text-studio-muted hover:text-studio-text hover:bg-studio-border/20 transition-colors"
             >
@@ -219,6 +228,7 @@ export function SpatialMarkupModal({
                 <input
                   type="text"
                   required
+                  aria-label="Markup title"
                   placeholder="e.g. Beam Interference with HVAC Duct"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
@@ -231,6 +241,7 @@ export function SpatialMarkupModal({
                     Trade
                   </label>
                   <select
+                    aria-label="Markup trade"
                     value={newTrade}
                     onChange={(e) => setNewTrade(e.target.value as MarkupTrade)}
                     className="w-full px-2 py-1.5 rounded-md text-xs border border-studio-border bg-studio-surface text-studio-text focus:outline-none focus:border-studio-accent"
@@ -247,6 +258,7 @@ export function SpatialMarkupModal({
                     Status
                   </label>
                   <select
+                    aria-label="Markup status"
                     value={newStatus}
                     onChange={(e) => setNewStatus(e.target.value as MarkupStatus)}
                     className="w-full px-2 py-1.5 rounded-md text-xs border border-studio-border bg-studio-surface text-studio-text focus:outline-none focus:border-studio-accent"
@@ -265,6 +277,7 @@ export function SpatialMarkupModal({
               </label>
               <textarea
                 rows={2}
+                aria-label="Markup description"
                 placeholder="Specific clash details, elevation constraints, or code references..."
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
@@ -278,6 +291,7 @@ export function SpatialMarkupModal({
                 <input
                   type="number"
                   step="0.1"
+                  aria-label="Markup position X"
                   value={posX}
                   onChange={(e) => setPosX(e.target.value)}
                   className="w-14 px-1.5 py-0.5 rounded border border-studio-border bg-studio-surface text-studio-text text-center text-xs font-mono"
@@ -285,6 +299,7 @@ export function SpatialMarkupModal({
                 <input
                   type="number"
                   step="0.1"
+                  aria-label="Markup position Y"
                   value={posY}
                   onChange={(e) => setPosY(e.target.value)}
                   className="w-14 px-1.5 py-0.5 rounded border border-studio-border bg-studio-surface text-studio-text text-center text-xs font-mono"
@@ -292,6 +307,7 @@ export function SpatialMarkupModal({
                 <input
                   type="number"
                   step="0.1"
+                  aria-label="Markup position Z"
                   value={posZ}
                   onChange={(e) => setPosZ(e.target.value)}
                   className="w-14 px-1.5 py-0.5 rounded border border-studio-border bg-studio-surface text-studio-text text-center text-xs font-mono"
@@ -377,6 +393,7 @@ export function SpatialMarkupModal({
                     {onFlyToMarkup && (
                       <button
                         type="button"
+                        aria-label="Fly camera to markup location"
                         onClick={() => onFlyToMarkup(item)}
                         className="p-1.5 rounded-md text-studio-muted hover:text-studio-text hover:bg-studio-border/30 transition-colors"
                         title="Fly camera to markup location"
@@ -386,6 +403,7 @@ export function SpatialMarkupModal({
                     )}
                     <button
                       type="button"
+                      aria-label="Delete markup"
                       onClick={() => onDeleteMarkup(item.markup_id)}
                       className="p-1.5 rounded-md text-studio-muted hover:text-studio-accent hover:bg-studio-border/30 transition-colors"
                       title="Delete markup"

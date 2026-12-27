@@ -119,3 +119,28 @@ def test_no_room_raises_error():
     empty_world = WorldIR(id="w-empty")
     with pytest.raises(ValueError, match="measured footprint"):
         build_multisheet_floorplan_pdf(empty_world)
+
+
+def test_non_metric_pdf_never_claims_verified_bim_or_calibrated_metric():
+    world = _world(metric=False)
+    world.metadata.pop("scale", None)
+    pdf = build_multisheet_floorplan_pdf(world)
+
+    text = pdf.decode("latin-1")
+    assert "VERIFIED BIM/IR" not in text
+    assert "calibrated metric" not in text.lower()
+    assert "model units / relative scale" in text.lower()
+    assert "STATUS: MODEL UNITS / RELATIVE" in text
+
+
+def test_sheet1_missing_scale_state_defaults_to_unknown():
+    from exporters.floorplan import _sheet1_cover_and_rooms
+
+    world = _world(metric=False)
+    world.metadata.pop("scale", None)
+    ops = _sheet1_cover_and_rooms(world, {"rooms": []}, "model units")
+    joined = "\n".join(ops)
+    assert "Scale State: UNKNOWN" in joined
+    assert "Scale State: METRIC" not in joined
+    assert "VERIFIED BIM/IR" not in joined
+    assert "calibrated metric" not in joined.lower()

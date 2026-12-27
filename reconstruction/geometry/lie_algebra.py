@@ -229,13 +229,17 @@ class SE3:
         """Geodesic interpolation between two SE(3) poses (constant screw motion)."""
         alpha = max(0.0, min(1.0, float(alpha)))
         delta = t0.inverse() @ t1
+        assert isinstance(delta, SE3)
         delta_xi = delta.log()
         scaled_step = cls.exp(alpha * delta_xi)
-        return t0 @ scaled_step
+        res = t0 @ scaled_step
+        assert isinstance(res, SE3)
+        return res
 
     def __matmul__(self, other: Union[SE3, np.ndarray]) -> Union[SE3, np.ndarray]:
         if isinstance(other, SE3):
             new_r = self._rotation @ other.rotation
+            assert isinstance(new_r, SO3)
             new_t = self._rotation.matrix @ other.translation + self._translation
             return SE3(new_r, new_t)
         other_arr = np.asarray(other)

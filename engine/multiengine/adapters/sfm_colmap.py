@@ -70,7 +70,7 @@ class ColmapEngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._pycolmap is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded or pycolmap missing. Call load() before infer().",
             )
         if virtual_run:

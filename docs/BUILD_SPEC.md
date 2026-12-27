@@ -12,19 +12,19 @@ This file is the only plan. Read this section, your lane, then only the sections
 
 **Order of authority:** safety rules (S.3) → this section → `RELEASE.md` (what ships) → sections 0–21 → the appendices (sections 22–27, the owner's specifications, verbatim). Where an appendix says "you are the sole agent", "do not create tasks for other agents" or assumes a single session, S.2 and S.4 replace it, and they also replace the run instructions in sections 8, 9 and 19. Appendices describe the target; they are not evidence that anything exists.
 
-### S.1 What is true now (2026-12-26)
+### S.1 What is true now (updated 2026-12-27, from the lane Logs in S.4)
 
 Base branch: `feat/engine-candidates`, **local only, not pushed**. `main` does not have this work or this section.
 
 | Area | State |
 |---|---|
-| Model adapters (`engine/multiengine/hub_models.py`) | 36 pinned; 20–21 produce output on real photos (`benchmarks/hub_models/evidence.json`). Not yet run: sam2_tiny, sam2_large, grounding_dino_base, deformable_detr, rtdetr, dinov2_base, siglip2, clip, superpoint, superglue, lightglue_superpoint, lightglue_disk, efficientloftr, raft_small, raft_large. owlvit loads and finds nothing |
+| Model adapters (`engine/multiengine/hub_models.py`) | 36 pinned, all with weights. L2 Log: 34 recorded runs on real photos (`benchmarks/hub_models/evidence.json`); `owlvit` loads but returns no boxes; `lightglue_disk` fails to load (no DISK model type in the installed transformers). Runs are sanity checks: output quality not verified |
 | TripoSR, one photo to a mesh | runs from the Home page; generated, never measured |
-| Depth ensemble (`engine/multiengine/ensemble.py`) | 10 models, 8 South Building photos: 1.1–3.0% median depth error; fusion 1.11% did **not** beat the best single model at 1.00% |
-| Registry (`engine/multiengine/master_registry.py`) | 384 entries, 24 groups, 27 stages; 289 are only listed (no adapter, licence unread) |
-| Real-photo release gate | **failing**. Last full run 5 failed, 6 passed; the hard-overlap test was fixed afterwards; full gate not rerun. `RELEASE.md` still ticks this loop: treat that tick as unproven |
+| Depth ensemble (`engine/multiengine/ensemble.py`) | 10 models, 32 South Building photos, held-out points (mean of 5 splits; L3 Log): best single per photo 1.07%, region fusion 1.10%, global fusion 1.13%. Fusion does **not** beat the best single model. Matching pose results are in `benchmarks/ensemble/matching/` (L3 Log) |
+| Registry (`engine/multiengine/master_registry.py`) | 384 entries, 24 groups, 27 stages; 289 are only listed (no adapter). Each listed entry has a licence record in `.agent/LICENSES.yaml` (L6 Log): 130 read from a source, 122 with no software licence to read, 37 unknown. Statuses unchanged |
+| Real-photo release gate | **failing**. L1 Log: release gate and product journey 8 passed, 3 failed (`real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`), all three from the two owner-decision rules; this run predates commits ca8cd7d8 and eb0e12d6. Also open on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` (`geometry_duplicate_payload`), plus four more tests in that file and `test_reconstruction_lifecycle_semantics.py` (not individually checked). `RELEASE.md` no longer ticks this loop or the same-input box (B20) |
 | `tests/test_stage_layout.py` | 2 failing (the outdoor rule below) |
-| Also failing before this work | living-room acceptance (`/points` 404), a Mask R-CNN test that uses synthetic images, mypy gate (413 errors), ruff baseline |
+| Also failing before this work | a Mask R-CNN test that uses synthetic images, mypy gate (413 errors), ruff baseline. Living-room `/points` 404: L1 Log says fixed by point-cloud ownership commits ece3d78b, 733a7921, ca8cd7d8, eb0e12d6; not re-run in the gate above |
 | Real-photo data | `datasets/south_building` only. `datasets/real_room_capture` is synthetic renders. No measured room exists, so no accuracy claim is allowed |
 | Machine | Windows 11, RTX 4050 Laptop 6 GB, about 126 GB free. Python: `C:/Users/shres/OneDrive/Desktop/codes/reality-engine/.venv/Scripts/python.exe` |
 | Security scan | not run (`HAWK_API_KEY` unset); the upload endpoint `/api/engines/image-to-3d` is unscanned |
@@ -33,13 +33,14 @@ Base branch: `feat/engine-candidates`, **local only, not pushed**. `main` does n
 
 ### S.2 Running several agents at once
 
-1. One agent per lane (S.4). Say your lane in your first commit message.
-2. Own worktree and branch, run from `C:/Users/shres/OneDrive/Desktop/codes/reality-engine`: `git worktree add ../re-night-L<n> -b night/L<n>-<name> feat/engine-candidates`. An agent without access to this machine cannot see the base branch and must not start.
-3. Edit only the files your lane owns. Needing another lane's file is a finding for your log, not an edit.
+1. **Any number of agents, any card, any file.** Lanes (S.4), card **Needs**, the file orders in §9.4 and "run one at a time" notes are advice for avoiding merge conflicts, not gates. This rule beats any older line that says otherwise; S.3 still applies.
+2. One worktree and branch per task, so agents never overwrite each other's uncommitted work: `git worktree add ../re-<task> -b night/<task> night/integration`, run from `C:/Users/shres/OneDrive/Desktop/codes/reality-engine`.
+3. Edit whatever the task needs. Whoever merges resolves conflicts and keeps both sides' behaviour.
 4. Commit locally, often, one concern per commit, no attribution lines.
 5. **One GPU.** Before any model, COLMAP or gate run, create the lock folder `~/.reality_engine/gpu.lock` with plain `mkdir` (it fails if held: do CPU work, retry later). Release it when the run ends, including on failure. A test failure while another agent held the GPU proves nothing: rerun it alone.
 6. Stop only processes you started. Use a port above 8200 for your own server.
-7. Record progress only in your lane's **Log** in S.4 and in commit messages, so branches merge without conflicts.
+7. Record progress in the card's or lane's **Log** and in commit messages.
+8. Swarms may be any size and mix cards, lanes and files. If a card's Needs are not merged, build against the interface the spec describes and say so in the report.
 
 ### S.3 Safety rules (nothing below this overrides them)
 
@@ -68,7 +69,9 @@ Log:
 - Done: point clouds are saved and owned (ece3d78b, 733a7921, ca8cd7d8, eb0e12d6), which also fixes the living-room `/points` 404 (a product gap, not a test error); pose failures no longer report "engine unavailable"; silent `except: pass` handlers that dropped stored data now log (f7429302).
 - Verified: release gate and product journey, 8 passed, 3 failed (run before ca8cd7d8 and eb0e12d6; the six-photo job was re-run after them and has no degraded findings).
 - Still failing, owner decision needed: `real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`. Causes: an estimated focal length and a skipped room layout on an outdoor scene each mark a job partial.
-- Not done: item 4, the golden test of section 24 §5.
+- Item 4 done: `tests/integration/test_golden_workflow_south_building.py` runs §24 §5 on six South Building photographs with a real process restart. Steps 1-14 pass (step 8 only through the routes the Studio reads, no browser); the last assertion fails, job `partial`, for the two owner-decision causes above.
+- Fixed: a job graded `partial` by a self-degraded stage recorded `degraded: []`; the stage warnings are now on the payload.
+- Open, seen on unchanged `apps/api/jobs.py`: `test_successful_reconstruct_records_the_fine_stages_in_order` fails on `geometry_duplicate_payload` (`geom-sparse-pointcloud` = `geom-struct-plane-000` on the fake two-view backend). Four more tests in that file and `test_reconstruction_lifecycle_semantics.py` also get `partial` or a degraded `compile_validate` (not individually checked against unchanged code).
 
 **L2 — Run every adapter** (GPU). Owns `engine/multiengine/hub_models.py`, `tests/test_hub_models.py`, `benchmarks/hub_models/`.
 1. `python -m engine.multiengine.hub_models download`, then `smoke <keys>` for the models not yet run. Always pass keys: no keys means all, and a missing weight overwrites its recorded result.
@@ -86,6 +89,13 @@ Log:
 3. Region-aware depth fusion; report honestly whether it beats the best single model on held-out points. Never tune on the points you score.
 
 Log:
+- Done (branch night/L3-ensemble: ce669fca, afdb1c84): `ensemble_matching.py` (5 matchers, pooled and most-inliers combinations, pose against COLMAP) and per-semantic-region weights in `ensemble.py`. Matching report is in `benchmarks/ensemble/matching/`, a subfolder so `GET /api/engines/ensemble` keeps reading only depth reports.
+- Depth, 32 photos, 10 models, held-out points, mean of 5 splits: best single per photo (chosen on fit points) 1.07%, global weighted fusion 1.13%, region fusion 1.10%. **Fusion does not beat the best single model**; region weights beat global weights on 19 of 32 photos and the best single on 12. On the 24 photos never scored before: 1.08 / 1.14 / 1.11%.
+- Matching, 24 pairs (gaps 1 and 3, at least 100 shared COLMAP points), median rotation / translation error, pairs under 5 and 10 degrees: superglue 1.43 / 1.62, 92%, 92%; lightglue_superpoint 1.56 / 1.43, 92%, 92%; raft_large 1.28 / 1.40, 71%, 79%; raft_small 4.03 / 5.45, 50%, 58%; efficientloftr 0.49 / 0.58, 96%, 96%; pooled 0.61 / 0.62, 96%, 100%; most-inliers 0.49 / 0.58, 96%, 96% (identical to efficientloftr, so it picked efficientloftr's correspondences on every pair). Rerun on the fixed adapter (commit 3f946f54), fresh empty store `~/.reality_engine/hypotheses-l3-rescore-20261227-020109`, no cached efficientloftr entries reused. Pooled solves one pair that no single matcher solves within 10 degrees and is otherwise level with the best; 24 pairs of one building are too few to call it better.
+- Failed: `lightglue_disk`: `ValueError: Unrecognized model type for subconfig: disk`. `superpoint` is not scored: its adapter returns keypoints without descriptors.
+- Earlier `efficientloftr` output on its 8 px grid (transformers 5.23.0) is fixed in commit 3f946f54 (`hub_models.py`); the matching numbers above are from the rerun after that fix.
+- Not verified: anything against surveyed ground truth (COLMAP only, and its poses come from SIFT); any other scene; `superglue` uses the indoor weights on this outdoor scene. No security scan (`HAWK_API_KEY` unset).
+- Verified on night/L3-ensemble before the rescore merge (this session, CPU, no GPU run): `pytest tests/test_ensemble.py tests/test_ensemble_matching.py` -> 9 passed; `scripts/ci_test_registry.py` then `--check` -> exit 0, 925 files, no diff; `scripts/ci_shard_tests.py --of 8 --check` -> OK, 925 files in 8 shards; `ruff check` clean on `ensemble.py`, `ensemble_matching.py`, `tests/test_ensemble*.py` (`ruff format --check` would reformat these and base files such as `hub_models.py`, so it is not the enforced gate here and was not applied). Recomputed from the stored JSONs: depth means best-single 0.0107 / weighted 0.0113 / region 0.0110, region beats global on 19/32 and best-single on 12/32; matching medians per source recompute to the stored values.
 
 **L4 — Hypotheses in WorldIR** (CPU). Owns `world_ir/`, `worldstore/`, their tests.
 1. Read `world_ir/hypotheses.py`, `provenance_graph.py`, `representations.py`, `uncertainty_model.py` first and extend them.
@@ -93,6 +103,14 @@ Log:
 3. Alternative hypotheses survive fusion; observed, inferred and generated stay distinguishable.
 
 Log:
+- Done (branch night/L4-hypotheses): `world_ir.hypotheses.record_ensemble_run` records model, revision, input and output hashes in `world.metadata["ensemble_runs"]`, outputs in the artifact store; `verify_version` checks those outputs; the provenance graph traces inputs to members to fused; compose keeps the runs; user merge, incremental update and scan adoption no longer drop alternative hypotheses; `generated` is its own uncertainty state; unrecognised hypothesis provenance loads as unknown, not inferred.
+- Verified: tests/test_ensemble_world_versions.py, 12 passed (restart is a new WorldStore on the same folder). Related world/store tests: 1123 passed, 24 skipped, 5 failed in test_evidence_world_job.py and test_refine_world_api.py; the same 5 fail on origin/main.
+- Not done: no API or Studio view (L5).
+- Done (pipeline call, branch night/L4-hypotheses): reviewed 526e2674 and removed its `record_run` / `record_world_runs` / `--world-store` bridge. The benchmark CLI (`engine/multiengine/ensemble.py`) is not run by the job, so nothing called it. The call now sits where the job builds its world: `apps/api/evidence_world_stage.py::_record_depth_ensemble`, called from `persist_world` before validation and save, records the accepted depth maps of two or more engines (`depth_relative` / `depth_unanchored` observations) as one run `depth:<job_id>` in `world.metadata["ensemble_runs"]` (member = engine, checkpoint hash, photo sha256, npy bytes copied into the WorldStore artifact store). A single engine is not recorded. This edits L1-owned `apps/api/evidence_world_stage.py` and `tests/test_evidence_world_persistence.py`; L1 should keep the call when merging.
+- Verified: tests/test_evidence_world_persistence.py with `-k "depth_ensemble or single_depth or persist_world_calls or no_entities"`, 4 passed (synthetic two-engine and one-engine EvidenceMatrix, and a fake-bridge persist_world call); the full file was not run because its run_for_job tests run the real multi-engine pass and are slow. tests/test_ensemble_world_versions.py and tests/test_ensemble.py, 17 passed. Ruff clean on all changed files. No real depth-engine job run.
+- Done (follow-up, branch night/L4-hypotheses): `161d7156` preserves recorded provenance states in `world_ir/uncertainty_model.py` when numeric confidence is unmeasured (`None`), keeps `GENERATED` semantic facets as `GENERATED` even with fallback labels (unless conflicting), defaults missing/invalid `CompetingHypothesis.from_dict` confidence to `0.0` instead of inventing `0.5` (preserving explicit stored values), and adds tests for fresh-process reload, generated-member fusion staying `GENERATED`, missing confidence, and unmeasured-confidence facets in `tests/test_ensemble_world_versions.py`. `ac66dfc1` fixes `11b0ca5b` in L1-owned `apps/api/evidence_world_stage.py` so `WorldStore(...)` and `_record_depth_ensemble(...)` run only after `validate_world_ir(world)` passes (avoiding orphan store dirs/blobs for invalid worlds); L1 should keep this when merging.
+- Verified (follow-up): `pytest tests/test_ensemble_world_versions.py tests/test_ensemble.py tests/test_evidence_world_persistence.py -k "not run_for_job"` → 35 passed in 52.19s; `python scripts/ci_test_registry.py --check` → exit 0; `python scripts/ci_shard_tests.py --of 8 --check` → OK (925 test files in 8 shards); `ruff check` clean on `apps/api/evidence_world_stage.py` and `tests/test_ensemble_world_versions.py` (pre-existing style lint only in `world_ir/hypotheses.py` and `world_ir/uncertainty_model.py`: 14 findings, none on changed lines).
+- Not verified: full `test_evidence_world_persistence.py` including `run_for_job` (real multi-engine pass); real depth-engine job run; UI/API views (L5).
 
 **L5 — Studio** (CPU). Owns `frontend/`, `apps/api/routes_engines.py`. Read `frontend/AGENTS.md` first.
 1. An Engines page from the `/api/engines` catalogue: registry groups, each model's real status and licence.
@@ -101,20 +119,41 @@ Log:
 
 Log:
 - Done (3ca76b3a, branch night/L5-studio): `/engines` page (local model status with smoke date and licence, recorded depth ensemble, technology registry) and `GET /api/engines/ensemble`; linked from Settings and the command palette.
-- Verified: tests/test_engines_ensemble_route.py; lint and type check; page inspected in the browser at desktop width.
-- Not verified: the loading, error and unreadable-report states, keyboard and screen reader use, the look at phone width (the licence column needs sideways scrolling), no security scan (HAWK_API_KEY is not set).
+- Done (branch night/L5-states): hardened `/engines` loading/error/unreadable-report/empty states (`Promise.allSettled` partial-failure resilience, Retry button using `reloadKey`/`settledKey` without synchronous `setState` in effect, unreadable files rendered as `role="alert"` list, non-finite percent guarded as `"unknown"`, missing arrays/objects guarded), keyboard/screen-reader accessibility (`aria-labelledby` on sections, `<caption className="sr-only">` on tables, `scope="col"`, `focus-visible` outlines on Retry and `<summary>`, `aria-busy`/`aria-live`), and phone-width layout (stacked `dl` card list below `sm:` so the licence column wraps without sideways scrolling; `overflow-x-auto` and `tabular-nums` on ensemble tables; `break-words` on registry items).
+- Verified:
+  - `npm run test:contract` -> exit 0, 655/655 passed.
+  - `npx eslint "src/app/(desktop)/engines/page.tsx"` -> exit 0 (`ESLINT_RC=0`, no errors or warnings).
+  - `npx tsc --noEmit` -> exit 2 (`TSC_RC=2`), zero errors in `src/`; pre-existing errors only in `e2e/a11y.spec.ts` (missing `@axe-core/playwright` types).
+  - `python -m pytest tests/test_engines_ensemble_route.py -q` -> `1 passed in 12.09s` (`PYTEST_RC=0`).
+  - `python -m ruff check apps/api/routes_engines.py tests/test_engines_ensemble_route.py` -> `All checks passed!` (`RUFF_RC=0`).
+  - `python scripts/ci_test_registry.py` and `--check` -> exit 0 (924 files; zero content diff).
+  - `python scripts/ci_shard_tests.py --of 8 --check` -> exit 0 (`OK: 924 test files in 8 shards (113, 116, 115, 116, 116, 116, 116, 116)`).
+- Not verified: live browser visual inspection at 1280 px and 375 px (no browser tool available in this subagent session), live screen-reader traversal, real-server rendering of loading/error/unreadable-report states, full `next build` (not run), no security scan (`HAWK_API_KEY` is not set).
+- Note: `frontend/AGENTS.md` already had an uncommitted heading change (`##` -> `#`) before takeover; left untouched and not committed with this change.
 
 **L6 — Licences and registry** (CPU, web reading). Owns `engine/multiengine/candidates.py`, `master_registry.py`, `catalogue.py`, `.agent/LICENSES.yaml`, their tests.
 1. For `listed` entries, read the official repository: code licence, weight licence, whether it exists. Record with source; unknown stays unknown.
 2. Mark kind: learned model, library, algorithm, format, commercial product.
+3. A licence swarm is one L6 batch: many parallel researcher reads, findings written to `.agent/LICENSES.yaml` and the batch noted in this Log. One commit per batch, one line per changed entry in the commit message, no attribution lines.
 
 Log:
+- Done (branch night/L6-licences, local only): all 289 `listed` entries have a record in `.agent/LICENSES.yaml` (`listed_entries`): kind, code and weight licence, source URL, check date (2026-12-26 / 2026-12-27). `master_registry.registry()` now adds `kind` and `licence` per engine (`listed_records()`); statuses are unchanged, so nothing was promoted. Commits 3bd802f8 … 56d75a7f (batches 1–10), 38052957 (registry, tests, regenerated CI registry), 2f3140e7 (follow-up, 18 entries), 9853e12a (batch A: CityGML, STL, ROS 2 resolved descriptively; NVIDIA VPI, Metric3D V2 weights, UniDepth V2 weights, Point Transformer V2, 3D-MPA re-checked), ab5bbe55 (batch B: 6 commercial entries and 3 candidate code licences).
+- Result: 156 `listed` entries have a licence/terms record read from an official source (147 → 150 in `9853e12a` → 156 in `ab5bbe55`); 122 have no software licence to read (sensors, techniques, metrics, relations, internal components, standards without a repository); 11 `code.licence` remain `unknown` and 2 `weights.licence` remain `unknown`.
+- Follow-up: parallel web reads of official sources resolved MicMac (micmacIGN/micmac, CeCILL-B), Code_Aster (gitlab.com/codeaster/src, GPL-3.0-only), Radiance (LBNL-ETA/Radiance, Radiance Software License 2.0), 3D Tiles (standard 1.0 CC-BY-4.0, 1.1 OGC Document License Agreement; repository has no LICENSE), GeoJSON (RFC 7946 code components BSD-2-Clause), GeoTIFF (OGC Document License Agreement), SALOME (platform licence page, LGPL 2.1), Sonata (code Apache-2.0, weights CC-BY-NC-4.0), SAGA GIS (SourceForge; GPL-2.0-or-later and LGPL-2.1-or-later API), Hierarchical 3DGS (custom Inria research licence), the gated weights SAM 3D Objects (SAM License), Stable Fast 3D (Stability AI Community License), Hunyuan3D-2 and 2.1 (Tencent Hunyuan Community Licence, territory excludes EU/UK/South Korea), and the format standards IFC (CC-BY-ND-4.0), STEP (ISO copyright), IGES (all rights reserved, withdrawn), OBJ (proprietary, no licence found), PLY (Stanford notice), LAS (ASPRS permission to use), USDZ (OpenUSD TOST 1.0, AOUSD spec CC-BY-ND-4.0), DXF (docs CC-BY-NC-SA-3.0). Located the Metric3D weights (JUGGHM/Metric3D, no licence stated, so unknown).
+- Batch B (`ab5bbe55`, 2026-12-27): resolved descriptively in `.agent/LICENSES.yaml` from directly fetched official pages: `3DF Zephyr` (3Dflow TXT EULAs — paid vs non-commercial Free edition), `Cesium ion` (Terms of Service, major update 2025-08-20 / minor 2025-08-27), `Rhino 3D` (Rhino 8 EULA updated 2026-12-16, Robert McNeel & Associates), `SketchUp` (Trimble Offering Terms v4.1 / Supplemental Terms for Software v3.1), `NVIDIA Omniverse` (NVIDIA Software License Agreement; PST URL redirected to AI products terms), `FBX` (Autodesk APS FBX SDK page confirming proprietary SDK EULA; installer EULA not downloaded/accepted). Re-checked and recorded official URLs while keeping `unknown`: `RealityCapture` and `RealityScan` (JS shell / HTTP 403), `Agisoft Metashape` (PDFs HTTP 200; no PDF reader lib in `.venv`), `Autodesk ReCap Pro` and `3ds Max` (HTTP 403), `Bentley iTwin` (HTTP 403), `Grasshopper` (not explicitly named in Rhino 8 EULA text). In `engine/multiengine/candidates.py`, read GitHub licence files for `DepthCrafter` (Tencent custom non-commercial research-only; `commercial=False`), `SPAR3D` (Stability AI Community, July 5, 2024), `SHARP` (Apple sample code licence + `LICENSE_MODEL`), and re-confirmed `IDOL` has no licence file.
+- Verified (`ab5bbe55`): `pytest tests/test_listed_licences.py tests/test_master_registry.py tests/test_licenses.py tests/test_engine_candidates.py tests/test_engines_ensemble_route.py tests/test_open_source_registry.py -q` (24 passed in 25.70s); `scripts/ci_test_registry.py` then `--check` (exit 0, 925 files); `scripts/ci_shard_tests.py --of 8 --check` (OK: 925 test files in 8 shards); `ruff check engine/multiengine/candidates.py tests/test_listed_licences.py` (All checks passed!).
+- Remaining unknown (`listed_entries`): `code.licence` (11): `NVIDIA VPI`, `RealityCapture`, `RealityScan`, `Agisoft Metashape`, `Point Transformer V2`, `3D-MPA`, `Autodesk Revit` (left untouched — asserted `unknown` in `tests/test_listed_licences.py`), `Autodesk ReCap Pro`, `Bentley iTwin`, `Grasshopper`, `3ds Max`. `weights.licence` (2): `Metric3D V2`, `UniDepth V2`. Remaining `candidates.py` with `code_licence=None` (3): `FLiTo`, `IDOL`, `GS-SLAM`.
+- Batch D (2026-12-27): RealityCapture, RealityScan, Agisoft Metashape, Grasshopper and 3ds Max now carry their vendor terms. This supersedes the list above: 161 code licences read, 6 unknown (`NVIDIA VPI`, `Point Transformer V2`, `3D-MPA`, `Autodesk Revit`, `Autodesk ReCap Pro`, `Bentley iTwin`); Metric3D V2 and UniDepth V2 weights stay unknown. Researcher reads of official pages, not re-opened by the integrator.
+- Packages added to `.venv`: none. Downloads: none (API and text reads only).
 
 **L7 — Adapter and port contract** (CPU; section 25, priority P0). Owns `engine/multiengine/contract.py`, `registry.py`, `executor.py`, `lifecycle.py`, `adapters/`, `engine/hardware/`, their tests.
 1. Extend the existing contract, registry and model gate. Do not build the parallel directory tree of section 25.
 2. Done when a new compatible model is added by a manifest and adapter file alone, with no orchestrator edit, proven by a test.
 
 Log:
+- Done (branch night/L7-adapter-contract, 9407678f + follow-up commit): a module in `engine/multiengine/adapters/` defining `ENGINE_SPEC` (manifest) and `ENGINE_ADAPTER` is registered and built in both `default_registry()` and `maximum_fidelity_registry()` with no orchestrator or registry edit. Supports both `BaseModelEngineAdapter(spec)` and plain `EngineAdapter()` subclasses carrying `spec` as a class attribute. Unimportable, half-declared, abstract, or spec-mismatched modules are logged and left out; duplicate engine ids are refused. `engine/hardware/model_gate.py` now refuses present checkpoints whose sha256 does not match the registry hash.
+- Verified: `pytest tests/test_model_gate.py tests/test_multiengine_dropin.py` (14 passed), `pytest tests/test_multi_engine_adapters.py tests/test_multiengine_foundation.py tests/test_multiengine_refinement.py tests/test_segmentation_adapter_mask.py tests/test_hardware_aware_execution_rule10.py` (79 passed, 5 warnings), `ci_test_registry.py --check` (0), `ci_shard_tests.py --of 8 --check` (OK: 925 test files in 8 shards), `ruff check` (clean on all touched files except 3 pre-existing `UP035` warnings on `engine/multiengine/registry.py:14`). No real model was added this way.
+- Not done: the built-in engines are still listed by hand in `registry.py` and `adapters/__init__.py`; `catalogue.py` and `master_registry.py` (L6) do not list drop-ins; `contract.py`, `executor.py`, and `lifecycle.py` were not changed.
 
 **L8 — Water** (mostly CPU; GPU only to run a segmenter). Owns new files `perception/water*.py`, `geometry/water*.py`, `world_ir/water*.py`, `tests/test_water*.py`. Read section 25 "Group 23" and priority P5.
 `EntityType.WATER` (`world_ir/schema_v1.py`) and water polygons from OSM (`engine/compiler/osm_features.py`, `city_compiler.py`) already exist: extend them.
@@ -124,6 +163,13 @@ Log:
 4. Test on real photos that contain water if the repository has them; if it has none, say so and report real-photo behaviour as not verified.
 
 Log:
+- Done (branch night/L8-water): W1 in 050dc3f7 (`perception/water.py`: water mask and shoreline from a `hub_models` segmenter, labelled prediction with no confidence; `geometry/water.py`: level from points inside the water or on its shore, unknown with a reason otherwise; `world_ir/water.py`: record on a new or existing WATER entity, PLANE geometry only when the level is known, captured colour, depth/volume/area unknown). Follow-up d5930047: predictions labelled INFERRED; a known level on a pre-existing (e.g. OSM) body no longer clobbers its transform or puts the supporting-points plane before its mapped outline; colour photos must be 8-bit integers or 0-1 floats, other scales refused; a known level without bounds is refused. Audit note: 51a1cbda is docs only; the code above is what exists. Called directly: no pipeline stage uses it yet.
+- Verified (this session): `pytest tests/test_water_body.py -q` — 15 passed (synthetic arrays only, reload and box export included); `pytest tests/test_import_boundaries.py tests/test_no_invented_defaults.py -q` — 11 passed; ruff clean on the four L8 files; `scripts/ci_test_registry.py` then `--check` — exit 0, 925 files; `scripts/ci_shard_tests.py --of 8 --check` — OK, 925 files. Prior session: detector reported no water on all 32 South Building photos.
+- Failed: nothing in code. The GPU segmenter was not rerun this session: `~/.reality_engine/gpu.lock` existed at every check (3 times), so per S.2 the run was not started.
+- Not verified: real-photo water behaviour. The repository's only real photos are the 32 in `datasets/south_building` (no file in `datasets/` names water, and none was taken as a water photo); there is no photo of water to test detection, shoreline or level on. The level thresholds are chosen, not calibrated against a measured water level.
+- Requests: (L4, schema owner) promote `custom_properties["water"]` to typed schema fields if wanted — depth/volume/area stay unknown until measured; no existing schema file was edited by L8. (L1) a pipeline stage that runs detection + level + record. (L5) frontend finding only: show a water body with depth/volume/area as unknown and a surface only where PLANE geometry exists; no water display exists yet. (Owner of `engine/compiler`) OSM water bodies get a box from `city_compiler`, not this record.
+- Owner decision: accept the uncalibrated level thresholds, or supply a measured water level (points + known height) to calibrate them.
+- Note: `tests/test_water.py` is ignored by conftest (physics module name), hence `test_water_body.py`.
 
 **L9 — Materials** (GPU for any learned model). Owns `perception/materials/` except `lighting_estimator.py`, plus `engine/materials/`, `tests/test_material*.py`. Read section 25 "Group 21".
 `world_ir.schema_v1.Material` and `perception/materials/` (classifier, colour accuracy, hypotheses, mesh appearance, room surfaces) already exist: read them first and extend.
@@ -132,6 +178,16 @@ Log:
 3. Export what is known through the existing GLB exporter; a needed change in `exporters/` goes in your Log.
 
 Log:
+- Done (2026-12-26): `e1891bd1` hypotheses no longer carry category-default roughness/metallic/ior. `998d4afe` `perception/materials/segment_material.py`: material class per wall/floor/ceiling from an ADE20K semantic segmenter projected onto the surface; only classes that name a material map to one (window glass, water, soil, rock, vegetation), everything else is `unknown`; no confidence (the model reports none), `agreement` is a sample share; roughness and metalness `unknown`. Written to `extra_fields["attributes"]`, which the GLB exporter already emits. Item 2 was already in place (`room_surfaces` photo atlas). Opt-in: `REALITY_MATERIAL_SEGMENTER=oneformer_ade` (MIT).
+- Verified: `pytest tests/test_material*.py tests/test_pbr_material_classification.py tests/test_universal_expansion_e2e.py` 40 passed; the test files that use room surfaces or appearance 62 passed; `ci_test_registry.py --check` and `ci_shard_tests.py --of 8 --check` OK; ruff clean on the two new files. Real run under the GPU lock, 8 South Building photos, `oneformer_ade@05f2812b1ecc`, facade plane fitted to the dataset's sparse points by a scratch script: class `building`, agreement 0.669 over 7 photos, material `unknown`, atlas textured, attributes present in the glTF nodes; 22.3 s.
+- Failed: nothing in the tests. In the real run the script's hand-fitted ground plane was seen by no photo (coverage 0), so floor labelling is unproven on real photos; cause not investigated.
+- Not verified: an indoor capture (none exists), a real surface that yields a named material, a full `jobs.py` run with the variable set, label accuracy (no ground truth). No depth is passed in the real run, so occlusion was `not_tested`. The loader reported the backbone's final layernorm weights as newly initialised; effect on output not checked (L2's adapter).
+- Done after the log (branch night/L9-materials): the `exporters/gltf` request below. The photo-atlas, flat-colour and neutral surface-default materials now carry `extras` saying `roughness` and `metallic` are `{value: null, basis: "unknown"}`; the viewer-default factors stay only for rendering. `tests/test_material_segmentation.py` pins it. Verified: `pytest tests/test_material_segmentation.py tests/test_material_classification.py tests/test_material_hypotheses.py tests/test_gltf_appearance_texture.py tests/test_gltf_exporter.py tests/test_pbr_material_classification.py -q` 46 passed; ruff clean on the test file, no new ruff findings in the exporter.
+- Requests / owner decisions: (the `exporters/gltf` request above is done). An authored material also replaces the photo atlas, so this step records attributes and does not set `material_ids`. `classifier.assign_pbr_material` still writes the category table's roughness/metallic as material properties (no production caller; existing tests assert it): remove or keep as an explicit preset? The colour-rule hypothesis confidences are hand-set, not calibrated. `engine/materials/` left untouched.
+- Done (2026-12-27, `99f9b864`, branch `night/L9-materials`): `perception/materials/segment_material.py` now acquires and releases the shared `~/.reality_engine/gpu.lock` folder around `attach_surface_materials` (fails fast without stealing a held lock; releases on failure), pinned by 3 unit tests in `tests/test_material_segmentation.py`. `exporters/gltf/exporter.py` now marks unauthored `roughness`/`metallic` factors on authored `Material` entries as `{value: null, basis: "unknown"}` in `extras` (keeping viewer-default factors only for rendering), pinned by 2 unit tests in `tests/test_material_segmentation.py`.
+- Cross-lane note: `exporters/gltf/exporter.py` was modified in `96127a4d` (photo-atlas/fallback materials) and `99f9b864` (authored materials without PBR props). `exporters/` is outside L9's listed ownership (S.4); preserved and flagged for integrator/owner review.
+- Verified (CPU only; `~/.reality_engine/gpu.lock` held by L1, so no GPU run performed): `pytest tests/test_material_segmentation.py tests/test_material_classification.py tests/test_material_hypotheses.py tests/test_material_attributes_task10_2.py tests/test_material_takeoff_boq.py tests/test_gltf_appearance_texture.py tests/test_gltf_exporter.py tests/test_pbr_material_classification.py -q` 61 passed (5 deprecation warnings); `scripts/ci_test_registry.py --check` exit 0; `scripts/ci_shard_tests.py --of 8 --check` OK (925 test files in 8 shards); `ruff check` clean on `perception/materials/segment_material.py` and `tests/test_material_segmentation.py` (33 pre-existing findings in `exporters/gltf/exporter.py`).
+- GPU deferral / not verified: no real-photo segmentation re-run because `~/.reality_engine/gpu.lock` is held by L1. Earlier real run on 8 South Building photos remains recorded above.
 
 **L10 — Lighting** (mostly CPU). Owns `perception/materials/lighting_estimator.py` (already exists: extend it), new files `perception/lighting*.py`, `world_ir/lighting*.py`, `tests/test_lighting*.py`. Read section 25 "Group 22" and priority P4.
 1. Sun direction from capture time and location only when the photo records both; otherwise unknown.
@@ -139,6 +195,37 @@ Log:
 3. No inverse rendering without a model whose source and licence you have read; say what is missing.
 
 Log:
+- Done (f2cd5acc, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal); `perception/lighting_record.py` keeps captured appearance, estimated illumination and relighting apart in `world.environment["lighting_record"]`.
+- Verified: tests/test_lighting_record.py and tests/test_lighting_estimator.py, 14 passed (sun checked against the NREL SPA worked example to 0.1 degrees); CI registry and 8-shard check pass; ruff clean on new files (older findings in lighting_estimator.py remain).
+- Done (f2cd5acc, b1ca667a, branch night/L10-lighting): `sun_from_photo` / `sun_direction` in `perception/materials/lighting_estimator.py` (sun in east-north-up, only from the photo's own GPS position plus a GPS UTC stamp, or DateTimeOriginal with OffsetTimeOriginal; malformed GPS stamps fall back to camera clock with offset; removed `evidence.importers` dependency by reading EXIF GPS locally). Split lighting record across the import boundary: `world_ir/lighting_record.py` is dependency-light storage (`build_lighting_record`, `attach_lighting_record`, `set_relighting` with deep copies so edits never touch captured/estimated parts or alias across re-attaches), and `perception/lighting_record.py` builds and attaches records from photo bytes and an optional SH fit (clearing placeholder `+Z` dominant direction when confidence is 0).
+- Verified: `pytest tests/test_lighting_estimator.py tests/test_lighting_record.py tests/test_import_boundaries.py -v` -> 27 passed; `ruff check` on all 5 L10 files -> All checks passed; `scripts/ci_test_registry.py` + `--check` -> 925 files; `scripts/ci_shard_tests.py --of 8 --check` -> OK (925 test files in 8 shards).
+- Real photos: the 32 South Building images all give `unknown` (`no_capture_time`). The computed path on a real geotagged photo is not verified.
+- Not done: no inverse rendering (light sources, intensity, colour, shadows, reflections, indirect light). It needs a model whose source and licence have been read; none has been. The spherical-harmonics fit assumes uniform albedo, so it mixes surface colour with light.
+- Requests: L1 (`engine/pipeline/`) to call `perception.lighting_record.attach_lighting_record` with the job's original photo bytes (on night/integration `engine/pipeline/photo_records.py` does). L5 to display it. No schema change needed.
+
+**L1 — Lane records wired into the job** (branch night/wire-pipeline; answers the L1 requests of L8, L9 and L10).
+Log:
+- Done: `9257047a` the job writes `world.environment["lighting_record"]` from the original photo bytes; `1be1c625` opt-in `REALITY_WATER_SEGMENTER=<hub model>` detects and records water (`engine/pipeline/photo_records.py`), outcome in `world.metadata["water"]`, under the new GPU lock `engine/core/gpu_lock.py` (waits 600 s, then records "not run"; never removes another's lock); `98b275c5` the material step takes the same lock.
+- Verified: 15 affected test files, 188 passed, 6 failed (4 in test_job_stage_runs_pipeline.py, the deterministic grading test in test_application_api.py, test_import_boundaries.py: L10 imports); the same 6 fail on 8649786a. `lighting_record.py` then moved to `perception/`; the EXIF/GPS helpers moved unchanged to `engine/core/exif.py`, which clears the boundary test. Real `oneformer_ade` run of `record_water` on 4 South Building photos: no water, no entity, lock released.
+- Not verified: water on real water photos; a full `jobs.py` run with real COLMAP and either variable set, so the match between mask pixels and COLMAP keypoints (EXIF orientation, image size) is untested. No security scan (`HAWK_API_KEY` unset).
+- Not done: `record_ensemble_run` is still not called: no production path runs the ensemble (`ensemble_matching` is only a `python -m` tool).
+
+**B04 / B08 / B14 / B15 wiring** (branch night/b-wiring).
+Log:
+- Done: B15 `record_relations` writes on / inside / attached_to / adjacent_to onto entities in the job (metric worlds with a canonical frame; containers marked `not_observed`); `/find` reads them and no longer fails on the stored transform form. B14 object width / height / depth come from `fuse()` over per-view extents and lifting sigmas, with used / rejected ids in `dimension_fusion`. B04 opt-in `REALITY_PERCEPTION_HIERARCHY=1` writes the observations artifact and the report now carries its URI.
+- Done (night/b14-dimensions): a fused object's BOX bounds now take the fused size about the same centre, so exporters and properties agree (objects and parts). Up is +Y after frame canonicalization, so `height_m` is the y extent (tested). Open: `exporters/boxes.py` and several exporters assume Z-up; adopting a world that has `dimension_fusion` across gauges is refused (`world_ir.similarity` does not declare its sigma; `test_adoption_moves_the_points_and_keeps_the_box[1.5]` fails, before this change too). No real photo run.
+- B08 already covered: `engine/multiengine/association.py::associate` has the merge rules of `global_association.cluster_observations` (evidence-world path); nothing added.
+- Not done: `part_of` from boxes (needs B04 parts lifted to entities); dimensions other than detected objects (walls, rooms) do not pass through `fuse()`.
+- Not verified: no real GPU run of the hierarchy pass, no full `jobs.py` run on real photos. No security scan (`HAWK_API_KEY` unset).
+- Done (night/b15-parts): with the hierarchy flag, `engine/pipeline/lift_parts.py` turns detected parts into entities `part_of` the perception object their parent box overlaps (IoU >= 0.5; no such object, no part; wholes are never created twice); every hierarchy row gets a SAM 2 box mask saved as the `masks` artifact (`mask_ref`, box tightened). Fake detector/SAM and synthetic depth only: no real GPU or photo run.
+- Still not done for B06: without the flag there is no observation table, so the live path's SAM 2 masks are used for lifting and then discarded.
+
+**B12 / B13** (branch night/b12-b13).
+Log:
+- B12: seed 0, single-thread matching up to 60 images and the recorded seed/version already existed; COLMAP 4.2.0 also defaults `--default_random_seed` to 0 on every command. Added the two-run acceptance test (slow). Content order (2026-12-27): workspace names are `<content hash>~<evidence id>.<ext>` (`reconstruction/image_names.py`); readers take the id with `evidence_id_of`. A session keeps the names it already committed. `geometry_report` and `ensemble` read the reference dataset, not backend output, and are unchanged. Not verified with a real COLMAP run.
+- B13: `@pooled` on the lazy loads of perception/ and reconstruction/ backends, `make_room()` before load-use-drop sites; unmeasured models are measured on first load into `engine/hardware/vram_measured.json`. Open: no CPU fallback (refusal is `ResourceUnavailable`), stages do not yet turn it into `skipped`, load-use-drop models are not counted while running.
+- Verified: 23 affected test files, 3 failures on the first run: 2 SAM tests also fail on night/integration (segment-anything not installed), 1 came from a B12 change since reverted. The slow two-run test (10 South Building photos, 3 registered, 115 points both runs, 17 min) ran with that reverted content-ordering change, not on the committed code. Full suite not completed. No real model load measured through the pool.
+- B13 follow-up (branch night/b13-fallback): a pooled backend that cannot fit or runs out of GPU memory now loads on the CPU (any backend with a device attribute; the model registry has no CPU flag); a refusal is recorded as `skipped`/`unavailable` with its reason; load-use-drop models under `@holds_models` count against the budget until the function returns; the small-fittings pass holds `gpu_lock` and unloads Grounding DINO. Open: LayoutModels and `engine/multiengine` loads and the cached furniture detector are not changed or counted; no real model run.
 
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 
@@ -348,10 +435,10 @@ One row per promise: where it lives, how far it is, what proves it, what is left
 | R02 | A world survives a restart, a correction and an export | `apps/api/worldstore_service.py` | VERIFIED | `tests/test_golden_loop.py` | — |
 | R03 | Failure never looks like success | `apps/api/jobs.py` | VERIFIED | `tests/integration/test_reliability_journey.py` | — |
 | R04 | Two people cannot overwrite each other | `worldstore/store.py` | IMPLEMENTED | `tests/test_concurrent_version.py` | — |
-| R05 | Bad files are refused with a reason | `apps/api/routes_misc.py` | PARTIAL | `tests/test_local_import_security.py` | CT01, CT02 |
+| R05 | Bad files are refused with a reason | `apps/api/routes_misc.py` | VERIFIED | `tests/test_local_import_security.py`, `tests/test_resumable_upload.py`, `tests/test_world_package_export_import_task11_2.py` | — |
 | R06 | Photos of two places are not mixed | `reconstruction/scene_identity.py` | EXPERIMENTAL | `tests/test_scene_identity.py` | QA01 |
-| R07 | A second visit updates the world | `apps/api/routes_adoptions.py` | IMPLEMENTED | `tests/test_world_adoption_api.py` | CT04 |
-| R08 | No invented number anywhere | `world_ir/validation.py` | PARTIAL | `tests/test_no_invented_defaults.py` | CT05 |
+| R07 | A second visit updates the world | `apps/api/routes_adoptions.py` | VERIFIED | `tests/test_world_adoption_api.py` | — |
+| R08 | No invented number anywhere | `world_ir/validation.py` | IMPLEMENTED | `tests/test_no_invented_defaults.py` | — |
 | R09 | Sizes are accurate to a stated error | `benchmarks/measured_rooms` | BLOCKED | `tests/test_measured_room_accuracy_report.py` | QA02 |
 | R10 | Every object in the photos is found once | `perception/entities` | PARTIAL | `tests/test_b03_unified_ontology.py` | QA01, QA02 |
 | R11 | Walls show the real photo, sharp | `perception/materials/surface_appearance.py` | EXPERIMENTAL | `tests/test_furniture_appearance_export.py` | QA01 |
@@ -362,9 +449,9 @@ One row per promise: where it lives, how far it is, what proves it, what is left
 | R16 | An AI agent can do the same work | `apps/mcp/server.py` | EXPERIMENTAL | `tests/test_mcp_server.py` | MC05 |
 | R17 | The world sits at its real place | `geo/place_resolver.py` | EXPERIMENTAL | `tests/test_api_places.py` | PL05, PL07 |
 | R18 | Real ground height | `geo/terrain.py` | EXPERIMENTAL | `tests/test_terrain_elevation_import.py` | — |
-| R19 | IFC, DXF, PDF and GLB open elsewhere | `exporters` | IMPLEMENTED | `tests/test_ifc_bridge.py` | CT05 |
-| R20 | Only models we may sell run | `perception/model_registry.py` | IMPLEMENTED | `tests/test_model_licence_gate.py` | EN01 |
-| R21 | One photo to a 3D object, labelled generated | — | MISSING | — | EN02 |
+| R19 | IFC, DXF, PDF and GLB open elsewhere | `exporters` | IMPLEMENTED | `tests/test_ifc_bridge.py` | — |
+| R20 | Only models we may sell run | `perception/model_registry.py` | IMPLEMENTED | `tests/test_model_licence_gate.py`, `tests/test_engine_lifecycle.py` | EN01 (old list cleanup pending owner yes) |
+| R21 | One photo to a 3D object, labelled generated | `engine/multiengine/image_to_3d_triposr.py` | EXPERIMENTAL | `tests/test_image_to_3d_triposr.py`, `tests/test_image_to_3d_api.py` | EN02 (generated, never measured) |
 | R22 | Tenants are kept apart | `apps/api/tenancy.py` | IMPLEMENTED | `tests/test_tenant_adversarial.py` | — |
 | R23 | Backup and restore lose nothing | `apps/backup.py` | IMPLEMENTED | `tests/test_backup_durability.py` | — |
 
@@ -486,7 +573,7 @@ Existing `world_ir.entity.Entity` (`id, type, transform, semantic_labels, relati
 
 ## 3. Work packages
 
-Each package is one branch and one commit: `build/<ID>`. Order is dependency order. Run a package only when its **Needs** are merged. Tests named here are written first and must fail before the code exists. Regression after every package:
+Each package is one branch and one commit: `build/<ID>`. Order is a suggested dependency order; an unmerged **Needs** does not block a start (S.2). Tests named here are written first and must fail before the code exists. Regression after every package:
 `python -m pytest tests/test_golden_path_api_to_glb.py tests/test_durable_job_queue.py tests/test_world_adoption_api.py tests/test_stage_runner.py -q --tb=short -p no:warnings`
 
 ### B01 — Stages exchange artifacts; a crashed job resumes
@@ -499,6 +586,8 @@ Each package is one branch and one commit: `build/<ID>`. Order is dependency ord
 **Structures:** stage order = Kahn's algorithm over the `inputs/outputs` DAG (deterministic: ready-set kept in a `heapq` keyed by stage index).
 **Tests:** `tests/test_stage_resume.py` — run three counted stages, crash the third once, rerun: counters `[1,1,2]`; delete one output file → that stage reruns; changing a param changes `inputs_hash` → rerun.
 **Done:** `RELEASE.md` "Known open facts" line about crash-resume can be deleted.
+
+**Log (night/b01-reconstruct, 2026-12-27):** a retried job reuses a completed `reconstruct` (degraded too, and it stays degraded) when the fingerprint of evidence, prior ids, HEAD, scale references, camera declaration, options and `REALITY_*`/`RE_*` environment is unchanged and the saved state, its geometry artifacts and the COLMAP staging manifest verify; otherwise it reruns (`tests/test_reconstruct_resume.py`). State is a pickle in the content store (`apps/api/reconstruct_resume.py`); `artifacts.py` typed inputs/outputs per stage is not done.
 
 ### B02 — Persist every observation (`ObservationTable`)
 **Needs:** B01. **Files:** new `world_ir/observation_table.py`, `engine/pipeline/stages/s09_perception.py`, `apps/api/routes_worlds.py` (one read endpoint).
@@ -619,6 +708,8 @@ Every dimension shown or exported comes from this function and carries `used`/`r
 **Build:** task = `(kind, target, expected_gain, cost_s)`. Kinds: `redetect_crop` (attribute unknown and crop ≥ 96 px in another view), `segment` (no mask), `reassociate` (entity with conflicting class votes), `more_views` (→ a capture request, no compute). `heapq` keyed by `(-expected_gain / cost_s, seq)`. `expected_gain` = current entropy of the thing in question × probability the operation resolves it (table of priors per kind, updated from outcomes: successes/attempts with a +1/+2 prior). Loop: pop → run → recompute affected entities only → push follow-ups. Stop on: empty heap, 5 iterations, time budget, or two consecutive iterations where no entity's state changed (compare a hash of `(entity_id, type, attributes)`).
 **Tests:** unknown attribute + better crop available → one `redetect_crop`, resolved; nothing to gain → zero tasks; a task that never helps is not retried more than twice.
 
+**Log (night/b16-b20, 2026-12-27):** the three named tests already existed; fixed a stop-condition defect (a reassociation to a class outside `EntityType` did not count as a state change, so the loop quit with entities left; `tests/test_refinement_loop_b16.py`). Not done: `pytest tests -q -k correction_loop` selects only one unrelated test in `tests/test_interior_invariants.py`, not these.
+
 ### B17 — Video in, through the API
 **Files:** `apps/api/routes_reconstructions.py::_pick_video_frames`, `engine/pipeline/facade.py::score_and_pick_video_frames`, `tests/integration/test_progressive_product_journey.py`.
 **Build:** the picker already keeps sharp, distinct frames. Fix the stale journey test `test_H_video_is_sampled_into_frame_evidence_and_duplicates_are_measured`: a clip of 6 views repeated 3× yields 6 photo evidences, and the response reports `frames_seen: 18, frames_kept: 6, duplicates_dropped: 12`. Add those three counters to the API response (additive).
@@ -636,6 +727,8 @@ Every dimension shown or exported comes from this function and carries `used`/`r
 
 ### B20 — Golden loop and release
 Run the `RELEASE.md` "Must pass" list on real photos, twice. Tick boxes with the evidence.
+
+**Log (night/b16-b20, 2026-12-27):** unticked the golden-loop and same-input boxes, whose own evidence is failing (guard: `tests/test_release_claims.py`). Not done: the two real-photo runs (they need the GPU, this session was CPU only; the owner-decision partial rules still fail the gate).
 
 ## 4. Object families for December (go into `config/ontology.yaml` in B03)
 
@@ -730,7 +823,7 @@ editing a test to make it pass unless the package names it; a second copy of som
 | B19 | B08 | `exporters/ifc_bridge.py`, `exporters/gltf/*` | `pytest tests -q -k "ifc or gltf"` |
 | B20 | all | `RELEASE.md` only | the checklist in `RELEASE.md` |
 
-B12 and D01 both touch `colmap_backend.py` — never run them at the same time. B02, B04, B06, B07 all touch `s09_perception.py` — run in the listed order, one at a time.
+B12 and D01 both touch `colmap_backend.py`, and B02, B04, B06, B07 all touch `s09_perception.py`: expect merge conflicts if they run together (S.2).
 
 ### D01 — Diagnose two failing crash-recovery tests (do first)
 
@@ -744,6 +837,8 @@ Not known: whether they fail on `main` @ `3ceb60b5` too.
 3. Same result on both → pre-existing; report the root cause, fix only if the fix is inside the two files listed, otherwise report and stop.
 4. Fails only on the branch → the cause is the constructor change in `colmap_backend.py` (explicit arguments now override the config file). Find the caller that relied on the old behaviour; fix the caller's arguments, keep "explicit arguments win".
 5. Remove the worktree. Report both runs' last output lines verbatim.
+
+**Result (night/d01, 2026-12-27): passes now, no code change.** Run alone under `~/.reality_engine/gpu.lock` (acquired 03:43, released after the run), 14 min: `2 passed, 13 warnings in 839.54s` for both node ids. The earlier foreground attempt hit a 500 s cap with no output; the lock had been held by another agent. The second test's traceback is the simulated crash it injects, which is expected. Baseline on `3ceb60b5` not run (no second worktree, per instruction).
 
 ---
 
@@ -782,7 +877,7 @@ Not known: whether they fail on `main` @ `3ceb60b5` too.
    ```
    For the next card, in the same worktree: `git switch -c build/<ID> integration/product`.
 2. **Commit locally. Do not push, open a PR, stash, rebase, or delete a branch or worktree.**
-3. **Only touch the files in the card.** Another file is needed → stop and report which and why.
+3. **Start with the files in the card.** Touch others when the task needs it, and name them in the report.
 4. **Test first.** Write the named test, run it, see it fail for the stated reason, then write code.
 5. **Three failed attempts at the same step → stop** and report. Do not weaken a test, raise a tolerance, or add `skip`.
 6. **Unknown stays unknown.** Never put a default number, colour, confidence or place name where the data is missing.
@@ -812,18 +907,15 @@ NOTICED, NOT CHANGED: <other problems seen>
 
 ### 9.3 Who does what
 
-| Agent | Area | Level | Cards |
-|---|---|---|---|
-| Claude (Sonnet) | World model, geometry, places; merges branches | A | FX01, FX03, GM01, GM02, GM04, PL01, PL03 |
-| Antigravity (Gemini) | Viewer and Studio structure | A | VW01–VW07, GM03, UI03, UI04, PL07 |
-| FreeBuff | Appearance and perception; owns the GPU | B | FX02, TX01–TX06, GM05, QA01 |
-| OpenCode | Backend, MCP, data import | B | FX04, FX05, MC01–MC05, PL02, PL04, PL08 |
-| Cline | Screens and API wiring | C | UI01, UI02, UI05–UI10, PL05, PL06 |
-| KiloCode | Checks other agents' work, writes no features | B | FX06, QA02–QA04, review of every card |
+Any agent may take any card, in parallel with any other (S.2). Prefer higher priority (§9.5 / §10–§17c, then B-packages).
 
-Level A cards need judgement across files. Level B are contained but need care. Level C are fully specified. An open-source model on a level A card should do only its steps 1–2 (reproduce, write the failing test) and hand over.
+Level A cards need judgement across files. Level B are contained but need care. Level C are fully specified. On a level A card, reproduce and write the failing test first, then hand off if you cannot complete it.
 
-### 9.4 Shared files: one owner at a time
+A finished card may be merged by any agent who did not author it, following §19.8.
+
+### 9.4 Shared files: likely merge conflicts
+
+Advice, not a gate: cards sharing a file may run together; merging them in this order is usually easiest.
 
 | File | Order of cards |
 |---|---|
@@ -887,7 +979,7 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 ## 10. Wave 0 — fix what is broken
 
 ### FX01 — A second visit is adopted, not reported as all conflicts
-**Agent** Claude · **Level** A · **Needs** nothing
+ **Level** A · **Needs** nothing
 **Files:** modify `apps/api/routes_adoptions.py`; test `tests/test_world_adoption_api.py`, `tests/integration/test_real_session_adoption_journey.py` (read only)
 
 **What is known.** CI run 51132320021 fails with: *"would change nothing … matched=0, new=0, updated=0, uncertain=0, conflicting=2"*. `_compute_change_set` treats an equal entity id as the same object (step "1. Direct ID match") and marks it conflicting when it moved more than 5 cm. The commit step then defaults every conflict to `keep_edit`, so nothing is adopted.
@@ -918,7 +1010,7 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 **Done when:** the "Adoption real-session journey" test passes unmodified.
 
 ### FX02 — The scene check never switches itself off
-**Agent** FreeBuff · **Level** B · **Needs** nothing
+ **Level** B · **Needs** nothing
 **Files:** modify `reconstruction/scene_identity.py`, `apps/api/jobs.py` (only the scene-gate block, about lines 575–605); test `tests/test_scene_identity.py`
 
 **What is known.** `make_pair_verifier(paths, "auto")` picks `lightglue`, which defaults to DISK weights. In CI they fail to load (`UnpicklingError … weights_only`). On the owner's machine they load. Weights load on first use, so the error appears inside the first match, not at construction. `ALIKED` weights are already registered and licensed (`lightglue_aliked` in `perception/model_registry.py`).
@@ -940,8 +1032,10 @@ Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 
 
 **Do not:** pass `weights_only=False` to load a downloaded file. It can run code.
 
+Log (2026-12-26, night/wire-pipeline, ffed4983): all four steps done (2 is `matcher_name="sift"`; 3 and 4 were already true). Real photos, 32 South Building, CPU SIFT, unchanged thresholds: 496 pairs, 108 verified, ONE group of 32, 0 unlinked, 352 uncertain links, verified inliers min/median/max 12/24/1158, 470 s. One building only; that SIFT keeps two real places apart is still not measured on real photos.
+
 ### FX03 — Bring in the 18 commits that never reached main
-**Agent** Claude · **Level** A · **Needs** owner's yes to the list in step 2
+ **Level** A · **Needs** owner's yes to the list in step 2
 **Files:** none until step 3
 
 Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169 behind. It holds work on depth units and cross-view depth, pair-geometry checks, a measured multi-engine run, room constraints and "never replace a failed fit with a box".
@@ -953,7 +1047,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 **Do not:** merge the whole branch. Do not touch other old branches or worktrees; 193 worktrees exist and only the owner decides which go.
 
 ### FX04 — Remove invented numbers
-**Agent** OpenCode · **Level** B · **Needs** nothing · one commit per row
+ **Level** B · **Needs** nothing · one commit per row
 **Files:** as in the table, plus `docs/integrity/INTEGRITY_GAP_REGISTER.md`; test **NEW** `tests/test_no_invented_defaults.py`. Existing tests that assert one of the invented numbers in the table (`test_world_ir_v1.py`, `test_uncertainty_firewall.py`, `test_material_attributes_task10_2.py`) change that assertion to `is None`, and nothing else in them
 
 | Row | Where | Today | Change to | Assertion |
@@ -970,7 +1064,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 - [ ] IG-A11 (`compose.py` line 430): take the minimum over known values; `None` if none are known.
 
 ### FX05 — One pipeline, one texture projector
-**Agent** OpenCode · **Level** B · **Needs** FX03
+ **Level** B · **Needs** FX03
 **Files:** `sdk/reality.py`, `engine/orchestrator/__init__.py`, `engine/orchestrator/universal_pipeline.py`, `reconstruction/texturing/`, `tests/test_texture_projection_task10_1.py`
 
 - [ ] 1. `engine/orchestrator/universal_pipeline.py` is a second pipeline used only by `sdk/reality.py` (import at line 43). List what the SDK method returns and which callers use it: `grep -rn "UniversalPipeline\|reality.reconstruct" --include=*.py .`
@@ -980,7 +1074,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 - [ ] 5. **Ask the owner before deleting** either module; list the files and tests that go. After the yes, delete, then run R and `python -m pytest tests -q -k "sdk or orchestrator or textur"`.
 
 ### FX06 — Make the paperwork true
-**Agent** KiloCode · **Level** B · **Needs** FX01, FX02
+ **Level** B · **Needs** FX01, FX02
 **Files:** `RELEASE.md`, `docs/integration/INTEGRATION_GAP_REGISTER.md`, `docs/integrity/INTEGRITY_GAP_REGISTER.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/status.yaml` (then regenerate `docs/STATUS.md` with `scripts/render_status.py`)
 
 - [ ] 1. `RELEASE.md` "Core CI green": open the latest main run, confirm Python 3.10, 3.11, 3.12 and every shard passed, then tick it with the run link. A failed or skipped shard means it stays open.
@@ -1005,7 +1099,7 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 Colour must stay honest: a measured wall colour should look the same after lighting is added. That is why VW01 uses three.js `NeutralToneMapping`, which is built to keep base colours, and why Evidence view has no lighting effects at all.
 
 ### VW01 — Studio lighting
-**Agent** Antigravity · **Level** A · **Needs** nothing
+ **Level** A · **Needs** nothing
 **Files:** create `frontend/src/lib/viewport/lighting.ts`; modify `frontend/src/lib/viewport/three-scene.ts` (constructor and dispose only); test **NEW** `frontend/tests/contract/lighting.test.mts`
 **Produces:**
 ```ts
@@ -1031,7 +1125,7 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 **Done when:** corners and floor contact show soft shading, and a wall of known colour `(180, 90, 60)` samples within 12 per channel of it on its lit side.
 
 ### VW02 — Real surface materials
-**Agent** Antigravity · **Level** A · **Needs** VW01
+ **Level** A · **Needs** VW01
 **Files:** create `frontend/src/lib/viewport/surface-materials.ts`; modify `three-scene.ts` (`shellMaterial` and the other 20-odd `MeshLambertMaterial` uses); test **NEW** `frontend/tests/contract/surface-materials.test.mts`
 **Produces:** `export function surfaceParams(kind: ShellKind, hypothesis?: { roughness?: number; metallic?: number }): { roughness: number; metalness: number; basis: "hypothesis" | "display_default" }`
 
@@ -1042,7 +1136,7 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 - [ ] 5. Defaults are for drawing only. Never write them into the world or show them in the Inspector as facts.
 
 ### VW03 — View styles people expect, and a clean wireframe
-**Agent** Antigravity · **Level** A · **Needs** VW02
+ **Level** A · **Needs** VW02
 **Files:** `frontend/src/lib/viewport/view-model.ts`, `room-shell-model.ts` (`ShellRenderMode`, `partMaterial`), `three-scene.ts` (`applyRenderMode`, `refreshShellVisibility`), `World3DViewport.tsx` (switch only); tests `view-model.test.mts`, `room-shell-model.test.mts`, `real-wireframe-evidence-views.test.mts`
 
 | Style | Looks like | How |
@@ -1059,7 +1153,7 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 - [ ] 4. Run F and capture all five styles from one camera.
 
 ### VW04 — No more ghost boxes
-**Agent** Antigravity · **Level** A · **Needs** VW03
+ **Level** A · **Needs** VW03
 **Files:** create `frontend/src/lib/viewport/entity-display.ts`; modify `three-scene.ts` (entity block near lines 1028–1075); test **NEW** `frontend/tests/contract/entity-display.test.mts`
 **Produces:** `export function entityDisplay(e: { type: string; hasMesh: boolean; coveredByShell: boolean }, mode: ViewMode, selected: boolean): "mesh" | "bounds" | "hidden"`
 
@@ -1076,7 +1170,7 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 - [ ] 3. The tree and Inspector still list hidden entities. The legend says "Block = size known, shape not known".
 
 ### VW05 — A true top view
-**Agent** Antigravity · **Level** A · **Needs** VW04
+ **Level** A · **Needs** VW04
 **Files:** `three-scene.ts` (`setOrthographic`, camera use), `view-model.ts` (`ORTHO_FOV`), `World3DViewport.tsx`; test `view-model.test.mts`
 
 Today "orthographic" is a 3° perspective lens far away. Measurements and plan overlays do not line up exactly.
@@ -1087,7 +1181,7 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 - [ ] 4. Check by hand: in top view a known 4.00 m wall and the scale bar agree within 1 px.
 
 ### VW06 — Soft corners, and stays fast
-**Agent** Antigravity · **Level** A · **Needs** VW05
+ **Level** A · **Needs** VW05
 **Files:** create `frontend/src/lib/viewport/quality-tier.ts`; modify `three-scene.ts` (render loop); test **NEW** `frontend/tests/contract/quality-tier.test.mts`
 **Produces:** `export function nextTier(current: 0 | 1 | 2, medianFrameMs: number): 0 | 1 | 2` — tier 2 = shadows + contact shading, 1 = shadows, 0 = neither.
 
@@ -1098,7 +1192,7 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 **Done when:** orbiting a normal room stays under 33 ms per frame at 1440×900 on the owner's laptop. Report the measured number.
 
 ### VW07 — Pictures that catch a regression
-**Agent** Antigravity · **Level** B · **Needs** VW06
+ **Level** B · **Needs** VW06
 **Files:** create `frontend/e2e/viewer-looks.spec.ts`; read `frontend/e2e/support.ts`
 
 - [ ] 1. Using `seed()` and `visit()`, open the seeded world, choose each of the five styles, wait until the canvas has rendered, and save a screenshot to the Playwright output folder.
@@ -1110,7 +1204,7 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 ## 12. Wave 1b — sharp, honest surfaces
 
 ### TX01 — Make texture building fast enough to be sharp
-**Agent** FreeBuff · **Level** B · **Needs** nothing
+ **Level** B · **Needs** nothing
 **Files:** `perception/materials/surface_appearance.py` (`_finish_surface` only); test `tests/test_surface_appearance.py`
 
 Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texels: 19.5 s under the profiler, 17.7 s of it in the per-texel Python loop at the end of `_finish_surface`. At 1 cm there are four times as many texels. It must be fast before it can be sharp.
@@ -1123,7 +1217,7 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 **Done when:** the same 2 cm wall takes under 3 s and the output image is identical to before.
 
 ### TX02 — 1 cm texels, limited by what the photo really saw
-**Agent** FreeBuff · **Level** B · **Needs** TX01
+ **Level** B · **Needs** TX01
 **Files:** `perception/materials/room_surfaces.py`; test `tests/test_room_surfaces.py`
 **Produces:** **NEW** `choose_texel_m(surface_size_m: float, median_gsd_m: float | None, *, floor_m: float = 0.01, max_texels: int = 2048) -> float`. *GSD* is the size of one photo pixel on the wall: distance ÷ focal length in pixels.
 
@@ -1133,7 +1227,7 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 - [ ] 4. Report for one real room: seconds spent, peak memory, PNG size per wall. Over 60 s or 1.5 GB → report and stop.
 
 ### TX03 — Do not paint the sofa onto the wall
-**Agent** FreeBuff · **Level** B · **Needs** TX02, FX02
+ **Level** B · **Needs** TX02, FX02
 **Files:** `apps/api/jobs.py` (the "M2: measured colour" block), `engine/pipeline/vertical_slice.py`, `perception/materials/room_surfaces.py`; tests `tests/test_room_surfaces.py`
 
 `views_from_photos(poses, items_by_id, depth_by_id=None)` already accepts depth, and `measure_surface_appearance` already skips hidden texels when it gets it. The job simply never passes it. The metric depth maps exist inside `vertical_slice.py` (`DepthOutcome.metric_maps`, each with `evidence_id`).
@@ -1145,7 +1239,7 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 - [ ] 5. Record `"occlusion": "tested" | "partly" | "not_tested"` in the summary.
 
 ### TX04 — Sharp instead of averaged
-**Agent** FreeBuff · **Level** B · **Needs** TX01
+ **Level** B · **Needs** TX01
 **Files:** `perception/materials/surface_appearance.py`; test `tests/test_surface_appearance.py`
 
 Averaging twenty photos that are each a few millimetres off gives mush.
@@ -1155,7 +1249,7 @@ Averaging twenty photos that are each a few millimetres off gives mush.
 - [ ] 3. The existing exposure test (`test_exposure_and_white_balance_are_normalised_across_views`) must still pass: gains hide the seams.
 
 ### TX05 — The exported model carries its photos
-**Agent** FreeBuff · **Level** B · **Needs** TX02
+ **Level** B · **Needs** TX02
 **Files:** `exporters/gltf/exporter.py` (block "Check appearance in custom_properties", about line 235); test `tests/test_gltf_appearance_texture.py` **NEW**
 
 The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored materials. It ignores `custom_properties["appearance"]["texture"]`, which has `uri`, `hash` and `frame` (`origin`, `u_axis`, `v_axis`, `u_range_m`, `v_range_m`; image row 0 is the top).
@@ -1168,7 +1262,7 @@ The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored mat
 - [ ] 6. Run `python -m pytest tests -q -k gltf` and R.
 
 ### TX06 — Photo texture on furniture
-**Agent** FreeBuff · **Level** A · **Needs** GM04, TX03
+ **Level** A · **Needs** GM04, TX03
 **Files:** **NEW** `perception/materials/mesh_appearance.py`; test **NEW** `tests/test_mesh_appearance.py`
 **Produces:** `surfaces_from_box_parts(entity, components) -> list[PlanarSurface]`
 
@@ -1183,7 +1277,7 @@ The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored mat
 `docs/blueprint/36_UI_SPEC.md` is the design and is not repeated here. Read its section named in each card. Colours, spacing and type come from the tokens in `frontend/src/app/globals.css`. Do not invent a new theme.
 
 ### UI01 — Old links go to the right place
-**Agent** Cline · **Level** C · **Needs** nothing · Spec §2
+ **Level** C · **Needs** nothing · Spec §2
 **Files:** `frontend/next.config.ts`; test `frontend/e2e/routes.spec.ts`
 
 - [ ] 1. Failing test: a table of `[from, to]` for every row marked `redirect` in spec §2. For each: visit `from`, assert the final path and query equal `to`.
@@ -1192,7 +1286,7 @@ The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored mat
 - [ ] 4. Do not delete page files. The spec needs the owner's yes for that.
 
 ### UI02 — One store decides what is open
-**Agent** Cline · **Level** B · **Needs** UI01 · Spec §3
+ **Level** B · **Needs** UI01 · Spec §3
 **Files:** create `frontend/src/lib/workspace/studio-store.ts`; modify `SpatialWorkstation.tsx`; test **NEW** `frontend/tests/contract/studio-store.test.mts`
 **Produces:**
 ```ts
@@ -1209,7 +1303,7 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 3. Nothing should look different after this card. Run F and `npx playwright test shell layout studio-integration`.
 
 ### UI03 — Four zones and one drawer
-**Agent** Antigravity · **Level** A · **Needs** UI02 · Spec §3, §4
+ **Level** A · **Needs** UI02 · Spec §3, §4
 **Files:** create `frontend/src/components/studio/AnalyzeDrawer.tsx`, `frontend/src/components/studio/StudioLayout.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/layout.spec.ts`
 
 - [ ] 1. Failing Playwright test at 1440×900: the viewport covers at least 60 % of the window; opening Quantities and then Checks leaves exactly one `[data-testid="analyze-drawer"]`; Escape closes it and focus returns to the button that opened it.
@@ -1219,7 +1313,7 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 5. After the last one, `SpatialWorkstation.tsx` only arranges parts. Target: under 400 lines.
 
 ### UI04 — An Inspector you can read
-**Agent** Antigravity · **Level** A · **Needs** UI03 · Spec §3, §5
+ **Level** A · **Needs** UI03 · Spec §3, §5
 **Files:** create `frontend/src/components/inspector/tabs/{PropertiesTab,EvidenceTab,MeasurementsTab,IssuesTab}.tsx`; modify `AdaptiveInspector.tsx` (2 758 lines); tests `inspector-facts`, `inspector-evidence`, `inspector-confidence` `.test.mts`
 
 - [ ] 1. List every section inside `EntityDetails` (lines 219–2326) and give each one of the four tabs. Put the list in the first commit message. Nothing may be lost.
@@ -1229,14 +1323,14 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 5. Each file stays under 600 lines.
 
 ### UI05 — A top bar with one job
-**Agent** Cline · **Level** C · **Needs** UI03 · Spec §3 "Top bar", "Modes"
+ **Level** C · **Needs** UI03 · Spec §3 "Top bar", "Modes"
 **Files:** create `frontend/src/components/studio/StudioTopBar.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/studio-integration.spec.ts`
 
 - [ ] Contents, left to right: breadcrumb, version switcher, job chip, Inspect/Edit/Review control, presence avatars, Share, Export, `⋯`.
 - [ ] Failing test: no text is clipped at 1100, 1280 and 1440 px (`scrollWidth <= clientWidth` for every button); Review is absent without a pending proposal; undo and redo show only in Edit.
 
 ### UI06 — One evidence badge everywhere
-**Agent** Cline · **Level** C · **Needs** nothing · Spec §5
+ **Level** C · **Needs** nothing · Spec §5
 **Files:** create `frontend/src/lib/evidence/evidence-state.ts`, `frontend/src/components/ui/EvidenceBadge.tsx`; modify `globals.css`; tests **NEW** `evidence-state.test.mts`, `design-tokens.test.mts`
 **Produces:** `export function evidenceState(provenance: string | null | undefined, hasConflict?: boolean): { id: string; label: string; pattern: "solid" | "dashed" | "dotted" | "hatched"; token: string; hint: string }`
 
@@ -1245,7 +1339,7 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 3. Use the badge in the tree, Inspector header and measurement rows. Label text always shows. Colour is never the only sign.
 
 ### UI07 — Loading, empty, failed, partial: one component
-**Agent** Cline · **Level** C · **Needs** nothing · Spec §7
+ **Level** C · **Needs** nothing · Spec §7
 **Files:** create `frontend/src/components/ui/StateBlock.tsx`; modify the pages `/`, `/worlds`, `/sessions/[id]`; test `frontend/e2e/honest.spec.ts`
 
 - [ ] 1. Failing test: answer the page's API call with HTTP 500 through `page.route`. Assert an element with `role="alert"` and a `Retry` button is visible, and "No worlds yet" is not. Then let the call succeed, press Retry, and assert the list shows.
@@ -1253,7 +1347,7 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 3. Search for places that turn a failure into an empty list: `grep -rn "catch.*\[\]\|?? \[\]" frontend/src`. Fix only those on the three pages; list the others.
 
 ### UI08 — A Deliveries page
-**Agent** Cline · **Level** B · **Needs** UI07 · Spec §6 "Deliveries"
+ **Level** B · **Needs** UI07 · Spec §6 "Deliveries"
 **Files:** create `frontend/src/app/(desktop)/deliveries/page.tsx`, `frontend/src/lib/deliveries/deliveries-model.ts`; test **NEW** `deliveries-model.test.mts`
 
 - [ ] 1. Find what the API already lists: exports (`frontend/src/lib/api/export.ts`), reports, share links. Do not add an endpoint. If a source has no list call, say so and leave that type out.
@@ -1261,14 +1355,14 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 3. Then add the redirects UI01 left out.
 
 ### UI09 — Capture that tells you what to do next
-**Agent** Cline · **Level** B · **Needs** UI07 · Spec §6 "Capture"
+ **Level** B · **Needs** UI07 · Spec §6 "Capture"
 **Files:** `frontend/src/app/(desktop)/capture/page.tsx`; models already exist: `evidence-quality-model.ts`, `capture-requests.ts`; test `frontend/e2e/capture-upload-queue.spec.ts`, `wizard.spec.ts`
 
 - [ ] Three visible steps: choose world, add photos, process. Each photo card shows at most one problem, the worst one. "What to capture next" lists the backend's requests. No percentage bar.
 - [ ] Failing test: leaving the page while a job runs and coming back shows the same job.
 
 ### UI10 — Everyone can use it
-**Agent** Cline · **Level** C · **Needs** UI03–UI09
+ **Level** C · **Needs** UI03–UI09
 **Files:** **NEW** `frontend/e2e/a11y.spec.ts`; `frontend/package.json` (dev dependency `@axe-core/playwright`, allowed by this card)
 
 - [ ] axe on Home, Capture and Studio: zero serious or critical problems.
@@ -1283,7 +1377,7 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 One rule: **a curve must earn its place.** It is used only when it fits the measured points clearly better than straight pieces. Otherwise the straight result stays.
 
 ### GM01 — Find curved walls
-**Agent** Claude · **Level** A · **Needs** FX03
+ **Level** A · **Needs** FX03
 **Files:** create `perception/architecture/arc_walls.py`; test **NEW** `tests/test_arc_walls.py`
 **Consumes:** `parametric.fit_circle(points, normal) -> CircleFit` (`center`, `radius_m`, `rms_residual_m`), `FitRefused`
 **Produces:**
@@ -1320,7 +1414,7 @@ def find_arc_runs(polygon_ab, wall_points_ab, *, min_points: int = 60, max_rms_m
 **If the half-round test fails the gain rule** because 10 edges already follow the curve well: compare against the *simplified* outline that `solve_room_layout` produces, since that is what the user would get. State it in the docstring.
 
 ### GM02 — Build curved walls
-**Agent** Claude · **Level** A · **Needs** GM01
+ **Level** A · **Needs** GM01
 **Files:** `perception/architecture/room_layout.py` (`LayoutWall`, `solve_room_layout`, **NEW** `curved_wall_mesh`), `perception/architecture/wall_slabs.py` (`_promote_room`); tests `tests/test_room_layout.py`, `tests/test_arc_walls.py`
 **Produces:**
 ```python
@@ -1337,7 +1431,7 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 - [ ] 5. Run R, and the plan, DXF and IFC exports of one curved room. If an exporter writes a straight line for a curved wall, that is wrong output: write it as short straight pieces and list the exporter in the report.
 
 ### GM03 — Draw curved walls
-**Agent** Antigravity · **Level** A · **Needs** GM02, VW06
+ **Level** A · **Needs** GM02, VW06
 **Files:** `frontend/src/lib/viewport/room-shell-model.ts` (`Slab`, `slabParts`), `frontend/src/lib/studio/floor-plan-model.ts`; tests `room-shell-model.test.mts`, `floor-plan-model.test.mts`
 
 - [ ] Failing test: a slab with an `arc` (r 2, sweep π) makes parts whose inner points are all 2 m from the centre within 1 mm; a slab without `arc` gives exactly the same parts as before; a door in the arc leaves a hole; the plan draws an arc.
@@ -1345,7 +1439,7 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 - [ ] A broken `arc` (missing radius, NaN) falls back to the straight wall and does not crash.
 
 ### GM04 — Furniture with a shape
-**Agent** Claude · **Level** A · **Needs** FX03
+ **Level** A · **Needs** FX03
 **Files:** create `perception/architecture/furniture_fit.py`; modify `apps/api/jobs.py` (one call before the texture block); test **NEW** `tests/test_furniture_fit.py`
 **Consumes:** `parametric.fit_parametric_object(points, class_path, bounds) -> ParametricObjectFit` (`template`, `components`, `rms_residual_m`, `yaw_rad`)
 **Produces:** `attach_furniture_fits(world, *, artifact_store, max_rms_m: float = 0.05, min_points: int = 200) -> dict`
@@ -1357,7 +1451,7 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 - [ ] 5. A failure is written to `world.metadata["furniture_fit"]` and never fails the job.
 
 ### GM05 — Columns, arches, domes, towers
-**Agent** FreeBuff · **Level** B · **Needs** GM02
+ **Level** B · **Needs** GM02
 **Files:** create `perception/architecture/curved_features.py`; test **NEW** `tests/test_curved_features.py`
 **Consumes:** `landmark.fit_landmark(points, up, kind_hint, baseline_m) -> LandmarkResult` (`kind`, `refusal_reason`, `scale_state`), `columns.detect_column`
 **Produces:** `promote_curved_features(world, clusters: Sequence[np.ndarray], up, *, artifact_store) -> dict`
@@ -1366,7 +1460,7 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 - [ ] 2. Failing tests: a dome of radius 3 m → one entity with radius within 3 cm; a flat patch → nothing; `kind == "none"` → nothing added and the reason counted.
 - [ ] 3. An arched door: when the top edge of an opening fits an arc better than a line (the GM01 gain rule), store `head: {"shape": "arc", "rise_m": …}` on the opening. The mesh cuts it as short pieces.
 - [ ] 4. `scale_state == "relative"` → sizes are stored without metres.
-- [ ] 5. Report the hook position in the pipeline; Claude adds the one-line call in `apps/api/jobs.py` after GM04.
+- [ ] 5. Report the hook position in the pipeline; add the one-line call in `apps/api/jobs.py` after GM04.
 
 ---
 
@@ -1375,7 +1469,7 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 Claude, ChatGPT and others speak MCP. The server is a thin layer over the HTTP API, so permissions, versions and undo stay the API's job. The working loop is **look → propose → preview → confirm → look again**.
 
 ### MC01 — A read-only MCP server
-**Agent** OpenCode · **Level** B · **Needs** nothing · Skill: `mcp-builder`
+ **Level** B · **Needs** nothing · Skill: `mcp-builder`
 **Files:** create `apps/mcp/__init__.py`, `apps/mcp/server.py`, `docs/MCP.md`; modify `pyproject.toml`; test **NEW** `tests/test_mcp_server.py`
 **Dependency allowed:** optional extra `agent = ["mcp>=1.2"]` (1.29.1 is installed on the owner's machine). Use `FastMCP` from `mcp.server.fastmcp`, and `httpx` for calls.
 
@@ -1397,7 +1491,7 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 - [ ] 4. `docs/MCP.md`: start command `python -m apps.mcp.server` and a ready-to-paste client config.
 
 ### MC02 — The agent can see
-**Agent** OpenCode · **Level** B · **Needs** MC01
+ **Level** B · **Needs** MC01
 **Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py` Added 2026-12-23: `apps/api/render_service.py` (it printed metres on worlds without a metric scale) and `docs/MCP.md`.
 
 - [ ] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
@@ -1406,7 +1500,7 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 - [ ] 4. `render_service.py` draws simple boxes. Say in the tool description: *"simplified shapes; textures and curves are not shown"*, so the agent does not judge colour from it.
 
 ### MC03 — The agent can change things, safely
-**Agent** OpenCode · **Level** A · **Needs** MC01
+ **Level** A · **Needs** MC01
 **Files:** `assistant/tools.py`, `apps/api/routes_assistant.py`, `apps/api/routes_worlds_commands.py`, `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_assistant_tools.py`
 
 Today `propose_edit` only updates or deletes generated items. `POST /api/worlds/{id}/commands` can move, rotate, transform, replace, recolour and delete, but has no preview. It also lets `create` past the first check and then answers 422 "Unknown command type": creating is **not** implemented.
@@ -1420,7 +1514,7 @@ Today `propose_edit` only updates or deletes generated items. `POST /api/worlds/
 - [ ] 7. Anything an agent creates has provenance `GENERATED`. An agent can never mark something as observed.
 
 ### MC04 — Design with numbers
-**Agent** OpenCode · **Level** B · **Needs** MC03, MC02
+ **Level** B · **Needs** MC03, MC02
 **Files:** `apps/mcp/server.py`, `docs/MCP.md`; test **NEW** `tests/test_mcp_design_loop.py`
 
 - [ ] 1. Tool `create_room(world_id, name, width_m, depth_m, height_m, openings)` and one each for the other generators in `apps/api/routes_procedural.py`. Copy limits from that route's request models.
@@ -1463,7 +1557,7 @@ Facts that shape the design:
 The state file is from 2011 and district borders have changed since, so the year is always shown. ODbL asks for attribution and has share-alike terms for derived databases: keep this data in its own tables, never mixed into a user's world. Wards are **not** covered; they need a source per city.
 
 ### PL01 — The place model
-**Agent** Claude · **Level** A · **Needs** nothing
+ **Level** A · **Needs** nothing
 **Files:** create `world_ir/places.py`, `config/places/IN.yaml`; test **NEW** `tests/test_places_model.py`
 **Produces:**
 ```python
@@ -1497,7 +1591,7 @@ def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> li
 - [ ] 3. Physical objects stay `Entity` objects. Do not add administrative areas to `EntityType`.
 
 ### PL02 — Import borders
-**Agent** OpenCode · **Level** B · **Needs** PL01
+ **Level** B · **Needs** PL01
 **Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_places.py`
 
 - [ ] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
@@ -1506,7 +1600,7 @@ def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> li
 - [ ] 4. Only https, only the geoBoundaries host and where it redirects to on GitHub, 500 MB limit. Tests never use the network.
 
 ### PL03 — Which place is this?
-**Agent** Claude · **Level** A · **Needs** PL01 (PL02 for real data)
+ **Level** A · **Needs** PL01 (PL02 for real data)
 **Files:** create `geo/place_resolver.py`; test **NEW** `tests/test_place_resolver.py`
 **Produces:**
 ```python
@@ -1526,7 +1620,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] 3. Two sources that disagree both appear as candidates. The resolver does not choose between them.
 
 ### PL04 — The place API
-**Agent** OpenCode · **Level** B · **Needs** PL02, PL03
+ **Level** B · **Needs** PL02, PL03
 **Files:** create `apps/api/routes_places.py`; modify `apps/api/main.py`; test **NEW** `tests/test_api_places.py` (copy the `env` fixture from `tests/test_api_sites.py`)
 
 | Call | Returns |
@@ -1542,7 +1636,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] Failing tests: another team's world is never listed or counted (use `apps/api/tenancy.py::visible`); lat 91 → 422; unknown id → 404; a world without a position → `administrative: []`, reason `"not placed on the map"`; responses carry the attribution.
 
 ### PL05 — Where am I
-**Agent** Cline · **Level** C · **Needs** PL04, UI05
+ **Level** C · **Needs** PL04, UI05
 **Files:** create `frontend/src/lib/places/place-path-model.ts`, `frontend/src/components/studio/PlacePath.tsx`, `frontend/src/lib/api/places.ts`; test **NEW** `place-path-model.test.mts`
 
 - [ ] In the Studio breadcrumb, two short rows: *Room › Storey › Building* and *City › District › State › Country*.
@@ -1551,7 +1645,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] Failing test covers: all known, one uncertain, one missing, none.
 
 ### PL06 — A real map
-**Agent** Cline · **Level** B · **Needs** nothing
+ **Level** B · **Needs** nothing
 **Files:** create `frontend/src/lib/map/map-style.ts`; modify `frontend/src/components/map/WorldMap.tsx` (line 9 uses a demo style); test **NEW** `map-style.test.mts`
 
 - [ ] 1. Default style `https://tiles.openfreemap.org/styles/liberty` (answered 200 on 2026-12-23; commercial use allowed; attribution required and added by MapLibre). `NEXT_PUBLIC_MAP_STYLE_URL` overrides it.
@@ -1561,7 +1655,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] 5. A line under the map says that the map area viewed is sent to the tile provider.
 
 ### PL07 — Map, plan and 3D move together
-**Agent** Antigravity · **Level** A · **Needs** PL06, VW05
+ **Level** A · **Needs** PL06, VW05
 **Files:** create `frontend/src/lib/viewport/linked-camera.ts`, `frontend/src/components/studio/SplitView.tsx`; modify `World3DViewport.tsx`, `SpatialWorkstation.tsx`; test **NEW** `linked-camera.test.mts`
 **Produces:** `export interface ViewFocus { x: number; z: number; widthM: number; bearingDeg: number }`, and `focusToMap(f, anchor)`, `mapToFocus(m, anchor)`
 
@@ -1571,7 +1665,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] 4. Zoom from the country to the room is one movement: below 200 m wide the map fades to 3D, and back again. A world without a position has no map pane; it shows `Place on map`.
 
 ### PL08 — Put a building on the map honestly
-**Agent** OpenCode · **Level** B · **Needs** PL04
+ **Level** B · **Needs** PL04
 **Files:** migration `0011_site_anchor_accuracy.py`; modify `apps/api/models.py` (`SiteAnchor`), `apps/api/routes_sites.py` (`AnchorIn`, `_anchor_dict`, `put_anchor`); test `tests/test_api_sites.py`
 
 - [ ] `SiteAnchor` gets `accuracy_m` (may be empty) and `source` (`manual | exif_gps | gnss | survey`). Old rows get accuracy empty and source `manual`.
@@ -1585,7 +1679,7 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 ## 17. Wave 6 — prove it
 
 ### QA01 — Show which engine helped
-**Agent** FreeBuff · **Level** B · **Needs** FX02, FX03
+ **Level** B · **Needs** FX02, FX03
 **Files:** create `scripts/engine_ablation.py`; output `benchmarks/results/engine_ablation/<date>.json`; test **NEW** `tests/test_engine_ablation.py`
 
 - [ ] 0. Read `scripts/run_multi_engine_real_capture.py` first and reuse its run and evidence functions.
@@ -1595,19 +1689,34 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] 4. Without measured rooms this shows *difference*, not *accuracy*. The report must say so.
 
 ### QA02 — Measured accuracy
-**Agent** KiloCode · **Level** B · **Needs** owner's six rooms
+ **Level** B · **Needs** owner's six rooms
 - [ ] For rooms 1–4: `python scripts/run_measured_room.py --room-dir benchmarks/measured_rooms/room-1 --api http://127.0.0.1:8000 --token <t> --out benchmarks/results/measured`.
 - [ ] Report wall length error (median, 90th percentile, worst), openings found and missed, and every failure.
 - [ ] Rooms 5–6 stay closed until the owner asks for the final run. Never open their ground truth while code is changing.
 - [ ] No accuracy number goes into the app, README or website from anything else.
 
 ### QA03 — The whole journey
-**Agent** KiloCode · **Level** B · **Needs** Waves 1 and 2
+ **Level** B · **Needs** Waves 1 and 2
 - [ ] On a real photo set, by hand in the browser: new world → photos → process → look in all five styles → select a wall → fix a size → second visit → review → export plan, IFC and GLB → open the GLB in another viewer.
 - [ ] Screenshot at every step. One table row per problem: step, expected, seen, card it belongs to.
 
+Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_building` photos (outdoor, so no room to select or resize). 25 of 32 placed; job `partial`. `datasets/real_room_capture` is synthetic (0 of 21 placed). No screenshots saved to the repo; the GLB was not opened in another viewer.
+
+| Step | Expected | Seen | Card |
+|---|---|---|---|
+| Process | runs on the owner's laptop | refused below about 3.3 GB free RAM; needed the studio server stopped | QA04 |
+| Process | works from a long checkout path | COLMAP workspace over 170 characters fails (message is clear) | - |
+| Look | five different styles | Real = Clay (opaque striped blocks hide the points); X-ray = Wireframe | VW03 |
+| Look | counts agree | header says 4 entities, panel says nothing recognised, all counts 0 | UI04 |
+| Look | advice fits the photos | genuine outdoor set told "generated or edited images usually fail this" | - |
+| Export GLB | geometry, or a refusal | "completed" with 0 entities, 4 skipped | - |
+| Export IFC | file | completed, 4 elements, none measured, model units stated | - |
+| Export plan | DXF | refused: needs a room with a measured footprint | - |
+| Export panel | tabs usable | Add Pin / Markups toolbar floats over the panel's tabs | UI03 |
+| Second visit | worlds listed with times | both listed; "Update time unknown"; minutes-old jobs shown as "5 hours ago" (UTC read as local) | - |
+
 ### QA04 — Limits
-**Agent** KiloCode · **Level** B · **Needs** Waves 1–4
+ **Level** B · **Needs** Waves 1–4
 
 | Check | Limit |
 |---|---|
@@ -1632,16 +1741,16 @@ The owner's consolidated vision (23 December 2026) is summarised in `docs/bluepr
 | Borders, "which place is this" | Section 16 | PL02–PL05 |
 | Real map | Section 16 | PL06, PL07 |
 | Device position during capture | Exists: `CaptureScreen.tsx` | GE02 uses it |
-| GPS tracks | A `.gpx`/`.nmea` upload is stored and labelled `gnss`; nothing reads it | **GE01, GE02** |
-| Address search | None; the UI shows coordinates only | **GE03** |
-| Terrain | `geo/terrain.py` works on a grid it is given; no elevation source | **GE04** |
+| GPS tracks | GPX/NMEA parsing (`evidence/importers.py`) and photo-track suggestion (`geo/site_suggest.py`) implemented and tested | GE01, GE02 |
+| Address search | Client helper exists (`frontend/src/lib/map/geocoder.ts`); UI unverified in browser | **GE03** |
+| Terrain | `geo/terrain.py` imports user-supplied GeoTIFF elevation tiles (`tests/test_terrain_elevation_import.py`) | GE04 |
 | LAS, LAZ, E57, PLY import | Exists: `evidence/importers.py` | — |
 | IFC in and out | Exists: `exporters/ifc_bridge.py` | — |
 | 3D Tiles, CityJSON, CityGML export | Exists: `exporters/` | — |
 | Observed / reconstructed / inferred / generated | Exists: `Provenance` in WorldIR | FX04 removes the leaks |
 | Splats beside meshes | Viewing and storage exist; for looking only | — |
-| Engine registry with a lifecycle | Four separate lists with different status words | **EN01** |
-| One photo → 3D object | None | **EN02** |
+| Engine registry with a lifecycle | Evidence-derived `LIFECYCLE` in `perception/model_registry.py` (`tests/test_engine_lifecycle.py`); old list cleanup awaits owner yes | **EN01** |
+| One photo → 3D object | TripoSR adapter (`engine/multiengine/image_to_3d_triposr.py`) and `/api/engines/image-to-3d` exist; generated, never measured | **EN02** |
 | Street-level pictures (Mapillary, KartaView) | None | Later: needs an account key and a licence check |
 | Whole-scene generation, rigging, motion | None | Later: no current user needs it, and it is not evidence |
 | Routing between places | None | Later: no current user needs it |
@@ -1654,13 +1763,14 @@ These cards are outlines. Before one starts, whoever takes it reads the named co
 
 Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTIVE` needs a recorded inference (`benchmarks/model_evidence/`).
 
-- [ ] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`.
-- [ ] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
-- [ ] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`.
+- [x] One lifecycle word per engine: `discovered → audited → installed → operational → validated → integrated → approved`. (Replaced by `LIFECYCLE` in `perception/model_registry.py` via VS01.)
+- [x] A state is derived from evidence (licence recorded, file present with matching hash, test run, benchmark file). It is never typed in by hand. No evidence → `discovered`.
+- [x] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`. (`tests/test_engine_lifecycle.py`.)
 - [ ] Extend the list the production path reads (`perception/model_registry.py`). The others become views of it or are proposed for deletion to the owner.
 
 ### EN02 — One photo to a 3D object, labelled as generated
 **Level** B · **Needs** EN01, GM04 · GPU, one job at a time
+**Status note:** TripoSR adapter exists (`engine/multiengine/image_to_3d_triposr.py`, `tests/test_image_to_3d_triposr.py`, `tests/test_image_to_3d_api.py`) and runs from Home via `/api/engines/image-to-3d`; output is `GENERATED` and has never been measured.
 - [ ] 1. Compare at most three candidates on the same ten object photos: shape against a measured object, time, peak GPU memory, licence of the code **and** the weights. Start with TripoSR and Stable Fast 3D (smaller), then TRELLIS.2, Hunyuan3D 2.1, SAM 3D Objects, PartPacker if they fit 6 GB. Pixel3D: confirm which project is meant.
 - [ ] 2. A licence that forbids commercial use, or is undeclared, ends that candidate.
 - [ ] 3. The winner sits behind one adapter, off by default. Its mesh is always `GENERATED`, never replaces measured geometry, and never feeds a measurement. Size comes only from the scene.
@@ -1669,13 +1779,14 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 ### GE01 — Read a GPS track
 **Level** B · **Needs** nothing
 **Files:** `evidence/importers.py`; test **NEW** `tests/test_gps_track_import.py`
-- [ ] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
-- [ ] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
+- [x] GPX (`xml.etree`, with entity declarations refused) and NMEA `GGA`/`RMC` become time-stamped positions. Accuracy is empty when the file has none. HDOP is stored as HDOP, never turned into metres.
+- [x] Failing tests: a bad NMEA checksum is skipped and counted; a point without a time is kept but never matched to a photo; latitude 91 is rejected.
 
 ### GE02 — Photos and tracks suggest where the building is
 **Level** B · **Needs** GE01, PL08
-- [ ] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
-- [ ] Failing test: photos far apart give "these photos are not in one place", not an average.
+**Files:** `geo/site_suggest.py`; test `tests/test_site_suggest.py`
+- [x] Match photos to track points by time, with the clock offset stated. Suggest one position with its spread. The user confirms it; it is never applied on its own.
+- [x] Failing test: photos far apart give "these photos are not in one place", not an average.
 
 ### GE03 — Find an address
 **Level** C · **Needs** PL06
@@ -1684,8 +1795,9 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 
 ### GE04 — Real ground height
 **Level** B · **Needs** PL08
-- [ ] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
-- [ ] Missing heights stay missing. They are never filled with 0.
+**Files:** `geo/terrain.py`; test `tests/test_terrain_elevation_import.py`
+- [x] Import one elevation tile file the user supplies into `geo/terrain.py`'s grid, with source, licence, year and stated vertical accuracy. Choose the file format and reader in the card's first step; a new dependency needs the owner's yes.
+- [x] Missing heights stay missing. They are never filled with 0.
 
 ---
 
@@ -1763,7 +1875,7 @@ The rule for a new engine: it beats what we have on our own measured rooms, its 
 
 ## 19. Copy-paste prompts
 
-**How to use.** Paste the *shared block* first, then the agent's own block. Give one card at a time: change the last line only. Send the finished report to KiloCode with its block. When KiloCode says PASS, paste the merge prompt to Claude.
+**How to use.** Paste the *shared block* (19.1) first, then the agent block (19.2). Give one card at a time: change the last line only. Send the finished report to a checker with its block. When the checker says PASS, paste the merge prompt (19.8).
 
 ### 19.1 Shared block (every agent)
 ```
@@ -1793,98 +1905,27 @@ FINISH with the report format in section 9.2. Copy real output. Write "not check
 anything you did not run.
 ```
 
-### 19.2 Claude (Sonnet)
+### 19.2 Agent prompt template (any agent)
+
 ```
-ROLE: world model, geometry and places. You also merge finished cards.
-SKILLS: systematic-debugging, test-driven-development, python-testing-patterns
-OFF LIMITS: frontend/, perception/materials/, apps/mcp/
-WATCH FOR: metres against model units; plan coordinates (a, b) against world x, y, z.
-Write down which one every number is in.
-Check the numbers by an independent sum, not by running the same formula twice.
-YOUR CARDS, IN ORDER: FX01, FX03, PL01, PL03, GM01, GM02, GM04
-CARD NOW: FX01
+ROLE: Reality Engine implementer. You may take any card (S.2).
+SKILLS: read the card's named files first; use the skills the card names, else none.
+OFF LIMITS: nothing by agent, lane or file; S.3 still applies.
+WATCH FOR: metres vs model units; plan coordinates (a, b) vs world x, y, z; unknown stays unknown — never invent a default number, colour, confidence, or place.
+GPU: only one GPU job at a time (§S.3, §9.2 rule 9); create `~/.reality_engine/gpu.lock` before any model/COLMAP/gate run and release it after, including on failure.
+Write down which frame every number is in. Check numbers by an independent sum.
+YOUR CARDS: any card, higher priority first (§9.5 / §10–§17c); an unmerged Needs does not block a start.
+CARD NOW: the highest-priority card nobody else has started.
 ```
 
-### 19.3 Antigravity (Gemini)
-```
-ROLE: the 3D viewer and the structure of the Studio.
-SKILLS: threejs-skills, 3d-web-experience, react-best-practices, ui-ux-pro-max, web-performance-optimization
-OFF LIMITS: every .py file
-DESIGN: docs/blueprint/36_UI_SPEC.md is the design. Colours come from
-frontend/src/app/globals.css. Do not make a new theme.
-HONESTY: measured colours must not shift. Striped "not measured" surfaces stay striped.
-PROOF: after each card open the app and take screenshots before and after from the same camera,
-at 1440x900 and 1100x800. Look at them and list what still looks wrong.
-FREE every geometry, material and texture you create.
-YOUR CARDS, IN ORDER: VW01, VW02, VW03, VW04, VW05, VW06, VW07, UI03, UI04, GM03, PL07
-CARD NOW: VW01
+TEST FIRST: write the card's test, run it, confirm it fails, then implement. Never weaken or skip a test.
+COMMIT: one concern per commit, message `<ID>: <title>`. Do not push, stash, rebase, or delete branches/worktrees.
+FINISH with the §9.2 report format; copy real output, write "not checked" for anything not run.
 ```
 
-### 19.4 FreeBuff
+### 19.8 Merge prompt (after a PASS)
 ```
-ROLE: photo textures and perception. You are the only agent allowed to use the GPU.
-SKILLS: computer-vision-expert, python-performance-optimization, python-testing-patterns
-OFF LIMITS: frontend/, apps/api/ except the block the card names, world_ir/
-BEFORE A GPU RUN: check nvidia-smi. More than 1 GB in use by something else: stop and tell me.
-MEASURE: give seconds and peak memory before and after, on the same input.
-A synthetic test proves the code, not the real world. Say which one you have.
-YOUR CARDS, IN ORDER: TX01, TX02, FX02, TX03, TX04, TX05, GM05, TX06, QA01
-CARD NOW: TX01
-```
-
-### 19.5 OpenCode
-```
-ROLE: backend, the MCP server and data import.
-SKILLS: fastapi-pro, api-design-principles, mcp-builder, database-migration, backend-security-coder
-OFF LIMITS: frontend/, perception/, reconstruction/
-EVERY ENDPOINT needs tests for: wrong input (422), missing item (404), another team's item
-(must not be visible), and the normal case.
-EVERY MIGRATION: test upgrade on an empty database and on one that has data.
-Deleting files needs my yes first. Show me the list.
-YOUR CARDS, IN ORDER: FX04, MC01, MC02, MC03, MC04, PL02, PL04, PL08, FX05
-CARD NOW: FX04, first row of the table only
-```
-
-### 19.6 Cline
-```
-ROLE: screens, and connecting them to the API.
-SKILLS: react-best-practices, react-state-management, wcag-audit-patterns, playwright-skill
-OFF LIMITS: every .py file, frontend/src/lib/viewport/, World3DViewport.tsx
-WORDS: use the exact wording in docs/blueprint/36_UI_SPEC.md section 7.
-A failed request shows an error with Retry. It never shows an empty list or a zero.
-Use the existing client in frontend/src/lib/api/client.ts. Do not write a new fetch helper.
-YOUR CARDS, IN ORDER: UI01, UI06, UI07, UI02, PL06, UI05, UI08, UI09, PL05, UI10
-CARD NOW: UI01
-```
-
-### 19.7 KiloCode (checker)
-```
-ROLE: independent checker. You did not write this code and you do not fix it.
-SKILLS: verification-before-completion, code-review-checklist, vulnerability-scanner
-INPUT: a card ID, a branch, and the author's report.
-
-DO THIS:
-1. git diff integration/product...build/<ID> --stat   Any file not listed in the card = FAIL.
-2. Run the card's tests yourself. Do not trust the report.
-3. Prove the test is real: undo the code change in a throwaway worktree of your own, keep the test,
-   and see it fail. A test that still passes = FAIL.
-4. Read the diff for: invented default values, swallowed errors, edited or skipped tests,
-   raised tolerances, a second copy of something that exists, secrets, unlisted dependencies.
-5. Try one input from section 9.6 that fits the card.
-6. Run line R for Python changes, line F for frontend changes.
-
-ANSWER EXACTLY:
-VERDICT: PASS | FAIL
-COMMANDS: <command> -> <last output line>
-PROBLEMS: <file:line, what is wrong, how to see it>
-NOT CHECKED: <what and why>
-"Looks fine" is not a result.
-CHECK NOW: <paste the report>
-```
-
-### 19.8 Merge prompt (Claude, after a PASS)
-```
-KiloCode passed build/<ID>. In the worktree that has integration/product checked out:
+<checker> passed build/<ID>. In the worktree that has integration/product checked out:
 1. git status must be clean. If not, stop.
 2. git merge --no-ff build/<ID> -m "<ID>: <card title>"
 3. Conflict: keep both intentions. If you cannot tell what one side meant, abort and ask me.
@@ -1894,14 +1935,14 @@ Do not push.
 ```
 
 ### 19.9 First day
-| Agent | Card | Conflicts with others |
-|---|---|---|
-| Claude | FX01 | none |
-| Antigravity | VW01 | none |
-| FreeBuff | TX01 | none |
-| OpenCode | FX04, row 1 | none |
-| Cline | UI01 | none |
-| KiloCode | checks each one as it lands | — |
+| Card | Conflicts with others |
+|---|---|
+| FX01 | none |
+| VW01 | none |
+| TX01 | none |
+| FX04, row 1 | none |
+| UI01 | none |
+| each card as it lands | — |
 
 **Shared branch:** `integration/product` exists locally, made from `origin/main` @ `3f04d9e9` and containing this file. It is checked out in the `re-integration` folder beside the main repo folder. Run the worktree commands in section 9.2 from the main repo folder. Only the merge prompt (19.8) works inside `re-integration`.
 
@@ -2095,11 +2136,11 @@ Target uncertain regions, run additional models, refine and validate again.
 
 One critical technical rule: agreement is not automatically accuracy. Ten models trained on similar data can share the same bias. A model that predicts the same wrong wall position as nine others does not make that position correct. Independent measurements, calibration, ground truth and uncertainty must influence the decision.
 
-##### Copy-paste this additional mandate to Claude Opus
+##### Copy-paste this additional mandate to any agent
 
 ### REALITY ENGINE — MULTI-MODEL ENSEMBLE, HYPOTHESIS COMPARISON AND ACCURACY AMALGAMATION
 
-You are the sole active engineering agent.
+You are the active engineering agent.
 
 Implement a central system called:
 
@@ -2734,11 +2775,11 @@ The structure will have two levels:
 
 Every item from the previous registry is included, including open-source, open-weight, academic, commercial, proprietary, research-only, mathematical and internally implemented technologies. Inclusion does not mean automatic execution or integration.
 
-Here is the Claude Opus instruction.
+Here is the agent instruction.
 
 ### REALITY ENGINE — MASTER ENGINE REGISTRY & NESTED ASSEMBLY-LINE ARCHITECTURE
 
-You are the sole active engineering agent for Reality Engine: Claude Opus.
+You are the active engineering agent for Reality Engine.
 
 Your task is to expand the existing Reality Engine architecture into a comprehensive, traceable, multi-engine system.
 
@@ -3550,15 +3591,11 @@ For example:
 
 ## 24. Appendix C — End-to-end execution mandate
 
-Understood. Claude Opus is the only agent working right now. No six-agent parallel execution, no delegation to Cline, OpenCode, FreeBuff, Gemini/Antigravity or KiloCode.
-
-We should use Claude as the primary engineer responsible for taking Reality Engine as far toward completion as possible, including inspecting, implementing, integrating and testing the entire codebase.
-
 The objective is not another audit or roadmap. It is execution.
 
 ### CLAUDE OPUS — REALITY ENGINE COMPLETE EXECUTION MANDATE
 
-You are the sole active engineering agent for Reality Engine.
+You are the active engineering agent for Reality Engine.
 
 Your assignment is to take the EXISTING PROJECT from its actual current state toward a complete, integrated, production-quality product.
 
@@ -3895,7 +3932,7 @@ Prioritise a complete working end-to-end workflow over a large number of disconn
 
 Start inspecting the repository now. Then implement. Continue until you reach a genuine blocker or the available execution window ends.
 
-One strategic adjustment: Claude should first complete the smallest end-to-end golden workflow, then expand the engines and world hierarchy. That is the quickest way to get a working product rather than a massive codebase full of unfinished integrations.
+One strategic adjustment: complete the smallest end-to-end golden workflow first, then expand the engines and world hierarchy. That is the quickest way to get a working product rather than a massive codebase full of unfinished integrations.
 
 ## 25. Appendix D — Engine, model, adapter and file blueprint
 
@@ -3903,7 +3940,6 @@ One strategic adjustment: Claude should first complete the smallest end-to-end g
 ### MASTER ENGINE, MODEL, ADAPTER & FILE CREATION BLUEPRINT
 
 **Document type:** Master implementation specification  
-**Primary implementation agent:** Claude Opus  
 **Architecture:** Hierarchical, port-based, hardware-aware, dynamically extensible engine ecosystem  
 **Objective:** Create a modular reconstruction platform in which every engine group independently manages its models, every model has its own adapter, and every group publishes standardized evidence and results to the global Reality Engine assembly line.
 
@@ -4286,7 +4322,7 @@ engine_groups/depth_intelligence/models/depth_anything_v2/
         test_failure_handling.py
 ```
 
-Not every upstream model requires every optional preprocessing or postprocessing file. Claude must create files according to actual implementation needs and document why an optional component is absent.
+Not every upstream model requires every optional preprocessing or postprocessing file. The agent must create files according to actual implementation needs and document why an optional component is absent.
 
 ---
 
@@ -6952,7 +6988,7 @@ documentation/
 
 This is the permanent model integration procedure.
 
-When instructed to add a model, Claude must:
+When instructed to add a model, the agent must:
 
 1. Inspect the official repository and documentation.
 2. Verify that the model is real and maintained or otherwise suitable.
@@ -6987,7 +7023,7 @@ When instructed to add a model, Claude must:
 
 Adding a model must not require rewriting the group orchestrator.
 
-If a new model needs a genuinely new capability, Claude must document that gap and propose a versioned contract extension rather than silently changing existing contracts.
+If a new model needs a genuinely new capability, the agent must document that gap and propose a versioned contract extension rather than silently changing existing contracts.
 
 ---
 
@@ -7157,7 +7193,7 @@ Do not allow these to displace core world construction.
 
 ### PART 45 — FINAL ACCEPTANCE CRITERIA
 
-Claude must not declare this architecture complete just because directories and placeholder files exist.
+The agent must not declare this architecture complete just because directories and placeholder files exist.
 
 The following must be demonstrated.
 
@@ -7224,7 +7260,7 @@ The following must be demonstrated.
 
 This is the target architecture and file responsibility blueprint for Reality Engine.
 
-Claude must first audit the current repository and compare every proposed responsibility against existing code. It must produce a file-by-file implementation matrix:
+The agent must first audit the current repository and compare every proposed responsibility against existing code. It must produce a file-by-file implementation matrix:
 
 - Already implemented and verified.
 - Already implemented but not verified.

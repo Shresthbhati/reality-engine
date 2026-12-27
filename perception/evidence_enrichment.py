@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Tuple
 import cv2
 import numpy as np
 
+from engine.hardware.model_pool import pooled
 from perception.detection.normalized import NormalizedDetection
 from world_ir.observations import DepthSource
 
@@ -173,6 +174,7 @@ class DINOv2LocalEmbedder:
         self._model = None
         self._processor = None
 
+    @pooled("dinov2_local")
     def _load(self):
         if self._model is not None:
             return self._model, self._processor

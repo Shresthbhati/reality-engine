@@ -139,3 +139,16 @@ def test_refinement_prior_updates():
     prior.record_outcome(True)
     assert prior.successes == 2 and prior.attempts == 3
     assert prior.probability == 3 / 5  # (2+1)/(3+2) = 0.6
+
+
+def test_each_reassociation_counts_as_a_state_change_so_no_entity_is_left_behind():
+    # "chair"/"stool" are not EntityType members: the settled class lives in extra_fields["resolved_class"]
+    world = WorldIR(id="w1", name="T")
+    for eid in ("a", "b", "c"):
+        world.entities[eid] = Entity(id=eid, name=eid, type=EntityType.FURNITURE,
+                                     custom_properties={"class_votes": {"chair": 5, "stool": 1}})
+
+    report = AutonomousCorrectionLoop.run_refinement_loop(world)
+
+    assert [e.extra_fields.get("resolved_class") for e in world.entities.values()] == ["chair"] * 3
+    assert report.stop_reason == "empty_heap"

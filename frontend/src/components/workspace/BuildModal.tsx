@@ -183,7 +183,7 @@ export default function BuildModal({
         ) : (
         <>
         <Field label="Name">
-          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </Field>
 
         {kind === "room" && (
@@ -222,7 +222,7 @@ export default function BuildModal({
               <Num label="Height (m)" value={height} onChange={setHeight} />
             </div>
             <Field label="Runs along">
-              <select value={axis} onChange={(e) => setAxis(e.target.value as "x" | "y")} className={inputCls}>
+              <select aria-label="Runs along" value={axis} onChange={(e) => setAxis(e.target.value as "x" | "y")} className={inputCls}>
                 <option value="x">East-West (x)</option>
                 <option value="y">North-South (y)</option>
               </select>
@@ -342,6 +342,7 @@ function Num({ label, value, onChange, step = 0.1 }: {
     <Field label={label}>
       <input
         type="number"
+        aria-label={label}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}

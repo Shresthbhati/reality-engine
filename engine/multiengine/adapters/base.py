@@ -17,14 +17,10 @@ from __future__ import annotations
 
 import gc
 import math
+import sys
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any
-
-try:
-    import torch
-except ImportError:
-    torch = None
 
 from engine.multiengine.contract import (
     Device,
@@ -59,6 +55,7 @@ class BaseModelEngineAdapter(EngineAdapter, ABC):
     def load(self, device: Device) -> None:
         """Load dependencies and model weights onto the requested device."""
         self._device = device
+        torch = sys.modules.get("torch")  # never imported here (seconds at API start); not loaded means nothing allocated
         has_cuda = torch is not None and torch.cuda.is_available() and device.kind == "cuda"
         if has_cuda:
             try:
@@ -79,6 +76,7 @@ class BaseModelEngineAdapter(EngineAdapter, ABC):
         self._unload_model_weights()
         self._model = None
         gc.collect()
+        torch = sys.modules.get("torch")
         if torch is not None and torch.cuda.is_available():
             torch.cuda.empty_cache()
 
@@ -93,6 +91,7 @@ class BaseModelEngineAdapter(EngineAdapter, ABC):
 
     def measured_usage(self) -> tuple[float | None, float | None]:
         """Returns (peak_vram_mb, peak_ram_mb) measured during inference."""
+        torch = sys.modules.get("torch")
         has_cuda = torch is not None and torch.cuda.is_available() and self._device.kind == "cuda"
         if has_cuda:
             try:

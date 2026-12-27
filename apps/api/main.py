@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api import jobs as jobrunner
 from apps.api.auth import auth_middleware
+from apps.api.body_limit import BodyLimitMiddleware
 from apps.api.db import dispose_db, init_db
 from apps.api.routes_account import account_router, auth_router
 from apps.api.routes_adoptions import adoptions_router
@@ -31,6 +32,7 @@ from apps.api.routes_assets import assets_router
 from apps.api.routes_assistant import assistant, assistant_tools
 from apps.api.routes_completion import completion
 from apps.api.routes_construction import construction
+from apps.api.routes_crops import crops
 from apps.api.routes_evidence_quality import quality
 from apps.api.routes_export import export
 from apps.api.routes_furniture import furniture_router
@@ -113,6 +115,10 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
+# Added first, so it sits innermost: auth and rate limiting run before it, and it wraps what the route reads.
+app.add_middleware(BodyLimitMiddleware)
+
+
 @app.middleware("http")
 async def security_headers_middleware(request, call_next):
     response = await call_next(request)
@@ -147,7 +153,7 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
-for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router):
+for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router, crops):
     app.include_router(router)
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
@@ -211,11 +217,36 @@ async def _startup() -> None:
 
     try:
         from engine.pipeline.facade import register_default_refinement_engines
+        from engine.quality.refinement_engines import registered_kinds
 
+        before = set(registered_kinds())
         register_default_refinement_engines()
+        app.state.refinement_kinds = set(registered_kinds()) - before
     except Exception:
         import logging
         logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
+
+    # Wire licence-eligible depth model adapters into the depth_intelligence group at startup.
+    # External registration per P0 rule #20: no changes to group.py/group_adapter.py/orchestrator.py/ports.py.
+    # Weights load lazily on first inference, so startup wiring is fast and safe.
+    # midas_dpt (CC-BY-NC-40, license_ineligible per preflight) is intentionally excluded.
+    try:
+        from engine_groups.depth_intelligence import DepthIntelligenceGroup
+        from engine_groups.depth_intelligence.models.depth_anything_v2.adapter import (
+            DepthAnythingV2ModelAdapter,
+        )
+
+        _depth_group = DepthIntelligenceGroup()
+        _depth_adapter = DepthAnythingV2ModelAdapter()
+        _depth_group.register_adapter(
+            "depth_anything_v2", _depth_adapter, _depth_adapter.port_id()
+        )
+        app.state.depth_group = _depth_group
+        app.state.depth_adapter = _depth_adapter
+    except Exception:
+        import logging
+
+        logging.getLogger("reality.api.startup").exception("depth adapter wiring failed")
 
 
 @app.on_event("shutdown")
@@ -223,6 +254,12 @@ async def _shutdown() -> None:
     import logging
 
     log = logging.getLogger("reality.api.shutdown")
+    # The registry is process-wide: take back what this app's startup added, so a stopped app leaves no engine behind.
+    from engine.quality.refinement_engines import unregister_engine
+
+    for kind in getattr(app.state, "refinement_kinds", ()):
+        unregister_engine(kind)
+    app.state.refinement_kinds = set()
     task = getattr(app.state, "worker", None)
     if task:
         task.cancel()

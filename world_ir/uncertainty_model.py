@@ -4,6 +4,7 @@ Distinguishes epistemic states without ever converting UNKNOWN into 0.0 or 1.0:
   - DIRECTLY_OBSERVED
   - GEOMETRICALLY_INFERRED
   - SEMANTICALLY_INFERRED
+  - GENERATED
   - WEAKLY_SUPPORTED
   - CONFLICTING
   - UNKNOWN
@@ -26,6 +27,7 @@ class EpistemicState(str, Enum):
     DIRECTLY_OBSERVED = "directly_observed"
     GEOMETRICALLY_INFERRED = "geometrically_inferred"
     SEMANTICALLY_INFERRED = "semantically_inferred"
+    GENERATED = "generated"
     WEAKLY_SUPPORTED = "weakly_supported"
     CONFLICTING = "conflicting"
     UNKNOWN = "unknown"
@@ -94,7 +96,9 @@ def _base_state(ent: Entity, has_conflict: bool) -> EpistemicState:
         if len(ent.observations) == 0 and not (ent.custom_properties or {}).get("observation_ids"):
             return EpistemicState.GEOMETRICALLY_INFERRED
         return EpistemicState.WEAKLY_SUPPORTED if (conf is not None and conf < 0.5) else EpistemicState.DIRECTLY_OBSERVED
-    if prov in (Provenance.INFERRED, Provenance.GENERATED):
+    if prov is Provenance.GENERATED:
+        return EpistemicState.GENERATED
+    if prov is Provenance.INFERRED:
         return EpistemicState.GEOMETRICALLY_INFERRED if ent.geometry_ids else EpistemicState.SEMANTICALLY_INFERRED
     return EpistemicState.UNKNOWN
 
@@ -118,9 +122,9 @@ def propagate_entity_uncertainty(world: WorldIR, entity_id: str) -> EntityUncert
     if not ent.geometry_ids:
         geom_facet = UncertaintyFacet(EpistemicState.UNKNOWN, None, "no geometry attached")
     else:
-        g_state = EpistemicState.CONFLICTING if conflict else (
-            EpistemicState.UNKNOWN if geom_conf is None else base
-        )
+        # State follows the recorded provenance (base); an unmeasured numeric confidence stays
+        # None in the facet without erasing observed/inferred/generated into UNKNOWN.
+        g_state = EpistemicState.CONFLICTING if conflict else base
         geom_facet = UncertaintyFacet(g_state, geom_conf, "derived from attached geometry")
 
     # Propagate upstream parent/host confidence if present
@@ -134,12 +138,12 @@ def propagate_entity_uncertainty(world: WorldIR, entity_id: str) -> EntityUncert
         ori_facet = UncertaintyFacet(EpistemicState.UNKNOWN, None, "no orientation recorded")
     else:
         pos_facet = UncertaintyFacet(
-            EpistemicState.CONFLICTING if conflict else (EpistemicState.UNKNOWN if pos_conf is None else base),
+            EpistemicState.CONFLICTING if conflict else base,
             pos_conf,
             "propagated from entity and upstream geometry/parent",
         )
         ori_facet = UncertaintyFacet(
-            EpistemicState.UNKNOWN if ent.transform is None or pos_conf is None else base,
+            EpistemicState.UNKNOWN if ent.transform is None else (EpistemicState.CONFLICTING if conflict else base),
             pos_conf if ent.transform is not None else None,
             "derived from entity transform" if ent.transform is not None else "orientation not recorded",
         )
@@ -166,7 +170,7 @@ def propagate_entity_uncertainty(world: WorldIR, entity_id: str) -> EntityUncert
         valid_rel = [c for c in rel_confs if c is not None]
         topo_conf = min(valid_rel) if valid_rel else ent_conf
         topo_facet = UncertaintyFacet(
-            EpistemicState.CONFLICTING if conflict else (EpistemicState.UNKNOWN if topo_conf is None else base),
+            EpistemicState.CONFLICTING if conflict else base,
             topo_conf,
             f"{len(ent.relationships)} spatial relationship(s)",
         )
@@ -176,8 +180,12 @@ def propagate_entity_uncertainty(world: WorldIR, entity_id: str) -> EntityUncert
     # Semantic facet
     if ent.semantic_labels:
         is_fallback = any("unknown" in lbl.lower() or "fallback" in lbl.lower() for lbl in ent.semantic_labels)
-        sem_state = EpistemicState.WEAKLY_SUPPORTED if is_fallback else (
-            EpistemicState.SEMANTICALLY_INFERRED if ent.provenance in (Provenance.INFERRED, Provenance.GENERATED) else base
+        # GENERATED stays GENERATED (never upgraded): a fallback label weakens an observed/inferred
+        # claim, it does not turn generated content into supported content. CONFLICTING (in base) still wins.
+        sem_state = EpistemicState.GENERATED if (ent.provenance is Provenance.GENERATED and not conflict) else (
+            EpistemicState.WEAKLY_SUPPORTED if is_fallback else (
+                EpistemicState.SEMANTICALLY_INFERRED if ent.provenance is Provenance.INFERRED else base
+            )
         )
         sem_facet = UncertaintyFacet(sem_state, ent_conf, ", ".join(ent.semantic_labels[:3]))
     else:

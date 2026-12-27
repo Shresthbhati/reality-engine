@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -75,6 +75,16 @@ function RailItem({ entry, active }: { entry: NavEntry; active: boolean }) {
 export function MobileTabBar() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [moreOpen]);
+
   const primary = RAIL_ITEMS.filter((e) => MOBILE_PRIMARY_IDS.includes(e.id));
   const more = RAIL_ITEMS.filter((e) => !MOBILE_PRIMARY_IDS.includes(e.id));
   const moreActive = more.some((e) => isEntryActive(e, pathname));

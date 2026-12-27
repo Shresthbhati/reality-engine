@@ -141,6 +141,7 @@ export default function VersionDiffModal({
           </div>
           <button
             type="button"
+            aria-label="Close version comparison"
             onClick={onClose}
             className="p-1.5 rounded-md text-fg-muted hover:text-fg hover:bg-elevated transition-colors"
           >
@@ -372,7 +373,7 @@ export default function VersionDiffModal({
                 );
               })()}
 
-              {(diff.geometry_diffs || []).length > 0 && (
+              {(category === "all" || category === "geometry") && (diff.geometry_diffs || []).length > 0 && (
                 <div className="space-y-3" data-testid="geometry-diffs-section">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
                     Geometry Changes ({diff.geometry_diffs.length})

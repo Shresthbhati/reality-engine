@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from engine.core.device import drop_models
+from engine.core.image_io import open_oriented
 from evidence.session import EvidenceItem
 from provenance import Uncertainty
 
@@ -48,6 +49,7 @@ from perception.segmentation.interface import (
     SegmentedRegion,
     SegmentationResult,
 )
+from engine.hardware.model_pool import default_pool
 
 MODEL_NAME = "maskrcnn_resnet50_fpn"
 MODEL_VERSION = "coco_v1"
@@ -98,6 +100,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
             weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
             from engine.hardware.model_gate import require_allowed
             require_allowed(MODEL_NAME)
+            if str(device) != "cpu":
+                default_pool().make_room("mask_rcnn")
             if weights_download_root:
                 import torchvision.models.detection as _det
                 # Route the download through an explicit root so operators
@@ -199,6 +203,8 @@ class MaskRCNNDetector(IDetectorBackend, ISegmentationBackend):
     # ---- ISegmentationBackend ----
     def segment(self, evidence: List[EvidenceItem]) -> List[SegmentationResult]:
         import numpy as np
+
+        from engine.core.image_io import open_oriented
 
         results = []
         for item, pred in self._infer(evidence):

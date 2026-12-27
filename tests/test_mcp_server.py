@@ -12,10 +12,10 @@ import asyncio
 import base64
 import io
 import json
-from pathlib import Path
 import socket
 import threading
 import traceback
+from pathlib import Path
 
 import httpx
 import pytest
@@ -26,7 +26,7 @@ pytest.importorskip("fastapi")
 from mcp.server.fastmcp.exceptions import ToolError  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from apps.mcp.server import build_server  # noqa: E402
+from apps.mcp.server import anchored_view, build_server  # noqa: E402
 from tests.test_adoption_safety import _target, _wall  # noqa: E402
 from tests.test_reconstruction_lifecycle_semantics import client  # noqa: F401,E402
 
@@ -90,6 +90,48 @@ async def test_measure_without_scale_reports_unknown_and_no_metre_unit(client, w
                                        "points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]})
     assert out["scale_state"] == "unknown"
     assert out["unit"] != "m", "a world without a metric scale must never report metres"
+
+
+@pytest.mark.parametrize("kind, points, expected_unit", [
+    ("distance", [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], "model_units"),
+    ("height", [[0.0, 0.0, 0.0], [0.0, 2.0, 0.0]], "model_units"),
+    ("elevation_difference", [[0.0, 0.0, 0.0], [0.0, 1.5, 0.0]], "model_units"),
+    ("area", [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 2.0]], "model_units2"),
+])
+async def test_measure_all_kinds_without_scale_never_label_metres(client, wall_world, kind, points, expected_unit):  # noqa: F811
+    async with _Harness(client) as h:
+        out = await h.call("measure", {"world_id": wall_world, "kind": kind, "points": points})
+    assert out["scale_state"] == "unknown"
+    assert out["unit"] == expected_unit
+    assert "model units" in out["note"]
+    for forbidden in ("metre", "meter", "sq m", "cubic m"):
+        assert forbidden not in json.dumps(out).lower()
+
+
+async def test_clearance_without_scale_reports_relative_not_metres(client, wall_world):  # noqa: F811
+    async with _Harness(client) as h:
+        out = await h.call("clearance", {"world_id": wall_world})
+    assert out["unit"] == "relative"
+    for row in out["rows"]:
+        assert row["unit"] == "relative"
+    for forbidden in ("metre", "meter", "sq m", "cubic m", '"m"'):
+        assert forbidden not in json.dumps(out).lower()
+
+
+def test_anchored_view_without_metric_scale_claims_no_metres():
+    world = {
+        "metadata": {"scale": {"state": "relative"}},
+        "geometries": {"g1": {"bounds_min": [0.0, 0.0, 0.0], "bounds_max": [6.0, 3.0, 4.0]}},
+        "entities": {
+            "room": {"type": "room", "geometry_ids": ["g1"]},
+            "chair": {"type": "furniture", "transform": {"position": {"x": 0.5, "y": 0.0, "z": 2.0}}},
+        },
+    }
+    view = anchored_view(world, "chair")
+    assert "model units" in view["eye_height_basis"]
+    assert view["eye"][1] == pytest.approx(1.5)
+    for forbidden in ("metre", "meter", " m "):
+        assert forbidden not in view["eye_height_basis"].lower()
 
 
 async def test_results_over_fifty_are_cut_with_truncated_and_the_total(client, many_world):  # noqa: F811
@@ -333,6 +375,7 @@ async def test_propose_confirm_undo_over_mcp(client, wall_world, monkeypatch):  
     async with _Harness(client) as h:
         plan = await h.call("propose_edit", {"world_id": wall_world, "command_type": "move",
                                              "entity_id": "wall-1", "params": {"position": [2, 0, 2]}})
+        assert plan["preview"]["units"] == "model_units"
         assert pos() == start
         await h.call("confirm_edit", {"world_id": wall_world, "plan_id": plan["plan_id"]})
         assert pos() == {"x": 2.0, "y": 0.0, "z": 2.0}

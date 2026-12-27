@@ -353,3 +353,23 @@ def test_scene_check_keeps_photos_that_probably_show_the_same_place(tmp_path, mo
     out = jobs._scene_gate("w1", photos, {})
     assert out["state"] == "ok" and len(out["groups"]) == 2          # still reported apart, never merged
     assert set(out["excluded"]) == (set() if kept else {"b1", "b2"})
+
+
+def test_scene_job_asks_for_sift_by_name(tmp_path, monkeypatch):
+    """FX02: the job names the matcher itself; what "auto" means elsewhere cannot change the scene check."""
+    from types import SimpleNamespace
+
+    from apps.api import jobs, worldstore_service
+
+    asked = []
+
+    def fake(paths, matcher_name="auto"):
+        asked.append(matcher_name)
+        return lambda a, b: PairEvidence(a, b, 0, 0, 0.0)
+
+    monkeypatch.setattr("reconstruction.scene_identity.make_pair_verifier", fake)
+    monkeypatch.setattr(worldstore_service, "worldstore_root", lambda: tmp_path)
+    photos = [SimpleNamespace(item=SimpleNamespace(id=i), path=tmp_path / i,
+                              facts=SimpleNamespace(geometry_eligible=True)) for i in ("a", "b")]
+    jobs._scene_gate("w1", photos, {})
+    assert asked == ["sift"]

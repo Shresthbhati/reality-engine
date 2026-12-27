@@ -8,13 +8,101 @@ Unknown or unmapped entities are strictly resolved to `fallback/unknown_object`.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
 import yaml
 
-
 FALLBACK_PATH = "fallback/unknown_object"
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def _tokenize_label(text: str) -> tuple[str, ...]:
+    """Split a label into lowercase alphanumeric word tokens."""
+    return tuple(_TOKEN_RE.findall(text.lower()))
+
+
+def _singularize_token(token: str) -> str:
+    """Lightweight English plural normalization for label token matching."""
+    if len(token) > 3 and token.endswith("ies"):
+        return token[:-3] + "y"
+    if len(token) > 3 and token.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return token[:-2]
+    if len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
+def find_best_phrase_match(query: str, phrases: Iterable[str]) -> str | None:
+    """Find the best whole-word / token-boundary phrase match for ``query``.
+
+    Avoids raw substring false positives (e.g. ``"clock"`` matching ``"lock"``
+    or ``"car"`` matching ``"carpet"``). Separators (spaces, hyphens,
+    underscores, punctuation) are normalized to word boundaries, and simple
+    English plurals are matched on token stems.
+
+    Ranking (highest wins, stable first-seen tie-break):
+    1. Exact token sequence match (or singularized token sequence match).
+    2. Exact compound/joined-word match (e.g. ``"arm chair"`` <-> ``"armchair"``).
+    3. Contiguous whole-word subsequence match where the phrase occurs inside
+       ``query`` (preferring longer phrase matches, then rightmost head noun).
+       Single-token phrases must match the final (head-noun) token of ``query``
+       so modifiers like ``"wall clock"`` do not falsely resolve to ``"wall"``.
+    """
+    q_tokens = _tokenize_label(query)
+    if not q_tokens:
+        return None
+    q_stem = tuple(_singularize_token(t) for t in q_tokens)
+    q_joined = "".join(q_tokens)
+    q_joined_stem = "".join(q_stem)
+    q_len = len(q_tokens)
+
+    best_phrase: str | None = None
+    best_score: tuple[int, int, int] = (0, 0, -1)
+
+    for phrase in phrases:
+        p_tokens = _tokenize_label(phrase)
+        if not p_tokens:
+            continue
+        p_len = len(p_tokens)
+        p_stem = tuple(_singularize_token(t) for t in p_tokens)
+
+        if p_tokens == q_tokens or p_stem == q_stem:
+            return phrase
+
+        p_joined = "".join(p_tokens)
+        p_joined_stem = "".join(p_stem)
+        if p_joined == q_joined or p_joined_stem == q_joined_stem:
+            score = (2, p_len, q_len)
+            if score > best_score:
+                best_score = score
+                best_phrase = phrase
+            continue
+
+        if p_len >= q_len:
+            continue
+
+        if p_len == 1:
+            if q_stem[-1] == p_stem[0]:
+                score = (1, 1, q_len)
+                if score > best_score:
+                    best_score = score
+                    best_phrase = phrase
+            continue
+
+        for start in range(q_len - p_len, -1, -1):
+            if q_stem[start : start + p_len] == p_stem:
+                score = (1, p_len, start + p_len)
+                if score > best_score:
+                    best_score = score
+                    best_phrase = phrase
+                break
+
+    return best_phrase
 
 VALID_CAPABILITY_STATUSES = frozenset({
     "implemented_and_tested",
@@ -176,11 +264,12 @@ class Ontology:
         if q_clean in self._prompt_lookup and self._prompt_lookup[q_clean] in self.nodes:
             return self.nodes[self._prompt_lookup[q_clean]]
 
-        # 5. Substring or prompt match
-        for prompt, path in self._prompt_lookup.items():
-            if q_clean == prompt or q_clean in prompt or prompt in q_clean:
-                if path in self.nodes:
-                    return self.nodes[path]
+        # 5. Whole-word / token-boundary prompt match
+        matched_prompt = find_best_phrase_match(q_clean, self._prompt_lookup.keys())
+        if matched_prompt is not None:
+            path = self._prompt_lookup[matched_prompt]
+            if path in self.nodes:
+                return self.nodes[path]
 
         return self._fallback_node()
 

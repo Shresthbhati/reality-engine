@@ -323,6 +323,7 @@ export default function MeasurementPanel({ worldId, world, getController, onClos
                 type="number"
                 step="0.01"
                 min="0.01"
+                aria-label="Known ground-truth distance in meters"
                 value={knownDistM}
                 onChange={(e) => setKnownDistM(e.target.value)}
                 placeholder="e.g. 2.05"
@@ -379,7 +380,15 @@ export default function MeasurementPanel({ worldId, world, getController, onClos
               {saved.map((m) => (
                 <tr
                   key={m.id}
+                  tabIndex={0}
                   onClick={() => { setSelectedId(m.id); getController()?.focusMeasurement(m.id); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedId(m.id);
+                      getController()?.focusMeasurement(m.id);
+                    }
+                  }}
                   className={`cursor-pointer hover:bg-elevated ${m.id === selectedId ? "text-fg bg-[var(--accent-subtle)]" : ""}`}
                   title={m.method}
                 >

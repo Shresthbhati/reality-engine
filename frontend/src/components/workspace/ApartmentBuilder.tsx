@@ -119,10 +119,10 @@ export default function ApartmentBuilder({
         {!auto && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="Footprint width (m)">
-              <input type="number" step={0.1} value={Number.isFinite(fw) ? fw : ""} onChange={(e) => setFw(e.target.value === "" ? NaN : Number(e.target.value))} className={inputCls} />
+              <input type="number" aria-label="Footprint width (m)" step={0.1} value={Number.isFinite(fw) ? fw : ""} onChange={(e) => setFw(e.target.value === "" ? NaN : Number(e.target.value))} className={inputCls} />
             </Field>
             <Field label="Footprint depth (m)">
-              <input type="number" step={0.1} value={Number.isFinite(fd) ? fd : ""} onChange={(e) => setFd(e.target.value === "" ? NaN : Number(e.target.value))} className={inputCls} />
+              <input type="number" aria-label="Footprint depth (m)" step={0.1} value={Number.isFinite(fd) ? fd : ""} onChange={(e) => setFd(e.target.value === "" ? NaN : Number(e.target.value))} className={inputCls} />
             </Field>
           </div>
         )}

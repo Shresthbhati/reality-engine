@@ -112,7 +112,9 @@ def default_registry(include_extended: bool = False) -> EngineRegistry:
     """The registry of engines declared in Reality Engine.
 
     When include_extended is False, returns the 6 baseline engines verified by Sonnet's
-    foundation tests. When True, returns the full suite of maximum-fidelity engines.
+    foundation tests, plus any drop-in adapter module (``ENGINE_SPEC`` + ``ENGINE_ADAPTER``
+    in ``engine/multiengine/adapters/``): a new model there needs no edit here. When True,
+    returns the full suite of maximum-fidelity engines.
     """
     if include_extended:
         return maximum_fidelity_registry()
@@ -225,6 +227,11 @@ def default_registry(include_extended: bool = False) -> EngineRegistry:
                 integration=integ,
             )
         )
+    # Drop-in models register last, so one can never take over a built-in engine id.
+    from engine.multiengine.adapters import discover_dropins
+
+    for spec, _ in discover_dropins().values():
+        reg.register(spec)
     return reg
 
 
@@ -235,6 +242,7 @@ def maximum_fidelity_registry() -> EngineRegistry:
     Engines with implemented adapters declare `integration='adapter'`.
     """
     from engine.multiengine.adapters import (
+        discover_dropins,
         probe_depth_anything_v2,
         probe_depth_anything_v3,
         probe_dinov2,
@@ -639,5 +647,9 @@ def maximum_fidelity_registry() -> EngineRegistry:
             integration="wired",
         )
     )
+
+    # Drop-in models register last, so one can never take over a built-in engine id.
+    for spec, _ in discover_dropins().values():
+        reg.register(spec)
 
     return reg

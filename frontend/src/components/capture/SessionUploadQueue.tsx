@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { createSession, reconstructSession } from "@/lib/api/sessions";
+import { attachSessionToWorld } from "@/lib/api/worlds";
 import { uploadEvidence } from "@/lib/api/evidence";
 import { isApiError } from "@/lib/api/client";
 import { isImageFile } from "@/lib/reconstruct/upload-files";
@@ -148,6 +149,8 @@ export default function SessionUploadQueue({
     const res = await createSession({
       name: worldId ? `Capture for ${worldId} (${stamp})` : `Photo Capture ${stamp}`,
     });
+    // Reconstruction needs a world to commit into; an unattached session's job always fails.
+    if (worldId) await attachSessionToWorld(worldId, res.id);
     sessionIdRef.current = res.id;
     setSessionId(res.id);
     onSessionCreated?.(res.id);

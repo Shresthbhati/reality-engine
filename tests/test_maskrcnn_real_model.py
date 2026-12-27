@@ -26,8 +26,8 @@ from evidence.session import EvidenceItem, EvidenceKind
 from perception.detection.interface import IDetectorBackend
 from perception.detection.maskrcnn_backend import (
     DEFAULT_SCORE_THRESHOLD,
-    MaskRCNNDetector,
     DetectionBackendUnavailableError,
+    MaskRCNNDetector,
 )
 
 
@@ -120,7 +120,9 @@ class TestRealModel:
         detections. Guards against any future 'always return something'
         regression that would fabricate perception."""
         repo_root = Path(__file__).resolve().parents[1]
-        fixture = repo_root.parent.parent / "datasets" / "real_room_capture" / "IMG_0000.jpg"
+        fixture = repo_root / "datasets" / "real_room_capture" / "IMG_0000.jpg"
+        if not fixture.exists() and repo_root.parent.name == ".worktrees":
+            fixture = repo_root.parent.parent / "datasets" / "real_room_capture" / "IMG_0000.jpg"
         if not fixture.exists():
             pytest.skip("synthetic fixture not present in this checkout")
         det = MaskRCNNDetector(score_threshold=0.5)

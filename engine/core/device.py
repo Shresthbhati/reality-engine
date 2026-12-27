@@ -40,6 +40,19 @@ def _cpu(reason: str) -> DeviceInfo:
     return DeviceInfo("cpu", False, "cpu", None, None, reason)
 
 
+def _cuda_has_device(torch) -> bool:
+    """Guard against Windows PyTorch quirk where is_available() is True with device_count() == 0."""
+    if not torch.cuda.is_available():
+        return False
+    device_count = getattr(torch.cuda, "device_count", None)
+    if callable(device_count):
+        try:
+            return int(device_count()) > 0
+        except (RuntimeError, AssertionError, TypeError, ValueError):
+            return False
+    return True
+
+
 def select_device(min_free_vram_mb: int = DEFAULT_MIN_FREE_VRAM_MB) -> DeviceInfo:
     if os.environ.get("REALITY_DEVICE", "").strip().lower() == "cpu":
         return _cpu("REALITY_DEVICE=cpu")
@@ -47,20 +60,24 @@ def select_device(min_free_vram_mb: int = DEFAULT_MIN_FREE_VRAM_MB) -> DeviceInf
         import torch
     except ImportError:
         return _cpu("torch not installed")
-    if not torch.cuda.is_available():
+    if not _cuda_has_device(torch):
         return _cpu("CUDA unavailable (CPU torch build or no NVIDIA GPU)")
 
-    name = str(torch.cuda.get_device_name(0))
+    try:
+        name = str(torch.cuda.get_device_name(0))
+    except (RuntimeError, AssertionError, TypeError, ValueError):
+        return _cpu("CUDA unavailable (failed to query device 0)")
     try:
         free, total = torch.cuda.mem_get_info()
         free_mb, total_mb = int(free) // (1024 * 1024), int(total) // (1024 * 1024)
     except (RuntimeError, TypeError, ValueError):
         # some drivers can't report memory; a working CUDA device is still usable
         return DeviceInfo("cuda", True, name, None, None, "CUDA available (VRAM query failed)")
-    if free_mb < min_free_vram_mb:
+    required_mb = max(0, min_free_vram_mb)
+    if free_mb <= 0 or total_mb <= 0 or free_mb < required_mb:
         return DeviceInfo(
             "cpu", False, name, free_mb, total_mb,
-            f"only {free_mb} MB VRAM free, need {min_free_vram_mb} MB",
+            f"only {free_mb} MB VRAM free, need {required_mb} MB",
         )
     return DeviceInfo("cuda", True, name, free_mb, total_mb, "CUDA available with enough free VRAM")
 
@@ -90,5 +107,5 @@ def release_vram() -> None:
         import torch
     except ImportError:
         return
-    if torch.cuda.is_available():
+    if _cuda_has_device(torch):
         torch.cuda.empty_cache()

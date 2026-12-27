@@ -4,7 +4,7 @@ import type { ExtractedAssetDto } from "@/lib/api/worlds";
 import type { EntityEvidenceRef } from "@/lib/api/provenance";
 import { readConfidence, TONE_TOKEN } from "@/lib/inspector/confidence-model";
 import { displayName, type Fact, type materialSwatches } from "@/lib/inspector/entity-facts";
-import { ChipGroup, Disclosure, EntityChip, FactList, KV, MaterialCards, Muted } from "../InspectorParts";
+import { ChipGroup, Disclosure, EntityChip, FactList, KV, MaterialCards, Muted, PartsTree } from "../InspectorParts";
 import { InspectorAttributes } from "../InspectorAttributes";
 import { InspectorContainerInterior, isContainerEntity } from "../InspectorContainerInterior";
 import { PhotoThumb } from "./EvidenceTab";
@@ -12,6 +12,7 @@ import { PhotoThumb } from "./EvidenceTab";
 export function PropertiesTab({
   world,
   worldId,
+  version,
   entity,
   entities,
   photo,
@@ -31,6 +32,7 @@ export function PropertiesTab({
 }: {
   world: WorldIR | null;
   worldId: string;
+  version?: string;
   entity: Entity;
   entities: Record<string, Entity>;
   photo?: EntityEvidenceRef;
@@ -107,13 +109,9 @@ export function PropertiesTab({
           </div>
         </div>
 
-        <InspectorAttributes
-          attributes={
-            ((entity.custom_properties?.attributes as Record<string, unknown>) ||
-              (entity.custom_properties?.attribute_hypotheses as Record<string, unknown>)) ??
-            null
-          }
-        />
+        <InspectorAttributes entity={entity} worldId={worldId} version={version} />
+
+        <PartsTree rootId={entity.id} entities={entities} onSelect={onFocusEntity} />
 
         {isContainerEntity(entity) && (
           <InspectorContainerInterior
@@ -195,10 +193,12 @@ export function PropertiesTab({
                     const relKind = String(rel.kind || rel.type || "rel").toLowerCase();
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={idx}
+                        disabled={!targetId}
                         onClick={() => targetId && onSelectEntity(targetId)}
-                        className="group p-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors flex items-center justify-between font-mono cursor-pointer"
+                        className="w-full text-left group p-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors flex items-center justify-between font-mono cursor-pointer disabled:cursor-default disabled:hover:border-[var(--border)]"
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-[9px] px-1 py-0.2 rounded bg-[var(--warning)]/15 text-[var(--warning)] uppercase font-semibold">
@@ -212,7 +212,7 @@ export function PropertiesTab({
                           {targetEnt && <span className="capitalize">{targetEnt.type}</span>}
                           <Maximize2 className="w-3 h-3 text-[var(--text-tertiary)] group-hover:text-[var(--accent)]" />
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

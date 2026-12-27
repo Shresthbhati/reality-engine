@@ -18,11 +18,15 @@ Key capabilities:
      preserving losing hypotheses in the lineage audit trail.
    - Respects human corrections (`VERIFIED`) as authoritative over automated inferences.
    - Flags honest `Provenance.CONFLICT` when two independent high-confidence hypotheses disagree.
+4. `carried_hypotheses`: keeps every alternative when one entity replaces or absorbs another.
+5. `record_ensemble_run`: records what each model of an ensemble produced, and what was fused from it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -72,12 +76,19 @@ class CompetingHypothesis:
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> CompetingHypothesis:
         prov_val = data.get("provenance", Provenance.INFERRED.value)
+        raw_conf = data.get("confidence")
+        # Missing/unmeasured confidence is unknown (0.0, the provenance.Uncertainty convention),
+        # never an invented 0.5; an explicit stored value -- including a legacy 0.5 -- is preserved.
+        try:
+            confidence = float(raw_conf) if not isinstance(raw_conf, bool) else 0.0
+        except (TypeError, ValueError):
+            confidence = 0.0
         return CompetingHypothesis(
             hypothesis_id=data.get("hypothesis_id", f"hyp-{uuid4()}"),
             producer=data.get("producer", "unknown_producer"),
             statement=data.get("statement", {}),
-            confidence=float(data.get("confidence", 0.5)),
-            provenance=Provenance(prov_val) if prov_val in [p.value for p in Provenance] else Provenance.INFERRED,
+            confidence=confidence,
+            provenance=Provenance(prov_val) if prov_val in [p.value for p in Provenance] else Provenance.UNKNOWN,
             supporting_evidence_ids=tuple(data.get("supporting_evidence_ids", ())),
             rationale=data.get("rationale", ""),
             is_active=bool(data.get("is_active", False)),
@@ -282,6 +293,96 @@ def get_competing_hypotheses(entity: Entity, domain: str) -> List[CompetingHypot
         return []
     hyp_set = HypothesisSet.from_dict(hyp_dict)
     return list(hyp_set.hypotheses)
+
+
+def carried_hypotheses(entity: Entity, sources: Sequence[Entity]) -> Optional[Dict[str, Any]]:
+    """``entity.custom_properties`` plus every hypothesis of ``sources`` it does not hold, or None if it holds them all.
+
+    For the places that replace or absorb an entity (merge, incremental update, scan adoption). ``entity``'s own choice
+    stays active; what it gains arrives inactive. Nothing passed in is modified."""
+    cp = entity.custom_properties or {}
+    held = dict(cp.get("hypotheses") or {})
+    changed = False
+    for source in sources:
+        for domain, raw in ((source.custom_properties or {}).get("hypotheses") or {}).items():
+            mine = held.get(domain)
+            ids = {h["hypothesis_id"] for h in (mine or {}).get("hypotheses", [])}
+            new = [h for h in raw.get("hypotheses", []) if h["hypothesis_id"] not in ids]
+            if not new:
+                continue
+            if mine is None:
+                # a new domain has no choice on this entity yet: everything it gains arrives inactive, like the branch below
+                held[domain] = {**raw, "target_id": entity.id, "resolved_hypothesis_id": None,
+                                "hypotheses": [{**h, "is_active": False} for h in raw.get("hypotheses", [])]}
+            else:
+                held[domain] = {**mine, "hypotheses": mine["hypotheses"] + [{**h, "is_active": False} for h in new]}
+            changed = True
+    return {**cp, "hypotheses": held} if changed else None
+
+
+# -----------------------------------------------------------------------------
+# Ensemble runs (world.metadata["ensemble_runs"], outputs in the artifact store)
+# -----------------------------------------------------------------------------
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def record_ensemble_run(
+    world: Any,
+    artifacts: Any,
+    run_id: str,
+    task: str,
+    members: Sequence[Dict[str, Any]],
+    fused: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Record one ensemble run in ``world`` and keep every output in ``artifacts``, so the next saved version holds it.
+
+    A member is ``{"model", "revision", "input_sha256": [hex, ...], "data": bytes}``, optionally with the
+    ``output_sha256`` the producer claims (checked) and ``provenance`` (default INFERRED; GENERATED for generative
+    models; never OBSERVED). ``fused`` is ``{"method", "data"}``; the members stay, whatever was fused from them.
+    A run id is written once."""
+    runs = world.metadata.get("ensemble_runs", {})
+    if run_id in runs:
+        raise ValueError(f"ensemble run {run_id!r} is already recorded; runs are never overwritten")
+    if not run_id or not task or not members:
+        raise ValueError("an ensemble run needs a run id, a task and at least one member")
+
+    def check(member: Dict[str, Any]) -> None:
+        name = member.get("model")
+        if not name or not member.get("revision"):
+            raise ValueError(f"member {name!r} needs a model and a revision")
+        inputs = member.get("input_sha256")
+        if not inputs or isinstance(inputs, str) or not all(_SHA256.fullmatch(str(i)) for i in inputs):
+            raise ValueError(f"member {name!r} needs input_sha256 as a list of sha256 hex digests")
+        if Provenance(member.get("provenance", Provenance.INFERRED)) not in (Provenance.INFERRED, Provenance.GENERATED):
+            raise ValueError(f"member {name!r}: a model output is inferred or generated, never anything else")
+
+    def keep(entry: Dict[str, Any]) -> Dict[str, Any]:
+        uri, digest = artifacts.put(entry["data"])
+        return {"output_uri": uri, "output_sha256": digest}
+
+    for m in members:
+        check(m)
+        claimed = m.get("output_sha256")
+        if claimed is not None and claimed != hashlib.sha256(m["data"]).hexdigest():
+            raise ValueError(f"member {m['model']!r}: output does not match its claimed sha256")
+    if fused is not None and not fused.get("method"):
+        raise ValueError("a fused output needs the method that made it")
+
+    record: Dict[str, Any] = {"task": task, "members": [
+        {"model": m["model"], "revision": m["revision"], "input_sha256": list(m["input_sha256"]),
+         "provenance": Provenance(m.get("provenance", Provenance.INFERRED)).value, **keep(m)}
+        for m in members]}
+    if fused is not None:
+        generated = any(m["provenance"] == Provenance.GENERATED.value for m in record["members"])
+        record["fused"] = {
+            "method": fused["method"],
+            "member_output_sha256": [m["output_sha256"] for m in record["members"]],
+            "provenance": (Provenance.GENERATED if generated else Provenance.INFERRED).value,
+            **keep(fused),
+        }
+    world.metadata["ensemble_runs"] = {**runs, run_id: record}
+    return record
 
 
 # -----------------------------------------------------------------------------

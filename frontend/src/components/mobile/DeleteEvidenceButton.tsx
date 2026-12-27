@@ -48,7 +48,7 @@ export default function DeleteEvidenceButton({ evidenceId }: { evidenceId: strin
             startTransition(async () => {
               try {
                 await deleteEvidence(evidenceId);
-                router.push("/m/evidence");
+                router.push("/m");
                 router.refresh();
               } catch (err) {
                 setError(isApiError(err) ? err.describe() : "Failed to delete.");

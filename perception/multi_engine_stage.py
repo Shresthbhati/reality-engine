@@ -25,6 +25,7 @@ from typing import Any
 
 from perception.engine_adapters import register_all_engines
 from perception.engine_orchestrator import MultiEngineOrchestrator
+from perception.scene_type import readable_image
 
 log = logging.getLogger("reality.multi_engine_stage")
 
@@ -80,6 +81,9 @@ def run_multi_engine_for_job(
     given the engine evidence is imported into that run's Evidence Matrix and the
     import summary is returned under ``matrix_import``.
     """
+    # Every registered engine reads images, and each loads its model before opening one.
+    if not any(readable_image(s) for s in sources):
+        return {"status": "skipped", "reason": "no readable images"}
     try:
         register_all_engines()
     except Exception as exc:

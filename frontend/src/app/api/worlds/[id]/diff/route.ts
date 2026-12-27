@@ -31,8 +31,8 @@ export async function GET(
 
   try {
     const q = new URLSearchParams();
-    if (baseVersion) q.set("base_version", baseVersion);
-    if (headVersion) q.set("head_version", headVersion);
+    if (baseVersion) q.set("base", baseVersion);
+    if (headVersion) q.set("head", headVersion);
 
     const res = await backendFetch(
       `${BACKEND_URL}/api/worlds/${encodeURIComponent(id)}/diff?${q.toString()}`,

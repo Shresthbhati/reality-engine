@@ -35,6 +35,30 @@ def test_gate_follows_memory_licence_and_dev_mode(bench, monkeypatch):
     assert model_gate.refusal("mast3r_vitlarge") is None
 
 
+def test_gate_refuses_a_checkpoint_whose_sha256_does_not_match(bench, tmp_path, monkeypatch):
+    import dataclasses
+    import hashlib
+
+    bench()
+    weights = tmp_path / "zz_hash_model.pth"
+    weights.write_bytes(b"not the declared weights")
+    declared = dataclasses.replace(
+        model_registry.DECLARED["sam_vit_b"],
+        checkpoint=weights,
+        sha256="0" * 64,
+        vram_need_mb=100,
+        ram_need_mb=100,
+    )
+    monkeypatch.setitem(model_registry.DECLARED, "zz_hash_model", declared)
+    assert "sha256" in model_gate.refusal("zz_hash_model")
+    monkeypatch.setitem(
+        model_registry.DECLARED,
+        "zz_hash_model",
+        dataclasses.replace(declared, sha256=hashlib.sha256(weights.read_bytes()).hexdigest()),
+    )
+    assert model_gate.refusal("zz_hash_model") is None
+
+
 def test_no_saved_benchmark_gates_nothing(tmp_path, monkeypatch):
     monkeypatch.delenv("REALITY_DEV_MODE", raising=False)
     monkeypatch.setenv("REALITY_BENCHMARK_PATH", str(tmp_path / "none.json"))

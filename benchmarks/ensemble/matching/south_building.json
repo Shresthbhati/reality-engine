@@ -1,0 +1,1478 @@
+{
+  "reference": "COLMAP camera poses (multi-view geometry from SIFT, not surveyed ground truth)",
+  "status": "partial",
+  "failed_branches": {
+    "lightglue_disk": "ValueError: Unrecognized model type for subconfig: disk. Should contain one of gpt-sw3, afmoe, aimv2, aimv2_text_model, aimv2_vision_model, albert, align, align_text_model, align_vision_model, altclip, altclip_te"
+  },
+  "pairs": 24,
+  "settings": {
+    "gaps": [
+      1,
+      3
+    ],
+    "min_shared_points": 100,
+    "inlier_px": 2.0,
+    "ransac_px": 1.0,
+    "flow_forward_backward_px": 1.0,
+    "flow_stride": 8
+  },
+  "sources": {
+    "superglue": {
+      "median_matches": 267.5,
+      "median_inlier_ratio": 0.6936,
+      "median_residual_px": 1.083,
+      "median_rotation_error_deg": 1.43,
+      "median_translation_error_deg": 1.617,
+      "pose_under_5deg": 0.9167,
+      "pose_under_10deg": 0.9167
+    },
+    "lightglue_superpoint": {
+      "median_matches": 212.5,
+      "median_inlier_ratio": 0.8827,
+      "median_residual_px": 0.7,
+      "median_rotation_error_deg": 1.559,
+      "median_translation_error_deg": 1.425,
+      "pose_under_5deg": 0.9167,
+      "pose_under_10deg": 0.9167
+    },
+    "efficientloftr": {
+      "median_matches": 1436.0,
+      "median_inlier_ratio": 0.9308,
+      "median_residual_px": 0.365,
+      "median_rotation_error_deg": 0.488,
+      "median_translation_error_deg": 0.577,
+      "pose_under_5deg": 0.9583,
+      "pose_under_10deg": 0.9583
+    },
+    "raft_small": {
+      "median_matches": 126.5,
+      "median_inlier_ratio": 0.8881,
+      "median_residual_px": 0.565,
+      "median_rotation_error_deg": 4.031,
+      "median_translation_error_deg": 5.453,
+      "pose_under_5deg": 0.5,
+      "pose_under_10deg": 0.5833
+    },
+    "raft_large": {
+      "median_matches": 400.5,
+      "median_inlier_ratio": 0.9705,
+      "median_residual_px": 0.432,
+      "median_rotation_error_deg": 1.28,
+      "median_translation_error_deg": 1.401,
+      "pose_under_5deg": 0.7083,
+      "pose_under_10deg": 0.7917
+    },
+    "pooled": {
+      "median_matches": 2497.0,
+      "median_inlier_ratio": 0.8734,
+      "median_residual_px": 0.453,
+      "median_rotation_error_deg": 0.612,
+      "median_translation_error_deg": 0.621,
+      "pose_under_5deg": 0.9583,
+      "pose_under_10deg": 1.0
+    },
+    "most_inliers": {
+      "median_matches": 1436.0,
+      "median_inlier_ratio": 0.9308,
+      "median_residual_px": 0.365,
+      "median_rotation_error_deg": 0.488,
+      "median_translation_error_deg": 0.577,
+      "pose_under_5deg": 0.9583,
+      "pose_under_10deg": 0.9583
+    }
+  },
+  "per_pair": [
+    {
+      "photos": [
+        "P1180161.JPG",
+        "P1180165.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 219,
+          "rotation_error_deg": 1.6164587025806174,
+          "translation_error_deg": 1.5153423989946042,
+          "inlier_ratio": 0.7077625570776256,
+          "median_residual_px": 0.9667705854465887
+        },
+        "lightglue_superpoint": {
+          "matches": 178,
+          "rotation_error_deg": 1.5323092809824086,
+          "translation_error_deg": 1.4366532625014607,
+          "inlier_ratio": 0.8314606741573034,
+          "median_residual_px": 0.8138900675667987
+        },
+        "efficientloftr": {
+          "matches": 1050,
+          "rotation_error_deg": 0.300929987959766,
+          "translation_error_deg": 0.16645540208862705,
+          "inlier_ratio": 0.8752380952380953,
+          "median_residual_px": 0.32167175458331887
+        },
+        "raft_small": {
+          "matches": 162,
+          "rotation_error_deg": 3.694716689907824,
+          "translation_error_deg": 1.7743721295077686,
+          "inlier_ratio": 0.9567901234567902,
+          "median_residual_px": 0.44670486113476016
+        },
+        "raft_large": {
+          "matches": 301,
+          "rotation_error_deg": 52.52922345889278,
+          "translation_error_deg": 130.7696693959055,
+          "inlier_ratio": 0.9601328903654485,
+          "median_residual_px": 0.5433894125931793
+        },
+        "pooled": {
+          "matches": 1910,
+          "rotation_error_deg": 0.21112426348128574,
+          "translation_error_deg": 0.04571380984910464,
+          "inlier_ratio": 0.8722513089005236,
+          "median_residual_px": 0.43316029582058413
+        },
+        "most_inliers": {
+          "matches": 1050,
+          "rotation_error_deg": 0.300929987959766,
+          "translation_error_deg": 0.16645540208862705,
+          "inlier_ratio": 0.8752380952380953,
+          "median_residual_px": 0.32167175458331887,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180165.JPG",
+        "P1180169.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 209,
+          "rotation_error_deg": 2.8252260849337305,
+          "translation_error_deg": 2.329167349762963,
+          "inlier_ratio": 0.6794258373205742,
+          "median_residual_px": 1.199252763306465
+        },
+        "lightglue_superpoint": {
+          "matches": 153,
+          "rotation_error_deg": 4.043694649119885,
+          "translation_error_deg": 0.7906591869116455,
+          "inlier_ratio": 0.8758169934640523,
+          "median_residual_px": 0.7119655656606438
+        },
+        "efficientloftr": {
+          "matches": 962,
+          "rotation_error_deg": 0.32346030575107654,
+          "translation_error_deg": 0.3146855136184821,
+          "inlier_ratio": 0.8669438669438669,
+          "median_residual_px": 0.3699644749811717
+        },
+        "raft_small": {
+          "matches": 0,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": null
+        },
+        "raft_large": {
+          "matches": 398,
+          "rotation_error_deg": 2.0497167423654274,
+          "translation_error_deg": 0.5725658922414297,
+          "inlier_ratio": 0.9949748743718593,
+          "median_residual_px": 0.29231062796751595
+        },
+        "pooled": {
+          "matches": 1722,
+          "rotation_error_deg": 0.2914333158041939,
+          "translation_error_deg": 0.20111640008526005,
+          "inlier_ratio": 0.8745644599303136,
+          "median_residual_px": 0.4035537841193131
+        },
+        "most_inliers": {
+          "matches": 962,
+          "rotation_error_deg": 0.32346030575107654,
+          "translation_error_deg": 0.3146855136184821,
+          "inlier_ratio": 0.8669438669438669,
+          "median_residual_px": 0.3699644749811717,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180169.JPG",
+        "P1180173.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 340,
+          "rotation_error_deg": 1.4145487998637538,
+          "translation_error_deg": 0.8258115540304136,
+          "inlier_ratio": 0.5735294117647058,
+          "median_residual_px": 1.43393044550114
+        },
+        "lightglue_superpoint": {
+          "matches": 290,
+          "rotation_error_deg": 0.7335571952022164,
+          "translation_error_deg": 1.5517201951602346,
+          "inlier_ratio": 0.8896551724137931,
+          "median_residual_px": 0.6935978397813745
+        },
+        "efficientloftr": {
+          "matches": 1552,
+          "rotation_error_deg": 0.28820677229155633,
+          "translation_error_deg": 0.380150437463026,
+          "inlier_ratio": 0.9523195876288659,
+          "median_residual_px": 0.3813884534216987
+        },
+        "raft_small": {
+          "matches": 153,
+          "rotation_error_deg": 3.678179858430047,
+          "translation_error_deg": 7.341541482170925,
+          "inlier_ratio": 0.8300653594771242,
+          "median_residual_px": 0.9736443929814332
+        },
+        "raft_large": {
+          "matches": 403,
+          "rotation_error_deg": 1.8004276163595463,
+          "translation_error_deg": 3.0471246368028257,
+          "inlier_ratio": 0.9330024813895782,
+          "median_residual_px": 0.5646145303292389
+        },
+        "pooled": {
+          "matches": 2738,
+          "rotation_error_deg": 0.29622042775482593,
+          "translation_error_deg": 0.3368312354440599,
+          "inlier_ratio": 0.8889700511322133,
+          "median_residual_px": 0.4878491792842541
+        },
+        "most_inliers": {
+          "matches": 1552,
+          "rotation_error_deg": 0.28820677229155633,
+          "translation_error_deg": 0.380150437463026,
+          "inlier_ratio": 0.9523195876288659,
+          "median_residual_px": 0.3813884534216987,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180173.JPG",
+        "P1180177.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 255,
+          "rotation_error_deg": 1.1092733545375786,
+          "translation_error_deg": 3.53145349682541,
+          "inlier_ratio": 0.592156862745098,
+          "median_residual_px": 1.3147691392510317
+        },
+        "lightglue_superpoint": {
+          "matches": 174,
+          "rotation_error_deg": 1.4388935535425307,
+          "translation_error_deg": 3.4004384785144386,
+          "inlier_ratio": 0.8505747126436781,
+          "median_residual_px": 0.706245663331108
+        },
+        "efficientloftr": {
+          "matches": 1400,
+          "rotation_error_deg": 0.3466271816982033,
+          "translation_error_deg": 0.8336214004009237,
+          "inlier_ratio": 0.7764285714285715,
+          "median_residual_px": 0.41859005370266456
+        },
+        "raft_small": {
+          "matches": 49,
+          "rotation_error_deg": 4.366386977042394,
+          "translation_error_deg": 7.27024743956551,
+          "inlier_ratio": 0.6122448979591837,
+          "median_residual_px": 0.9901786416588644
+        },
+        "raft_large": {
+          "matches": 378,
+          "rotation_error_deg": 0.15410033279992527,
+          "translation_error_deg": 0.5714144431754653,
+          "inlier_ratio": 0.9814814814814815,
+          "median_residual_px": 0.41222705837959783
+        },
+        "pooled": {
+          "matches": 2256,
+          "rotation_error_deg": 0.33960935465406245,
+          "translation_error_deg": 0.7581469524844237,
+          "inlier_ratio": 0.7921099290780141,
+          "median_residual_px": 0.48574403600105864
+        },
+        "most_inliers": {
+          "matches": 1400,
+          "rotation_error_deg": 0.3466271816982033,
+          "translation_error_deg": 0.8336214004009237,
+          "inlier_ratio": 0.7764285714285715,
+          "median_residual_px": 0.41859005370266456,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180177.JPG",
+        "P1180181.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 423,
+          "rotation_error_deg": 0.8951510395744672,
+          "translation_error_deg": 1.1771246743323964,
+          "inlier_ratio": 0.7943262411347518,
+          "median_residual_px": 0.7973716914506882
+        },
+        "lightglue_superpoint": {
+          "matches": 352,
+          "rotation_error_deg": 0.29989113371027987,
+          "translation_error_deg": 0.4142228906259094,
+          "inlier_ratio": 0.9318181818181818,
+          "median_residual_px": 0.637190166823327
+        },
+        "efficientloftr": {
+          "matches": 1896,
+          "rotation_error_deg": 0.827271731480632,
+          "translation_error_deg": 0.6567349365654204,
+          "inlier_ratio": 0.9641350210970464,
+          "median_residual_px": 0.3102220940870172
+        },
+        "raft_small": {
+          "matches": 619,
+          "rotation_error_deg": 1.5147467727593216,
+          "translation_error_deg": 0.7239156661795759,
+          "inlier_ratio": 0.9854604200323102,
+          "median_residual_px": 0.3862239843615566
+        },
+        "raft_large": {
+          "matches": 949,
+          "rotation_error_deg": 0.8295530072669881,
+          "translation_error_deg": 1.3886283077667296,
+          "inlier_ratio": 0.9936775553213909,
+          "median_residual_px": 0.2689487875623228
+        },
+        "pooled": {
+          "matches": 4239,
+          "rotation_error_deg": 1.3194092601650345,
+          "translation_error_deg": 0.3841243166046222,
+          "inlier_ratio": 0.9542344892663364,
+          "median_residual_px": 0.3501836261075397
+        },
+        "most_inliers": {
+          "matches": 1896,
+          "rotation_error_deg": 0.827271731480632,
+          "translation_error_deg": 0.6567349365654204,
+          "inlier_ratio": 0.9641350210970464,
+          "median_residual_px": 0.3102220940870172,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180185.JPG",
+        "P1180189.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 280,
+          "rotation_error_deg": 1.0442692282134935,
+          "translation_error_deg": 1.0794026587580512,
+          "inlier_ratio": 0.7321428571428571,
+          "median_residual_px": 0.9152930422065786
+        },
+        "lightglue_superpoint": {
+          "matches": 213,
+          "rotation_error_deg": 1.7080183590436933,
+          "translation_error_deg": 1.9030313480351664,
+          "inlier_ratio": 0.9061032863849765,
+          "median_residual_px": 0.6470173356407104
+        },
+        "efficientloftr": {
+          "matches": 1609,
+          "rotation_error_deg": 0.358918656164254,
+          "translation_error_deg": 0.5056840786452798,
+          "inlier_ratio": 0.9602237414543194,
+          "median_residual_px": 0.312823916477331
+        },
+        "raft_small": {
+          "matches": 470,
+          "rotation_error_deg": 2.2547298976389256,
+          "translation_error_deg": 1.5967020216091599,
+          "inlier_ratio": 0.9553191489361702,
+          "median_residual_px": 0.601550721380819
+        },
+        "raft_large": {
+          "matches": 815,
+          "rotation_error_deg": 29.273237756668895,
+          "translation_error_deg": 30.595815566821532,
+          "inlier_ratio": 0.9815950920245399,
+          "median_residual_px": 0.506762462162109
+        },
+        "pooled": {
+          "matches": 3387,
+          "rotation_error_deg": 0.7530212901237984,
+          "translation_error_deg": 0.11234146226270456,
+          "inlier_ratio": 0.9424269264836138,
+          "median_residual_px": 0.41864425795450794
+        },
+        "most_inliers": {
+          "matches": 1609,
+          "rotation_error_deg": 0.358918656164254,
+          "translation_error_deg": 0.5056840786452798,
+          "inlier_ratio": 0.9602237414543194,
+          "median_residual_px": 0.312823916477331,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180189.JPG",
+        "P1180193.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 316,
+          "rotation_error_deg": 0.9429504434645498,
+          "translation_error_deg": 0.9688855792243406,
+          "inlier_ratio": 0.7563291139240507,
+          "median_residual_px": 0.8550014727478715
+        },
+        "lightglue_superpoint": {
+          "matches": 236,
+          "rotation_error_deg": 0.9914311264031147,
+          "translation_error_deg": 1.413645421105839,
+          "inlier_ratio": 0.8940677966101694,
+          "median_residual_px": 0.6115235461141973
+        },
+        "efficientloftr": {
+          "matches": 1659,
+          "rotation_error_deg": 0.39828558047363655,
+          "translation_error_deg": 0.592995417184043,
+          "inlier_ratio": 0.9566003616636528,
+          "median_residual_px": 0.2904450641631043
+        },
+        "raft_small": {
+          "matches": 760,
+          "rotation_error_deg": 1.2820525973247023,
+          "translation_error_deg": 1.6435162326717219,
+          "inlier_ratio": 0.9171052631578948,
+          "median_residual_px": 0.5461654203996351
+        },
+        "raft_large": {
+          "matches": 971,
+          "rotation_error_deg": 1.3805664633420238,
+          "translation_error_deg": 2.187824349239042,
+          "inlier_ratio": 0.9897013388259527,
+          "median_residual_px": 0.3324595137405516
+        },
+        "pooled": {
+          "matches": 3942,
+          "rotation_error_deg": 0.5814570475746274,
+          "translation_error_deg": 0.938620013856181,
+          "inlier_ratio": 0.9373414510400812,
+          "median_residual_px": 0.3768933394262137
+        },
+        "most_inliers": {
+          "matches": 1659,
+          "rotation_error_deg": 0.39828558047363655,
+          "translation_error_deg": 0.592995417184043,
+          "inlier_ratio": 0.9566003616636528,
+          "median_residual_px": 0.2904450641631043,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180193.JPG",
+        "P1180197.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 247,
+          "rotation_error_deg": 1.444961396110457,
+          "translation_error_deg": 0.8147826178076221,
+          "inlier_ratio": 0.7206477732793523,
+          "median_residual_px": 0.8668556433702708
+        },
+        "lightglue_superpoint": {
+          "matches": 178,
+          "rotation_error_deg": 2.7818840995804646,
+          "translation_error_deg": 2.9978790489397,
+          "inlier_ratio": 0.8595505617977528,
+          "median_residual_px": 0.6605457543760054
+        },
+        "efficientloftr": {
+          "matches": 1473,
+          "rotation_error_deg": 0.35457896183847154,
+          "translation_error_deg": 0.10400814410749738,
+          "inlier_ratio": 0.9517990495587237,
+          "median_residual_px": 0.3216802020142357
+        },
+        "raft_small": {
+          "matches": 535,
+          "rotation_error_deg": 30.321810417663244,
+          "translation_error_deg": 100.60933504355489,
+          "inlier_ratio": 0.9476635514018692,
+          "median_residual_px": 0.5841089110883675
+        },
+        "raft_large": {
+          "matches": 820,
+          "rotation_error_deg": 0.480406532068524,
+          "translation_error_deg": 1.188680753093406,
+          "inlier_ratio": 0.9890243902439024,
+          "median_residual_px": 0.3087153496170953
+        },
+        "pooled": {
+          "matches": 3253,
+          "rotation_error_deg": 1.252347653213697,
+          "translation_error_deg": 2.177096677501815,
+          "inlier_ratio": 0.9379034737165693,
+          "median_residual_px": 0.36965203187346857
+        },
+        "most_inliers": {
+          "matches": 1473,
+          "rotation_error_deg": 0.35457896183847154,
+          "translation_error_deg": 0.10400814410749738,
+          "inlier_ratio": 0.9517990495587237,
+          "median_residual_px": 0.3216802020142357,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180201.JPG",
+        "P1180205.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 356,
+          "rotation_error_deg": 3.779864254592421,
+          "translation_error_deg": 3.4625793716858357,
+          "inlier_ratio": 0.5168539325842697,
+          "median_residual_px": 1.9326305412819456
+        },
+        "lightglue_superpoint": {
+          "matches": 297,
+          "rotation_error_deg": 1.2360861890371462,
+          "translation_error_deg": 0.19442093296571641,
+          "inlier_ratio": 0.8720538720538721,
+          "median_residual_px": 0.8593363479690079
+        },
+        "efficientloftr": {
+          "matches": 1559,
+          "rotation_error_deg": 0.8040906351417756,
+          "translation_error_deg": 0.5719377098050855,
+          "inlier_ratio": 0.9429121231558691,
+          "median_residual_px": 0.3917740893299957
+        },
+        "raft_small": {
+          "matches": 88,
+          "rotation_error_deg": 20.33105261814639,
+          "translation_error_deg": 7.581939717298646,
+          "inlier_ratio": 0.7727272727272727,
+          "median_residual_px": 1.008550274400971
+        },
+        "raft_large": {
+          "matches": 468,
+          "rotation_error_deg": 1.1790465582337106,
+          "translation_error_deg": 0.9412455662612457,
+          "inlier_ratio": 0.9081196581196581,
+          "median_residual_px": 0.6797254588470881
+        },
+        "pooled": {
+          "matches": 2768,
+          "rotation_error_deg": 0.7230585721549697,
+          "translation_error_deg": 0.4303534431034794,
+          "inlier_ratio": 0.8692196531791907,
+          "median_residual_px": 0.5314331127444412
+        },
+        "most_inliers": {
+          "matches": 1559,
+          "rotation_error_deg": 0.8040906351417756,
+          "translation_error_deg": 0.5719377098050855,
+          "inlier_ratio": 0.9429121231558691,
+          "median_residual_px": 0.3917740893299957,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180205.JPG",
+        "P1180209.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 494,
+          "rotation_error_deg": 1.5273475805695684,
+          "translation_error_deg": 3.6516379186770482,
+          "inlier_ratio": 0.8582995951417004,
+          "median_residual_px": 0.7094367815953401
+        },
+        "lightglue_superpoint": {
+          "matches": 449,
+          "rotation_error_deg": 0.8591269454003123,
+          "translation_error_deg": 2.2432139758022425,
+          "inlier_ratio": 0.9465478841870824,
+          "median_residual_px": 0.6331792935882263
+        },
+        "efficientloftr": {
+          "matches": 2254,
+          "rotation_error_deg": 0.46057163882444824,
+          "translation_error_deg": 0.379668538024178,
+          "inlier_ratio": 0.9849157054125999,
+          "median_residual_px": 0.2987583860731268
+        },
+        "raft_small": {
+          "matches": 965,
+          "rotation_error_deg": 0.8038153040464855,
+          "translation_error_deg": 1.1670173882768826,
+          "inlier_ratio": 0.9813471502590674,
+          "median_residual_px": 0.351151290622173
+        },
+        "raft_large": {
+          "matches": 1313,
+          "rotation_error_deg": 0.6346510482016915,
+          "translation_error_deg": 1.5176136657774293,
+          "inlier_ratio": 0.9878141660319878,
+          "median_residual_px": 0.2822491879090672
+        },
+        "pooled": {
+          "matches": 5475,
+          "rotation_error_deg": 0.40853006089665284,
+          "translation_error_deg": 0.8696933606933246,
+          "inlier_ratio": 0.9704109589041096,
+          "median_residual_px": 0.340158790009097
+        },
+        "most_inliers": {
+          "matches": 2254,
+          "rotation_error_deg": 0.46057163882444824,
+          "translation_error_deg": 0.379668538024178,
+          "inlier_ratio": 0.9849157054125999,
+          "median_residual_px": 0.2987583860731268,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180209.JPG",
+        "P1180213.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 478,
+          "rotation_error_deg": 0.9653171683617684,
+          "translation_error_deg": 1.892724969114894,
+          "inlier_ratio": 0.8598326359832636,
+          "median_residual_px": 0.6775367497063816
+        },
+        "lightglue_superpoint": {
+          "matches": 434,
+          "rotation_error_deg": 1.3870690233593017,
+          "translation_error_deg": 2.447206510527507,
+          "inlier_ratio": 0.9193548387096774,
+          "median_residual_px": 0.6079867049879233
+        },
+        "efficientloftr": {
+          "matches": 2053,
+          "rotation_error_deg": 1.4183982376348887,
+          "translation_error_deg": 3.0779524344753604,
+          "inlier_ratio": 0.9810034096444228,
+          "median_residual_px": 0.29482695464309266
+        },
+        "raft_small": {
+          "matches": 832,
+          "rotation_error_deg": 0.7698440469762257,
+          "translation_error_deg": 1.9377356731350517,
+          "inlier_ratio": 0.9867788461538461,
+          "median_residual_px": 0.3885688494158165
+        },
+        "raft_large": {
+          "matches": 1108,
+          "rotation_error_deg": 0.22042199607093435,
+          "translation_error_deg": 0.5208455978020531,
+          "inlier_ratio": 0.9918772563176895,
+          "median_residual_px": 0.2281040989539575
+        },
+        "pooled": {
+          "matches": 4905,
+          "rotation_error_deg": 0.3626806483207668,
+          "translation_error_deg": 0.9479382493650486,
+          "inlier_ratio": 0.9671763506625892,
+          "median_residual_px": 0.324064299961074
+        },
+        "most_inliers": {
+          "matches": 2053,
+          "rotation_error_deg": 1.4183982376348887,
+          "translation_error_deg": 3.0779524344753604,
+          "inlier_ratio": 0.9810034096444228,
+          "median_residual_px": 0.29482695464309266,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180213.JPG",
+        "P1180217.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 525,
+          "rotation_error_deg": 2.228913846958779,
+          "translation_error_deg": 4.6367929554835134,
+          "inlier_ratio": 0.8533333333333334,
+          "median_residual_px": 0.7274904925466184
+        },
+        "lightglue_superpoint": {
+          "matches": 459,
+          "rotation_error_deg": 1.5996872743948714,
+          "translation_error_deg": 3.5154188716157764,
+          "inlier_ratio": 0.9215686274509803,
+          "median_residual_px": 0.6748305539874933
+        },
+        "efficientloftr": {
+          "matches": 2335,
+          "rotation_error_deg": 0.4175928509284802,
+          "translation_error_deg": 0.6625566460367464,
+          "inlier_ratio": 0.9768736616702356,
+          "median_residual_px": 0.2910824209854429
+        },
+        "raft_small": {
+          "matches": 915,
+          "rotation_error_deg": 2.1697810105426836,
+          "translation_error_deg": 1.2708277668944634,
+          "inlier_ratio": 0.9387978142076503,
+          "median_residual_px": 0.5326766548421947
+        },
+        "raft_large": {
+          "matches": 1395,
+          "rotation_error_deg": 0.6902011051196749,
+          "translation_error_deg": 0.6427281713207895,
+          "inlier_ratio": 0.9899641577060931,
+          "median_residual_px": 0.2614149202537956
+        },
+        "pooled": {
+          "matches": 5629,
+          "rotation_error_deg": 0.40139265732642904,
+          "translation_error_deg": 0.1800632230375872,
+          "inlier_ratio": 0.9578966068573459,
+          "median_residual_px": 0.356941646938033
+        },
+        "most_inliers": {
+          "matches": 2335,
+          "rotation_error_deg": 0.4175928509284802,
+          "translation_error_deg": 0.6625566460367464,
+          "inlier_ratio": 0.9768736616702356,
+          "median_residual_px": 0.2910824209854429,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180217.JPG",
+        "P1180221.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 394,
+          "rotation_error_deg": 1.5681776844060216,
+          "translation_error_deg": 2.9134920885482845,
+          "inlier_ratio": 0.7893401015228426,
+          "median_residual_px": 0.8307240398628533
+        },
+        "lightglue_superpoint": {
+          "matches": 307,
+          "rotation_error_deg": 1.2865863371133555,
+          "translation_error_deg": 1.266650701015955,
+          "inlier_ratio": 0.9087947882736156,
+          "median_residual_px": 0.6887306649777036
+        },
+        "efficientloftr": {
+          "matches": 1594,
+          "rotation_error_deg": 0.8315641346390248,
+          "translation_error_deg": 1.52982791467926,
+          "inlier_ratio": 0.966750313676286,
+          "median_residual_px": 0.3165292400854901
+        },
+        "raft_small": {
+          "matches": 467,
+          "rotation_error_deg": 1.1733275056464407,
+          "translation_error_deg": 1.9364883556083163,
+          "inlier_ratio": 0.9421841541755889,
+          "median_residual_px": 0.4333004904262597
+        },
+        "raft_large": {
+          "matches": 900,
+          "rotation_error_deg": 0.47498927677216546,
+          "translation_error_deg": 0.3879541946756202,
+          "inlier_ratio": 0.9866666666666667,
+          "median_residual_px": 0.42344475318840963
+        },
+        "pooled": {
+          "matches": 3662,
+          "rotation_error_deg": 0.4189986628949983,
+          "translation_error_deg": 0.8930176329482779,
+          "inlier_ratio": 0.9445658110322228,
+          "median_residual_px": 0.39971370774913495
+        },
+        "most_inliers": {
+          "matches": 1594,
+          "rotation_error_deg": 0.8315641346390248,
+          "translation_error_deg": 1.52982791467926,
+          "inlier_ratio": 0.966750313676286,
+          "median_residual_px": 0.3165292400854901,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180308.JPG",
+        "P1180312.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 99,
+          "rotation_error_deg": 4.73846630778527,
+          "translation_error_deg": 1.7556605068556699,
+          "inlier_ratio": 0.42424242424242425,
+          "median_residual_px": 3.4477225657445003
+        },
+        "lightglue_superpoint": {
+          "matches": 154,
+          "rotation_error_deg": 0.3672589632684982,
+          "translation_error_deg": 0.4160893295060792,
+          "inlier_ratio": 0.7987012987012987,
+          "median_residual_px": 0.9948342832915631
+        },
+        "efficientloftr": {
+          "matches": 899,
+          "rotation_error_deg": 0.2982673414253445,
+          "translation_error_deg": 0.5945562517083056,
+          "inlier_ratio": 0.896551724137931,
+          "median_residual_px": 0.41078988390579446
+        },
+        "raft_small": {
+          "matches": 8,
+          "rotation_error_deg": 69.85658392447047,
+          "translation_error_deg": 135.76387194103006,
+          "inlier_ratio": 0.25,
+          "median_residual_px": 3.2523937298382375
+        },
+        "raft_large": {
+          "matches": 114,
+          "rotation_error_deg": 2.406256333461914,
+          "translation_error_deg": 0.7142309127928358,
+          "inlier_ratio": 0.956140350877193,
+          "median_residual_px": 0.5514216735128967
+        },
+        "pooled": {
+          "matches": 1274,
+          "rotation_error_deg": 0.6421800771021923,
+          "translation_error_deg": 0.2980494450399133,
+          "inlier_ratio": 0.8492935635792779,
+          "median_residual_px": 0.5124506787227873
+        },
+        "most_inliers": {
+          "matches": 899,
+          "rotation_error_deg": 0.2982673414253445,
+          "translation_error_deg": 0.5945562517083056,
+          "inlier_ratio": 0.896551724137931,
+          "median_residual_px": 0.41078988390579446,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180312.JPG",
+        "P1180316.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 327,
+          "rotation_error_deg": 1.3219941085688989,
+          "translation_error_deg": 1.0136060984049085,
+          "inlier_ratio": 0.764525993883792,
+          "median_residual_px": 0.8615745023010727
+        },
+        "lightglue_superpoint": {
+          "matches": 280,
+          "rotation_error_deg": 0.5401956594093548,
+          "translation_error_deg": 0.466908246320471,
+          "inlier_ratio": 0.9107142857142857,
+          "median_residual_px": 0.6800183377440823
+        },
+        "efficientloftr": {
+          "matches": 1472,
+          "rotation_error_deg": 0.5153878340915142,
+          "translation_error_deg": 0.3087479480039007,
+          "inlier_ratio": 0.9551630434782609,
+          "median_residual_px": 0.28968851072791524
+        },
+        "raft_small": {
+          "matches": 241,
+          "rotation_error_deg": 3.1105928469531063,
+          "translation_error_deg": 2.0237230805488102,
+          "inlier_ratio": 0.8962655601659751,
+          "median_residual_px": 0.5359856843312691
+        },
+        "raft_large": {
+          "matches": 489,
+          "rotation_error_deg": 0.623336074290744,
+          "translation_error_deg": 0.17244188861675913,
+          "inlier_ratio": 0.9713701431492843,
+          "median_residual_px": 0.3933348398724847
+        },
+        "pooled": {
+          "matches": 2809,
+          "rotation_error_deg": 1.077809104048932,
+          "translation_error_deg": 1.5883942610308572,
+          "inlier_ratio": 0.926308294766821,
+          "median_residual_px": 0.3757258176914617
+        },
+        "most_inliers": {
+          "matches": 1472,
+          "rotation_error_deg": 0.5153878340915142,
+          "translation_error_deg": 0.3087479480039007,
+          "inlier_ratio": 0.9551630434782609,
+          "median_residual_px": 0.28968851072791524,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180316.JPG",
+        "P1180320.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 237,
+          "rotation_error_deg": 0.955240934646874,
+          "translation_error_deg": 0.3842566343334144,
+          "inlier_ratio": 0.8481012658227848,
+          "median_residual_px": 0.6964578101796549
+        },
+        "lightglue_superpoint": {
+          "matches": 218,
+          "rotation_error_deg": 2.488919236524037,
+          "translation_error_deg": 1.136268150073425,
+          "inlier_ratio": 0.944954128440367,
+          "median_residual_px": 0.5979369949566118
+        },
+        "efficientloftr": {
+          "matches": 1304,
+          "rotation_error_deg": 2.1691191625268837,
+          "translation_error_deg": 0.9594454199710493,
+          "inlier_ratio": 0.6273006134969326,
+          "median_residual_px": 0.7272670017818146
+        },
+        "raft_small": {
+          "matches": 0,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": null
+        },
+        "raft_large": {
+          "matches": 69,
+          "rotation_error_deg": 7.152184958322313,
+          "translation_error_deg": 7.04785920171124,
+          "inlier_ratio": 0.391304347826087,
+          "median_residual_px": 2.900359766637861
+        },
+        "pooled": {
+          "matches": 1828,
+          "rotation_error_deg": 0.03817074192720215,
+          "translation_error_deg": 0.06686557051402682,
+          "inlier_ratio": 0.6849015317286652,
+          "median_residual_px": 0.7308203443855652
+        },
+        "most_inliers": {
+          "matches": 1304,
+          "rotation_error_deg": 2.1691191625268837,
+          "translation_error_deg": 0.9594454199710493,
+          "inlier_ratio": 0.6273006134969326,
+          "median_residual_px": 0.7272670017818146,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180320.JPG",
+        "P1180324.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 405,
+          "rotation_error_deg": 0.7636085773573157,
+          "translation_error_deg": 1.132193341044529,
+          "inlier_ratio": 0.7975308641975308,
+          "median_residual_px": 0.7367460624102105
+        },
+        "lightglue_superpoint": {
+          "matches": 335,
+          "rotation_error_deg": 1.5852472827199164,
+          "translation_error_deg": 0.8783722513211756,
+          "inlier_ratio": 0.9194029850746268,
+          "median_residual_px": 0.5912623427918708
+        },
+        "efficientloftr": {
+          "matches": 1624,
+          "rotation_error_deg": 0.5806170856522553,
+          "translation_error_deg": 0.5819122790107739,
+          "inlier_ratio": 0.9599753694581281,
+          "median_residual_px": 0.3285438567947494
+        },
+        "raft_small": {
+          "matches": 416,
+          "rotation_error_deg": 1.412583025352383,
+          "translation_error_deg": 1.742082807871633,
+          "inlier_ratio": 0.9519230769230769,
+          "median_residual_px": 0.47554518752350916
+        },
+        "raft_large": {
+          "matches": 788,
+          "rotation_error_deg": 1.03221185453124,
+          "translation_error_deg": 1.4128184884664439,
+          "inlier_ratio": 0.9822335025380711,
+          "median_residual_px": 0.4115951489858408
+        },
+        "pooled": {
+          "matches": 3568,
+          "rotation_error_deg": 0.16708613826917434,
+          "translation_error_deg": 0.4831745247249866,
+          "inlier_ratio": 0.9417040358744395,
+          "median_residual_px": 0.4093806257762136
+        },
+        "most_inliers": {
+          "matches": 1624,
+          "rotation_error_deg": 0.5806170856522553,
+          "translation_error_deg": 0.5819122790107739,
+          "inlier_ratio": 0.9599753694581281,
+          "median_residual_px": 0.3285438567947494,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180324.JPG",
+        "P1180328.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 220,
+          "rotation_error_deg": 0.9598115926913665,
+          "translation_error_deg": 0.5296048748349629,
+          "inlier_ratio": 0.5409090909090909,
+          "median_residual_px": 1.5664535429686455
+        },
+        "lightglue_superpoint": {
+          "matches": 193,
+          "rotation_error_deg": 1.7208954068887257,
+          "translation_error_deg": 1.1558722284397247,
+          "inlier_ratio": 0.8238341968911918,
+          "median_residual_px": 0.9183340222177173
+        },
+        "efficientloftr": {
+          "matches": 906,
+          "rotation_error_deg": 0.7501440022650692,
+          "translation_error_deg": 0.25057296079716423,
+          "inlier_ratio": 0.8520971302428256,
+          "median_residual_px": 0.45078393278681905
+        },
+        "raft_small": {
+          "matches": 19,
+          "rotation_error_deg": 19.38852944579486,
+          "translation_error_deg": 20.92800863327986,
+          "inlier_ratio": 0.6842105263157895,
+          "median_residual_px": 1.8978449475171455
+        },
+        "raft_large": {
+          "matches": 162,
+          "rotation_error_deg": 0.898114555874891,
+          "translation_error_deg": 1.1726117642526377,
+          "inlier_ratio": 0.691358024691358,
+          "median_residual_px": 1.002589669880389
+        },
+        "pooled": {
+          "matches": 1500,
+          "rotation_error_deg": 1.1775747431376054,
+          "translation_error_deg": 0.15145465059411256,
+          "inlier_ratio": 0.7833333333333333,
+          "median_residual_px": 0.6241554894683247
+        },
+        "most_inliers": {
+          "matches": 906,
+          "rotation_error_deg": 0.7501440022650692,
+          "translation_error_deg": 0.25057296079716423,
+          "inlier_ratio": 0.8520971302428256,
+          "median_residual_px": 0.45078393278681905,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180328.JPG",
+        "P1180332.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 176,
+          "rotation_error_deg": 0.9997000449446652,
+          "translation_error_deg": 0.9662108666974019,
+          "inlier_ratio": 0.38636363636363635,
+          "median_residual_px": 3.657628749160777
+        },
+        "lightglue_superpoint": {
+          "matches": 87,
+          "rotation_error_deg": 4.0205728900407145,
+          "translation_error_deg": 3.6164383581451225,
+          "inlier_ratio": 0.6781609195402298,
+          "median_residual_px": 1.1935950036326426
+        },
+        "efficientloftr": {
+          "matches": 582,
+          "rotation_error_deg": 0.9963165473992573,
+          "translation_error_deg": 1.1244728216911277,
+          "inlier_ratio": 0.6701030927835051,
+          "median_residual_px": 0.6713783661161932
+        },
+        "raft_small": {
+          "matches": 50,
+          "rotation_error_deg": 4.746382498464737,
+          "translation_error_deg": 3.6359197749803336,
+          "inlier_ratio": 0.88,
+          "median_residual_px": 1.0512667334480679
+        },
+        "raft_large": {
+          "matches": 99,
+          "rotation_error_deg": 5.789002989249421,
+          "translation_error_deg": 4.417694379755838,
+          "inlier_ratio": 0.9696969696969697,
+          "median_residual_px": 0.43156527147275725
+        },
+        "pooled": {
+          "matches": 994,
+          "rotation_error_deg": 1.8391354042465233,
+          "translation_error_deg": 1.134817807838693,
+          "inlier_ratio": 0.6609657947686117,
+          "median_residual_px": 0.7810374527501942
+        },
+        "most_inliers": {
+          "matches": 582,
+          "rotation_error_deg": 0.9963165473992573,
+          "translation_error_deg": 1.1244728216911277,
+          "inlier_ratio": 0.6701030927835051,
+          "median_residual_px": 0.6713783661161932,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180336.JPG",
+        "P1180340.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 296,
+          "rotation_error_deg": 1.9104711008556874,
+          "translation_error_deg": 1.7191891294597141,
+          "inlier_ratio": 0.47635135135135137,
+          "median_residual_px": 2.230201380080593
+        },
+        "lightglue_superpoint": {
+          "matches": 172,
+          "rotation_error_deg": 0.7452580623720843,
+          "translation_error_deg": 2.087410671873375,
+          "inlier_ratio": 0.7674418604651163,
+          "median_residual_px": 0.8006820365160303
+        },
+        "efficientloftr": {
+          "matches": 871,
+          "rotation_error_deg": 0.14139277120184437,
+          "translation_error_deg": 0.22995235842591175,
+          "inlier_ratio": 0.7129735935706085,
+          "median_residual_px": 0.5708455683589062
+        },
+        "raft_small": {
+          "matches": 34,
+          "rotation_error_deg": 7.233162252023666,
+          "translation_error_deg": 31.463823426663268,
+          "inlier_ratio": 0.5294117647058824,
+          "median_residual_px": 1.7845532166139542
+        },
+        "raft_large": {
+          "matches": 99,
+          "rotation_error_deg": 0.29443837522852145,
+          "translation_error_deg": 0.36117228243924787,
+          "inlier_ratio": 0.9191919191919192,
+          "median_residual_px": 0.7247265700600743
+        },
+        "pooled": {
+          "matches": 1472,
+          "rotation_error_deg": 0.9448266711172797,
+          "translation_error_deg": 1.5831079949604923,
+          "inlier_ratio": 0.6813858695652174,
+          "median_residual_px": 0.7860932731251645
+        },
+        "most_inliers": {
+          "matches": 871,
+          "rotation_error_deg": 0.14139277120184437,
+          "translation_error_deg": 0.22995235842591175,
+          "inlier_ratio": 0.7129735935706085,
+          "median_residual_px": 0.5708455683589062,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180340.JPG",
+        "P1180344.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 213,
+          "rotation_error_deg": 0.684798755504519,
+          "translation_error_deg": 0.4786334594045745,
+          "inlier_ratio": 0.6713615023474179,
+          "median_residual_px": 1.2231789726732094
+        },
+        "lightglue_superpoint": {
+          "matches": 173,
+          "rotation_error_deg": 50.69077298749456,
+          "translation_error_deg": 141.80606641249904,
+          "inlier_ratio": 0.8728323699421965,
+          "median_residual_px": 0.7913435181835213
+        },
+        "efficientloftr": {
+          "matches": 992,
+          "rotation_error_deg": 0.1723124143999296,
+          "translation_error_deg": 0.1554401229453109,
+          "inlier_ratio": 0.873991935483871,
+          "median_residual_px": 0.360653217495813
+        },
+        "raft_small": {
+          "matches": 100,
+          "rotation_error_deg": 3.140261634562153,
+          "translation_error_deg": 1.4688962901068658,
+          "inlier_ratio": 0.99,
+          "median_residual_px": 0.4799924416247101
+        },
+        "raft_large": {
+          "matches": 220,
+          "rotation_error_deg": 2.793801701856864,
+          "translation_error_deg": 1.6101296507994298,
+          "inlier_ratio": 0.9318181818181818,
+          "median_residual_px": 0.5326848084658471
+        },
+        "pooled": {
+          "matches": 1698,
+          "rotation_error_deg": 2.3125325820431755,
+          "translation_error_deg": 1.8315957552672997,
+          "inlier_ratio": 0.8627797408716137,
+          "median_residual_px": 0.473599699337627
+        },
+        "most_inliers": {
+          "matches": 992,
+          "rotation_error_deg": 0.1723124143999296,
+          "translation_error_deg": 0.1554401229453109,
+          "inlier_ratio": 0.873991935483871,
+          "median_residual_px": 0.360653217495813,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180185.JPG",
+        "P1180197.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 72,
+          "rotation_error_deg": 23.627997982786464,
+          "translation_error_deg": 9.013984402925905,
+          "inlier_ratio": 0.20833333333333334,
+          "median_residual_px": 26.343478251807326
+        },
+        "lightglue_superpoint": {
+          "matches": 54,
+          "rotation_error_deg": 97.48069581033886,
+          "translation_error_deg": 86.91758034368497,
+          "inlier_ratio": 0.09259259259259259,
+          "median_residual_px": 59.62344919106024
+        },
+        "efficientloftr": {
+          "matches": 495,
+          "rotation_error_deg": 88.68194361137361,
+          "translation_error_deg": 102.8808422272668,
+          "inlier_ratio": 0.1898989898989899,
+          "median_residual_px": 38.15642212119856
+        },
+        "raft_small": {
+          "matches": 1,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": 264.5268433708785
+        },
+        "raft_large": {
+          "matches": 132,
+          "rotation_error_deg": 98.45587981606198,
+          "translation_error_deg": 32.92870671573114,
+          "inlier_ratio": 0.8257575757575758,
+          "median_residual_px": 1.0238557689468117
+        },
+        "pooled": {
+          "matches": 754,
+          "rotation_error_deg": 8.54861858558452,
+          "translation_error_deg": 4.359524009116033,
+          "inlier_ratio": 0.2957559681697613,
+          "median_residual_px": 18.935339778733287
+        },
+        "most_inliers": {
+          "matches": 132,
+          "rotation_error_deg": 98.45587981606198,
+          "translation_error_deg": 32.92870671573114,
+          "inlier_ratio": 0.8257575757575758,
+          "median_residual_px": 1.0238557689468117,
+          "chosen": "raft_large"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180205.JPG",
+        "P1180217.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 237,
+          "rotation_error_deg": 2.6467236592111343,
+          "translation_error_deg": 10.797296206567397,
+          "inlier_ratio": 0.25738396624472576,
+          "median_residual_px": 3.78275256048808
+        },
+        "lightglue_superpoint": {
+          "matches": 179,
+          "rotation_error_deg": 2.234434842074866,
+          "translation_error_deg": 1.0810051111396703,
+          "inlier_ratio": 0.8938547486033519,
+          "median_residual_px": 0.7365326811802644
+        },
+        "efficientloftr": {
+          "matches": 1335,
+          "rotation_error_deg": 1.3506021822613279,
+          "translation_error_deg": 0.4485536707113654,
+          "inlier_ratio": 0.47191011235955055,
+          "median_residual_px": 2.586478814793541
+        },
+        "raft_small": {
+          "matches": 0,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": null
+        },
+        "raft_large": {
+          "matches": 4,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": 12.826024576691024
+        },
+        "pooled": {
+          "matches": 1755,
+          "rotation_error_deg": 0.28930549027243624,
+          "translation_error_deg": 0.10522546244476537,
+          "inlier_ratio": 0.4849002849002849,
+          "median_residual_px": 2.231380943985033
+        },
+        "most_inliers": {
+          "matches": 1335,
+          "rotation_error_deg": 1.3506021822613279,
+          "translation_error_deg": 0.4485536707113654,
+          "inlier_ratio": 0.47191011235955055,
+          "median_residual_px": 2.586478814793541,
+          "chosen": "efficientloftr"
+        }
+      }
+    },
+    {
+      "photos": [
+        "P1180209.JPG",
+        "P1180221.JPG"
+      ],
+      "sources": {
+        "superglue": {
+          "matches": 80,
+          "rotation_error_deg": 4.436689354919163,
+          "translation_error_deg": 2.5914614963758242,
+          "inlier_ratio": 0.3375,
+          "median_residual_px": 2.771477977727595
+        },
+        "lightglue_superpoint": {
+          "matches": 212,
+          "rotation_error_deg": 1.5957760399536087,
+          "translation_error_deg": 1.1237407833442015,
+          "inlier_ratio": 0.8632075471698113,
+          "median_residual_px": 0.77582422839169
+        },
+        "efficientloftr": {
+          "matches": 774,
+          "rotation_error_deg": 0.8211449732609459,
+          "translation_error_deg": 0.632642194153476,
+          "inlier_ratio": 0.9186046511627907,
+          "median_residual_px": 0.4044082006706099
+        },
+        "raft_small": {
+          "matches": 0,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": null
+        },
+        "raft_large": {
+          "matches": 0,
+          "rotation_error_deg": 180.0,
+          "translation_error_deg": 180.0,
+          "inlier_ratio": 0.0,
+          "median_residual_px": null
+        },
+        "pooled": {
+          "matches": 1066,
+          "rotation_error_deg": 1.3933206607227573,
+          "translation_error_deg": 0.7919754163718693,
+          "inlier_ratio": 0.8639774859287055,
+          "median_residual_px": 0.4897558957752807
+        },
+        "most_inliers": {
+          "matches": 774,
+          "rotation_error_deg": 0.8211449732609459,
+          "translation_error_deg": 0.632642194153476,
+          "inlier_ratio": 0.9186046511627907,
+          "median_residual_px": 0.4044082006706099,
+          "chosen": "efficientloftr"
+        }
+      }
+    }
+  ]
+}

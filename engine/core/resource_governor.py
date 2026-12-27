@@ -165,9 +165,11 @@ def compute_governor_policy(
     """
     res = snapshot or probe_system_resources()
 
-    # Determine stress factor
-    ram_gb = res.available_ram_mb / 1024.0
-    estimated_memory_needed_mb = (image_count * 25) + (point_count * 0.0001)
+    # Determine stress factor (guard against negative counts or RAM readings)
+    ram_gb = max(0.0, res.available_ram_mb) / 1024.0
+    safe_images = max(0, image_count)
+    safe_points = max(0, point_count)
+    estimated_memory_needed_mb = (safe_images * 25) + (safe_points * 0.0001)
 
     if ram_gb >= 12.0 and res.cpu_cores >= 8 and estimated_memory_needed_mb < res.available_ram_mb * 0.5:
         # Tier 1: Abundant resources
@@ -177,7 +179,7 @@ def compute_governor_policy(
             max_points_in_memory=2_000_000,
             voxel_pitch_m=0.005,  # 5mm
             decimation_ratio=1.0,  # Full detail
-            max_workers=min(12, res.cpu_cores),
+            max_workers=max(1, min(12, res.cpu_cores)),
             enable_out_of_core=False,
             rationale="Abundant RAM (>12GB available) and high core count: full resolution enabled.",
         )
@@ -216,6 +218,8 @@ def chunk_point_cloud_spatially(
     Sorts points along their longest spatial axis and yields chunks with at most
     `max_chunk_size` points.
     """
+    if max_chunk_size <= 0:
+        raise ValueError(f"max_chunk_size must be positive, got {max_chunk_size}")
     pts = np.asarray(points, dtype=np.float64)
     n = len(pts)
     if n <= max_chunk_size:
@@ -260,7 +264,7 @@ class GovernedExecution:
         self.elapsed_s = time.perf_counter() - self.start_time
         res = probe_system_resources()
         # Approximate memory used
-        used_ram = res.total_ram_mb - res.available_ram_mb
+        used_ram = max(0, res.total_ram_mb - res.available_ram_mb)
         within_budget = self.elapsed_s <= self.budget_s
 
         self.report = GovernedExecutionReport(

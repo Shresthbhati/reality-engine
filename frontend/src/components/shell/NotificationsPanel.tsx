@@ -35,9 +35,12 @@ export default function NotificationsPanel({ open, onClose }: { open: boolean; o
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="fixed inset-0 z-40" aria-hidden="true" onClick={onClose} />
       <div
         ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Notifications"
         tabIndex={-1}
         className="absolute right-4 top-12 z-50 w-80 rounded-lg overflow-hidden shadow-2xl"
         style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", outline: "none" }}

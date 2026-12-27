@@ -95,7 +95,7 @@ class VggtEngineAdapter(BaseModelEngineAdapter):
         virtual_run = all(str(s).startswith("virtual:") for s in sources)
         if not virtual_run and self._model is None:
             raise EngineError(
-                EngineErrorKind.RUNTIME_ERROR,
+                EngineErrorKind.MODEL_ERROR,
                 f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
             )
         if virtual_run:

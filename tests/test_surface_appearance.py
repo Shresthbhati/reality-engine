@@ -388,3 +388,19 @@ def test_blend_texels_keeps_only_the_two_best_weighted_inliers():
     assert list(ids) == [7]
     # all-inlier average would be (50*3 + 50*2 + 60*1)/6 = 51.67; the two best weights give 50
     assert np.allclose(out[0], [50.0, 0.0, 0.0], atol=1e-9), out[0]
+
+
+def test_srgb_to_linear_uint8_lut_matches_exact_formula():
+    vals_u8 = np.arange(256, dtype=np.uint8)
+    c = vals_u8.astype(np.float64) / 255.0
+    exact = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    got_u8 = srgb_to_linear(vals_u8)
+    assert got_u8.dtype == np.float64
+    assert np.allclose(got_u8, exact, rtol=0.0, atol=1e-12)
+    img_u8 = np.tile(vals_u8[:240].reshape(10, 8, 3), (1, 1, 1))
+    assert srgb_to_linear(img_u8).shape == img_u8.shape
+    assert np.allclose(srgb_to_linear(img_u8), srgb_to_linear(img_u8.astype(np.float64)), rtol=0.0, atol=1e-12)
+    frac = np.array([0.0, 10.31475, 10.31476, 128.5, 255.0], dtype=np.float64)
+    cf = frac / 255.0
+    exact_f = np.where(cf <= 0.04045, cf / 12.92, ((cf + 0.055) / 1.055) ** 2.4)
+    assert np.allclose(srgb_to_linear(frac), exact_f, rtol=0.0, atol=1e-12)

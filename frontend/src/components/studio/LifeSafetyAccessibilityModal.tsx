@@ -454,6 +454,7 @@ export function LifeSafetyAccessibilityModal({
                     <div>
                       <label className="text-xs text-muted-fg block mb-1">IBC Occupancy Classification</label>
                       <select
+                        aria-label="IBC Occupancy Classification"
                         value={occupancyGroup}
                         onChange={(e) => setOccupancyGroup(e.target.value)}
                         className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-panel text-fg"
@@ -474,6 +475,7 @@ export function LifeSafetyAccessibilityModal({
                       </div>
                       <input
                         type="checkbox"
+                        aria-label="Automatic Fire Sprinkler System"
                         checked={isSprinklered}
                         onChange={(e) => setIsSprinklered(e.target.checked)}
                         className="w-4 h-4 rounded border-border text-accent focus:ring-accent"

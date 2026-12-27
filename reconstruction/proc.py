@@ -44,8 +44,10 @@ import logging
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 log = logging.getLogger("reality.proc")
 
@@ -181,7 +183,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
     """Terminate a process and its descendants. Best-effort: a dead PID
     is success, not an error."""
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             # On Windows, use taskkill with /T to kill the process tree.
             # The process was started with CREATE_NEW_PROCESS_GROUP so
             # it's the root of a process group.
@@ -222,7 +224,7 @@ def _terminate_gracefully(proc: subprocess.Popen, grace_s: float) -> str:
     if proc.poll() is not None:
         return "gone"
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             proc.send_signal(signal.CTRL_BREAK_EVENT)
         else:
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
@@ -397,7 +399,6 @@ class WorkerSandbox:
 
     def resolve_path(self, rel_path: str) -> Path:
         """Safely resolve path within sandbox; raises ValueError if path escapes."""
-        from pathlib import Path
         # A backslash is a path separator on Windows but an ordinary filename character on POSIX, so "..\\..\\x" would
         # escape on one OS and stay inside on the other. Treat it as a separator everywhere: the same input is refused
         # on every platform (and a path that later reaches a Windows consumer cannot smuggle a traversal).

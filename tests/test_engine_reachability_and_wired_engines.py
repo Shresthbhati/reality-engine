@@ -180,7 +180,7 @@ class TestMaskRcnnAdapter:
         assert out.status in ("succeeded", "partial")
         assert out.n_observations >= 1, "maskrcnn produced no observations above threshold"
 
-        dets = [o for o in out.observations if o.category == "object"]
+        dets = [o for o in out.observations if o.category in ("object", "architecture")]
         segs = [o for o in out.observations if o.category == "instance_segmentation"]
         assert len(dets) >= 1, "maskrcnn produced no detections above threshold 0.3"
         assert len(segs) >= 0  # instance masks may be fewer (below min_mask_pixels)
@@ -193,7 +193,7 @@ class TestMaskRcnnAdapter:
             assert o.coordinate_frame.frame_id == "image"
             assert o.model_id.architecture_id == "maskrcnn_resnet50_fpn"
             assert o.model_id.checkpoint_id == "coco_v1"
-            assert o.category in ("object", "instance_segmentation")
+            assert o.category in ("object", "architecture", "instance_segmentation")
             assert o.calibration_quality == "unverified"
 
         for d in dets:

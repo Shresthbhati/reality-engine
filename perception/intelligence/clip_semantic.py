@@ -15,6 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
+
 
 @dataclass(frozen=True)
 class SemanticVerificationResult:
@@ -70,6 +72,7 @@ class ClipSemanticVerifier:
             return False, f"checkpoint {self.model_id} not in local HF cache"
         return True, f"{self.model_id} cached"
 
+    @pooled("clip_semantic")
     def load(self) -> None:
         if self._model is not None:
             return

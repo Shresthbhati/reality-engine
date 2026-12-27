@@ -113,6 +113,16 @@ def _entity_exportable_geometry(world: "WorldIR", entity):
     return None
 
 
+def _node_position(entity, geometry) -> "dict | None":
+    """Where the entity's node goes: its own position, else the centre of its geometry's bounds."""
+    if entity.transform and isinstance(entity.transform, dict) and "position" in entity.transform:
+        return entity.transform["position"]
+    lo, hi = getattr(geometry, "bounds_min", None), getattr(geometry, "bounds_max", None)
+    if lo is None or hi is None:
+        return None
+    return {k: float((getattr(lo, k) + getattr(hi, k)) / 2.0) for k in "xyz"}
+
+
 #: smallest side a bounds-sized cube may have, so a flat plane (zero thickness) still renders as a thin slab
 _MIN_CUBE_SIDE_M = 0.02
 
@@ -151,6 +161,15 @@ def _real_points_mesh(
 
 
 #: neutral defaults by surface type: (rgb 0-1, roughness, alpha). Authored materials and measured colours always win.
+def _authored_factor(props: dict, name: str, default: float) -> tuple[float, bool]:
+    """(value, authored?) for one PBR factor: a missing/None/mapping value was never authored, so the viewer
+    default applies and the material extras must say so."""
+    raw = props.get(name)
+    if raw is None or isinstance(raw, dict):
+        return default, False
+    return float(raw), True
+
+
 _SURFACE_DEFAULTS = {
     "floor": ((0.62, 0.55, 0.47), 0.8, 1.0),
     "ceiling": ((0.93, 0.93, 0.92), 0.9, 1.0),
@@ -277,6 +296,11 @@ def _add_triangles(gltf: dict, tail_buffer: bytearray, base_buffer_len: int, tri
     return {"attributes": attributes, "indices": indices, "mode": 4}
 
 
+def _unmeasured(*names: str) -> dict:
+    """Material extras naming the PBR factors that are exporter defaults, not measurements (viewers still need a value)."""
+    return {"unmeasured": list(names or ("metallicFactor", "roughnessFactor"))}
+
+
 def _resolve_material(
     world: "WorldIR",
     entity,
@@ -297,8 +321,8 @@ def _resolve_material(
         if any(c > 1.0 for c in rgb):
             rgb = [c / 255.0 for c in rgb]
         props = mat.properties if isinstance(mat.properties, dict) else {}
-        metallic = float(props.get("metallic", 0.0))
-        roughness = float(props.get("roughness", 0.7))
+        metallic, metallic_authored = _authored_factor(props, "metallic", 0.0)
+        roughness, roughness_authored = _authored_factor(props, "roughness", 0.7)
         mat_def = {
             "name": mat.name or mat.id,
             "pbrMetallicRoughness": {
@@ -307,6 +331,10 @@ def _resolve_material(
                 "roughnessFactor": roughness,
             },
         }
+        missing = [f"{k}Factor" for k, ok in (("metallic", metallic_authored), ("roughness", roughness_authored))
+                   if not ok]
+        if missing:
+            mat_def["extras"] = _unmeasured(*missing)
         # Embed texture if available
         if tail_buffer is not None:
             img_bytes: Optional[bytes] = None
@@ -343,6 +371,7 @@ def _resolve_material(
                 "name": f"photo_{uri.rsplit('/', 1)[-1][:12]}",
                 "pbrMetallicRoughness": {"baseColorTexture": {"index": tex_idx}, "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
                                          "metallicFactor": 0.0, "roughnessFactor": 0.7},
+                "extras": _unmeasured(),
                 "alphaMode": "MASK",  # alpha=0 texels were seen by no photo
             })
             material_map[key] = len(gltf["materials"]) - 1
@@ -368,6 +397,7 @@ def _resolve_material(
                         "metallicFactor": 0.0,
                         "roughnessFactor": 0.7,
                     },
+                    "extras": _unmeasured(),
                 }
                 gltf.setdefault("materials", []).append(mat_def)
                 mat_idx = len(gltf["materials"]) - 1
@@ -386,6 +416,7 @@ def _resolve_material(
         mat_def = {
             "name": f"surface_{kind}",
             "pbrMetallicRoughness": {"baseColorFactor": [surf_rgb[0], surf_rgb[1], surf_rgb[2], alpha], "metallicFactor": 0.0, "roughnessFactor": rough},
+            "extras": _unmeasured(),
         }
         if alpha < 1.0:
             mat_def["alphaMode"] = "BLEND"
@@ -484,15 +515,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                     "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
             continue  # nothing real to export (see module docstring)
 
-        pos = None
-        if entity.transform and isinstance(entity.transform, dict) and "position" in entity.transform:
-            pos = entity.transform["position"]
-        elif geometry and getattr(geometry, "bounds_min", None) is not None and getattr(geometry, "bounds_max", None) is not None:
-            pos = {
-                "x": float((geometry.bounds_min.x + geometry.bounds_max.x) / 2.0),
-                "y": float((geometry.bounds_min.y + geometry.bounds_max.y) / 2.0),
-                "z": float((geometry.bounds_min.z + geometry.bounds_max.z) / 2.0),
-            }
+        pos = _node_position(entity, geometry)
         if pos is None:
             continue  # no placement to export the node with
         mesh_index = 0  # default: shared placeholder cube
@@ -837,12 +860,13 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
     exported, skipped, reasons = [], [], []
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
-        if not entity.transform or "position" not in entity.transform:
-            skipped.append(entity_id)
-            reasons.append("no transform.position to place a node at")
-        elif not _entity_box_geometry(world, entity):
+        geometry = _entity_exportable_geometry(world, entity)
+        if geometry is None:
             skipped.append(entity_id)
             reasons.append("no BOX/PLANE/MESH geometry to export")
+        elif _node_position(entity, geometry) is None:
+            skipped.append(entity_id)
+            reasons.append("no transform.position to place a node at")
         elif unresolved and entity_id in unresolved:
             skipped.append(entity_id)
             reasons.append(unresolved[entity_id])

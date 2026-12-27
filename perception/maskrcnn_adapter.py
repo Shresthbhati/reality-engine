@@ -30,6 +30,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.detection.ontology_grounding import ground_label
 from perception.engine_evidence import (
     CoordinateFrame,
@@ -56,6 +57,7 @@ def _maskrcnn_available() -> str | None:
     return None
 
 
+@holds_models
 def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     """Run Mask R-CNN on every image, producing detection + instance-segmentation
     observations in the UnifiedEngineOutput contract."""
@@ -81,11 +83,14 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
     scores_below = 0
     masks_below = 0
     failed_images: list[str] = []
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    if device == "cuda":
+    has_cuda = torch.cuda.is_available() and torch.cuda.device_count() > 0
+    device = "cuda" if has_cuda else "cpu"
+    if has_cuda:
+        torch.cuda.init()  # resetting stats before CUDA has started raises "Invalid device argument"
         torch.cuda.reset_peak_memory_stats(0)
 
     try:
+        default_pool().make_room("mask_rcnn")
         weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
         model = maskrcnn_resnet50_fpn(weights=weights)
         model = model.to(device).eval()
@@ -93,7 +98,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
     except Exception as exc:
         return UnifiedEngineOutput(
             engine_id="maskrcnn", run_id=run_id, observations=(),
-            status="failed", error_message=f"model load failed: {exc}",
+            status="unavailable" if isinstance(exc, ResourceUnavailable) else "failed", error_message=f"model load failed: {exc}",
             wall_time_s=time.perf_counter() - t0,
         )
 
@@ -209,10 +214,10 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
 
     peak_vram_mb: float | None = None
     try:
-        if device == "cuda" and torch.cuda.is_available():
+        if has_cuda:
             peak_vram_mb = float(torch.cuda.max_memory_allocated(0) / (1024 * 1024))
         del model
-        if torch.cuda.is_available():
+        if has_cuda:
             torch.cuda.empty_cache()
     except Exception:
         pass
@@ -234,7 +239,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
         summary={
             "n_images": len(image_paths),
             "n_observations": len(obs),
-            "n_detections": sum(1 for o in obs if o.category == "object"),
+            "n_detections": sum(1 for o in obs if o.category in ("object", "architecture")),
             "n_instance_segments": sum(1 for o in obs if o.category == "instance_segmentation"),
             "scores_below_threshold": scores_below,
             "masks_below_min_pixels": masks_below,

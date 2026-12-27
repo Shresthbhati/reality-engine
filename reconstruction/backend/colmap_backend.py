@@ -28,6 +28,7 @@ import numpy as np
 
 from evidence.session import EvidenceItem, EvidenceKind
 from provenance import Uncertainty
+from reconstruction.image_names import content_name, evidence_id_of
 
 from .colmap_config import ColmapConfig, detect_colmap_gpu
 from .interface import (
@@ -136,6 +137,12 @@ def _uniform_image_size(paths: List[Path]) -> bool:
     except Exception:  # noqa: BLE001 -- unreadable image: keep the default
         return False
     return len(paths) >= 2 and len(sizes) == 1
+
+
+def _image_names(evidence: List[EvidenceItem]) -> Dict[str, Tuple[EvidenceItem, Path]]:
+    """``{file name COLMAP sees: (item, source path)}``, in the content order COLMAP will read them."""
+    pairs = [(item, _uri_to_path(item.source_uri)) for item in evidence]
+    return dict(sorted((content_name(item.id, src), (item, src)) for item, src in pairs))
 
 
 def _size_folders(paths: List[Path]) -> Dict[Path, str] | None:
@@ -313,6 +320,118 @@ MAPPER_ATTEMPTS: Tuple[Tuple[str, ...], ...] = (
 )
 #: registering at least this share of the photographs ends the retries
 WEAK_REGISTRATION_SHARE = 0.8
+
+
+#: Leftover registration (CAMERA_REGISTRATION_AUDIT.md follow-up 1): after the mapper, photographs it did not place
+#: are offered to the finished sparse model with image_registrator -> point_triangulator -> bundle_adjuster. The
+#: candidate is ACCEPTED ONLY through the gate below; otherwise the mapper's model is kept and the attempt recorded.
+#: Thresholds are EXPERIMENTAL (one real dataset: South Building, 32 photographs).
+LEFTOVER_MIN_OBSERVATIONS = 30          # triangulated points that must observe every newly placed camera
+LEFTOVER_MAX_MEAN_REPROJECTION_PX = 2.0  # model mean reprojection error limit after adding photographs
+LEFTOVER_MAX_REPROJECTION_RISE_PX = 0.5  # allowed rise of mean reprojection error vs the mapper's model
+LEFTOVER_MAX_ROTATION_DRIFT_DEG = 5.0    # median orientation drift of already-placed cameras
+LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG = 10.0  # no single already-placed camera may turn more than this
+LEFTOVER_MAX_CENTER_DRIFT_FRACTION = 0.02  # median centre drift of already-placed cameras / scene extent
+LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION = 0.10  # no single already-placed camera may move more than this
+
+
+def verify_leftover_candidate(baseline, candidate) -> dict:
+    """Measure whether a leftover-registration candidate is a real improvement over the mapper's model.
+
+    A candidate is accepted only when it places MORE photographs, drops NONE, gives every newly placed camera enough
+    triangulated support, leaves no newly placed camera in a weakly bridged covisibility group, keeps the model's
+    reprojection error bounded, and leaves the already-placed cameras' poses essentially where they were. Returns a
+    JSON-serialisable dict (``accepted`` plus the measurements and every rejection reason); never guesses.
+    """
+    base_ids = {p.evidence_id for p in baseline.camera_poses}
+    cand_ids = {p.evidence_id for p in candidate.camera_poses}
+    new_ids = sorted(cand_ids - base_ids)
+    lost_ids = sorted(base_ids - cand_ids)
+    facts: dict[str, object] = {
+        "baseline_registered": len(base_ids), "candidate_registered": len(cand_ids),
+        "newly_registered": len(new_ids), "lost_cameras": len(lost_ids),
+    }
+    reasons: list[str] = []
+    if candidate.registration_status == "failed" or not candidate.points:
+        return {**facts, "accepted": False, "reasons": ["candidate model has no usable structure"]}
+    if lost_ids:
+        reasons.append(f"the leftover pass dropped {len(lost_ids)} already-registered camera(s)")
+    if not new_ids:
+        reasons.append("no previously unregistered photograph was placed")
+
+    from reconstruction import diagnostics as _diag
+
+    sparse = _diag.sparse_points(candidate.points)
+    support = {eid: 0 for eid in cand_ids}
+    for pt in sparse:
+        for eid in (getattr(pt, "source_evidence_ids", None) or []):
+            if eid in support:
+                support[eid] += 1
+    thin_new = [eid for eid in new_ids if support[eid] < LEFTOVER_MIN_OBSERVATIONS]
+    if thin_new:
+        reasons.append(f"{len(thin_new)} newly placed camera(s) observe fewer than "
+                       f"{LEFTOVER_MIN_OBSERVATIONS} triangulated points")
+    facts["new_camera_min_observations"] = min((support[i] for i in new_ids), default=None)
+
+    bridged = _diag.bridged_groups(candidate.points, cand_ids)
+    new_set = set(new_ids)
+    new_in_bridged = sorted({eid for g in bridged for eid in g["cameras"] if eid in new_set})
+    if new_in_bridged:
+        reasons.append(f"{len(new_in_bridged)} newly placed camera(s) sit in a weakly bridged covisibility group "
+                       f"(< {_diag.BRIDGE_MIN_SHARED_POINTS} shared points to the rest)")
+    facts["new_cameras_in_bridged_group"] = len(new_in_bridged)
+
+    cand_err = (candidate.registration_stats or {}).get("mean_reprojection_error_px")
+    base_err = (baseline.registration_stats or {}).get("mean_reprojection_error_px")
+    facts["baseline_mean_reprojection_error_px"] = base_err
+    facts["mean_reprojection_error_px"] = cand_err
+    if isinstance(cand_err, (int, float)) and cand_err > LEFTOVER_MAX_MEAN_REPROJECTION_PX:
+        reasons.append(f"mean reprojection error {cand_err:.2f} px exceeds {LEFTOVER_MAX_MEAN_REPROJECTION_PX:.1f} px")
+    if isinstance(cand_err, (int, float)) and isinstance(base_err, (int, float)) \
+            and cand_err > base_err + LEFTOVER_MAX_REPROJECTION_RISE_PX:
+        reasons.append(f"mean reprojection error rose by {cand_err - base_err:.2f} px "
+                       f"(limit {LEFTOVER_MAX_REPROJECTION_RISE_PX:.1f} px)")
+
+    common = sorted(base_ids & cand_ids)
+    if common:
+        from reconstruction.evaluation import quat_angle_deg
+
+        base_by = {p.evidence_id: p for p in baseline.camera_poses}
+        cand_by = {p.evidence_id: p for p in candidate.camera_poses}
+        rot_drift = [quat_angle_deg(base_by[i].rotation, cand_by[i].rotation) for i in common]
+        base_sparse = [p for p in _diag.sparse_points(baseline.points)
+                       if len(getattr(p, "position", ()) or ()) >= 3]
+        if base_sparse:
+            arr = np.asarray([p.position for p in base_sparse], dtype=float)
+            extent = float(np.linalg.norm(arr.max(axis=0) - arr.min(axis=0)))
+        else:
+            extent = 0.0
+        center_drift = [float(np.linalg.norm(np.asarray(base_by[i].position, dtype=float)
+                                             - np.asarray(cand_by[i].position, dtype=float))) for i in common]
+        med_rot = float(np.median(rot_drift))
+        max_rot = float(np.max(rot_drift))
+        med_center = float(np.median(center_drift))
+        facts["established_rotation_drift_deg_median"] = round(med_rot, 4)
+        facts["established_rotation_drift_deg_max"] = round(max_rot, 4)
+        facts["scene_extent"] = extent
+        facts["established_center_drift_median"] = med_center
+        facts["established_center_drift_fraction"] = round(med_center / extent, 5) if extent > 0 else None
+        if med_rot > LEFTOVER_MAX_ROTATION_DRIFT_DEG:
+            reasons.append(f"median rotation drift of already-placed cameras is {med_rot:.2f} deg "
+                           f"(limit {LEFTOVER_MAX_ROTATION_DRIFT_DEG:.1f} deg)")
+        if max_rot > LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG:
+            reasons.append(f"an already-placed camera has rotation drift {max_rot:.2f} deg "
+                           f"(limit {LEFTOVER_MAX_SINGLE_ROTATION_DRIFT_DEG:.1f} deg)")
+        if extent > 0 and med_center / extent > LEFTOVER_MAX_CENTER_DRIFT_FRACTION:
+            reasons.append(f"median centre drift of already-placed cameras is {med_center / extent:.4f} of the scene "
+                           f"extent (limit {LEFTOVER_MAX_CENTER_DRIFT_FRACTION:.3f})")
+        max_center = float(np.max(center_drift))
+        facts["established_center_drift_max"] = max_center
+        if extent > 0 and max_center / extent > LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION:
+            reasons.append(f"an already-placed camera has centre drift {max_center / extent:.4f} of the scene extent "
+                           f"(limit {LEFTOVER_MAX_SINGLE_CENTER_DRIFT_FRACTION:.3f})")
+
+    return {**facts, "accepted": not reasons, "reasons": reasons or ["every left-over verification gate passed"]}
 
 
 def _sift_extraction_args(robust: bool = DEFAULT_ROBUST_SIFT) -> List[str]:
@@ -587,9 +706,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                     "--ImageReader.camera_params", f"{fx},{fy},{cx},{cy}",
                 ]
             is_det = self.is_deterministic(len(image_evidence))
-            items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-            sources = {f"{item.id}{_uri_to_path(item.source_uri).suffix or '.jpg'}": _uri_to_path(item.source_uri)
-                       for item in items}
+            sources = {name: src for name, (_, src) in _image_names(image_evidence).items()}
             # Mixed pixel sizes cannot share one camera: give each size its own folder, and COLMAP
             # gives each folder its own camera. Trusted intrinsics already pin one shared camera.
             folders = _size_folders(list(sources.values())) if trusted_intrinsics is None else None
@@ -599,7 +716,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 src = sources[dest_name]
                 (image_dir / rel_name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(src, image_dir / rel_name)
-                evidence_id_by_name[rel_name] = dest_name.split(".", 1)[0]
+                evidence_id_by_name[rel_name] = evidence_id_of(dest_name)
 
             def _run(step: str, args: List[str]) -> None:
                 self._run_step(step, args, env)
@@ -856,11 +973,10 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         n_input = len(image_evidence)
         is_det = self.is_deterministic(n_input)
         trusted = _trusted_intrinsics(image_evidence)
-        by_name: Dict[str, Tuple[EvidenceItem, Path]] = {}
-        items = sorted(image_evidence, key=lambda it: (str(_uri_to_path(it.source_uri).name), it.id)) if is_det else list(image_evidence)
-        for item in items:
-            src = _uri_to_path(item.source_uri)
-            by_name[f"{item.id}{src.suffix or '.jpg'}"] = (item, src)
+        # A photo the session already holds keeps its committed name: database.db and the model refer to it.
+        committed = (self.session.committed_manifest() or {}).get("images", {})
+        kept = {eid: Path(name).name for name, eid in committed.items()}
+        by_name = {kept.get(item.id, name): (item, src) for name, (item, src) in _image_names(image_evidence).items()}
         # Unknown intrinsics and one pixel size across the set: one device took these, so solve ONE shared camera.
         # Per-image cameras let COLMAP fit a different focal to every photo (observed spread 694-1109 px plus a
         # diverged 150,712 px camera on a ten-photo room), which no downstream stage can use.
@@ -962,6 +1078,21 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             incremental_ok = len(dirs) == 1        # a merged multi-model result cannot be extended faithfully
             info.update(mode="full", reason=("no usable prior COLMAP state" if self.session.committed_manifest() is None
                                              else "prior state unusable (settings changed, evidence removed, or not extendable)"))
+            # Fresh run left photographs unplaced: offer them to the finished single model and keep the candidate
+            # only when verify_leftover_candidate accepts it (recorded either way).
+            if incremental_ok and len(result.camera_poses) < n_input:
+                cand_result, cand_dir, leftover_facts = timed(
+                    "leftover_registration",
+                    lambda: self._register_leftovers(
+                        ws=ws, db_path=db_path, image_dir=image_dir, model_dir=chosen_dir,
+                        baseline=result, evidence_id_by_name=evidence_id_by_name, n_input=n_input,
+                        env=env, pinned=pinned,
+                        ba_pinned=(["--BundleAdjustment.refine_focal_length", "0", "--BundleAdjustment.refine_extra_params", "0"]
+                                   if trusted is not None else []), run=run),
+                )
+                info["leftover_registration"] = leftover_facts
+                if cand_result is not None and cand_dir is not None:
+                    result, chosen_dir = cand_result, cand_dir
         else:
             if new_names:
                 timed("extract_match", lambda: extract_and_match(only_new=True))
@@ -1061,7 +1192,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             shutil.rmtree(ws / "sparse", ignore_errors=True)
             (ws / "sparse").mkdir()
             os.replace(staged, canonical)
-        for scratch in ("inc", "sparse_full", "new_images.txt"):
+        for scratch in ("inc", "sparse_full", "leftover", "new_images.txt"):
             p = ws / scratch
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
 
@@ -1089,6 +1220,54 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             return result
         return self._continue_dense(workspace=ws, image_dir=image_dir, sparse_result=result,
                                     evidence_id_by_name=evidence_id_by_name)
+
+    def _register_leftovers(self, *, ws: Path, db_path: Path, image_dir: Path, model_dir: Path,
+                            baseline: ReconstructionResult, evidence_id_by_name: dict[str, str],
+                            n_input: int, env: dict[str, str], pinned: list[str], ba_pinned: list[str],
+                            run) -> tuple[ReconstructionResult | None, Path | None, dict]:
+        """Offer the photographs the mapper left unplaced to its finished model.
+
+        image_registrator places cameras from 2D-3D correspondences against the existing model,
+        point_triangulator adds their structure while keeping the established points (--clear_points 0),
+        and bundle_adjuster refines the merged model. The candidate is put through
+        verify_leftover_candidate; anything short of a verified improvement returns (None, None, facts)
+        so the caller keeps the mapper's model unchanged, with the attempt recorded.
+        """
+        facts: dict[str, object] = {"status": "attempted", "baseline_registered": len(baseline.camera_poses),
+                                    "input": n_input}
+        if not any((model_dir / n).is_file() for n in ("images.txt", "images.bin")):
+            facts.update(status="failed", error=f"model directory has no readable model files: {model_dir}")
+            return None, None, facts
+        inc_root = ws / "leftover"
+        shutil.rmtree(inc_root, ignore_errors=True)
+        (inc_root / "registered").mkdir(parents=True)
+        (inc_root / "triangulated").mkdir()
+        (inc_root / "adjusted").mkdir()
+        try:
+            run("image_registrator", ["--database_path", str(db_path), "--input_path", str(model_dir),
+                                      "--output_path", str(inc_root / "registered"), *pinned])
+            run("point_triangulator", ["--database_path", str(db_path), "--image_path", str(image_dir),
+                                       "--input_path", str(inc_root / "registered"),
+                                       "--output_path", str(inc_root / "triangulated"), "--clear_points", "0"])
+            run("bundle_adjuster", ["--input_path", str(inc_root / "triangulated"),
+                                    "--output_path", str(inc_root / "adjusted"), *ba_pinned])
+            candidate = self._parse_model_dir(inc_root / "adjusted", evidence_id_by_name, n_input, env)
+        except ReconstructionStepError as exc:
+            details = str(exc).splitlines()
+            facts.update(status="failed", error=f"{exc.step}: {details[0] if details else type(exc).__name__}")
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        except (OSError, ValueError) as exc:
+            # a malformed candidate model must not lose the mapper's valid result
+            facts.update(status="failed", error=f"candidate model unreadable: {type(exc).__name__}: {exc}")
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        verdict = verify_leftover_candidate(baseline, candidate)
+        facts.update(status="accepted" if verdict["accepted"] else "rejected", **verdict)
+        if not verdict["accepted"]:
+            shutil.rmtree(inc_root, ignore_errors=True)
+            return None, None, facts
+        return candidate, inc_root / "adjusted", facts
 
     def _continue_dense(self, *, workspace: Path, image_dir: Path,
                         sparse_result: ReconstructionResult,

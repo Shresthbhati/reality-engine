@@ -454,8 +454,9 @@ class WorldStore:
     # ---- integrity ----
 
     def verify_version(self, version_id: str) -> list[dict]:
-        """Re-digest the stored world bytes. Returns a list of failure
-        records (empty when the version verifies)."""
+        """Re-digest the stored world bytes and every ensemble output the
+        world records. Returns a list of failure records (empty when the
+        version verifies)."""
         import hashlib
 
         record = self._record(version_id)
@@ -474,4 +475,25 @@ class WorldStore:
                 "reason": "hash mismatch: stored world bytes no longer "
                           "match the recorded digest (tampered or corrupted)",
             })
+            return failures
+        runs = json.loads(payload.decode("utf-8")).get("metadata", {}).get("ensemble_runs", {})
+        if not isinstance(runs, dict):
+            return [{"version": version_id, "reason": "malformed ensemble_runs record: not a mapping"}]
+        for run_id, run in sorted(runs.items()):
+            try:  # the record can come from an imported package: report a bad one, never raise
+                outputs = [(m["model"], m["output_uri"], m["output_sha256"]) for m in run["members"]]
+                if "fused" in run:
+                    fused = run["fused"]
+                    outputs.append((fused["method"], fused["output_uri"], fused["output_sha256"]))
+            except (KeyError, TypeError):
+                failures.append({"version": version_id, "reason": f"malformed ensemble_runs record: {run_id}"})
+                continue
+            for name, uri, digest in outputs:
+                try:
+                    data = self._store.get(uri)
+                except Exception as exc:  # noqa: BLE001 -- reported, the other outputs are still checked
+                    failures.append({"version": version_id, "reason": f"output of {name} in {run_id} is missing: {exc}"})
+                    continue
+                if hashlib.sha256(data).hexdigest() != digest:
+                    failures.append({"version": version_id, "reason": f"output of {name} in {run_id}: hash mismatch"})
         return failures

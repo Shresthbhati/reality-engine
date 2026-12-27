@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -286,6 +287,7 @@ def _lightglue_aliked_available() -> str | None:
         return str(exc)
 
 
+@holds_models
 def _lightglue_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     import time as _t
 
@@ -312,6 +314,11 @@ def _lightglue_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutpu
     # The extractor and the matcher are loaded ONCE for the whole run. They used to be
     # constructed inside the pair loop, which reloaded the weights for every pair
     # (seconds of I/O per pair, and a new peak allocation each time on a 6 GB card).
+    try:
+        default_pool().make_room("lightglue_aliked")
+    except ResourceUnavailable as exc:
+        return UnifiedEngineOutput(engine_id="lightglue_aliked", run_id=run_id, observations=(),
+                                  status="unavailable", error_message=str(exc), wall_time_s=time.perf_counter() - t0)
     try:
         aliked = kf.ALIKED.from_pretrained("aliked-n16")
         aliked = aliked.to(device).eval()

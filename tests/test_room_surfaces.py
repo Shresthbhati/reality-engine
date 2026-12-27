@@ -16,8 +16,8 @@ from scipy.spatial.transform import Rotation
 
 from evidence.session import EvidenceItem, EvidenceKind
 from perception.materials.room_surfaces import (
-    ASSUMED_HFOV_DEG, INTRINSICS_SOURCE_ASSUMED, INTRINSICS_SOURCE_METADATA, choose_texel_m, measure_world_appearance,
-    surfaces_from_world, views_from_photos, _measure_per_surface,
+    ASSUMED_HFOV_DEG, INTRINSICS_SOURCE_ASSUMED, INTRINSICS_SOURCE_METADATA, NON_METRIC_MAX_TEXELS, choose_texel_m,
+    measure_world_appearance, surfaces_from_world, views_from_photos, _measure_per_surface,
 )
 from perception.materials import room_surfaces
 from perception.materials.surface_appearance import measure_surface_appearance
@@ -160,10 +160,51 @@ def test_metric_world_texels_stop_at_1cm_and_are_recorded_per_surface(tmp_path):
     assert all(v["texel_m"] == 0.01 for v in seen.values()), seen
 
 
-def test_world_without_metric_scale_has_no_metre_floor(tmp_path):
+def test_world_without_metric_scale_has_no_metre_floor_and_is_bounded(tmp_path):
     summary, seen = _sharp_photo_of_a_wall(tmp_path, "relative")
     assert summary["length_unit"] == "model_units"
-    assert all(v["texel_m"] == pytest.approx(max(v["median_gsd_m"], 5.0 / 2048), rel=1e-3) for v in seen.values()), seen  # 5 m wall
+    expected_floor = 5.0 / NON_METRIC_MAX_TEXELS
+    assert all(v["texel_m"] == pytest.approx(max(v["median_gsd_m"], expected_floor), rel=1e-3)
+               for v in seen.values()), seen  # 5 m wall bounded by NON_METRIC_MAX_TEXELS, not 2048
+
+
+def test_non_metric_texel_bound_scales_with_surface_size_not_metres(tmp_path):
+    """A 0.5-unit wall in a relative world gets texels below 0.01 (no metre floor) while staying bounded."""
+    import copy
+
+    import cv2
+
+    _obs, base_world, _diag = _compiled("albedo", False)
+    world = copy.deepcopy(base_world)
+    world.metadata["scale"] = {"state": "relative"}
+    # Shrink the compiled room geometry by 10x so the longest wall is 0.5 model units
+    for ent in world.entities.values():
+        cp = ent.custom_properties or {}
+        if cp.get("wall_slab"):
+            s = cp["wall_slab"]
+            s["start_xyz_m"] = [v * 0.1 for v in s["start_xyz_m"]]
+            s["end_xyz_m"] = [v * 0.1 for v in s["end_xyz_m"]]
+            s["height_m"] = s["height_m"] * 0.1
+        if cp.get("slab") and cp["slab"].get("polygon_xyz_m"):
+            cp["slab"]["polygon_xyz_m"] = [[v * 0.1 for v in p] for p in cp["slab"]["polygon_xyz_m"]]
+        if cp.get("footprint_polygon_xyz_m"):
+            cp["footprint_polygon_xyz_m"] = [[v * 0.1 for v in p] for p in cp["footprint_polygon_xyz_m"]]
+        if cp.get("height_m"):
+            cp["height_m"] = cp["height_m"] * 0.1
+    img_path = tmp_path / "sharp_small.png"
+    cv2.imwrite(str(img_path), np.full((H, W, 3), (GREEN[2], GREEN[1], GREEN[0]), np.uint8))
+    item = EvidenceItem(id="ev-sm", kind=EvidenceKind.PHOTO, source_uri=str(img_path),
+                        metadata={"intrinsics": {"fx": 1000.0, "fy": 1000.0}})
+    pose = ("ev-sm", (0.25, 0.2, 0.13), _quat_looking_at((0.25, 0.2, 0.13), (0.25, 0.0, 0.13)))
+    views, _, _ = views_from_photos([pose], {"ev-sm": item})
+    summary = measure_world_appearance(world, views, artifact_store=MemoryArtifactStore())
+    assert summary["length_unit"] == "model_units"
+    seen = {k: v for k, v in summary["per_surface"].items() if v["texel_m"] is not None}
+    assert seen
+    assert all(v["texel_m"] < 0.01 for v in seen.values()), seen
+    for sid in seen:
+        tex = world.entities[sid].custom_properties["appearance"]["texture"]
+        assert max(tex["width"], tex["height"]) <= NON_METRIC_MAX_TEXELS, tex
 
 
 def _two_exposures_of_a_wall(tmp_path):

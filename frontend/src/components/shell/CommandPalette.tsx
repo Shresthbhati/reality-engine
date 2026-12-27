@@ -389,7 +389,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
                     background: index === highlightedIndex ? "var(--bg-hover)" : "transparent",
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = index === highlightedIndex ? "var(--bg-hover)" : "transparent")}
                 >
                   <c.icon className="w-4 h-4" style={{ color: "var(--text-tertiary)" }} />
                   {c.label}
@@ -409,7 +409,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
                 className="w-full flex flex-col items-start gap-0.5 px-3 py-2 text-left transition-colors"
                 style={{ background: index === highlightedIndex ? "var(--bg-hover)" : "transparent" }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = index === highlightedIndex ? "var(--bg-hover)" : "transparent")}
               >
                 <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--accent)" }}>
                   {TYPE_LABEL[r.type]}

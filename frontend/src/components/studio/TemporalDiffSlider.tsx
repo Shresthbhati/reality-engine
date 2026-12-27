@@ -104,6 +104,7 @@ export function TemporalDiffSlider({
           <div>
             <label className="text-[10px] text-fg-muted block mb-0.5 font-medium">Base Epoch (From)</label>
             <select
+              aria-label="Base epoch"
               value={diff.from_epoch_id}
               onChange={(e) => onSelectEpochs(e.target.value, diff.to_epoch_id)}
               className="w-full bg-surface text-fg border border-line rounded px-1.5 py-1 text-[11px] focus:outline-none focus:border-accent"
@@ -118,6 +119,7 @@ export function TemporalDiffSlider({
           <div>
             <label className="text-[10px] text-fg-muted block mb-0.5 font-medium">Target Epoch (To)</label>
             <select
+              aria-label="Target epoch"
               value={diff.to_epoch_id}
               onChange={(e) => onSelectEpochs(diff.from_epoch_id, e.target.value)}
               className="w-full bg-surface text-fg border border-line rounded px-1.5 py-1 text-[11px] focus:outline-none focus:border-accent"
@@ -248,6 +250,7 @@ export function TemporalDiffSlider({
           min="0"
           max="1"
           step="0.01"
+          aria-label="Temporal comparison split ratio"
           value={splitRatio}
           onChange={(e) => onSplitRatioChange(parseFloat(e.target.value))}
           className="w-full accent-warning cursor-pointer h-1.5 bg-line rounded-lg"
@@ -258,6 +261,7 @@ export function TemporalDiffSlider({
       <div className="mb-2">
         <input
           type="text"
+          aria-label="Filter changes by name or ID"
           placeholder="Filter changes by name or ID..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -283,7 +287,15 @@ export function TemporalDiffSlider({
             return (
               <div
                 key={c.entity_id}
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectEntity(c.entity_id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectEntity(c.entity_id);
+                  }
+                }}
                 className={`p-1.5 rounded-md border flex items-center justify-between cursor-pointer transition-colors ${
                   isSelected
                     ? "bg-elevated border-accent ring-1 ring-accent/50"

@@ -170,6 +170,7 @@ export default function AdoptionReviewPanel({
           <div className="flex gap-2 items-center">
             <input
               type="text"
+              aria-label="Survey session ID"
               placeholder="Enter survey Session ID (e.g. ses_site_visit_02)..."
               value={candidateSessionId}
               onChange={(e) => setCandidateSessionId(e.target.value)}

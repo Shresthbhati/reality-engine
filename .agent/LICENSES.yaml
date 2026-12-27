@@ -417,3 +417,3359 @@ models:
 
 # Rule: before ANY new source/model is vendored or bundled, add its row
 # here with the verified license text path. An empty row is a bug.
+
+listed_entries:
+- name: FFmpeg
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/FFmpeg/FFmpeg
+    exists: true
+    licence: LGPL-2.1-or-later (core); optional parts GPL-2.0-or-later only with --enable-gpl
+    use_terms: copyleft
+    licence_source: https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: 'git mirror of the FFmpeg project; read LICENSE.md: LGPL 2.1+ applies to the default build; the GPL parts are off by default'
+- name: GStreamer
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/GStreamer/gstreamer
+    exists: true
+    licence: LGPL-2.1-only
+    use_terms: copyleft
+    licence_source: https://github.com/GStreamer/gstreamer/blob/main/COPYING
+    archived: false
+  weights: null
+  note: multimedia framework; LGPL 2.1 text read
+- name: OpenNI
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenNI/OpenNI
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/OpenNI/OpenNI/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: depth-sensor SDK (original OpenNI)
+- name: Intel RealSense SDK
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/realsenseai/librealsense
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/realsenseai/librealsense/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: RealSense SDK 2.0 (librealsense)
+- name: Azure Kinect SDK
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/Azure-Kinect-Sensor-SDK
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/Azure-Kinect-Sensor-SDK/blob/develop/LICENSE
+    archived: true
+  weights: null
+  note: Azure Kinect sensor SDK; repository is archived (read-only since the sensor was discontinued)
+- name: ROS 2
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/ros2/ros2
+    exists: true
+    licence: 'No single licence: meta-repository has no LICENSE file; constituent packages carry their own licences'
+    use_terms: 'per-package (for example rclcpp and rclpy are Apache-2.0 per GitHub API); check each package'
+    licence_source: https://github.com/ros2/ros2
+    archived: false
+  weights: null
+  note: Re-checked 2026-12-27 via GitHub API - ros2/ros2 root has no LICENSE/COPYING file (contents listing) and its README states no licence; GitHub API reports Apache-2.0 for ros2/rclcpp and ros2/rclpy. Recorded as per-package, not as a single ROS 2 licence
+- name: NVIDIA VPI
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: 'not found: github.com/NVIDIA/VPI'
+    exists: false
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://docs.nvidia.com/vpi/EULA.html
+    archived: null
+  weights: null
+  note: "Re-checked 2026-12-27: VPI-specific EULA text read at https://docs.nvidia.com/vpi/EULA.html (NVIDIA SDK License Agreement + VPI Supplement to the SDK License Agreement, marked April 6, 2020). VPI is a proprietary closed-source SDK (binary lib/ + headers + sample source, no VPI implementation source). Supplement: \"any portion of the SDK\" is distributable in object code into an application that has material additional functionality beyond the SDK and where the SDK is accessed only by your application, with distribution terms consistent with the EULA; full unmodified redistribution only for Jetson dev kits/modules running Linux for Tegra. Redistribution otherwise needs NVIDIA written permission (jetpack-licensing@nvidia.com). Acceptance: apt route has no sign-up/click-through (use = acceptance); SDK Manager route requires NVIDIA Developer login + explicit \"I accept\" checkbox. Bundled third-party/OSS components (OpenCV, FLTK, libSGM, Eigen, Boost, pybind11, KissFFT, AprilTag, Ceres, newlib, softfloat, EuRoC dataset) are subject to their own terms per EULA §1.6 — see https://docs.nvidia.com/vpi/licenses.html. Corroboration: meta-tegra recipe ships /opt/nvidia/vpi4/doc/VPI_EULA.txt in the package (LicenseRef-Proprietary); conda-forge declined to repackage citing §2.2 and noting \"This library is closed-source.\" No terms accepted, no sign-up."
+- name: Open3D RGB-D
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/isl-org/Open3D
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/isl-org/Open3D/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: RGB-D integration inside Open3D; MIT text read; this is the Open3D project licence
+- name: PCL
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PointCloudLibrary/pcl
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/PointCloudLibrary/pcl/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: Point Cloud Library; BSD licence text read
+- name: PDAL
+  group: 1
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PDAL/PDAL
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/PDAL/PDAL/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: point-cloud data abstraction library; overall BSD licence text read
+- name: RGB camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Stereo camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: RGB-D camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: LiDAR
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Mobile phone camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Drone camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: 360 camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Video stream
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: input stream, not software
+- name: Satellite and aerial imagery
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: imagery source, not software
+- name: GNSS
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: IMU
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Depth sensor
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Thermal camera
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Structured-light scanner
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Time-of-flight sensor
+  group: 1
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor class (hardware); a sensor type has no software licence
+- name: Blur detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Exposure assessment
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Dynamic range
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Motion blur
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image-quality or processing technique; no official repository, so no licence applies
+- name: Rolling shutter
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: sensor readout effect and its correction; no repository
+- name: Resolution
+  group: 2
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: property of an image, not software
+- name: Compression artifacts
+  group: 2
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: property of an image, not software
+- name: Duplicate detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Near-duplicate detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Image overlap
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Coverage assessment
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Occlusion analysis
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Texture richness
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: image statistic; no repository
+- name: Reflective and transparent surface detection
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Scene complexity
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: measure; no repository
+- name: Capture-path analysis
+  group: 2
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: OpenCV calibration
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/opencv/opencv
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/opencv/opencv/blob/5.x/LICENSE
+    archived: false
+  weights: null
+  note: calibration module of OpenCV
+- name: COLMAP camera models
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/colmap/colmap
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/colmap/colmap/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: camera model code in COLMAP; COLMAP text says the library is new BSD; its dependencies are licensed separately
+- name: Ceres Solver
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ceres-solver/ceres-solver
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/ceres-solver/ceres-solver/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: non-linear least squares solver
+- name: GTSAM
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/borglab/gtsam
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/borglab/gtsam/blob/develop/LICENSE.BSD
+    archived: false
+  weights: null
+  note: factor graph library; README says simplified BSD; bundled Eigen is MPL-2.0 and CCOLAMD is BSD-3
+- name: g2o
+  group: 3
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/RainerKuemmerle/g2o
+    exists: true
+    licence: BSD (per README; no LICENSE file in the repository)
+    use_terms: permissive (core); csparse_extension LGPL-2.1+, g2o_viewer and g2o_incremental GPL-3.0+
+    licence_source: https://github.com/RainerKuemmerle/g2o/blob/master/README.md
+    archived: false
+  weights: null
+  note: graph optimisation framework; licence stated in the README section, not in a LICENSE file; read before shipping
+- name: Bundle adjustment
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Intrinsic estimation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Extrinsic estimation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Distortion models
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Rolling-shutter calibration
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Epipolar geometry
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Essential and fundamental matrices
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Triangulation
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: PnP
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: perspective-n-point problem; no repository
+- name: RANSAC
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: technique or method; no software of this name is named as a dependency, so no licence applies
+- name: Factor graphs
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: model class; implemented by GTSAM and others
+- name: Pose graphs
+  group: 3
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: model class; implemented by g2o and others
+- name: Meshroom
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/alicevision/Meshroom
+    exists: true
+    licence: MPL-2.0
+    use_terms: copyleft (file level)
+    licence_source: https://github.com/alicevision/Meshroom/blob/develop/LICENSE-MPL2.md
+    archived: false
+  weights: null
+  note: photogrammetry pipeline built on AliceVision; README names MPL-2.0; GitHub detector returned NOASSERTION; third-party components listed separately
+- name: MicMac
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/micmacIGN/micmac
+    exists: true
+    licence: CECILL-B
+    use_terms: permissive
+    licence_source: https://github.com/micmacIGN/micmac/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: photogrammetry toolchain; CeCILL-B 1.0 (BSD-like, with strong attribution); MMVII bundles some MIT and MPL components with their own licences
+- name: OpenDroneMap
+  group: 5
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenDroneMap/ODM
+    exists: true
+    licence: AGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/OpenDroneMap/ODM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: aerial reconstruction pipeline
+- name: RealityCapture
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: "Proprietary — RealityScan End User License Agreement (Epic Games, Inc. / Epic Games Commerce GmbH); same agreement as RealityCapture; licensed not sold; non-exclusive, non-transferable, non-sublicensable; seat model; exclusive NY jurisdiction; incorporated Epic Terms of Service and Privacy Policy"
+    use_terms: "proprietary; accept by use/install; non-commercial use for Sample Datasets; seats limited per user; subscription auto-renews"
+    licence_source: https://www.realityscan.com/eula
+  weights: null
+  note: "Re-checked 2026-12-27: desktop EULA read at https://www.realityscan.com/eula (RealityScan End User License Agreement), which covers the former RealityCapture."
+- name: RealityScan
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: "Proprietary — RealityScan End User License Agreement (Epic Games, Inc. / Epic Games Commerce GmbH); same agreement as RealityCapture; licensed not sold; non-exclusive, non-transferable, non-sublicensable; seat model; exclusive NY jurisdiction; incorporated Epic Terms of Service and Privacy Policy"
+    use_terms: "proprietary; accept by use/install; non-commercial use for Sample Datasets; seats limited per user; subscription auto-renews"
+    licence_source: https://www.realityscan.com/eula
+  weights: null
+  note: "Re-checked 2026-12-27: same desktop EULA text read as RealityCapture (realityscan.com/eula, HTTP 200, full body readable). https://www.unrealengine.com/en-US/eula/realityscan routes to the RealityScan Mobile EULA (a separate agreement) rather than the desktop text — flagged rather than used. The Epic GitHub repo LICENSE (github.com/EpicGames/RealityScan/blob/main/LICENSE) points to realityscan.com/eula. No terms accepted, no sign-up."
+- name: Agisoft Metashape
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: "Proprietary — AgiSoft LLC Metashape Pro End User License Agreement (Version 2.0); licensed not sold; non-exclusive, non-transferable per license type; no redistribution/sale/rent/lease/sublicense/transfer; no third-party/Internet hosting or automated processing service; each VM counts as a separate computer; per-machine seat; 2.x.x updates only; liability capped at amount paid; Educational edition strictly non-commercial"
+    use_terms: "proprietary; accept by install/copy/use; node-locked (one device at a time) or floating; trial/demo editions non-commercial only; no SaaS hosting or Internet access to the software; no license transfer"
+    licence_source: https://www.agisoft.com/pdf/metashape-pro_eula.pdf
+  weights: null
+  note: "Re-checked 2026-12-27: Metashape Pro EULA v2.0 read at https://www.agisoft.com/pdf/metashape-pro_eula.pdf."
+- name: 3DF Zephyr
+  group: 5
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'Proprietary Software License Agreement (3Dflow srl); Free edition non-commercial only'
+    use_terms: 'commercial use requires a paid edition under 3DF Zephyr Software License; Free edition states "Use the Software for non-commercial purposes"'
+    licence_source: https://www.3dflow.net/eula/3DF%20Zephyr%20Software%20License.txt
+  weights: null
+  note: 'Re-checked 2026-12-27: read official plain-text EULAs at https://www.3dflow.net/eula/3DF%20Zephyr%20Software%20License.txt (paid editions, 3Dflow srl) and https://www.3dflow.net/eula/3DF%20Zephyr%20Free%20Software%20License.txt (Free edition restricts use to non-commercial purposes)'
+- name: Depth Anything 3
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ByteDance-Seed/Depth-Anything-3
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/ByteDance-Seed/Depth-Anything-3/blob/main/LICENSE
+    archived: false
+  weights:
+    id: depth-anything/DA3-LARGE
+    exists: true
+    licence: cc-by-nc-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/depth-anything/DA3-LARGE
+    gated: false
+  note: depth model family; weights are the DA3-LARGE checkpoint (licence tag cc-by-nc-4.0 on Hugging Face)
+- name: Metric3D V2
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/YvanYin/Metric3D
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/YvanYin/Metric3D/blob/main/LICENSE
+    archived: false
+  weights:
+    id: JUGGHM/Metric3D
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://huggingface.co/JUGGHM/Metric3D
+    gated: false
+  note: "Re-checked 2026-12-27: code is BSD-2-Clause. No weights licence is stated (Hugging Face repository has no licence field or model card; the README limits BSD-2-Clause to code), so weights stay unknown."
+- name: MoGe
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/MoGe
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/MoGe/blob/main/LICENSE
+    archived: false
+  weights:
+    id: Ruicheng/moge-vitl
+    exists: true
+    licence: mit
+    use_terms: permissive
+    licence_source: https://huggingface.co/Ruicheng/moge-vitl
+    gated: false
+  note: monocular geometry model (v1); MIT text read; GitHub detector returned NOASSERTION. Weights of MoGe-2 are recorded in candidates.py
+- name: UniDepth V2
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/lpiccinelli-eth/UniDepth
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/lpiccinelli-eth/UniDepth/blob/main/LICENSE
+    archived: false
+  weights:
+    id: lpiccinelli/unidepth-v2-vitl14
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://huggingface.co/lpiccinelli/unidepth-v2-vitl14
+    gated: false
+  note: "Re-checked 2026-12-27: code repository is CC BY-NC 4.0. The weights page has no licence field and no weights-specific statement exists, so weights stay unknown."
+- name: Video Depth Anything
+  group: 6
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/DepthAnything/Video-Depth-Anything
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/DepthAnything/Video-Depth-Anything/blob/main/LICENSE
+    archived: false
+  weights:
+    id: depth-anything/Video-Depth-Anything-Large
+    exists: true
+    licence: cc-by-nc-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/depth-anything/Video-Depth-Anything-Large
+    gated: false
+  note: Small checkpoint is recorded separately in candidates.py; Small checkpoint (Apache-2.0) is recorded in candidates.py; this record reads the Large checkpoint named here
+- name: FAST-LIO2
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/hku-mars/FAST_LIO
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/hku-mars/FAST_LIO/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR-inertial odometry
+- name: LIO-SAM
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/TixiaoShan/LIO-SAM
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/TixiaoShan/LIO-SAM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR-inertial odometry with factor graph
+- name: KISS-ICP
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PRBonn/kiss-icp
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/PRBonn/kiss-icp/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: LiDAR odometry
+- name: CT-ICP
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jedeschaud/ct_icp
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jedeschaud/ct_icp/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: continuous-time LiDAR odometry
+- name: hdl_graph_slam
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/koide3/hdl_graph_slam
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/koide3/hdl_graph_slam/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: graph SLAM for 3D LiDAR
+- name: LeGO-LOAM
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/RobustFieldAutonomyLab/LeGO-LOAM
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/RobustFieldAutonomyLab/LeGO-LOAM/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: lightweight LiDAR odometry and mapping
+- name: TEASER++
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/MIT-SPARK/TEASER-plusplus
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/MIT-SPARK/TEASER-plusplus/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: robust registration; MIT text read; GitHub detector returned null
+- name: FGR
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/isl-org/FastGlobalRegistration
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/isl-org/FastGlobalRegistration/blob/master/LICENSE
+    archived: true
+  weights: null
+  note: fast global registration; reference code repository; MIT text read; repository is archived
+- name: ICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: GICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Colored ICP
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: NDT
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Super4PCS
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/nmellado/Super4PCS
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/nmellado/Super4PCS/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: 4-point congruent sets registration; Apache-2.0 header read in the source; last push 2021
+- name: SHOT
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: local shape descriptor; no repository named
+- name: FPFH
+  group: 8
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: local feature descriptor; no repository named
+- name: CloudCompare
+  group: 8
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CloudCompare/CloudCompare
+    exists: true
+    licence: GPL-2.0-or-later
+    use_terms: copyleft
+    licence_source: https://github.com/CloudCompare/CloudCompare/blob/master/license.txt
+    archived: false
+  weights: null
+  note: point-cloud and mesh application; GPL text as stated in the source headers (version 2 or later)
+- name: Stable Fast 3D
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Stability-AI/stable-fast-3d
+    exists: true
+    licence: Stability AI Community License Agreement (research and non-commercial use; limited commercial use under a revenue threshold)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/Stability-AI/stable-fast-3d/blob/main/LICENSE.md
+    archived: false
+  weights:
+    id: stabilityai/stable-fast-3d
+    exists: true
+    licence: Stability AI Community License Agreement (free below US$1M annual revenue; enterprise licence above)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/Stability-AI/stable-fast-3d/blob/main/LICENSE.md
+    gated: auto
+  note: image-to-3D model; licence text read in the official GitHub repository (Hugging Face raw LICENSE returned 401); commercial use needs registration at stability.ai/community-license
+- name: TRELLIS
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/microsoft/TRELLIS
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/microsoft/TRELLIS/blob/main/LICENSE
+    archived: false
+  weights:
+    id: microsoft/TRELLIS-image-large
+    exists: true
+    licence: mit
+    use_terms: permissive
+    licence_source: https://huggingface.co/microsoft/TRELLIS-image-large
+    gated: false
+  note: image-to-3D model
+- name: Hunyuan3D-2
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Tencent-Hunyuan/Hunyuan3D-2
+    exists: true
+    licence: Tencent Hunyuan 3D 2.0 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; additional commercial terms'
+    licence_source: https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE
+    archived: false
+  weights:
+    id: tencent/Hunyuan3D-2
+    exists: true
+    licence: Tencent Hunyuan 3D 2.0 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; more than 1M MAU needs a separate licence; outputs may not train other AI models'
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2/blob/main/LICENSE
+    gated: false
+  note: image-to-3D model; licence text read in the model repository LICENSE file (the metadata license_link to LICENSE.txt is broken; the file is LICENSE)
+- name: Hunyuan3D-2.1
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1
+    exists: true
+    licence: Tencent Hunyuan 3D 2.1 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea'
+    licence_source: https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE
+    archived: false
+  weights:
+    id: tencent/Hunyuan3D-2.1
+    exists: true
+    licence: Tencent Hunyuan 3D 2.1 Community License
+    use_terms: 'restricted: territory excludes the EU, UK and South Korea; more than 1M MAU needs a separate licence; outputs may not train other AI models'
+    licence_source: https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE
+    gated: false
+  note: image-to-3D model; licence text read in the model repository LICENSE file (metadata license_link to LICENSE.txt is broken; the file is LICENSE)
+- name: SAM 3D Objects
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/facebookresearch/sam-3d-objects
+    exists: true
+    licence: SAM License (Meta)
+    use_terms: permissive grant with use restrictions (trade-control and acceptable-use clauses)
+    licence_source: https://github.com/facebookresearch/sam-3d-objects/blob/main/LICENSE
+    archived: false
+  weights:
+    id: facebook/sam-3d-objects
+    exists: true
+    licence: SAM License (Meta)
+    use_terms: permissive grant with use restrictions (trade-control and acceptable-use clauses)
+    licence_source: https://github.com/facebookresearch/sam-3d-objects/blob/main/LICENSE
+    gated: manual
+  note: image-to-3D model; SAM License read in the official GitHub repository (Hugging Face raw LICENSE returned 401); no non-commercial clause, no revenue or user limit; gated with manual approval
+- name: PartPacker
+  group: 9
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVlabs/PartPacker
+    exists: true
+    licence: 'NVIDIA Source Code License (section 3.3: non-commercial research use only)'
+    use_terms: non-commercial
+    licence_source: https://github.com/NVlabs/PartPacker/blob/main/license.md
+    archived: false
+  weights: null
+  note: part-aware image-to-3D model; weights not located on a verified official page; licence text read; GitHub detector returned NOASSERTION
+- name: Grounded-SAM
+  group: 10
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IDEA-Research/Grounded-Segment-Anything
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/IDEA-Research/Grounded-Segment-Anything/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: combination of Grounding DINO and SAM; each part has its own licence
+- name: MaskDINO
+  group: 10
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IDEA-Research/MaskDINO
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/IDEA-Research/MaskDINO/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: segmentation model code
+- name: Point Transformer V2
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/Pointcept/PointTransformerV2
+    exists: true
+    licence: "unknown"
+    use_terms: "unknown"
+    licence_source: https://github.com/Pointcept/PointTransformerV2
+    archived: false
+  weights: null
+  note: "Re-checked 2026-12-27 via GitHub API and repo inspection: Pointcept/PointTransformerV2 exists (not archived) on default branch main; GitHub license endpoint returns 404 (no license file); top-level contents are only .gitignore, README.md, and the directories configs/, figures/, libs/, pcr/, scripts/, tools/ (contents API + recursive git-tree listing — no LICENSE/COPYING/NOTICE anywhere); README has no license section (Overview/Installation/Data Preparation/Quick Start/Model Zoo/Citation/Acknowledgement; Acknowledgement says the repo is derived from Point Transformer code and inspired by MinkowskiEngine, pointnet2, mmcv, Detectron2, i.e. third-party-derived code with no stated outbound license). The successor repo Pointcept/Pointcept carries an explicit MIT license (github.com/Pointcept/Pointcept/blob/main/LICENSE, \"Copyright (c) 2023 Pointcept\"), but that MIT grant covers the Pointcept codebase, not retroactively the archived PointTransformerV2 repo. No terms accepted, no sign-up."
+- name: Point Transformer V3
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/PointTransformerV3
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/Pointcept/PointTransformerV3/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud network; CC BY-NC 4.0 text read
+- name: Pointcept
+  group: 11
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Pointcept
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Pointcept/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud perception codebase
+- name: Concerto
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Concerto
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Concerto/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud representation model
+- name: Sonata
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/facebookresearch/sonata
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/facebookresearch/sonata/blob/main/LICENSE
+    archived: false
+  weights:
+    id: facebook/sonata
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial or restricted
+    licence_source: https://huggingface.co/facebook/sonata
+    gated: false
+  note: point-cloud representation model; Sonata code is Apache-2.0; weights are CC-BY-NC-4.0 because of non-commercial training datasets (HM3D, ARKitScenes); training code lives in Pointcept (MIT)
+- name: Utonia
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/Utonia
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/Utonia/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: point-cloud representation model
+- name: Minkowski Engine
+  group: 11
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA/MinkowskiEngine
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA/MinkowskiEngine/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: sparse convolution library; MIT text read; GitHub detector returned NOASSERTION
+- name: SPVCNN
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mit-han-lab/spvnas
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/mit-han-lab/spvnas/blob/master/LICENSE
+    archived: true
+  weights: null
+  note: sparse point-voxel network
+- name: SoftGroup
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/thangvubk/SoftGroup
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/thangvubk/SoftGroup/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: instance segmentation for 3D point clouds
+- name: OpenScene
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/pengsongyou/openscene
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/pengsongyou/openscene/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary 3D scene understanding
+- name: OpenMask3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenMask3D/openmask3d
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/OpenMask3D/openmask3d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary 3D instance segmentation; repository found by name (OpenMask3D/openmask3d); its description is empty
+- name: SegmentAnything3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Pointcept/SegmentAnything3D
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Pointcept/SegmentAnything3D/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: segment anything for 3D
+- name: OneFormer3D
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/filaPro/oneformer3d
+    exists: true
+    licence: CC-BY-NC-4.0
+    use_terms: non-commercial
+    licence_source: https://github.com/filaPro/oneformer3d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: 3D panoptic segmentation; CC BY-NC 4.0 text read
+- name: SSTNet
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Gorilla-Lab-SCUT/SSTNet
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/Gorilla-Lab-SCUT/SSTNet/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: semantic and instance segmentation for point clouds
+- name: 3D-MPA
+  group: 11
+  kind: learned model
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/francisengelmann/3D-MPA
+    exists: true
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://github.com/francisengelmann/3D-MPA
+    archived: false
+  weights: null
+  note: 'multi-proposal aggregation for 3D instance segmentation; re-checked 2026-12-27 via GitHub API: francisengelmann/3D-MPA exists (not archived), licence field null, root contains only README.md and docs/, and README contains no licence statement'
+- name: 3D Gaussian Splatting
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/graphdeco-inria/gaussian-splatting
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/graphdeco-inria/gaussian-splatting/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: radiance field method; reference code repository
+- name: Nerfstudio
+  group: 12
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/nerfstudio-project/nerfstudio
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/nerfstudio-project/nerfstudio/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: NeRF toolkit
+- name: Mip-NeRF 360
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google-research/multinerf
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google-research/multinerf/blob/main/LICENSE
+    archived: true
+  weights: null
+  note: method; code repository multinerf
+- name: Zip-NeRF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jonbarron/camp_zipnerf
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/jonbarron/camp_zipnerf/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: SuGaR
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Anttwo/SuGaR
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/Anttwo/SuGaR/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: surface-aligned Gaussian splatting; reference code repository
+- name: 2D Gaussian Splatting
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/hbb1/2d-gaussian-splatting
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/hbb1/2d-gaussian-splatting/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Scaffold-GS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/city-super/Scaffold-GS
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/city-super/Scaffold-GS/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Octree-GS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/city-super/Octree-GS
+    exists: true
+    licence: Gaussian-Splatting License (research use only; commercial use prohibited)
+    use_terms: non-commercial
+    licence_source: https://github.com/city-super/Octree-GS/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: method; reference code repository
+- name: Hierarchical 3DGS
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/graphdeco-inria/hierarchical-3d-gaussians
+    exists: true
+    licence: Hierarchical-3d-Gaussians License (custom Inria/TUW research licence)
+    use_terms: non-commercial or restricted
+    licence_source: https://github.com/graphdeco-inria/hierarchical-3d-gaussians/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: research and evaluation use only; commercial use needs prior written consent from Inria; parts built on 3DGS also fall under the Inria 3DGS licence; no SPDX identifier
+- name: NeRF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/bmild/nerf
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/bmild/nerf/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: neural radiance field method; reference code repository
+- name: Neural surfaces
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Neural SDF
+  group: 12
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: GDAL
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OSGeo/gdal
+    exists: true
+    licence: MIT-style (core); bundled components carry other licences listed in LICENSE.TXT
+    use_terms: permissive (core)
+    licence_source: https://github.com/OSGeo/gdal/blob/master/LICENSE.TXT
+    archived: false
+  weights: null
+  note: geospatial raster and vector library; LICENSE.TXT read; GitHub detector returned NOASSERTION
+- name: PostGIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/postgis/postgis
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/postgis/postgis/blob/master/COPYING
+    archived: false
+  weights: null
+  note: spatial extension for PostgreSQL
+- name: pgRouting
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/pgRouting/pgrouting
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/pgRouting/pgrouting/blob/develop/LICENSE
+    archived: false
+  weights: null
+  note: routing extension for PostgreSQL
+- name: GRASS GIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OSGeo/grass
+    exists: true
+    licence: GPL-2.0-or-later
+    use_terms: copyleft
+    licence_source: https://github.com/OSGeo/grass/blob/main/COPYING
+    archived: false
+  weights: null
+  note: 'GIS application and library; copyright statement read: GPL version 2 or later'
+- name: WhiteboxTools
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jblindsay/whitebox-tools
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jblindsay/whitebox-tools/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: terrain and GIS analysis library
+- name: SAGA GIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://sourceforge.net/p/saga-gis/code/ci/master/tree/
+    exists: true
+    licence: GPL-2.0-or-later (core and modules); LGPL-2.1-or-later (saga_api)
+    use_terms: copyleft
+    licence_source: https://github.com/saga-gis/saga-gis/blob/master/saga-gis/src/gpl.txt
+    archived: false
+  weights: null
+  note: canonical repository on SourceForge; github.com/saga-gis/saga-gis is a mirror; licence texts are saga-gis/src/gpl.txt and lgpl.txt; some bundled components (fireLib, dphull) are non-free per Debian
+- name: QGIS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/qgis/QGIS
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/qgis/QGIS/blob/master/COPYING
+    archived: false
+  weights: null
+  note: GIS desktop application
+- name: CesiumJS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CesiumGS/cesium
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/CesiumGS/cesium/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: 3D globe and geospatial web library
+- name: Cesium ion
+  group: 13
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'Cesium ion Terms of Service (proprietary hosted SaaS; with Global 3D Content and third-party data appendices)'
+    use_terms: 'governed by Cesium ion Terms of Service (major updates 2025-08-20, minor 2025-08-27); third-party datasets (Bing Maps, Google Maps) carry separate appendix terms'
+    licence_source: https://cesium.com/legal/terms-of-service/
+  weights: null
+  note: 'hosted tiling and streaming service; re-checked 2026-12-27 via https://cesium.com/legal/terms-of-service/ (HTTP 200; header read: "Major updates: August 20, 2025 (Minor updates: August 27, 2025)", plus Appendices A, B, B-1 Bing Maps, B-2 Google Maps, C Account Responsibilities). Full SaaS contract clauses not audited'
+- name: 3D Tiles
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CesiumGS/3d-tiles
+    exists: true
+    licence: CC-BY-4.0 (standard 1.0); OGC Document License Agreement (standard 1.1); repository code licence unknown
+    use_terms: attribution for the 1.0 standard; OGC document licence for the 1.1 standard
+    licence_source: https://docs.ogc.org/cs/18-053r2/18-053r2.html
+    archived: false
+  weights: null
+  note: OGC 3D Tiles specification repository has no LICENSE file; the 1.0 standard (18-053r2) is CC BY 4.0; the 1.1 standard (22-025r4, https://docs.ogc.org/cs/22-025r4/22-025r4.html) uses the OGC Document License Agreement; no SPDX id for that agreement
+- name: deck.gl
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/visgl/deck.gl
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/visgl/deck.gl/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: WebGL data visualisation library
+- name: MapLibre GL
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/maplibre/maplibre-gl-js
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: vector-tile map library; BSD text read (three conditions); GitHub detector returned NOASSERTION
+- name: OpenLayers
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/openlayers/openlayers
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/openlayers/openlayers/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: web map library
+- name: TerriaJS
+  group: 13
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/TerriaJS/terriajs
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/TerriaJS/terriajs/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: geospatial data catalogue application
+- name: OpenStreetMap
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/openstreetmap/openstreetmap-website
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/openstreetmap/openstreetmap-website/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: dataset (ODbL); repository holds the website code; code licence read from the website repository; the map data is under the Open Database License (ODbL), as stated on openstreetmap.org/copyright
+- name: CityJSON
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cityjson/specs
+    exists: true
+    licence: CC0-1.0
+    use_terms: permissive
+    licence_source: https://github.com/cityjson/specs/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: CityJSON format specification
+- name: CityGML
+  group: 13
+  kind: format
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: https://github.com/opengeospatial/CityGML-3.0CM
+    exists: true
+    licence: 'OGC Document License Agreement (OGC standard text; copyright Open Geospatial Consortium)'
+    use_terms: 'permissive grant in the standard text, retaining copyright notices (read in the standard)'
+    licence_source: https://docs.ogc.org/is/21-006r2/21-006r2.html
+    archived: false
+  weights: null
+  note: 'OGC CityGML 3.0 Part 2 standard text read 2026-12-27 (docs.ogc.org/is/21-006r2): "Copyright notice Copyright 2023 Open Geospatial Consortium" and a License Agreement granting permission to implement, use, copy, modify, merge, publish, distribute and sublicense subject to retaining copyright notices. Same License Agreement block in Part 1 (20-010)'
+- name: DEM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: terrain elevation model concept, not software
+- name: DSM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: surface elevation model concept, not software
+- name: DTM
+  group: 13
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: terrain elevation model concept, not software
+- name: Open CASCADE
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Open-Cascade-SAS/OCCT
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/Open-Cascade-SAS/OCCT/blob/master/LICENSE_LGPL_21.txt
+    archived: false
+  weights: null
+  note: CAD kernel
+- name: CGAL
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CGAL/cgal
+    exists: true
+    licence: GPL or LGPL per package (open source); commercial licence available from the vendor
+    use_terms: copyleft (per package)
+    licence_source: https://github.com/CGAL/cgal/blob/main/Installation/LICENSE
+    archived: false
+  weights: null
+  note: 'computational geometry algorithms library; Installation/LICENSE read: each package is GPL or LGPL; the vendor sells commercial licences'
+- name: FreeCAD
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/FreeCAD/FreeCAD
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/FreeCAD/FreeCAD/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: parametric CAD application
+- name: Blender
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (version 2 text read in doc/license/GPL-license.txt; later-version clause not read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: 3D creation application; COPYING says the project uses the GNU GPL
+- name: Geometry Nodes
+  group: 14
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: GPL (licence of the Blender repository)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+  weights: null
+  note: node system inside Blender; licence follows the Blender repository; feature inside Blender
+- name: Blender Python API
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: GPL (licence of the Blender repository)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+  weights: null
+  note: scripting interface inside Blender; licence follows the Blender repository; the API ships inside the Blender repository
+- name: CadQuery
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/CadQuery/cadquery
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/CadQuery/cadquery/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: parametric CAD scripting library; Apache 2.0 text read; GitHub detector returned NOASSERTION
+- name: build123d
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/build123d/build123d
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/build123d/build123d/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: Python CAD library
+- name: Manifold
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/elalish/manifold
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/elalish/manifold/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: mesh boolean library
+- name: libigl
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/libigl/libigl
+    exists: true
+    licence: MPL-2.0 (LICENSE.MPL2) and GPL-3.0 (LICENSE.GPL), both files present
+    use_terms: copyleft (file-level MPL-2.0 or GPL-3.0)
+    licence_source: https://github.com/libigl/libigl/blob/main/LICENSE.MPL2
+    archived: false
+  weights: null
+  note: geometry processing library; the repository ships both licence files; GitHub reports only GPL-3.0 from LICENSE.GPL
+- name: Instant Meshes
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/wjakob/instant-meshes
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/wjakob/instant-meshes/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: remeshing tool; reference implementation; BSD text read (three conditions); GitHub detector returned NOASSERTION
+- name: Gmsh
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: gitlab.onelab.info/gmsh/gmsh
+    exists: true
+    licence: GPL-2.0-or-later with a linking exception
+    use_terms: copyleft
+    licence_source: https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/LICENSE.txt
+    archived: null
+  weights: null
+  note: mesh generator; no repository at github.com/gmsh/gmsh (404); the official GitLab LICENSE.txt was read
+- name: SALOME
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/SalomePlatform/kernel
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://www.salome-platform.org/?page_id=2622
+    archived: false
+  weights: null
+  note: SALOME platform; official licence page says LGPL version 2.1 (only vs or-later not stated); PyQt and PyQtChart are GPL and MeshGems needs a commercial runtime licence; kernel COPYING read at https://github.com/SalomePlatform/kernel/blob/master/COPYING
+- name: IfcConvert
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/IfcOpenShell/IfcOpenShell
+    exists: true
+    licence: LGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/IfcOpenShell/IfcOpenShell/blob/v0.9.0/COPYING
+    archived: false
+  weights: null
+  note: command-line converter shipped with IfcOpenShell
+- name: OpenUSD
+  group: 14
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: Tomorrow Open Source Technology License 1.0 (modified Apache-2.0)
+    use_terms: permissive with modifications (read LICENSE.txt)
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
+  weights: null
+  note: Universal Scene Description; LICENSE.txt read; GitHub detector returned NOASSERTION
+- name: NURBS
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: geometric representation; no repository
+- name: Bezier
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: curve representation; no repository
+- name: B-splines
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: curve representation; no repository
+- name: CSG
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: modelling method; no repository
+- name: B-rep
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: boundary representation; no repository
+- name: Half-edge meshes
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: mesh data structure; no repository
+- name: SDF
+  group: 14
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: signed distance function representation; no repository
+- name: Autodesk Revit
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://www.autodesk.com/terms
+  weights: null
+  note: "Re-checked 2026-12-27: governed by Autodesk Terms of Use (General Terms and Special Terms); no Revit-specific EULA found."
+- name: Autodesk ReCap Pro
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: unknown
+    licence_source: https://www.autodesk.com/company/terms-of-use/en/general-terms
+  weights: null
+  note: "Re-checked 2026-12-27: Two layers identified. (a) Desktop ReCap Pro → Autodesk Terms of Use (same framework as Revit/3ds Max; General Terms §8.1 \"licensed for a limited subscription period, not sold\"). (b) ReCap cloud service → its own ReCap Terms of Service, which \"supplement any other agreements\" and apply on top of the Separate Autodesk Product license. URLs read: autodesk.com/company/terms-of-use/en/general-terms (fully readable, last updated 2026-11-11), autodesk.com/company/legal-notices-trademarks/terms-of-service-autodesk360-web-services/terms-of-service-for-recap (ReCap ToS, fully readable, header says \"Autodesk ReCap Terms of Service (updated. 3/2015)\"), autodesk.com/company/legal-notices-trademarks/terms-of-service-autodesk360-web-services-legacy (index listing ReCap, ReMake, Revit Live). MEDIUM-HIGH confidence: current desktop ReCap Pro is ToU-governed and the ReCap ToS body was readable, but the ReCap ToS is dated 3/2015 and sits on a \"legacy\"-labelled index, so I could not confirm it is still the operative instrument for a current ReCap Pro subscription (vs. being folded into the ToU). It also does not distinguish ReCap Pro desktop from ReCap web. The index says web services not specifically identified fall under the A360 Terms of Service by default. UNKNOWN: whether the 2015 ReCap ToS is still operative for current seats. No terms accepted, no sign-up."
+- name: Bentley iTwin
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: unknown
+    use_terms: "proprietary; accept at account creation for iTwin platform; Cloud Services ToS supplements other agreements; right-to-run gate for non-Snapshot iModels"
+    licence_source: https://www.bentley.com/en/legal/overview
+  weights: null
+  note: "Re-checked 2026-12-27: layered terms (Bentley EULA v2023-10-16, Cloud Services Terms, iTwin Platform Terms). The iTwin Platform Terms page is JavaScript-only and was not read, so the licence stays unknown."
+- name: Rhino 3D
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'Proprietary EULA (TLM, Inc. d.b.a. Robert McNeel & Associates)'
+    use_terms: 'licensed, not sold; seat-based commercial EULA (Rhinoceros 8 EULA updated 2026-12-16)'
+    licence_source: https://www.rhino3d.com/en/8/eula/
+  weights: null
+  note: 'commercial product; re-checked 2026-12-27: read official EULA at https://www.rhino3d.com/en/8/eula/ (HTTP 200; "Updated Wednesday, December 16, 2026"; states "Rhinoceros is licensed, not sold" between You and Robert McNeel & Associates)'
+- name: Grasshopper
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: "Proprietary — Rhino End User License Agreement (McNeel); no separate Grasshopper licence"
+    use_terms: "proprietary; governed by the Rhino EULA"
+    licence_source: https://www.rhino3d.com/9/eula
+  weights: null
+  note: "Re-checked 2026-12-27: no separate licence; McNeel states Grasshopper falls under the Rhino EULA."
+- name: 3ds Max
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: "Proprietary — Autodesk Terms of Use (subscription model; software licensed for a limited subscription period, not sold; per General Terms §8.1), with a 3ds Max–specific provision in Special Terms (Maya Batch and 3ds Max Batch – Hosted License Rights: grants 10 hosted Batch executions per license). Arnold renderer requires a separate Arnold license for batch/network rendering"
+    use_terms: "proprietary; accept via subscription/ToU; Special Terms contain a 3ds Max Batch section; Arnold rendering has its own license requirement"
+    licence_source: https://www.autodesk.com/company/terms-of-use/en/special-terms
+  weights: null
+  note: "Re-checked 2026-12-27: governed by Autodesk Terms of Use (Special Terms has a 3ds Max Batch section); legacy perpetual-licence terms not read."
+- name: SketchUp
+  group: 14
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'Trimble Offering Terms v4.1 and Supplemental Terms for Software v3.1 (proprietary)'
+    use_terms: 'commercial subscription/offering terms; full clause text not audited'
+    licence_source: https://www.trimble.com/en/legal/offering-terms
+  weights: null
+  note: 'commercial product; re-checked 2026-12-27: https://www.sketchup.com/en/legal redirects to https://www.trimble.com/en/legal/offering-terms (HTTP 200), which lists "Trimble Offering Terms v4.1 (Last updated: October 13, 2026)" and "Supplemental Terms for Software v3.1 (Last updated: November 5, 2026)"'
+- name: SceneGraphFusion
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ShunChengWu/SceneGraphFusion
+    exists: true
+    licence: BSD-2-Clause
+    use_terms: permissive
+    licence_source: https://github.com/ShunChengWu/SceneGraphFusion/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: scene graph method; repository found by name, its description is empty
+- name: ConceptGraphs
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/concept-graphs/concept-graphs
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/concept-graphs/concept-graphs/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: open-vocabulary scene graph method; official code repository
+- name: Entity identity
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: concept of tracking an object across observations; no repository
+- name: Parent-child hierarchy
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Spatial containment
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Adjacency
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Connectivity
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Visibility
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Support relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Functional relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Object-part relationships
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: scene-graph relation, not software
+- name: Temporal identity
+  group: 15
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Cross-scale references
+  group: 15
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: data relation, not software
+- name: Bayesian inference
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Covariance propagation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Robust estimation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Pose graph optimisation
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Multi-view consistency
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Sensor fusion
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Outlier detection
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Confidence calibration
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Conflict detection
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: Temporal consistency
+  group: 16
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: method from the literature; no software of this name is named as a dependency, so no licence applies
+- name: WorldIR
+  group: 17
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: MeshLab
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cnr-isti-vclab/meshlab
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/cnr-isti-vclab/meshlab/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: mesh processing application
+- name: PyMeshLab
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/cnr-isti-vclab/PyMeshLab
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/cnr-isti-vclab/PyMeshLab/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: Python bindings for MeshLab
+- name: MeshFix
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/MarcoAttene/MeshFix-V2.1
+    exists: true
+    licence: GPL-3.0-or-later, or a commercial licence agreed with IMATI-GE/CNR (dual-licensed)
+    use_terms: copyleft; commercial use needs a separate agreement
+    licence_source: https://github.com/MarcoAttene/MeshFix-V2.1/blob/master/README.txt
+    archived: false
+  weights: null
+  note: mesh repair tool by its author; repository found by name; README copyright section read; the repository has no LICENSE file, and the GPL text is in gpl-3.0.txt
+- name: CasADi
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/casadi/casadi
+    exists: true
+    licence: LGPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/casadi/casadi/blob/main/LICENSE.txt
+    archived: false
+  weights: null
+  note: optimisation and algorithmic differentiation tool
+- name: Optuna
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/optuna/optuna
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/optuna/optuna/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: hyperparameter optimisation framework
+- name: FiftyOne
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/voxel51/fiftyone
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/voxel51/fiftyone/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: dataset curation and visualisation tool
+- name: MLflow
+  group: 18
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mlflow/mlflow
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/mlflow/mlflow/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: experiment tracking platform
+- name: Weights & Biases
+  group: 18
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/wandb/wandb
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/wandb/wandb/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: commercial hosted service; the SDK repository's licence is read, the service terms are not; SDK licence read (MIT); the hosted service terms are not read
+- name: WorldStore
+  group: 19
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: Reality Studio
+  group: 20
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: internal to this repository (own code, not third-party); no third-party licence applies
+- name: Three.js
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mrdoob/three.js
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/mrdoob/three.js/blob/dev/LICENSE
+    archived: false
+  weights: null
+  note: WebGL 3D library
+- name: Babylon.js
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/BabylonJS/Babylon.js
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/BabylonJS/Babylon.js/blob/master/license.md
+    archived: false
+  weights: null
+  note: web 3D engine
+- name: Filament
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google/filament
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google/filament/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: physically based renderer
+- name: WebGPU
+  group: 21
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/gpuweb/gpuweb
+    exists: true
+    licence: W3C Software and Document License
+    use_terms: permissive (W3C licence)
+    licence_source: https://www.w3.org/copyright/software-license-2023/
+    archived: false
+  weights: null
+  note: W3C web standard; repository holds the specification; the repository states this licence in LICENSE.md; the W3C page was not fetched
+- name: Blender Cycles
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (licence of the Blender repository; COPYING read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: renderer inside Blender; licence follows the Blender repository
+- name: Blender Eevee
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/blender/blender
+    exists: true
+    licence: GPL (licence of the Blender repository; COPYING read)
+    use_terms: copyleft
+    licence_source: https://github.com/blender/blender/blob/main/COPYING
+    archived: false
+  weights: null
+  note: real-time renderer inside Blender; licence follows the Blender repository
+- name: NVIDIA Omniverse
+  group: 21
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'NVIDIA Software License Agreement (with applicable Product Specific Terms)'
+    use_terms: 'proprietary enterprise software agreement; Product Specific Terms URL redirected to AI products terms — not audited in full'
+    licence_source: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/
+  weights: null
+  note: 'NVIDIA platform; re-checked 2026-12-27: official NVIDIA Software License Agreement read (HTTP 200; governs Software Offerings together with Product Specific Terms); https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-omniverse/ redirected to product-specific-terms-for-ai-products/. Full Product Specific Terms not audited'
+- name: MaterialX
+  group: 21
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/AcademySoftwareFoundation/MaterialX
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: material description library
+- name: glTF
+  group: 21
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/KhronosGroup/glTF
+    exists: true
+    licence: Apache-2.0 (tooling); CC-BY-4.0 (specification source); Khronos specification copyright (LicenseRef-KhronosSpecCopyright)
+    use_terms: permissive for tooling; specification under CC-BY-4.0 and the Khronos copyright
+    licence_source: https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc
+    archived: false
+  weights: null
+  note: Khronos 3D asset format specification; LICENSE.adoc read
+- name: PBR
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Cook-Torrance BRDF
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: GGX
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Subsurface scattering
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Screen-space reflections
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Ray tracing
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Path tracing
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Global illumination
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Volumetric rendering
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Displacement
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Parallax
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Triplanar mapping
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Procedural materials
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Water shaders
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: Foliage shaders
+  group: 21
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: rendering or shading technique; no software of this name is named as a dependency, so no licence applies
+- name: MuJoCo
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/google-deepmind/mujoco
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/google-deepmind/mujoco/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: physics simulator
+- name: Bullet
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/bulletphysics/bullet3
+    exists: true
+    licence: zlib (except Extras and examples/ThirdPartyLibs)
+    use_terms: permissive
+    licence_source: https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: physics engine; licence text read; GitHub detector returned NOASSERTION
+- name: NVIDIA PhysX
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA-Omniverse/PhysX
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA-Omniverse/PhysX/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: physics SDK
+- name: Jolt
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/jrouwe/JoltPhysics
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/jrouwe/JoltPhysics/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: physics engine
+- name: Project Chrono
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/projectchrono/chrono
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/projectchrono/chrono/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: multibody and FSI simulation
+- name: SOFA
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/sofa-framework/sofa
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/sofa-framework/sofa/blob/master/LICENSE-LGPL.md
+    archived: false
+  weights: null
+  note: soft-tissue and deformable simulation framework
+- name: NVIDIA Warp
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NVIDIA/warp
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/NVIDIA/warp/blob/main/LICENSE.md
+    archived: false
+  weights: null
+  note: Python simulation kernels
+- name: Taichi
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/taichi-dev/taichi
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/taichi-dev/taichi/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: parallel programming language for simulation
+- name: Mitsuba 3
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mitsuba-renderer/mitsuba3
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/mitsuba-renderer/mitsuba3/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: research renderer; BSD text read; GitHub detector returned NOASSERTION
+- name: PBRT
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/mmp/pbrt-v4
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/mmp/pbrt-v4/blob/master/LICENSE.txt
+    archived: false
+  weights: null
+  note: physically based renderer, version 4 repository
+- name: OpenFOAM
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenFOAM/OpenFOAM-dev
+    exists: true
+    licence: GPL-3.0
+    use_terms: copyleft
+    licence_source: https://github.com/OpenFOAM/OpenFOAM-dev/blob/master/COPYING
+    archived: false
+  weights: null
+  note: CFD toolbox (OpenFOAM Foundation repository); GPL version 3 text read; GitHub detector returned NOASSERTION
+- name: SU2
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/su2code/SU2
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/su2code/SU2/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: multiphysics simulation suite; LGPL 2.1 text read; GitHub detector returned NOASSERTION
+- name: DualSPHysics
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/DualSPHysics/DualSPHysics
+    exists: true
+    licence: LGPL-2.1
+    use_terms: copyleft
+    licence_source: https://github.com/DualSPHysics/DualSPHysics/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: SPH fluid solver
+- name: SPlisHSPlasH
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/InteractiveComputerGraphics/SPlisHSPlasH
+    exists: true
+    licence: MIT
+    use_terms: permissive
+    licence_source: https://github.com/InteractiveComputerGraphics/SPlisHSPlasH/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: SPH and position-based fluid simulation library
+- name: Project Chrono FSI
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/projectchrono/chrono
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/projectchrono/chrono/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: fluid-solid interaction module of Project Chrono; licence of the same repository
+- name: Elmer FEM
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/ElmerCSC/elmerfem
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/ElmerCSC/elmerfem/blob/devel/COPYING
+    archived: false
+  weights: null
+  note: finite element solver; GPL version 2 text read
+- name: CalculiX
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/Dhondtguido/CalculiX
+    exists: true
+    licence: GPL-2.0
+    use_terms: copyleft
+    licence_source: https://github.com/Dhondtguido/CalculiX/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: finite element solver source repository; repository found by name (Dhondtguido/CalculiX); its description says it holds the CalculiX sources
+- name: Code_Aster
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://gitlab.com/codeaster/src
+    exists: true
+    licence: GPL-3.0-only
+    use_terms: copyleft
+    licence_source: https://gitlab.com/codeaster/src/-/blob/main/LICENSE
+    archived: false
+  weights: null
+  note: finite element solver; official source repository on GitLab, GNU GPL v3 only; separate validation and data repositories hold proprietary data
+- name: EnergyPlus
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NatLabRockies/EnergyPlus
+    exists: true
+    licence: BSD-3-Clause (with US Government notice)
+    use_terms: permissive
+    licence_source: https://github.com/NatLabRockies/EnergyPlus/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: building energy simulation program (NatLabRockies name); BSD text read; GitHub detector returned NOASSERTION
+- name: Radiance
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/LBNL-ETA/Radiance
+    exists: true
+    licence: Radiance Software License 2.0
+    use_terms: permissive
+    licence_source: https://github.com/LBNL-ETA/Radiance/blob/master/License.txt
+    archived: false
+  weights: null
+  note: lighting simulation suite; custom BSD-style LBNL licence (Radiance v6.1 text); no SPDX identifier
+- name: OpenStudio
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/NatLabRockies/OpenStudio
+    exists: true
+    licence: BSD-3-Clause
+    use_terms: permissive
+    licence_source: https://github.com/NatLabRockies/OpenStudio/blob/develop/LICENSE.md
+    archived: false
+  weights: null
+  note: building modelling tools (NatLabRockies name); BSD text read; GitHub detector returned NOASSERTION
+- name: OpenModelica
+  group: 22
+  kind: library
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/OpenModelica/OpenModelica
+    exists: true
+    licence: AGPL-3.0 or OSMC Public License v1.8 (recipient's choice)
+    use_terms: copyleft
+    licence_source: https://github.com/OpenModelica/OpenModelica/blob/master/LICENSE
+    archived: false
+  weights: null
+  note: Modelica modelling and simulation environment; licence header read
+- name: Modelica
+  group: 22
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/modelica/ModelicaSpecification
+    exists: true
+    licence: CC-BY-SA-4.0
+    use_terms: unknown
+    licence_source: https://github.com/modelica/ModelicaSpecification/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: language specification repository
+- name: GLB
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/KhronosGroup/glTF
+    exists: true
+    licence: Apache-2.0 (tooling); CC-BY-4.0 (specification source); Khronos specification copyright (LicenseRef-KhronosSpecCopyright)
+    use_terms: permissive for tooling; specification under CC-BY-4.0 and the Khronos copyright
+    licence_source: https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc
+    archived: false
+  weights: null
+  note: binary container of the glTF specification; licence of the same repository; LICENSE.adoc of the glTF repository read
+- name: OBJ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: proprietary (Wavefront/Autodesk); no open licence found
+    use_terms: 'restricted: no licence grant found'
+    licence_source: https://www.loc.gov/preservation/digital/formats/fdd/fdd000507.shtml
+    weights: null
+  note: Wavefront 1994 specification has an all-rights-reserved notice; Library of Congress says the format is probably proprietary to Autodesk; no SPDX identifier
+- name: PLY
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: Stanford PLY notice (permissive, with a no-sell condition)
+    use_terms: permissive
+    licence_source: https://www.loc.gov/preservation/digital/formats/fdd/fdd000501.shtml
+    weights: null
+  note: PLY specification (Greg Turk / Stanford, 1994) grants use, copy, modify and distribution provided the notice is kept and the software is not sold; no SPDX identifier (not HPND because of the no-sell condition)
+- name: STL
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: '3D Systems allows payment-free use of the format (IANA registration); no formal licence text found'
+    use_terms: 'payment-free use allowed per IANA registration; no licence text located'
+    licence_source: https://www.iana.org/assignments/media-types/model/stl
+  weights: null
+  note: 'IANA model/stl registration read 2026-12-27: "Restrictions on usage: None. 3D Systems allows payment-free use of this format." Published specification cited there is 3D Systems, Inc. 1989, StereoLithography Interface Specification. No licence text found; this records the IANA-stated permission, not a formal licence'
+- name: LAS
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: ASPRS copyright with permission to use as a specification (attribution); OGC Community Standard licence for 17-030r1
+    use_terms: permissive
+    licence_source: https://lasformat.org/
+    weights: null
+  note: ASPRS LAS 1.4/1.5 permission-to-use text read; software may implement the format without fee; no resale or promotional reuse without consent; OGC 17-030r1 adds a free IP licence (no patent rights); no SPDX identifier
+- name: LAZ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/LASzip/LASzip
+    exists: true
+    licence: Apache-2.0
+    use_terms: permissive
+    licence_source: https://github.com/LASzip/LASzip/blob/master/COPYING.txt
+    archived: false
+  weights: null
+  note: compressed LAS, implemented by LASzip
+- name: E57
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/asmaloney/libE57Format
+    exists: true
+    licence: BSL-1.0
+    use_terms: permissive
+    licence_source: https://github.com/asmaloney/libE57Format/blob/master/LICENSE.md
+    archived: false
+  weights: null
+  note: E57 format, reference C++ library (ASTM E2807 standard not read)
+- name: IFC
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: CC-BY-ND-4.0
+    use_terms: attribution, no derivatives of the specification
+    licence_source: https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3
+    weights: null
+  note: buildingSMART IFC specification; free to use in software with attribution; changes to the specification need written consent; ISO 16739-1 edition is ISO copyright; third-party material excluded; IFC and openBIM marks are trademarks
+- name: STEP
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: ISO copyright (all rights reserved; paid single-user licence; no-cost view-only option)
+    use_terms: 'restricted: paid, written permission needed'
+    licence_source: https://www.iso.org/standard/83105.html
+    weights: null
+  note: ISO 10303; not free; no SPDX identifier; ISO copyright statement read at https://www.iso.org/copyright.html
+- name: IGES
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: ANSI/US PRO/IPO-100-1996 All Rights Reserved (withdrawn)
+    use_terms: 'restricted: prior written permission needed'
+    licence_source: https://escholarship.org/content/qt7cq3z537/qt7cq3z537.pdf
+    weights: null
+  note: IGES 5.3 (1996, IGES/PDES Organization, US PRO); US PRO inactive since 2006; an eScholarship copy is tagged CC-BY-4.0 but the document itself says all rights reserved; no SPDX identifier
+- name: USD
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: Tomorrow Open Source Technology License 1.0 (modified Apache-2.0)
+    use_terms: permissive with modifications (read LICENSE.txt)
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
+  weights: null
+  note: format implemented by OpenUSD; licence of that repository; licence of the OpenUSD repository; the format itself is documented there
+- name: USDZ
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: https://github.com/PixarAnimationStudios/OpenUSD
+    exists: true
+    licence: 'TOST 1.0 (SPDX: Pixar) for OpenUSD; CC-BY-ND-4.0 for the AOUSD USD Core Specification 1.0.1'
+    use_terms: permissive for OpenUSD code; specification under CC-BY-ND-4.0
+    licence_source: https://github.com/PixarAnimationStudios/OpenUSD/blob/dev/LICENSE.txt
+    archived: false
+  weights: null
+  note: USDZ format specification (Pixar, 2018) has no separate licence; Apple publishes no USDZ licence; TOST 1.0 is Apache-2.0 with different trademark terms
+- name: GeoJSON
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: BSD-2-Clause (code components)
+    use_terms: permissive for code components; RFC text under IETF Trust Legal Provisions (BCP 78)
+    licence_source: https://www.rfc-editor.org/rfc/rfc7946
+  weights: null
+  note: IETF RFC 7946; code components extracted from the RFC need the Simplified BSD License (section 4.e); the RFC text itself is not BSD-licensed
+- name: GeoTIFF
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: OGC Document License Agreement
+    use_terms: copyright licence only; no patent rights; attribution
+    licence_source: https://docs.ogc.org/is/19-008r4/19-008r4.html
+  weights: null
+  note: OGC GeoTIFF 1.1 standard (19-008r4); standard licence read, no SPDX identifier (OGC-1.0 is a different licence)
+- name: DXF
+  group: 23
+  kind: format
+  status: listed
+  checked_on: '2026-12-26'
+  code:
+    repo: null
+    exists: null
+    licence: proprietary format; AutoCAD DXF reference documentation CC-BY-NC-SA-3.0
+    use_terms: 'non-commercial or restricted (documentation)'
+    licence_source: https://help.autodesk.com/cloudhelp/2018/ENU/AutoCAD-DXF/files/GUID-235B22E0-A567-4CF6-92D3-38A2306D73F3.htm
+    weights: null
+  note: Autodesk proprietary format; no licence for the format itself; archived PDF references are all rights reserved; document metadata licence read in AutoCAD-DXF Help and Library of Congress FDD 000446
+- name: FBX
+  group: 23
+  kind: commercial product
+  status: listed
+  checked_on: '2026-12-27'
+  code:
+    repo: null
+    exists: null
+    licence: 'Proprietary Autodesk FBX SDK EULA (full installer EULA text not accepted/read)'
+    use_terms: 'subject to end-user license agreement accompanying the free FBX SDK; redistribution terms not audited'
+    licence_source: https://aps.autodesk.com/developer/overview/fbx-sdk
+  weights: null
+  note: 'proprietary format of Autodesk; re-checked 2026-12-27: official APS page (https://aps.autodesk.com/developer/overview/fbx-sdk, HTTP 200) states "Free products are subject to the terms and conditions of the end-user license agreement that accompanies the software." SDK installer was not downloaded and no licence terms were accepted'
+- name: Ground-truth datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies; evaluation dataset type; not software
+- name: Synthetic datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies
+- name: Real-capture datasets
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: dataset type used for evaluation; not software, so no licence applies
+- name: Reprojection error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Absolute trajectory error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Relative pose error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Depth error
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Chamfer distance
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: F-score
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Hausdorff distance
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Normal consistency
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Completeness
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Accuracy
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Semantic IoU
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Instance metrics
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Topological correctness
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Geospatial accuracy
+  group: 24
+  kind: algorithm
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: evaluation measure defined in the literature; not a software package, so no licence applies
+- name: Runtime
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Peak RAM
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Peak VRAM
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Failure rate
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies
+- name: Repeatability
+  group: 24
+  kind: other
+  status: listed
+  checked_on: '2026-12-26'
+  code: null
+  weights: null
+  note: benchmark measurement; not a software package, so no licence applies

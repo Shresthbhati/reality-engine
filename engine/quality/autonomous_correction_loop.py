@@ -561,7 +561,7 @@ class AutonomousCorrectionLoop:
             ent = world.entities[eid]
             ef = ent.extra_fields if hasattr(ent, "extra_fields") and ent.extra_fields else {}
             attrs = ef.get("attributes", {})
-            items.append((eid, str(ent.type), json.dumps(attrs, sort_keys=True)))
+            items.append((eid, str(ent.type), ef.get("resolved_class"), json.dumps(attrs, sort_keys=True)))
         return hashlib.sha256(json.dumps(items).encode("utf-8")).hexdigest()
 
     @staticmethod

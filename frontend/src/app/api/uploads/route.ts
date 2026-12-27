@@ -68,10 +68,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Without REALITY_API_TOKEN the API refuses cross-site requests by Origin; dropping it would let any page in.
+  const origin = request.headers.get("origin");
+
   try {
     const response = await fetch(`${BACKEND_URL}/api/uploads${request.nextUrl.search}`, {
       method: "POST",
-      headers: { "Content-Type": contentType },
+      headers: { "Content-Type": contentType, ...(origin === null ? {} : { Origin: origin }) },
       body,
       signal: AbortSignal.timeout(300_000),
     });

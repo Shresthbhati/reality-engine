@@ -32,6 +32,7 @@ try:  # torch is the optional ``perception`` extra: importing this module must w
 except ImportError:  # pragma: no cover - exercised in the torch-free CI image
     torch = None  # type: ignore[assignment]
 
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.detection.ontology_grounding import (
     FALLBACK_QUERIES,
     ground_label,
@@ -91,6 +92,7 @@ def _load_detector(model_name: str = DEFAULT_MODEL) -> tuple[Any, Any, str]:
     """
     from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
+    default_pool().make_room(model_name)
     processor = AutoProcessor.from_pretrained(model_name, local_files_only=True)
     model = AutoModelForZeroShotObjectDetection.from_pretrained(model_name, local_files_only=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -187,6 +189,7 @@ def _detect_tiled(
     return [merged[i] for i in keep], len(windows)
 
 
+@holds_models
 def _grounding_dino_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     t0 = time.perf_counter()
     if torch is not None and torch.cuda.is_available():
@@ -222,7 +225,7 @@ def _grounding_dino_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngine
     except Exception as exc:
         return UnifiedEngineOutput(
             engine_id="grounding_dino", run_id=run_id, observations=(),
-            status="failed", error_message=f"model load failed: {exc}",
+            status="unavailable" if isinstance(exc, ResourceUnavailable) else "failed", error_message=f"model load failed: {exc}",
             wall_time_s=time.perf_counter() - t0,
         )
 

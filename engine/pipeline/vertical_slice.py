@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from engine.core.cancel import checkpoint as _cancel_checkpoint
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from engine.compiler.world_compiler import (
     CompileDiagnostics,
     CompileOptions,
@@ -139,6 +140,9 @@ class VerticalSliceOptions:
     #: per observation (budgeted), OCR on the crop when available. Off by default (GPU minutes, unmeasured on real rooms); the result
     #: lands in the observation table's attrs_json and a count under perception facts["attributes"]; a failure is recorded, not hidden.
     perception_attributes: bool = False
+    #: whole -> part detection (B04, Grounding DINO over each photograph, then inside each furniture box) written as the job's
+    #: observations artifact. Off by default (GPU minutes, unmeasured on real rooms); 2D observations, not entities.
+    perception_hierarchy: bool = False
     #: a second detector family (Florence-2) run on every photograph; where it and the pipeline's detector disagree is recorded under
     #: perception.second_opinion for a human. Off by default (another model load); agreement between two detectors is not accuracy.
     perception_second_opinion: bool = False
@@ -1347,10 +1351,13 @@ def _second_opinion_facts(enabled, evidence_items, detections_2d):
 
         if isinstance(exc, Florence2Unavailable):
             return {"status": "unavailable", "note": str(exc)}
+        if isinstance(exc, ResourceUnavailable):
+            return {"status": "skipped", "note": str(exc)}
         log.warning("second-opinion detector failed", exc_info=True)
         return {"status": "failed", "note": f"{type(exc).__name__}: {exc}"}
 
 
+@holds_models
 def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, world=None):
     """Tiled small-fittings detections lifted into 3D observations and associated across views into persistent entities.
     None when not requested. Never raises: unavailable or failing is a recorded status."""
@@ -1361,61 +1368,67 @@ def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, wo
 
         import numpy as np
 
+        from engine.core.gpu_lock import gpu_lock
         from engine.core.image_io import open_oriented
-        from engine.pipeline.open_vocab_furniture import item_path
+        from engine.pipeline.open_vocab_furniture import item_path, unload_open_vocab_furniture
         from perception.detection.grounded_small import GroundedSmallDetector
         from perception.entities.small_objects import inspect_small_objects
         from perception.fine_grained.multiview_associator import VisualObservation3D
 
-        detector, totals, per_view, kept, tiles = GroundedSmallDetector(), Counter(), {}, [], 0
-        raw_observations: list[VisualObservation3D] = []
+        with gpu_lock():
+            try:
+                default_pool().make_room("grounding_dino_tiny_fp16")
+                detector, totals, per_view, kept, tiles = GroundedSmallDetector(), Counter(), {}, [], 0
+                raw_observations: list[VisualObservation3D] = []
 
-        for item in evidence_items:
-            _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
-            eid = getattr(item, "id", None) or item.evidence_id
-            if eid not in depth_by_id:
-                continue
-            res = inspect_small_objects(np.asarray(open_oriented(item_path(item)).convert("RGB")), detector,
-                                        min_score=detector.threshold)
-            if res.status != "ok":
-                return {"status": res.status, "note": res.note, "promoted_to_entities": False}
-            counts = Counter(d.class_id for d in res.detections)
-            per_view[eid], tiles = dict(counts), tiles + res.tiles_run
-            totals.update(counts)
-            kept += [{"view": eid, "class": d.class_id, "box_px": [round(v, 1) for v in d.box], "score": round(d.score, 3),
-                      "stage": d.stage} for d in res.detections]
+                for item in evidence_items:
+                    _cancel_checkpoint()  # per-view/per-map boundary: an abandoned stage starts no further iteration
+                    eid = getattr(item, "id", None) or item.evidence_id
+                    if eid not in depth_by_id:
+                        continue
+                    res = inspect_small_objects(np.asarray(open_oriented(item_path(item)).convert("RGB")), detector,
+                                                min_score=detector.threshold)
+                    if res.status != "ok":
+                        return {"status": res.status, "note": res.note, "promoted_to_entities": False}
+                    counts = Counter(d.class_id for d in res.detections)
+                    per_view[eid], tiles = dict(counts), tiles + res.tiles_run
+                    totals.update(counts)
+                    kept += [{"view": eid, "class": d.class_id, "box_px": [round(v, 1) for v in d.box], "score": round(d.score, 3),
+                              "stage": d.stage} for d in res.detections]
 
-            if cameras and eid in cameras and eid in depth_by_id:
-                cam = cameras[eid]
-                dm = depth_by_id[eid]
-                vals = getattr(dm, "values", None)
-                if vals is not None:
-                    h, w = len(vals), len(vals[0]) if vals else 0
-                    for idx, d in enumerate(res.detections):
-                        bx = d.box  # [x1, y1, x2, y2]
-                        cx_px = int(np.clip((bx[0] + bx[2]) / 2.0, 0, w - 1))
-                        cy_px = int(np.clip((bx[1] + bx[3]) / 2.0, 0, h - 1))
-                        patch = []
-                        for dy in (-1, 0, 1):
-                            for dx in (-1, 0, 1):
-                                py, px = cy_px + dy, cx_px + dx
-                                if 0 <= py < h and 0 <= px < w:
-                                    v = vals[py][px]
-                                    if np.isfinite(v) and 0.2 <= v <= 12.0:
-                                        patch.append(v)
-                        if patch:
-                            med_depth = float(np.median(patch))
-                            unproj = cam.unproject(cx_px, cy_px, med_depth)
-                            dim = (0.08, 0.08, 0.03) if ("socket" in d.class_id or "switch" in d.class_id) else (0.15, 0.15, 0.05)
-                            raw_observations.append(VisualObservation3D(
-                                observation_id=f"obs-{eid}-{d.class_id}-{idx}",
-                                class_id=d.class_id,
-                                camera_id=eid,
-                                center_world=(unproj.x, unproj.y, unproj.z),
-                                normal_world=(0.0, 0.0, 1.0),
-                                dimensions_m=dim,
-                                confidence=float(d.score),
-                            ))
+                    if cameras and eid in cameras and eid in depth_by_id:
+                        cam = cameras[eid]
+                        dm = depth_by_id[eid]
+                        vals = getattr(dm, "values", None)
+                        if vals is not None:
+                            h, w = len(vals), len(vals[0]) if vals else 0
+                            for idx, d in enumerate(res.detections):
+                                bx = d.box  # [x1, y1, x2, y2]
+                                cx_px = int(np.clip((bx[0] + bx[2]) / 2.0, 0, w - 1))
+                                cy_px = int(np.clip((bx[1] + bx[3]) / 2.0, 0, h - 1))
+                                patch = []
+                                for dy in (-1, 0, 1):
+                                    for dx in (-1, 0, 1):
+                                        py, px = cy_px + dy, cx_px + dx
+                                        if 0 <= py < h and 0 <= px < w:
+                                            v = vals[py][px]
+                                            if np.isfinite(v) and 0.2 <= v <= 12.0:
+                                                patch.append(v)
+                                if patch:
+                                    med_depth = float(np.median(patch))
+                                    unproj = cam.unproject(cx_px, cy_px, med_depth)
+                                    dim = (0.08, 0.08, 0.03) if ("socket" in d.class_id or "switch" in d.class_id) else (0.15, 0.15, 0.05)
+                                    raw_observations.append(VisualObservation3D(
+                                        observation_id=f"obs-{eid}-{d.class_id}-{idx}",
+                                        class_id=d.class_id,
+                                        camera_id=eid,
+                                        center_world=(unproj.x, unproj.y, unproj.z),
+                                        normal_world=(0.0, 0.0, 1.0),
+                                        dimensions_m=dim,
+                                        confidence=float(d.score),
+                                    ))
+            finally:
+                unload_open_vocab_furniture()  # inside the lock
 
         promoted_clusters = 0
         if raw_observations and world is not None:
@@ -1438,6 +1451,8 @@ def _small_fittings_facts(enabled, evidence_items, depth_by_id, cameras=None, wo
             "note": "fine-grained fittings detected, lifted via metric depth and multi-view associated into persistent entities"
                     if promoted_clusters > 0 else "unverified 2D detections (Grounding DINO tiles); not entities, no accuracy claim",
         }
+    except ResourceUnavailable as exc:
+        return {"status": "skipped", "note": str(exc), "promoted_to_entities": False}
     except Exception as exc:  # noqa: BLE001 -- an enhancement; its failure must not lose the objects
         log.warning("small-fittings pass failed", exc_info=True)
         return {"status": "failed", "note": str(exc), "promoted_to_entities": False}
@@ -1524,6 +1539,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         from perception.detection.maskrcnn_backend import MaskRCNNDetector
         from perception.instances.lifting import lift_region_to_3d
         from perception.instances.object_resolution import merge_hypotheses
+        from engine.pipeline.dimension_record import fuse_entity_dimensions
         from evidence.promote_objects import promote_object_to_entity
         from world_ir.geometry_data import OBSERVED_POINTS
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
@@ -1672,6 +1688,7 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
     promoted = 0
     for cand in candidates:
         promoted_obj = promote_object_to_entity(cand, world, entity_id=entity_ids[cand.candidate_id], artifact_store=options.artifact_store)
+        fuse_entity_dimensions(promoted_obj.entity, cand, promoted_obj.geometry)   # B14: per-view measurements, outliers rejected and listed
         if promoted_obj.geometry.data_uri:   # what was seen of the object, not its surface: the box stays its shape
             promoted_obj.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
         if grounded:
@@ -1994,8 +2011,10 @@ def _persist_sparse_cloud(result, world, options, scale_state: str) -> None:
     sparse = [p for p in result.points if not str(p.track_id or "").startswith(("depth-", "dense_mvs:", "plane_sweep:"))]
     if options.artifact_store is None or not sparse:
         return
-    positions = [tuple(float(c) for c in p.position) for p in sparse]
+    positions = [(float(p.position[0]), float(p.position[1]), float(p.position[2])) for p in sparse]
     data_uri, data_hash = options.artifact_store.put(PointCloudData.from_positions(positions).to_bytes())
+    if any(g.data_hash == data_hash for g in world.geometries.values()):
+        return   # a fully planar capture: a plane already stores exactly these points
     low, high = (tuple(pick(axis) for axis in zip(*positions)) for pick in (min, max))
     metric = scale_state == "metric"
     world.geometries["geom-sparse-pointcloud"] = _Geometry(
@@ -2024,6 +2043,11 @@ def _own_point_clouds(world) -> None:
             name="Reconstructed point cloud", semantic_labels=["pointcloud"], geometry_ids=[gid],
             provenance=_Provenance.RECONSTRUCTED, confidence=0.6,
         )
+    # the clouds overlap by construction (each samples the same scene): say they are different things, or the
+    # duplicate-entity invariant rejects the world
+    holders = sorted(i for i, e in world.entities.items() if e.semantic_labels == ["pointcloud"])
+    for holder in holders:
+        world.entities[holder].custom_properties["distinct_from"] = [i for i in holders if i != holder]
 
 
 def _dense_mvs_stage(result, world, options, scale_state: str, meters_per_unit,

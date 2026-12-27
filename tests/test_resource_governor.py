@@ -1,9 +1,12 @@
 """Unit tests for Performance and Resource Governor (Wave 6, Block 38)."""
 
+import sys
 import time
-import pytest
-import numpy as np
+import types
 
+import pytest
+
+from engine.core.device import release_vram, select_device
 from engine.core.resource_governor import (
     GovernedExecution,
     GovernedExecutionReport,
@@ -13,6 +16,8 @@ from engine.core.resource_governor import (
     compute_governor_policy,
     probe_system_resources,
 )
+from engine.hardware.admission import MemorySnapshot, StageAdmission, StageNeed
+from engine.hardware.reservations import ReservationBook
 
 
 def test_probe_system_resources():
@@ -93,3 +98,106 @@ def test_governed_execution_context():
     assert gov.report.elapsed_s >= 0.04
     assert gov.report.within_budget is True
     assert gov.report.policy.tier == 2
+
+
+def test_select_device_handles_windows_cuda_visible_devices_zero_count(monkeypatch):
+    monkeypatch.delenv("REALITY_DEVICE", raising=False)
+    empty_cache_calls = []
+
+    fake_cuda = types.SimpleNamespace(
+        is_available=lambda: True,
+        device_count=lambda: 0,
+        get_device_name=lambda _idx: (_ for _ in ()).throw(AssertionError("Invalid device id")),
+        empty_cache=lambda: empty_cache_calls.append(1),
+    )
+    fake_torch = types.SimpleNamespace(cuda=fake_cuda)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    info = select_device()
+    assert info.device == "cpu"
+    assert info.is_gpu is False
+    assert info.fp16 is False
+    assert info.free_vram_mb is None
+
+    snap = probe_system_resources()
+    assert snap.gpu_name == "cpu"
+    assert snap.free_vram_mb is None
+
+    release_vram()
+    assert empty_cache_calls == []
+
+
+def test_select_device_rejects_zero_vram_and_negative_budget(monkeypatch):
+    monkeypatch.delenv("REALITY_DEVICE", raising=False)
+    fake_cuda = types.SimpleNamespace(
+        is_available=lambda: True,
+        device_count=lambda: 1,
+        get_device_name=lambda _idx: "Fake 6GB GPU",
+        mem_get_info=lambda: (0, 6144 * 1024 * 1024),
+    )
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=fake_cuda))
+
+    info = select_device(min_free_vram_mb=-100)
+    assert info.device == "cpu"
+    assert info.free_vram_mb == 0
+    assert "only 0 MB VRAM free" in info.reason
+
+
+def test_compute_governor_policy_guards_negative_and_zero_inputs():
+    zero_res = ResourceSnapshot(
+        total_ram_mb=0,
+        available_ram_mb=0,
+        cpu_cores=0,
+        gpu_name="cpu",
+        free_vram_mb=0,
+    )
+    p_zero = compute_governor_policy(image_count=-50, point_count=-1000, snapshot=zero_res)
+    assert p_zero.tier == 3
+    assert p_zero.enable_out_of_core is True
+    assert p_zero.max_workers >= 1
+
+
+def test_chunk_point_cloud_rejects_non_positive_chunk_size():
+    pts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+    with pytest.raises(ValueError, match="positive"):
+        list(chunk_point_cloud_spatially(pts, max_chunk_size=0))
+    with pytest.raises(ValueError, match="positive"):
+        list(chunk_point_cloud_spatially(pts, max_chunk_size=-5))
+
+
+def test_reservation_refuses_over_budget_vram_even_when_ram_is_unknown():
+    book = ReservationBook()
+    snap_6gb = MemorySnapshot(avail_ram_mb=None, rss_mb=500.0, free_vram_mb=6144.0, vram_source="fake")
+    # Over-budget (> 6 GB) VRAM request must be refused cleanly, never bypassed by unknown RAM
+    r_over = book.try_reserve(owner="over", ram_mb=1000.0, vram_mb=7000.0, snapshot=snap_6gb)
+    assert r_over is None
+    assert book.reserved_vram_mb == 0.0
+    assert book.refused == 1
+
+    # Unknown VRAM must also be refused when RAM is unknown
+    snap_no_vram = MemorySnapshot(avail_ram_mb=None, rss_mb=500.0, free_vram_mb=None, vram_source="unknown")
+    r_none = book.try_reserve(owner="no-vram", ram_mb=500.0, vram_mb=1000.0, snapshot=snap_no_vram)
+    assert r_none is None
+    assert book.reserved_vram_mb == 0.0
+
+
+def test_admission_headroom_vram_uses_reserved_vram_not_ram():
+    book = ReservationBook()
+    snap = MemorySnapshot(avail_ram_mb=8000.0, rss_mb=500.0, free_vram_mb=6000.0, vram_source="fake")
+    policy = StageAdmission(
+        mode="enforce",
+        needs={"gpu_stage": StageNeed(ram_mb=1000.0, vram_mb=2500.0)},
+        book=book,
+        reserve_mb=0.0,
+        vram_reserve_mb=0.0,
+        max_wait_s=0.0,
+        reader=lambda: snap,
+        sleep=lambda _s: None,
+        release=lambda: None,
+    )
+    adm = policy.admit("gpu_stage")
+    assert adm.decision == "admit"
+    assert adm.metrics["admission_reserved_ram_mb"] == 1000.0
+    assert adm.metrics["admission_reserved_vram_mb"] == 2500.0
+    assert adm.metrics["admission_headroom_vram_mb"] == 3500.0
+    adm.release()

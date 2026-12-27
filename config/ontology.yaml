@@ -1385,6 +1385,7 @@ classes:
   components: []
   attributes: *id001
   aliases:
+  - floor surface
   - envelope/floor
 - path: envelope.ceiling
   label: Ceiling
@@ -1437,6 +1438,40 @@ classes:
   attributes: *id001
   aliases:
   - envelope/cornice
+- path: opening.window.sill
+  label: Window sill
+  category: opening
+  parent: opening.window
+  world_type: structure
+  geometry: parametric
+  size_m:
+  - 0.2
+  - 4.0
+  small: false
+  prompts:
+  - window sill
+  hosts: []
+  components: []
+  attributes: {}
+  aliases:
+  - window sill
+- path: opening.recess
+  label: Architectural recess
+  category: opening
+  parent: null
+  world_type: structure
+  geometry: parametric
+  size_m:
+  - 0.2
+  - 6.0
+  small: false
+  prompts:
+  - architectural recess
+  hosts: []
+  components: []
+  attributes: {}
+  aliases:
+  - architectural recess
 - path: opening.door
   label: Door
   category: opening
@@ -1454,6 +1489,7 @@ classes:
   components: []
   attributes: *id004
   aliases:
+  - door assembly
   - opening/door
 - path: opening.door.leaf
   label: Door leaf
@@ -1564,6 +1600,7 @@ classes:
   components: []
   attributes: *id005
   aliases:
+  - window assembly
   - opening/window
 - path: opening.window.frame
   label: Window frame
@@ -1651,6 +1688,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - facade opening
   - opening/opening
 - path: structural.column
   label: Column
@@ -2058,6 +2096,7 @@ classes:
   components: []
   attributes: *id003
   aliases:
+  - cable tray
   - electrical/conduit
 - path: electrical.wiring
   label: Visible wiring
@@ -2240,6 +2279,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - grille
   - hvac/vent
 - path: hvac.ac_unit
   label: Air-conditioning unit
@@ -2675,6 +2715,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - roof assembly
   - exterior/roof
 - path: exterior.roof.plane
   label: Roof plane / pitch
@@ -2869,6 +2910,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - manhole
   - road/drain
 - path: vegetation.tree
   label: Tree
@@ -3010,6 +3052,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - streetlight
   - street/lamppost
 - path: street.lamppost.shaft
   label: Lamppost shaft
@@ -3220,6 +3263,7 @@ classes:
   components: []
   attributes: {}
   aliases:
+  - signpost
   - signage/pole
 - path: signage.traffic_light
   label: Traffic signal

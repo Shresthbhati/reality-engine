@@ -38,3 +38,16 @@ def test_sanity_rejects_empty_or_broken_outputs():
     assert not hub.sanity("detection", {"boxes": [], "labels": []})[0]
     assert not hub.sanity("matching", {"scores": [0.9] * 3})[0]
     assert hub.sanity("depth", {"depth": np.arange(16.0).reshape(4, 4)})[0]
+
+
+@pytest.mark.skipif(not hub.downloaded("efficientloftr"), reason="weights not downloaded")
+def test_efficientloftr_recovers_a_known_sub_cell_shift():
+    """transformers 5.23.0 returned positions on its coarse 8 px grid; a (13, 7) shift is off that grid."""
+    noise = np.random.default_rng(0).integers(0, 255, (70, 85), dtype=np.uint8)
+    texture = hub.Image.fromarray(noise).resize((340, 280), hub.Image.BICUBIC).convert("RGB")
+    pair = [texture.crop((0, 0, 320, 240)), texture.crop((13, 7, 333, 247))]
+    model, processor, device = hub.load("efficientloftr", device="cpu")
+    processor.size = {"height": 256, "width": 320}  # the 480x640 default takes minutes on a CPU
+    out = hub.infer("efficientloftr", (model, processor, device), pair)
+    error = np.abs(out["keypoints1"] - out["keypoints0"] - (-13, -7)).max(axis=1)
+    assert len(error) > 200 and (error <= 2).mean() > 0.9, f"{len(error)} matches, {(error <= 2).mean():.2f} within 2 px"

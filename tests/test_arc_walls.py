@@ -64,6 +64,70 @@ def test_real_45_degree_bay_stays_flat():
     assert find_arc_runs(bay, _points_on(faces, 400)) == []
 
 
+@pytest.mark.parametrize("angle_deg", [30.0, 45.0, 60.0])
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+@pytest.mark.parametrize("side,front", [(0.5, 1.0), (1.0, 1.0), (1.0, 1.5)])
+def test_angled_bay_facets_stay_flat_at_varied_angles_and_lengths(angle_deg, sign, side, front):
+    th = math.radians(angle_deg)
+    dx, dy = side * math.cos(th), sign * side * math.sin(th)
+    p3, p2 = (1.0, 0.0), (1.0 + dx, dy)
+    p1, p0 = (1.0 + dx + front, dy), (1.0 + 2 * dx + front, 0.0)
+    faces = [p0, p1, p2, p3]
+    bay = [(0.0, -3.0), (p0[0] + 1.0, -3.0), (p0[0] + 1.0, 0.0), *faces, (0.0, 0.0)]
+    assert find_arc_runs(bay, _points_on(faces, 400, seed=42)) == []
+
+
+@pytest.mark.parametrize("jitter,seed", [(0.05, 20), (0.08, 16), (0.08, 44)])
+def test_real_45_degree_bay_with_noisy_polygon_vertices_stays_flat(jitter, seed):
+    """Noisy footprint vertices must not make flat bay facets look worse than a poor circle fit."""
+    c = math.cos(math.pi / 4)
+    faces = [(2.0 + 2 * c, 0.0), (2.0 + c, c), (1.0 + c, c), (1.0, 0.0)]
+    bay = [(0.0, -3.0), (3.0 + 2 * c, -3.0), (3.0 + 2 * c, 0.0), *faces, (0.0, 0.0)]
+    rng = np.random.default_rng(seed)
+    noisy_bay = [(x + float(rng.normal(0.0, jitter)), y + float(rng.normal(0.0, jitter))) for x, y in bay]
+    assert find_arc_runs(noisy_bay, _points_on(faces, 400, seed=seed)) == []
+
+
+def test_real_45_degree_bay_in_layout_and_slabs_stays_planar():
+    """GM01 / §9.6 end-to-end: a 45° bay room becomes flat planar wall slabs, never an arc."""
+    from perception.architecture.wall_slabs import promote_room_layout
+    from world_ir import Entity, EntityType, WorldIR
+
+    c = math.cos(math.pi / 4)
+    faces = [(2.0 + 2 * c, 0.0), (2.0 + c, c), (1.0 + c, c), (1.0, 0.0)]
+    bay = [(0.0, -3.0), (3.0 + 2 * c, -3.0), (3.0 + 2 * c, 0.0), *faces, (0.0, 0.0)]
+    outer = [faces[-1], (0.0, 0.0), (0.0, -3.0), (3.0 + 2 * c, -3.0), (3.0 + 2 * c, 0.0), faces[0]]
+    plan = np.concatenate([_points_on(faces, 400, seed=1), _points_on(outer, 800, seed=2)])
+    heights = np.random.default_rng(3).uniform(0.1, 2.4, len(plan))
+    e1, e2, up = _basis(UP)
+
+    def xyz(a, b, h):
+        return [float(v) for v in a * e1 + b * e2 + h * up]
+
+    class Point:
+        def __init__(self, a, b, h):
+            self.position = xyz(a, b, h)
+
+    class Result:
+        points = [Point(float(a), float(b), float(h)) for (a, b), h in zip(plan, heights)]
+        camera_poses = []
+
+    world = WorldIR(id="bay45")
+    world.metadata["scale"] = {"state": "metric"}
+    footprint = [[round(a, 4), round(b, 4)] for a, b in bay]
+    room = Entity(id="room-1", type=EntityType.ROOM, name="Bay Room")
+    room.custom_properties.update({
+        "footprint_polygon_m": footprint, "footprint_basis": {"e1": e1.tolist(), "e2": e2.tolist(), "up": up.tolist()},
+        "floor_height_m": 0.0, "footprint_edge_heights_m": [2.5] * len(bay), "ceiling_height_max_m": 2.5,
+    })
+    world.entities[room.id] = room
+    promote_room_layout(world, Result(), UP, artifact_store=_Store())
+    walls = [e for e in world.entities.values() if e.type == EntityType.WALL]
+    assert len(walls) == 8
+    assert all("arc" not in w.custom_properties["wall_slab"] for w in walls)
+    assert sum(1 for w in walls if w.custom_properties.get("canted")) == 2
+
+
 def test_too_few_points_is_refused():
     poly, _ = _bay()
     assert find_arc_runs(poly, _circle_points(2.0, 0.0, math.pi, 400)[::10]) == []

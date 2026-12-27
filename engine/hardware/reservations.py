@@ -89,9 +89,7 @@ class ReservationBook:
     # ---- claims ---------------------------------------------------------------------------
     def _fits_locked(self, snapshot, ram_mb: float, vram_mb: float,
                      reserve_ram_mb: float, reserve_vram_mb: float) -> bool:
-        if ram_mb > 0:
-            if snapshot.avail_ram_mb is None:
-                return True  # unknown reading: same rule as admission -- it does not block
+        if ram_mb > 0 and snapshot.avail_ram_mb is not None:
             if snapshot.avail_ram_mb - self._ram - reserve_ram_mb < ram_mb:
                 return False
         if vram_mb > 0:

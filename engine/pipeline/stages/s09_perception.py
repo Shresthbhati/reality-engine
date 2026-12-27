@@ -23,8 +23,8 @@ from engine.pipeline.stages.facts import facts_status
 from engine.pipeline.stages.rollback import rollback_on_abandon
 
 
-def persist_observation_table(table) -> tuple[str, str]:
-    """Store the observation table as a content-addressed ``.npz`` artifact. Returns ``(sha256, "sha256://<sha256>")``."""
+def persist_observation_table(artifact) -> tuple[str, str]:
+    """Store an observation table or mask store (anything with ``save(path)``) as a content-addressed ``.npz`` artifact. Returns ``(sha256, "sha256://<sha256>")``."""
     import tempfile
     from pathlib import Path
 
@@ -33,12 +33,51 @@ def persist_observation_table(table) -> tuple[str, str]:
     with tempfile.NamedTemporaryFile(suffix=".npz", delete=False) as tmp:
         tmp_p = Path(tmp.name)
     try:
-        table.save(tmp_p)
+        artifact.save(tmp_p)
         sha, _path = store_bytes(tmp_p.read_bytes())
     finally:
         if tmp_p.exists():
             tmp_p.unlink()
     return sha, f"sha256://{sha}"
+
+
+def _lift_parts_pass(ctx: StageContext, table, outcome):
+    """B04/B06: hierarchy parts -> ``part_of`` entities with stored masks. Returns the mask store or None. A failure, or parts
+    that make the world invalid, costs the parts only: they are removed and the reason is recorded."""
+    from world_ir.validation import validate_world_ir
+
+    world, options = ctx.state["layout"].world, ctx.state["vertical_slice_options"]
+    entities, geometries = set(world.entities), set(world.geometries)
+
+    def remove() -> None:
+        for eid in set(world.entities) - entities:
+            del world.entities[eid]
+        for gid in set(world.geometries) - geometries:
+            del world.geometries[gid]
+
+    try:
+        from engine.pipeline.lift_parts import lift_parts
+        from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
+
+        fx, fy, cx, cy = options.intrinsics
+        intrinsics = CameraIntrinsics(fx=fx, fy=fy, cx=cx, cy=cy, width=options.image_size[0], height=options.image_size[1])
+        cameras = {p.evidence_id: camera_from_pose(intrinsics, p) for p in ctx.state["pose"].result.camera_poses}
+        errors_before = len(validate_world_ir(world).errors)
+        with rollback_on_abandon(world=world):
+            masks, fact = lift_parts(world, table, outcome.facts.get("detections_2d") or {}, ctx.state["pose"].evidence_items,
+                                     cameras, {d.evidence_id: d for d in ctx.state["depth"].metric_maps}, options.image_size,
+                                     artifact_store=options.artifact_store)
+            ctx.check_cancel()
+        errors = validate_world_ir(world).errors
+        if len(errors) > errors_before:
+            remove()
+            fact = {"status": "rejected", "reason": str([str(e) for e in errors[:3]])}
+        outcome.facts["parts"] = fact
+        return masks
+    except Exception as exc:  # noqa: BLE001 -- an optional pass never fails the stage
+        remove()
+        outcome.facts["parts"] = {"status": "failed", "reason": repr(exc)}
+        return None
 
 
 def _attribute_pass(table, evidence_items) -> dict:
@@ -103,6 +142,15 @@ class Perception:
             table = ObservationTable.from_observations(outcome.observations)
         if table is not None and getattr(ctx.state["vertical_slice_options"], "perception_attributes", False):
             outcome.facts["attributes"] = _attribute_pass(table, pose.evidence_items)
+        if table is None and getattr(ctx.state["vertical_slice_options"], "perception_hierarchy", False) and status != "skipped":
+            from engine.pipeline.hierarchy_record import observe_hierarchy
+
+            table, outcome.facts["hierarchy"] = observe_hierarchy(pose.evidence_items)
+            if table is not None and outcome.facts.get("status") == "ran":
+                ctx.check_cancel()
+                masks = _lift_parts_pass(ctx, table, outcome)
+                if masks is not None and len(masks):
+                    outputs["masks"], outcome.facts["masks_artifact_uri"] = persist_observation_table(masks)
         ctx.check_cancel()  # after the (model-heavy) attribute pass, before persisting an artifact
         if table is not None:
             sha, uri = persist_observation_table(table)

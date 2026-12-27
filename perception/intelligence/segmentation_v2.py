@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.intelligence.data_model import (
     NormalizedPerceptionObservation,
     SegmentationObservation,
@@ -172,6 +173,7 @@ def build_segmentation_observation_from_mask(
     return seg, None
 
 
+@holds_models
 def attach_masks_to_observations(
     observations: Sequence[NormalizedPerceptionObservation],
     *,
@@ -280,6 +282,7 @@ def attach_masks_to_observations(
         torch.cuda.reset_peak_memory_stats()
 
     try:
+        default_pool().make_room(ckpt)
         if selected == "sam2":
             processor = transformers.Sam2Processor.from_pretrained(ckpt, local_files_only=local_files_only)
             model = transformers.Sam2Model.from_pretrained(ckpt, local_files_only=local_files_only)
@@ -294,7 +297,7 @@ def attach_masks_to_observations(
         return list(observations), SegmentationExecutionReport(
             segmenter_id=selected,
             checkpoint_id=ckpt,
-            status="failed",
+            status="skipped" if isinstance(exc, ResourceUnavailable) else "failed",
             total_prompts=len(observations),
             masks_produced=0,
             empty_masks=0,

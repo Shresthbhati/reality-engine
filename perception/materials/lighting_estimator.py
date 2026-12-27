@@ -11,18 +11,22 @@ Based on Ramamoorthi & Hanrahan (2001) "An Efficient Representation for Irradian
 - Decomposition into ambient omnidirectional irradiance, primary directional light, and color temperature
 - Texture de-lighting: computes intrinsic diffuse albedo a = c / (E(n) + epsilon)
 - Canonical grounding into WorldIR.environment["lighting"]
+- Sun direction from a photo's own capture time and location; unknown unless it records both
 """
 
 from __future__ import annotations
 
+import io
 import math
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import numpy as np
+from PIL import Image
 
+from engine.core.exif import _rational_to_float
 from world_ir.world_v1 import WorldIR
-
 
 # Spherical Harmonics constants
 C0 = 0.28209479177387814  # 0.5 * sqrt(1/pi)
@@ -110,13 +114,13 @@ def evaluate_sh_irradiance(
 class LightingDiagnostics:
     """Quantitative evaluation of lighting model fit."""
 
-    rmse_rgb: Tuple[float, float, float]
+    rmse_rgb: tuple[float, float, float]
     total_rmse: float
     sample_count: int
     condition_number: float
     dominant_direction_confidence: float
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "rmse_rgb": [round(float(c), 4) for c in self.rmse_rgb],
             "total_rmse": round(float(self.total_rmse), 4),
@@ -131,9 +135,9 @@ class LightingEstimate:
     """Complete ambient and directional lighting representation for a scene."""
 
     sh_coefficients: np.ndarray  # (9, 3)
-    ambient_irradiance_rgb: Tuple[float, float, float]
-    dominant_light_direction: Tuple[float, float, float]  # Unit vector pointing towards light
-    directional_intensity_rgb: Tuple[float, float, float]
+    ambient_irradiance_rgb: tuple[float, float, float]
+    dominant_light_direction: tuple[float, float, float]  # Unit vector pointing towards light
+    directional_intensity_rgb: tuple[float, float, float]
     diagnostics: LightingDiagnostics
 
     def evaluate(self, normals: np.ndarray) -> np.ndarray:
@@ -164,7 +168,7 @@ class LightingEstimate:
         # Normalize relative to reference scale if needed
         return np.clip(albedo, 0.0, 1.0)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "sh_coefficients": self.sh_coefficients.tolist(),
             "ambient_irradiance_rgb": [round(float(c), 4) for c in self.ambient_irradiance_rgb],
@@ -268,3 +272,110 @@ def estimate_and_attach_world_lighting(
 
     world.environment["lighting"] = estimate.to_dict()
     return estimate
+
+
+def sun_direction(when: datetime, latitude_deg: float, longitude_deg: float) -> tuple[float, float, float]:
+    """Unit vector towards the sun as (east, north, up).
+
+    Astronomical Almanac low-precision solar coordinates (about 0.01 deg, 1950-2050).
+    Geometric position: atmospheric refraction is not applied.
+    """
+    if when.utcoffset() is None:
+        raise ValueError("when must carry a time zone")
+    n = (when - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400.0
+    g = math.radians(357.528 + 0.9856003 * n)
+    ecliptic_lon = math.radians(280.460 + 0.9856474 * n + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    obliquity = math.radians(23.439 - 0.0000004 * n)
+    right_ascension = math.atan2(math.cos(obliquity) * math.sin(ecliptic_lon), math.cos(ecliptic_lon))
+    dec = math.asin(math.sin(obliquity) * math.sin(ecliptic_lon))
+    sidereal_deg = 15.0 * (18.697374558 + 24.06570982441908 * n) + longitude_deg
+    hour_angle = math.radians(sidereal_deg) - right_ascension
+    lat = math.radians(latitude_deg)
+    east = -math.cos(dec) * math.sin(hour_angle)
+    north = math.cos(lat) * math.sin(dec) - math.sin(lat) * math.cos(dec) * math.cos(hour_angle)
+    up = math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(hour_angle)
+    return east, north, up
+
+
+def _gps_lat_lon(exif: Any) -> tuple[float | None, float | None]:
+    """(latitude, longitude) in degrees from the EXIF GPS IFD, or (None, None).
+
+    Hemisphere refs are required: a DMS triple without N/S/E/W is not a position.
+    Raise-free: unreadable GPS metadata degrades to no location.
+    """
+    try:
+        gps = exif.get_ifd(0x8825)
+        lat_ref, lon_ref = gps.get(1), gps.get(3)
+        if lat_ref not in ("N", "S") or lon_ref not in ("E", "W"):
+            return None, None
+
+        def _dms(raw: Any) -> float | None:
+            if raw is None:
+                return None
+            parts = [_rational_to_float(c) for c in raw]
+            if len(parts) != 3 or None in parts:
+                return None
+            return parts[0] + parts[1] / 60.0 + parts[2] / 3600.0
+
+        lat, lon = _dms(gps.get(2)), _dms(gps.get(4))
+        if lat is None or lon is None:
+            return None, None
+        return (-lat if lat_ref == "S" else lat), (-lon if lon_ref == "W" else lon)
+    except Exception:
+        return None, None
+
+
+def _capture_time_utc(exif: Any) -> tuple[datetime | None, str]:
+    """(capture instant, where it came from) or (None, why not). A clock with no zone is not an instant."""
+    gps = exif.get_ifd(0x8825)
+    date, clock = gps.get(29), gps.get(7)  # GPSDateStamp, GPSTimeStamp: UTC by definition
+    if isinstance(date, str) and clock is not None and len(clock) == 3:
+        h, m, sec = (_rational_to_float(v) for v in clock)
+        if None not in (h, m, sec):
+            try:
+                day = datetime.strptime(date.strip("\x00 "), "%Y:%m:%d").replace(tzinfo=timezone.utc)
+                return day + timedelta(hours=h, minutes=m, seconds=sec), "gps_timestamp"
+            except (ValueError, OverflowError):
+                pass  # malformed GPS stamp: the camera clock with its offset is still tried
+    sub = exif.get_ifd(0x8769)
+    taken, offset = sub.get(0x9003), sub.get(0x9011)  # DateTimeOriginal, OffsetTimeOriginal
+    if not isinstance(taken, str):
+        return None, "no_capture_time"
+    if not isinstance(offset, str):
+        return None, "capture_time_has_no_time_zone"
+    try:
+        when = datetime.strptime(taken.strip("\x00 ") + offset.strip("\x00 "), "%Y:%m:%d %H:%M:%S%z")
+    except ValueError:
+        return None, "capture_time_unreadable"
+    return when.astimezone(timezone.utc), "exif_datetime_original_with_offset"
+
+
+def sun_from_photo(payload: bytes) -> dict[str, Any]:
+    """Sun direction for one photo, only when the photo itself records capture time and location.
+
+    This is where the sun was, not proof that it lit the scene (indoors, cloud, shadow).
+    """
+    try:
+        exif = Image.open(io.BytesIO(payload)).getexif()
+        when, time_source = _capture_time_utc(exif)
+        lat, lon = _gps_lat_lon(exif)
+    except Exception as exc:  # not an image PIL can read
+        return {"status": "unknown", "reason": f"photo_unreadable: {type(exc).__name__}"}
+    if when is None:
+        return {"status": "unknown", "reason": time_source}
+    if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
+        return {"status": "unknown", "reason": "no_location"}
+    east, north, up = sun_direction(when, lat, lon)
+    return {
+        "status": "computed",
+        "method": "ephemeris_from_exif",
+        "frame": "ENU",
+        "direction_enu": [round(east, 6), round(north, 6), round(up, 6)],
+        "azimuth_deg": round(math.degrees(math.atan2(east, north)) % 360.0, 3),
+        "elevation_deg": round(math.degrees(math.asin(max(-1.0, min(1.0, up)))), 3),
+        "above_horizon": up > 0,
+        "time_utc": when.isoformat(),
+        "time_source": time_source,
+        "latitude_deg": lat,
+        "longitude_deg": lon,
+    }

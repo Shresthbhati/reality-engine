@@ -167,6 +167,7 @@ export default function ConstructionProgressModal({
           <div className="flex items-center gap-2">
             <label className="text-[var(--text-secondary)] font-medium">Design Baseline:</label>
             <select
+              aria-label="Design Baseline"
               value={designWorldId}
               onChange={(e) => setSelectedDesignWorldId(e.target.value)}
               className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-md px-2.5 py-1 text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
@@ -186,6 +187,7 @@ export default function ConstructionProgressModal({
                 type="number"
                 min="1"
                 max="50"
+                aria-label="Tolerance in centimeters"
                 value={toleranceCm}
                 onChange={(e) => setToleranceCm(Math.max(1, Number(e.target.value)))}
                 className="w-12 bg-transparent text-right text-[var(--text-primary)] focus:outline-none"
@@ -341,6 +343,7 @@ export default function ConstructionProgressModal({
                   </h3>
                   <div className="flex items-center gap-2 text-xs">
                     <select
+                      aria-label="Filter by trade"
                       value={tradeFilter}
                       onChange={(e) => setTradeFilter(e.target.value)}
                       className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded px-2 py-1 text-[var(--text-primary)]"
@@ -352,6 +355,7 @@ export default function ConstructionProgressModal({
                       <option value="finishes">Finishes</option>
                     </select>
                     <select
+                      aria-label="Filter by status"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
                       className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded px-2 py-1 text-[var(--text-primary)]"

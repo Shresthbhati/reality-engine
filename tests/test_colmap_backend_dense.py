@@ -26,6 +26,7 @@ wiring under test are exercised against real artifact bytes, not mocks.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import struct
 import textwrap
 
@@ -44,16 +45,20 @@ from reconstruction.dense_pipeline import DenseMVSUnavailableError
 #: parsing into canonical points.
 FUSED_VERTICES = [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0)]
 
+#: The two photos' bytes, and the names the backend gives them in the workspace (B12: content hash first).
+_PHOTO_BYTES = {p: b"\xff\xd8fake-jpeg-" + p[-1:].encode() for p in ("a", "b")}
+_NAMES = [f"{hashlib.sha256(_PHOTO_BYTES[k]).hexdigest()[:16]}~ev-p{i}.jpg" for i, k in enumerate("ab", 1)]
+
 _SPARSE_IMAGES_TXT = """\
 # Image list with two lines of data per image:
 #   IMAGE_ID, QW, QX, QY, QZ, TX, TY, TZ, CAMERA_ID, NAME
 #   POINTS2D[] as (X, Y, POINT3D_ID)
 # Number of images: 2, mean observations per image: 1
-1 0.851773 0.0165051 0.503764 -0.142941 -0.737434 1.02973 3.74354 1 ev-p1.jpg
+1 0.851773 0.0165051 0.503764 -0.142941 -0.737434 1.02973 3.74354 1 NAME_1
 2362.39 248.498 63390
-2 0.9 0.0 0.0 0.1 1.0 2.0 3.0 1 ev-p2.jpg
+2 0.9 0.0 0.0 0.1 1.0 2.0 3.0 1 NAME_2
 100.0 200.0 63390
-"""
+""".replace("NAME_1", _NAMES[0]).replace("NAME_2", _NAMES[1])
 
 _SPARSE_POINTS3D_TXT = """\
 # 3D point list with one line of data per point:
@@ -170,8 +175,8 @@ def _install_fake_colmap(tmp_path, *, fail_step=None, no_dense=False):
 
 def _two_photos(tmp_path):
     # Bytes only -- the backend copies files, it never decodes here.
-    a = tmp_path / "a.jpg"; a.write_bytes(b"\xff\xd8fake-jpeg-a")
-    b = tmp_path / "b.jpg"; b.write_bytes(b"\xff\xd8fake-jpeg-b")
+    a = tmp_path / "a.jpg"; a.write_bytes(_PHOTO_BYTES["a"])
+    b = tmp_path / "b.jpg"; b.write_bytes(_PHOTO_BYTES["b"])
     return [
         EvidenceItem(id="ev-p1", kind=EvidenceKind.PHOTO,
                      source_uri=a.as_uri()),

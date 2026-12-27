@@ -173,6 +173,7 @@ export function MultiSelectionPanel({
             )}
             <input
               type="text"
+              aria-label="Reason for merge"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Reason for merge"

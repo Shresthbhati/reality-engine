@@ -303,6 +303,7 @@ export function CorrectionForm({
             </span>
             <button
               type="button"
+              aria-label="Close correction panel"
               onClick={() => {
                 if (isPreviewing) {
                   window.dispatchEvent(new CustomEvent("clear-correction-preview"));
@@ -460,6 +461,7 @@ export function CorrectionForm({
               </div>
               <div className="flex gap-1.5">
                 <select
+                  aria-label="Dimension property"
                   value={dimensionProp}
                   onChange={(e) => setDimensionProp(e.target.value)}
                   className="h-7 min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-surface)] px-1 text-[11px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
@@ -472,6 +474,7 @@ export function CorrectionForm({
                   type="number"
                   min="0"
                   step="0.001"
+                  aria-label="Verified dimension value"
                   value={dimensionValue}
                   onChange={(e) => setDimensionValue(e.target.value)}
                   placeholder={selectedDim?.value !== undefined ? selectedDim.value.toFixed(3) : "real value"}
@@ -500,6 +503,7 @@ export function CorrectionForm({
               min="0.1"
               max="1.0"
               step="0.05"
+              aria-label="Adjusted confidence"
               value={confidenceIsValid ? String(parsedConfidence) : conf ?? "0.5"}
               onChange={(e) => setEditedConfidence(e.target.value)}
               className="w-full accent-[var(--accent)] cursor-pointer"
@@ -515,6 +519,7 @@ export function CorrectionForm({
             <label className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider">Reason for the change</label>
             <input
               type="text"
+              aria-label="Reason for the change"
               value={commitMessage}
               onChange={(e) => setCommitMessage(e.target.value)}
               placeholder="e.g. Correct boundary wall assignment and connectivity"

@@ -76,3 +76,20 @@ def test_stage_record_carries_duration_warnings_error_metrics_and_peak_memory():
     assert second["error"] == "COLMAP MVS unavailable"
     assert "peak_rss_mb" not in second and "warnings" not in second  # absent, never invented
     json.dumps(rec)
+
+
+def test_checkpoint_hash_is_reused_by_the_next_process_until_the_file_changes(tmp_path, monkeypatch):
+    from engine.pipeline.stages import run_record
+
+    monkeypatch.setenv("REALITY_HASH_CACHE", str(tmp_path / "cache.json"))
+    ck = tmp_path / "w.pt"
+    ck.write_bytes(b"weights")
+    monkeypatch.setattr(run_record, "_HASH_CACHE", {})
+    first = run_record.file_sha256(ck)
+    run_record._HASH_CACHE.clear()  # what a new process starts with
+    saved = json.loads((tmp_path / "cache.json").read_text())
+    assert list(saved.values()) == [first]
+    (tmp_path / "cache.json").write_text(json.dumps({k: "from-disk" for k in saved}))
+    assert run_record.file_sha256(ck) == "from-disk"
+    ck.write_bytes(b"other weights")
+    assert run_record.file_sha256(ck) == hashlib.sha256(b"other weights").hexdigest()

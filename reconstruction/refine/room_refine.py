@@ -302,7 +302,7 @@ def refine_room(points, planes, cameras=None, *, up=(0.0, 1.0, 0.0), time_budget
     Vin = np.array([[*parsed[i][1], (float(parsed[i][1] @ centre) + parsed[i][2]) / scale] for i in used])
 
     hn = [parsed[i][1] for i in horiz_is]
-    n0 = _unit(sum((n if n @ up > 0 else -n) for n in hn)) if hn else up
+    n0 = _unit(np.sum([n if n @ up > 0 else -n for n in hn], axis=0)) if hn else up
     wn = [parsed[i][1] for i in wall_is]
     ref = _unit(wn[0] - (wn[0] @ n0) * n0) if wn else _unit(np.cross(n0, [1.0, 0.0, 0.0]) + 1e-9)
     lay = _Layout(len(horiz_is), len(wall_is), n0, ref)
@@ -376,7 +376,7 @@ def refine_room(points, planes, cameras=None, *, up=(0.0, 1.0, 0.0), time_budget
         if done == 3:
             ho = {"off": tot[0.0] / 3, "on": tot[orth_lambda] / 3}
             lam = orth_lambda if ho["on"] <= ho["off"] * 1.005 else 0.0
-    if lam > 0 and time.perf_counter() < deadline:
+    if lam > 0 and best_th is not None and time.perf_counter() < deadline:
         th2, sig2, n_it, conv2 = _em(X1, best_th, lay, sig1, lam, gate, mask, deadline=deadline)
         it_total += n_it
         s2 = _score(X, lay.unpack(th2), tau)
@@ -462,7 +462,7 @@ def refine_room(points, planes, cameras=None, *, up=(0.0, 1.0, 0.0), time_budget
         return (float(n[0]), float(n[1]), float(n[2])), float(V[3] * scale - n @ centre)
 
     out_planes: List[RefinedPlane] = []
-    names = [roles[i] for i in used]
+    names = [roles[i] or f"plane_{i}" for i in used]
     for k, i in enumerate(used):
         n, dw = to_world(V_final[k])
         out_planes.append(RefinedPlane(
@@ -472,8 +472,9 @@ def refine_room(points, planes, cameras=None, *, up=(0.0, 1.0, 0.0), time_budget
 
     before_t = [(names[k], tuple(parsed[i][1]), parsed[i][2]) for k, i in enumerate(used)]
     after_t = [(p.role, p.normal, p.d) for p in out_planes]
-    dims_before = room_dimensions(before_t, centre)
-    dims_after = room_dimensions(after_t, centre)
+    centre_seq = (float(centre[0]), float(centre[1]), float(centre[2]))
+    dims_before = room_dimensions(before_t, centre_seq)
+    dims_after = room_dimensions(after_t, centre_seq)
 
     out_open: List[dict] = []
     for op in openings or ():

@@ -8,13 +8,60 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from evidence.importers import TrackPoint, _decode_photo_exif, _exif_datetime_to_epoch, _on_earth, _rational_to_float
+from engine.core.exif import (
+    _decode_photo_exif,
+    _exif_datetime_to_epoch,
+    _on_earth,
+    _rational_to_float,
+)
+from evidence.importers import TrackPoint
 
-# ponytail: nearest track point, no interpolation; 30 s is about 40 m at walking pace
+# ponytail: linear time-interpolation within a bracket (and nearest point at track edges); 30 s is about 40 m at walking pace
 MAX_TIME_GAP_S = 30
 # ponytail: one fixed limit (phone GPS noise plus a walk round a house); a very large site would need a setting
 MAX_SPREAD_M = 100
 _EARTH_RADIUS_M = 6_371_008.8
+
+
+def _match_track_point(sorted_track: list[TrackPoint], sorted_times: np.ndarray, target_utc: float) -> TrackPoint | None:
+    """Match ``target_utc`` to a sorted timed track, interpolating linearly inside a valid bracket."""
+    if not len(sorted_times):
+        return None
+    hi = int(np.searchsorted(sorted_times, target_utc, side="left"))
+    if hi < len(sorted_times) and sorted_times[hi] == target_utc:
+        return sorted_track[hi]
+    if hi == 0:
+        return sorted_track[0] if sorted_times[0] - target_utc <= MAX_TIME_GAP_S else None
+    if hi == len(sorted_times):
+        return sorted_track[-1] if target_utc - sorted_times[-1] <= MAX_TIME_GAP_S else None
+
+    p0, p1 = sorted_track[hi - 1], sorted_track[hi]
+    t0, t1 = float(sorted_times[hi - 1]), float(sorted_times[hi])
+    dt = t1 - t0
+    if dt <= 0.0:
+        return p0
+    if dt > MAX_TIME_GAP_S or (target_utc - t0) > MAX_TIME_GAP_S or (t1 - target_utc) > MAX_TIME_GAP_S:
+        return None
+
+    alpha = (target_utc - t0) / dt
+    lat = p0.latitude_deg + alpha * (p1.latitude_deg - p0.latitude_deg)
+    dlon = ((p1.longitude_deg - p0.longitude_deg + 180.0) % 360.0) - 180.0
+    lon = ((p0.longitude_deg + alpha * dlon + 180.0) % 360.0) - 180.0
+    alt = (
+        p0.altitude_m + alpha * (p1.altitude_m - p0.altitude_m)
+        if p0.altitude_m is not None and p1.altitude_m is not None
+        else None
+    )
+    hdop = max(p0.hdop, p1.hdop) if p0.hdop is not None and p1.hdop is not None else None
+    acc = max(p0.accuracy_m, p1.accuracy_m) if p0.accuracy_m is not None and p1.accuracy_m is not None else None
+    return TrackPoint(
+        latitude_deg=float(lat),
+        longitude_deg=float(lon),
+        altitude_m=float(alt) if alt is not None else None,
+        time_utc=float(target_utc),
+        hdop=float(hdop) if hdop is not None else None,
+        accuracy_m=float(acc) if acc is not None else None,
+    )
 
 
 def _read_photo(path: Path) -> tuple[TrackPoint | None, float | None]:
@@ -39,7 +86,14 @@ def suggest_position(photos: list[tuple[str, Path | None]], track: list[TrackPoi
                      clock_offset_s: float | None) -> dict:
     """``track`` holds only timed points (None = no track given). ``clock_offset_s`` is added to a camera's clock to get
     UTC; without it EXIF time, which has no zone, is not matched."""
-    times = np.array([p.time_utc for p in track or []])
+    raw_times = np.array([p.time_utc for p in track or []], dtype=float)
+    if len(raw_times):
+        order = np.argsort(raw_times, kind="stable")
+        sorted_track = [track[int(i)] for i in order]
+        times = raw_times[order]
+    else:
+        sorted_track = []
+        times = raw_times
     found: list[TrackPoint] = []
     not_used: list[dict] = []
     used = {"photo_gps": 0, "track": 0}
@@ -60,10 +114,9 @@ def suggest_position(photos: list[tuple[str, Path | None]], track: list[TrackPoi
         elif not len(times):
             why = "track_has_no_timed_points"
         else:
-            gaps = np.abs(times - (wall + clock_offset_s))
-            i = int(gaps.argmin())
-            if gaps[i] <= MAX_TIME_GAP_S:
-                found.append(track[i])
+            matched = _match_track_point(sorted_track, times, wall + clock_offset_s)
+            if matched is not None:
+                found.append(matched)
                 used["track"] += 1
                 continue
             why = "no_track_point_within_time_limit"

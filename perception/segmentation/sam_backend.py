@@ -25,6 +25,7 @@ from engine.core.device import drop_models
 from perception.device import select_device
 
 from .interface import ISegmentationBackend, SegmentedRegion, SegmentationResult
+from engine.hardware.model_pool import pooled
 
 
 class SegmentationBackendUnavailableError(RuntimeError):
@@ -190,6 +191,7 @@ class SAMSegmentationBackend(ISegmentationBackend):
                 f"python -c \"import torch; torch.hub.load_state_dict_from_url('{url}')\""
             ) from exc
 
+    @pooled(lambda self: f"sam_{self._model_type}")
     def _load_model(self) -> None:
         """Load the SAM model and automatic mask generator. Called lazily on first use."""
         _ensure_perception_deps()

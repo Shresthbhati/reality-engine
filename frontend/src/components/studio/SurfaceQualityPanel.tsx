@@ -166,9 +166,18 @@ export function SurfaceQualityPanel({
                 return (
                   <div
                     key={flr.entity_id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       setSelectedFloorId(flr.entity_id);
                       onSelectFloor?.(flr);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedFloorId(flr.entity_id);
+                        onSelectFloor?.(flr);
+                      }
                     }}
                     className={`p-3 rounded-lg border transition-all cursor-pointer ${
                       isSelected
@@ -233,9 +242,18 @@ export function SurfaceQualityPanel({
                 return (
                   <div
                     key={beam.entity_id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       setSelectedBeamId(beam.entity_id);
                       onSelectBeam?.(beam);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedBeamId(beam.entity_id);
+                        onSelectBeam?.(beam);
+                      }
                     }}
                     className={`p-3 rounded-lg border transition-all cursor-pointer ${
                       isSelected

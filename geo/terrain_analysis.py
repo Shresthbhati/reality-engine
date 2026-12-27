@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
 from geo.terrain import TerrainElevationGrid
-
 
 # Standard D8 direction encodings (ESRI / Whitebox convention)
 #  32   64  128  (NW,  N, NE)
@@ -64,9 +62,9 @@ class TerrainHydrologyResult:
 def compute_d8_flow_direction(
     elevation: np.ndarray,
     cell_size: float = 1.0,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Calculate D8 flow direction and steepest slope percentage for each cell.
-    
+
     Returns:
         (flow_dir, slope_pct): flow_dir has D8 codes, slope_pct has gradient drop / distance * 100.
     """
@@ -149,7 +147,6 @@ def compute_multidirectional_hillshade(
 ) -> np.ndarray:
     """Generate shaded relief representation using Horn's finite difference algorithm."""
     rows, cols = elevation.shape
-    hillshade = np.full((rows, cols), 180, dtype=np.uint8)
 
     zenith_rad = math.radians(90.0 - altitude_deg)
     azimuth_math_rad = math.radians(360.0 - azimuth_deg + 90.0)

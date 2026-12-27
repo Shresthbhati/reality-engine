@@ -40,12 +40,14 @@ SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 def _reference_images(model_dir: Path) -> dict:
     """{file stem: (qw, qx, qy, qz, tx, ty, tz)} from a COLMAP images.txt (world->camera rows)."""
+    from reconstruction.image_names import evidence_id_of
+
     out = {}
     lines = [ln for ln in (model_dir / "images.txt").read_text(encoding="utf-8").splitlines()
              if ln.strip() and not ln.startswith("#")]
     for i in range(0, len(lines), 2):
         f = lines[i].split()
-        out[Path(f[9]).stem] = tuple(float(x) for x in f[1:8])
+        out[evidence_id_of(f[9])] = tuple(float(x) for x in f[1:8])
     return out
 
 
@@ -66,6 +68,7 @@ def main() -> int:
     from evidence.session import EvidenceItem, EvidenceKind
     from reconstruction.backend.colmap_backend import _parse_images_txt
     from reconstruction.colmap_session import ColmapSession
+    from reconstruction.image_names import evidence_id_of
     from reconstruction.registration_diagnostics import ColmapModel, measure
 
     img_dir = Path(a.images)
@@ -89,7 +92,7 @@ def main() -> int:
             return 2
         from dataclasses import replace as _replace
 
-        poses = [_replace(p, evidence_id=Path(p.evidence_id).stem)      # evidence ids are file stems
+        poses = [_replace(p, evidence_id=evidence_id_of(p.evidence_id))      # evidence ids are file stems
                  for p in _parse_images_txt((model_dir / "images.txt").read_text(encoding="utf-8"), {})]
         placed = sorted(p.evidence_id for p in poses)
         report["backend"] = {"mode": "reused", "poses": len(poses),

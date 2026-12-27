@@ -33,6 +33,8 @@ REVISION = "5b521936b01fbe1890f6f9baed0254ab6351c04a"
 #: the image encoder's shape file, which the upstream code asks Hugging Face for by name
 ENCODER_CONFIG = ("facebook/dino-vitb16", "config.json")
 _PACKAGES = ("einops", "omegaconf", "mcubes", "trimesh", "transformers", "torch")
+_ALLOWED_IMAGE_FORMATS = ("PNG", "JPEG", "WEBP")
+_MAX_IMAGE_PIXELS = 40_000_000
 
 
 def code_dir() -> Path:
@@ -182,6 +184,22 @@ def _match_vit_names(state: dict, expected: dict) -> dict:
     return out
 
 
+def _load_image(image_path: Path) -> Image.Image:
+    """Safely open, validate, orient and downscale a PNG, JPEG or WebP photo."""
+    try:
+        with Image.open(image_path, formats=_ALLOWED_IMAGE_FORMATS) as opened:
+            if opened.width * opened.height > _MAX_IMAGE_PIXELS:
+                raise ValueError("image exceeds 40 megapixels")
+            opened.load()
+            photo = ImageOps.exif_transpose(opened).convert("RGBA")
+    except Image.DecompressionBombError as exc:
+        raise ValueError("image exceeds decompression safety limit") from exc
+    except (OSError, SyntaxError) as exc:
+        raise ValueError("send a valid PNG, JPEG or WebP image") from exc
+    photo.thumbnail((2048, 2048))  # the model sees 512 px; a long thin upload must not allocate gigabytes
+    return photo
+
+
 def generate(image_path: Path, out_path: Path, resolution: int = 256) -> dict:
     """Write the mesh and its record; returns the record. Raises when not allowed, not installed or not a cut-out."""
     require_allowed("triposr")
@@ -190,8 +208,7 @@ def generate(image_path: Path, out_path: Path, resolution: int = 256) -> dict:
         raise RuntimeError("TripoSR is not installed: " + "; ".join(absent))
     import torch
 
-    photo = ImageOps.exif_transpose(Image.open(image_path)).convert("RGBA")
-    photo.thumbnail((2048, 2048))  # the model sees 512 px; a long thin upload must not allocate gigabytes
+    photo = _load_image(image_path)
     image = prepare(cut_out(photo))
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":

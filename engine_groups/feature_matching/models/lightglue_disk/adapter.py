@@ -13,7 +13,6 @@ from typing import Any, Optional
 
 import numpy as np
 
-from engine.adapters.base import ...  # noqa: F401  (kept minimal; no base import needed)
 from engine_contracts.base_model_adapter import BaseModelAdapter
 from engine_contracts.core_contracts import ResourceDeclaration
 from engine_contracts.evidence_contract import Evidence, EvidenceBundle

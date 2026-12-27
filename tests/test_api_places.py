@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import json
 import shutil
@@ -105,6 +104,21 @@ def test_resolve_without_accuracy_stays_uncertain(env):
     assert (district["status"], district["place"], district["reason"]) == ("uncertain", None, "position accuracy unknown")
     assert [p["id"] for p in district["candidates"]] == [D1]
     _assert_attributed(district["candidates"][0]["source"])
+
+
+def test_resolve_near_border_stays_uncertain_with_candidates(env):
+    from pyproj import Geod
+
+    _borders(env)
+    lon, lat, _ = Geod(ellps="WGS84").fwd(78.0, 28.5, 270, 5)
+    district = env.c.get("/api/places/resolve", params={"lat": lat, "lon": lon, "accuracy_m": 10}).json()["matches"][0]
+    assert (district["status"], district["place"], district["reason"]) == (
+        "uncertain", None, "within position accuracy of a border",
+    )
+    assert [p["id"] for p in district["candidates"]] == [D1, D2]
+    assert district["distance_to_border_m"] == pytest.approx(5, abs=0.5)
+    for candidate in district["candidates"]:
+        _assert_attributed(candidate["source"])
 
 
 def test_resolve_with_nothing_imported_says_so(env):
@@ -323,6 +337,18 @@ def test_the_worlds_own_position_wins(env):
     _anchored_site(env, wid, offset_x_m=30_000)
     pos = env.c.get(f"/api/worlds/{wid}/place").json()["position"]
     assert (pos["from"], pos["lat"], pos["lon"]) == ("world", *IN_D1)
+
+
+def test_world_on_site_anchor_without_accuracy_stays_uncertain(env):
+    _borders(env)
+    wid = _world(env, "placed-no-accuracy", position=None)
+    _anchored_site(env, wid, accuracy_m=None)
+    body = env.c.get(f"/api/worlds/{wid}/place").json()
+    assert body["position"]["from"] == "site_anchor" and body["position"]["accuracy_m"] is None
+    district = body["administrative"][0]
+    assert (district["status"], district["place"], district["reason"]) == ("uncertain", None, "position accuracy unknown")
+    assert [p["id"] for p in district["candidates"]] == [D1]
+    _assert_attributed(district["candidates"][0]["source"])
 
 
 @pytest.mark.parametrize("sites", [["anchored", "anchored"], ["anchored", "bare"], ["bare"], ["cleared"]])

@@ -18,8 +18,8 @@ available AND runnable (has an adapter).
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence, Tuple
 
 from engine.core import tool_locate as locate
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
@@ -35,9 +35,9 @@ class BackendDescriptor:
     an honest MISSING, not a silently-skipped entry."""
 
     name: str
-    binary_names: Tuple[str, ...]
+    binary_names: tuple[str, ...]
     license: str
-    adapter_factory: Optional[Callable[[], IReconstructionBackend]] = None
+    adapter_factory: Callable[[], IReconstructionBackend] | None = None
 
 
 @dataclass(frozen=True)
@@ -49,11 +49,12 @@ class BackendAvailability:
     binary_path: str = ""
     license: str = ""
     has_adapter: bool = False
+    lifecycle: str | None = None
 
 
 #: Declared candidates in the spec's order. Only COLMAP has a real
 #: adapter; the rest are discovery-only until one is built.
-DEFAULT_REGISTRY: Tuple[BackendDescriptor, ...] = (
+DEFAULT_REGISTRY: tuple[BackendDescriptor, ...] = (
     BackendDescriptor("colmap", ("colmap",), "BSD-3-Clause", ColmapReconstructionBackend),
     BackendDescriptor("openmvs", ("OpenMVS", "DensifyPointCloud"), "AGPL-3.0"),
     BackendDescriptor("alicevision_meshroom", ("meshroom_batch", "aliceVision_cameraInit"), "MPL-2.0"),
@@ -73,12 +74,20 @@ def _resolve(descriptor: BackendDescriptor) -> str:
 
 def discover_backends(
     registry: Sequence[BackendDescriptor] = DEFAULT_REGISTRY,
-) -> Tuple[BackendAvailability, ...]:
+    lifecycle_lookup: Callable[[str], str | None] | None = None,
+) -> tuple[BackendAvailability, ...]:
     """Check PATH for every declared candidate. Never raises -- a
-    missing binary is a normal, expected result, reported honestly."""
+    missing binary is a normal, expected result, reported honestly.
+
+    `lifecycle_lookup` is an optional resolver (e.g. from
+    `perception.model_registry.lifecycle`, which `reconstruction` may not
+    import directly) returning the single evidence-derived lifecycle word
+    for a backend name, or `None` when no entry exists. When omitted,
+    `lifecycle` stays `None` rather than inventing a status word."""
     results = []
     for descriptor in registry:
         binary_path = _resolve(descriptor)
+        lifecycle = lifecycle_lookup(descriptor.name) if lifecycle_lookup is not None else None
         results.append(
             BackendAvailability(
                 name=descriptor.name,
@@ -86,6 +95,7 @@ def discover_backends(
                 binary_path=binary_path,
                 license=descriptor.license,
                 has_adapter=descriptor.adapter_factory is not None,
+                lifecycle=lifecycle,
             )
         )
     return tuple(results)
@@ -93,7 +103,7 @@ def discover_backends(
 
 def select_backends(
     registry: Sequence[BackendDescriptor] = DEFAULT_REGISTRY,
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     """Ranked, RUNNABLE candidate names: available on this machine AND
     this repo has an adapter for it, in the registry's declared
     preference order. Installed-but-no-adapter and adapter-but-not-

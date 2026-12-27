@@ -232,3 +232,20 @@ def test_automatic_pbr_material_assignment_and_gltf_usd_export():
     assert len(usda_text) > 0
     assert "UsdPreviewSurface" in usda_text
     assert "roughness" in usda_text
+
+
+def test_category_table_roughness_and_metallic_are_listed_as_unmeasured():
+    """Roughness/metallic here come from the category table, not a measurement: listed in extras like the glTF exporter does."""
+    from perception.materials.classifier import _CANONICAL_PBR_BASELINES
+
+    world = WorldIR(id="w-pbr-unmeasured")
+    wall = Entity(id="wall-unmeasured-1", name="Wall", type=EntityType.STRUCTURE)
+    world.entities[wall.id] = wall
+
+    mat = assign_pbr_material(world, wall, MaterialEvidence(color_rgb=[240, 240, 235], surface_kind="wall"))
+
+    category = MaterialCategory(wall.custom_properties["pbr_material"]["category"])
+    assert mat.properties["extras"] == {"unmeasured": ["metallicFactor", "roughnessFactor"]}
+    # values unchanged: colour-only evidence leaves the table's own numbers in place
+    assert mat.properties["roughness"] == _CANONICAL_PBR_BASELINES[category]["roughness"]
+    assert mat.properties["metallic"] == _CANONICAL_PBR_BASELINES[category]["metallic"]

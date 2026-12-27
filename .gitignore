@@ -79,3 +79,6 @@ security_audit_report.json
 .serena/
 
 .ua/
+
+# per-machine VRAM measurements (engine/hardware/model_pool.py)
+engine/hardware/vram_measured.json

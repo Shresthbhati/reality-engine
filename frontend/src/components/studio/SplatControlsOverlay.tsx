@@ -120,6 +120,7 @@ export default function SplatControlsOverlay({
           {onClose && (
             <button
               type="button"
+              aria-label="Close splat controls"
               onClick={onClose}
               title="Close"
               className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
@@ -216,6 +217,7 @@ export default function SplatControlsOverlay({
                 min="0.05"
                 max="1.0"
                 step="0.05"
+                aria-label="Splat opacity"
                 value={opacity}
                 onChange={(e) => onSetOpacity(parseFloat(e.target.value))}
                 className="w-full h-1 bg-[var(--bg-base)] rounded-lg appearance-none cursor-pointer accent-[var(--accent)]"
@@ -233,6 +235,7 @@ export default function SplatControlsOverlay({
                 min="0.5"
                 max="3.0"
                 step="0.1"
+                aria-label="Splat scale multiplier"
                 value={scaleMultiplier}
                 onChange={(e) => onSetScaleMultiplier(parseFloat(e.target.value))}
                 className="w-full h-1 bg-[var(--bg-base)] rounded-lg appearance-none cursor-pointer accent-[var(--accent)]"
@@ -260,6 +263,7 @@ export default function SplatControlsOverlay({
                 type="file"
                 ref={fileInputRef}
                 accept=".splat,.ply"
+                aria-label="Upload splat file"
                 onChange={handleFileChange}
                 className="hidden"
               />

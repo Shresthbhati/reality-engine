@@ -98,6 +98,7 @@ def main() -> int:
     from engine.multiengine.depth_scale_alignment import align_relative_depth_to_metric
     from evidence.session import EvidenceItem, EvidenceKind
     from perception.depth.depth_anything_backend import DepthAnythingV2Backend
+    from reconstruction.image_names import evidence_id_of
     from reconstruction.stage_depth_consistency import measure_cross_view_depth_consistency
 
     ws = Path(args.workspace)
@@ -119,7 +120,7 @@ def main() -> int:
         for element in getattr(p.track, "elements", []):
             image = images_by_id.get(element.image_id)
             if image is not None:
-                names.add(Path(image.name).stem)
+                names.add(evidence_id_of(image.name))
         observers.append(sorted(names))
     cache = Path(args.depth_cache) if args.depth_cache else None
     if cache:
@@ -136,19 +137,19 @@ def main() -> int:
     missing: list[str] = []
     t0 = time.time()
     for im in images:
-        stem = Path(im.name).stem
+        stem = evidence_id_of(im.name)
         npy = cache / f"{stem}.npy" if cache else None
         if npy is not None and npy.is_file():
             maps[stem] = np.load(npy)
         elif npy is None:
             pass
-    to_estimate = [im for im in images if Path(im.name).stem not in maps]
+    to_estimate = [im for im in images if evidence_id_of(im.name) not in maps]
     if to_estimate:
-        items = [EvidenceItem(id=Path(im.name).stem, kind=EvidenceKind.PHOTO,
+        items = [EvidenceItem(id=evidence_id_of(im.name), kind=EvidenceKind.PHOTO,
                               source_uri=(images_dir / im.name).resolve().as_uri()) for im in to_estimate]
         produced = {m.evidence_id: m for m in backend.estimate_depth(items)}
         for im in to_estimate:
-            stem = Path(im.name).stem
+            stem = evidence_id_of(im.name)
             if stem not in produced:
                 missing.append(stem)
                 continue
@@ -160,7 +161,7 @@ def main() -> int:
 
     t1 = time.time()
     for im in images:
-        stem = Path(im.name).stem
+        stem = evidence_id_of(im.name)
         row: dict[str, Any] = {"source": im.name, "status": "unaligned"}
         if stem not in maps:
             row["reason"] = "no depth map produced"

@@ -31,6 +31,7 @@ class StageSpec:
     requires_outputs: tuple[str, ...] = ()  # artifact names a succeeded/degraded stage MUST produce; missing -> the stage is failed
     idempotent: bool = False  # safe to re-run after an exception (no external side effect that a second run would duplicate)
     retries: int = 0  # extra attempts after an exception; honoured ONLY when ``idempotent``
+    reuse_degraded: bool = False  # a checkpoint of a DEGRADED run may be reused; it stays degraded
 
 
 @dataclass

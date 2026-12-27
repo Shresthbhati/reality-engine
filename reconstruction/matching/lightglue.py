@@ -18,6 +18,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 
 from reconstruction.matching.interface import MatchResult
+from engine.hardware.model_pool import pooled
 
 
 class LightGlueMatcher:
@@ -45,6 +46,7 @@ class LightGlueMatcher:
         # eid -> (keypoints_np, keypoints_tensor, descriptors_tensor, (width, height))
         self._feat: Dict[str, Tuple[np.ndarray, "torch.Tensor", "torch.Tensor", Tuple[int, int]]] = {}
 
+    @pooled(lambda self: f"lightglue_{self.features}")
     def _ensure_models(self):
         if self._detector is not None:
             return
@@ -65,6 +67,10 @@ class LightGlueMatcher:
         else:
             self._detector = kf.DISK.from_pretrained("depth").to(self._device).eval()
             self._matcher = kf.LightGlue(features="disk").to(self._device).eval()
+
+    def unload(self) -> None:
+        self._detector = self._matcher = None
+        self._feat.clear()   # cached tensors live on the device
 
     def _features(self, eid: str):
         if eid not in self._feat:

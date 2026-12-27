@@ -153,6 +153,9 @@ export function TechnologiesPanel({
           </button>
 
           <button
+            type="button"
+            aria-label={isExpanded ? "Collapse technologies panel" : "Expand technologies panel"}
+            aria-expanded={isExpanded}
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-line rounded text-fg-muted hover:text-fg"
           >
@@ -161,6 +164,8 @@ export function TechnologiesPanel({
 
           {onClose && (
             <button
+              type="button"
+              aria-label="Close technologies panel"
               onClick={onClose}
               className="p-1 hover:bg-line rounded text-fg-muted hover:text-fg"
             >
@@ -178,6 +183,7 @@ export function TechnologiesPanel({
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-fg-muted" />
               <input
                 type="text"
+                aria-label="Search technologies"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search technologies, libraries, algorithms..."
@@ -253,6 +259,8 @@ export function TechnologiesPanel({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
+                          type="button"
+                          aria-label={`Run benchmark for ${tech.name}`}
                           onClick={() => handleRunBenchmark(tech.id)}
                           disabled={benchmarking}
                           className="p-1 hover:bg-line rounded text-fg-muted hover:text-accent"

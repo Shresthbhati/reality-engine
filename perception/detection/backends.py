@@ -9,6 +9,7 @@ import numpy as np
 
 from perception.detection.interface import DetectorUnavailable, ImageDetection, register_detector
 from perception.detection.policy import canonical
+from engine.hardware.model_pool import pooled
 
 _OWL_REPO = "google/owlvit-base-patch32"
 
@@ -72,20 +73,26 @@ class OwlVitDetector:
             return False, f"OWL-ViT weights not in local HF cache; run: {self.install}"
         return True, "cached"
 
+    @pooled("owlvit")
+    def _load(self) -> None:
+        if self._model is not None:
+            return
+        from transformers import OwlViTForObjectDetection, OwlViTProcessor
+        from engine.core.device import select_device
+        from engine.hardware.model_gate import require_allowed
+        require_allowed(self.repo)
+        self._device = self._device or select_device().device
+        # local_files_only: never triggers a download
+        self._proc = OwlViTProcessor.from_pretrained(self.repo, local_files_only=True)
+        self._model = OwlViTForObjectDetection.from_pretrained(self.repo, local_files_only=True).to(self._device).eval()
+
     def detect(self, image_rgb: np.ndarray, queries: Sequence[str]):
         ok, reason = self.available()
         if not ok:
             raise DetectorUnavailable(reason)
         import torch
         from PIL import Image
-        from transformers import OwlViTForObjectDetection, OwlViTProcessor
-        from engine.core.device import select_device
-        if self._model is None:  # local_files_only: never triggers a download
-            from engine.hardware.model_gate import require_allowed
-            require_allowed(self.repo)
-            self._device = select_device().device
-            self._proc = OwlViTProcessor.from_pretrained(self.repo, local_files_only=True)
-            self._model = OwlViTForObjectDetection.from_pretrained(self.repo, local_files_only=True).to(self._device).eval()
+        self._load()
         qs = list(queries)
         h, w = image_rgb.shape[:2]
         inputs = self._proc(text=[qs], images=Image.fromarray(image_rgb), return_tensors="pt")

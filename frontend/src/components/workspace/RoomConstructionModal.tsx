@@ -386,6 +386,7 @@ export default function RoomConstructionModal({
           </div>
           <button
             type="button"
+            aria-label="Close room construction dialog"
             onClick={onClose}
             className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
@@ -402,6 +403,7 @@ export default function RoomConstructionModal({
               Capture Session
             </label>
             <select
+              aria-label="Capture Session"
               value={sessionId ?? ""}
               onChange={(e) => onSelectSession?.(e.target.value || null)}
               disabled={running || sessions.length === 0}

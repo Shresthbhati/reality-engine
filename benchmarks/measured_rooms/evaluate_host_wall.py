@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from reconstruction.image_names import evidence_id_of
 from reconstruction.similarity import umeyama
 
 K = (585.0, 585.0, 320.0, 240.0)
@@ -82,7 +83,7 @@ def main(run_dir: Path, frames: Path) -> int:
     cam_pos = {c["evidence_id"]: np.array(c["position_m"]) for c in cams["cameras"]}
     orig = {n: _small(frames / f"{n}.color.png") for n in names}
     sess = glob.glob(str(run_dir / "ws/colmap-sessions/*/current/images"))[0]
-    ev2n = {os.path.splitext(f)[0]: min(orig, key=lambda n: ((orig[n] - _small(Path(sess) / f)) ** 2).mean()) for f in os.listdir(sess)}
+    ev2n = {evidence_id_of(f): min(orig, key=lambda n: ((orig[n] - _small(Path(sess) / f)) ** 2).mean()) for f in os.listdir(sess)}
     ks = sorted(set(cam_pos) & set(ev2n))
     A = np.array([cam_pos[k] for k in ks])
     B = np.array([np.loadtxt(frames / f"{ev2n[k]}.pose.txt").reshape(4, 4)[:3, 3] for k in ks])

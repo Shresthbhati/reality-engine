@@ -41,6 +41,7 @@ export function SectionDrawingModal({
   const [sheetSize, setSheetSize] = useState<SheetSize>("A2");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen || !worldId) return;
@@ -75,6 +76,7 @@ export function SectionDrawingModal({
 
   const handleDownloadDxf = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await downloadDrawingDxf(worldId, {
         drawingType: selectedType,
@@ -82,7 +84,7 @@ export function SectionDrawingModal({
         sheetSize: sheetSize,
       });
     } catch (err) {
-      console.warn("DXF export failed:", err);
+      setExportError(`DXF export failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsExporting(false);
     }
@@ -90,6 +92,7 @@ export function SectionDrawingModal({
 
   const handleDownloadSvg = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await downloadDrawingSvg(worldId, {
         drawingType: selectedType,
@@ -98,7 +101,7 @@ export function SectionDrawingModal({
         theme: theme,
       });
     } catch (err) {
-      console.warn("SVG export failed:", err);
+      setExportError(`SVG export failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsExporting(false);
     }
@@ -106,6 +109,12 @@ export function SectionDrawingModal({
 
   return (
     <div className={`flex h-full flex-col overflow-hidden ${className}`}>
+        {exportError && (
+          <div role="alert" data-testid="drawing-export-error" className="mx-4 mt-3 rounded-md border border-[var(--error)]/40 bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--error)] flex items-center justify-between gap-2">
+            <span>{exportError}</span>
+            <button type="button" onClick={() => setExportError(null)} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss export error">×</button>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-border bg-surface/50">
           <div className="flex items-center gap-3">
@@ -125,6 +134,8 @@ export function SectionDrawingModal({
           <div className="flex items-center gap-2">
             <div className="flex items-center rounded-lg border border-border bg-panel p-0.5">
               <button
+                type="button"
+                aria-label="Studio dark preview"
                 onClick={() => setTheme("dark")}
                 className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
                   theme === "dark" ? "bg-accent/15 text-accent" : "text-muted-fg hover:text-fg"
@@ -134,6 +145,8 @@ export function SectionDrawingModal({
                 <Moon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Print light sheet"
                 onClick={() => setTheme("light")}
                 className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
                   theme === "light" ? "bg-accent/15 text-accent" : "text-muted-fg hover:text-fg"

@@ -195,6 +195,7 @@ export default function BottomContextBar({
               </span>
               <button
                 type="button"
+                aria-label="Frame selected entity in viewport"
                 onClick={onFrameSelected}
                 title="Frame in Viewport [F]"
                 className="text-[var(--accent)] hover:text-fg p-0.5 cursor-pointer"

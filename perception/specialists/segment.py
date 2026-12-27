@@ -221,7 +221,9 @@ def segment_specialist(
     ef = entity.extra_fields
     _mask_ref = ef.get("mask_ref")
     has_mask = (isinstance(_mask_ref, (int, float)) and not isinstance(_mask_ref, bool) and _mask_ref >= 0) or bool(ef.get("has_mask", False))
-    if has_mask:
+    # An approximate outline is not a mask: a real mask or segmenter may still replace it.
+    real_source = any(task.metadata.get(k) is not None for k in ("mask", "binary_mask", "mask_array", "segmenter"))
+    if has_mask and (ef.get("is_visual_mask") is not False or not (real_source or segmenter)):
         return False  # Already segmented
 
     # 1. Check for real binary mask in task metadata
@@ -238,14 +240,16 @@ def segment_specialist(
         if contour and topo.is_valid and topo.total_area_px > 0:
             ef["mask_state"] = MaskState.VISUAL_MASK.value
             ef["has_mask"] = True
-            ef["mask_ref"] = task.metadata.get("mask_ref", 1)
+            ef["mask_ref"] = task.metadata.get("mask_ref")
             ef["is_visual_mask"] = True
+            score = task.metadata.get("confidence")
+            score = None if score is None else float(score)
             ef["segmentation"] = {
                 "mask_state": MaskState.VISUAL_MASK.value,
                 "contour": contour,
                 "num_vertices": len(contour),
                 "area_px": round(area_px, 2),
-                "confidence": float(task.metadata.get("confidence", 0.95)),
+                "confidence": score,
                 "backend": task.metadata.get("backend", "real_mask_contour_extraction"),
                 "source_evidence_id": evidence_id,
                 "is_visual_mask": True,
@@ -255,7 +259,7 @@ def segment_specialist(
             attrs["segmentation"] = {
                 "value": "segmented",
                 "basis": "real_mask_contour_extraction",
-                "p": float(task.metadata.get("confidence", 0.95)),
+                "p": score,
                 "mask_state": MaskState.VISUAL_MASK.value,
             }
             return True
@@ -269,7 +273,7 @@ def segment_specialist(
             ef["segmentation"] = {
                 "mask_state": MaskState.NO_MASK.value,
                 "failure_reason": "empty_or_degenerate_mask",
-                "confidence": 0.0,
+                "confidence": None,
                 "is_visual_mask": False,
             }
             return True
@@ -279,23 +283,25 @@ def segment_specialist(
     if callable(custom_fn):
         res = custom_fn({"entity": entity, "metadata": task.metadata})
         if res and res.get("success", True):
-            mask_data = res.get("mask") or res.get("binary_mask")
+            mask_data = res.get("mask")
+            if mask_data is None:
+                mask_data = res.get("binary_mask")
             if mask_data is not None:
                 contour, area_px, topo = extract_mask_topology(mask_data)
             else:
-                contour = res.get("contour", [])
-                area_px = float(res.get("area_px", 2048.0))
-                topo = MaskTopology(components=[], total_area_px=area_px, num_components=1, num_holes=0, is_valid=True)
+                contour, area_px, topo = res.get("contour") or [], res.get("area_px"), None
+            if not contour:
+                return False  # nothing segmented
 
             is_visual = bool(res.get("is_visual_mask", True))
             state = MaskState.VISUAL_MASK if is_visual else MaskState.GEOMETRIC_APPROXIMATION
-            conf = float(res.get("confidence", 0.94 if is_visual else 0.50))
-            backend_str = res.get("backend", "sam2_hiera" if is_visual else "bounding_box_approximation")
+            conf = None if res.get("confidence") is None else float(res["confidence"])
+            backend_str = res.get("backend")
             basis_str = res.get("basis", "real_visual_segmentation" if is_visual else "bounding_box_approximation_non_visual")
 
             ef["mask_state"] = state.value
             ef["has_mask"] = True
-            ef["mask_ref"] = res.get("mask_ref", 1)
+            ef["mask_ref"] = res.get("mask_ref")
             ef["is_visual_mask"] = is_visual
             ef["segmentation"] = {
                 "mask_state": state.value,
@@ -305,7 +311,7 @@ def segment_specialist(
                 "confidence": conf,
                 "backend": backend_str,
                 "is_visual_mask": is_visual,
-                "topology": topo.to_dict(),
+                "topology": topo.to_dict() if topo else None,
             }
             attrs = ef.setdefault("attributes", {})
             attrs["segmentation"] = {"value": "segmented", "basis": basis_str, "p": conf, "mask_state": state.value}

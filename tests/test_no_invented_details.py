@@ -92,3 +92,50 @@ def test_no_position_means_no_crop():
     assert "crop_metadata" not in ent.extra_fields
 
 
+def test_a_segmenter_result_keeps_unstated_values_unknown():
+    world, ent = _one()
+    result = segment_specialist(
+        _task(RefinementKind.SEGMENT), world, segmenter=lambda _: {"contour": [[0, 0], [4, 0], [4, 4]]}
+    )
+    assert result is True
+    seg = ent.extra_fields["segmentation"]
+    assert (seg["area_px"], seg["confidence"], seg["backend"]) == (None, None, None)
+    assert ent.extra_fields["mask_ref"] is None
+
+
+def test_a_segmenter_that_returns_no_mask_leaves_the_entity_unmasked():
+    world, ent = _one()
+    assert segment_specialist(_task(RefinementKind.SEGMENT), world, segmenter=lambda _: {"success": True}) is False
+    assert not ent.extra_fields.get("has_mask")
+
+
+def test_a_real_mask_without_a_score_or_store_row_has_neither():
+    world, ent = _one()
+    mask = np.zeros((20, 20), dtype=bool)
+    mask[5:15, 5:15] = True
+    assert segment_specialist(_task(RefinementKind.SEGMENT, mask=mask), world) is True
+    assert ent.extra_fields["segmentation"]["confidence"] is None
+    assert ent.extra_fields["attributes"]["segmentation"]["p"] is None
+    assert ent.extra_fields["mask_ref"] is None
+
+
+def test_an_approximate_outline_does_not_block_a_real_mask():
+    world, ent = _one(custom_properties={"eligible_for_mask": True})
+    assert segment_specialist(_task(RefinementKind.SEGMENT), world) is True  # outline only
+
+    queued = AutonomousCorrectionLoop.formulate_refinement_tasks
+    priors = {kind: type("P", (), {"probability": 1.0})() for kind in RefinementKind}
+    assert [t.kind for t in queued(world, priors, {})] == [RefinementKind.SEGMENT]
+
+    class _Prompter:
+        def masks_for_boxes(self, _image, _boxes):
+            mask = np.zeros((40, 40), dtype=bool)
+            mask[10:30, 10:30] = True
+            return [mask]
+
+    task = _task(RefinementKind.SEGMENT, image=np.zeros((40, 40, 3), dtype=np.uint8), bbox_px=[5, 5, 35, 35])
+    assert sam2_segment_engine(task, world, prompter_factory=_Prompter) is True
+    assert ent.extra_fields["is_visual_mask"] is True
+    assert ent.extra_fields["mask_ref"] is None
+
+

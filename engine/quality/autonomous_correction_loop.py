@@ -598,7 +598,7 @@ class AutonomousCorrectionLoop:
 
             # 2. segment: no mask
             has_mask = (ef.get("mask_ref") is not None and ef.get("mask_ref") >= 0) or ef.get("has_mask", False)
-            if not has_mask and ef.get("eligible_for_mask", False):
+            if (not has_mask or ef.get("is_visual_mask") is False) and ef.get("eligible_for_mask", False):
                 target = ent.id
                 if attempts_tracker.get((target, RefinementKind.SEGMENT), 0) < 2:
                     p = priors[RefinementKind.SEGMENT].probability

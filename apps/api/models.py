@@ -26,6 +26,17 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
+
+
+class UTCDateTime(TypeDecorator):
+    """SQLite drops the zone; everything stored is UTC, so say so when reading it back."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_result_value(self, value, dialect):
+        return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
 
 
 def utcnow() -> datetime:
@@ -57,14 +68,14 @@ class World(Base):
     coverage: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     current_version_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: lifecycle (doc 13): status is active | archived | trashed; the timestamps record when.
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     thumbnail_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
     #: NULL until a scale state has been recorded for the world; never guessed.
     scale_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime, default=utcnow, onupdate=utcnow
     )
 
 
@@ -91,7 +102,7 @@ class WorldVersion(Base):
     cameras_artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
     label: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_by_job_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class WorldMeasurement(Base):
@@ -115,7 +126,7 @@ class WorldMeasurement(Base):
     state: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: user tape-confirmed value (VERIFIED override); the computed `value` is kept beside it.
     verified_value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class WorldShareLink(Base):
@@ -128,9 +139,9 @@ class WorldShareLink(Base):
     token: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     label: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class WorldCameraView(Base):
@@ -144,7 +155,7 @@ class WorldCameraView(Base):
     position: Mapped[dict] = mapped_column(JSON)
     target: Mapped[dict] = mapped_column(JSON)
     fov_deg: Mapped[float] = mapped_column(Float, default=60.0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Session(Base):
@@ -162,11 +173,11 @@ class Session(Base):
     )
     device_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     coordinate_reference_system: Mapped[str] = mapped_column(String(32), default="WGS84")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    processing_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    captured_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    uploaded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    processing_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    processing_completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 class Location(Base):
     """A real location observation. Only rows with actual device-reported
@@ -186,7 +197,7 @@ class Location(Base):
     speed: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(32), default="gnss")
     coordinate_reference_system: Mapped[str] = mapped_column(String(16), default="WGS84")
-    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    captured_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Upload(Base):
@@ -209,8 +220,8 @@ class Upload(Base):
     size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)
     artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Evidence(Base):
@@ -245,8 +256,8 @@ class Evidence(Base):
     checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)
     artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 class EvidenceDecision(Base):
     """The operator's Evidence Quality Firewall decision for one evidence item.
@@ -260,7 +271,7 @@ class EvidenceDecision(Base):
     evidence_id: Mapped[str] = mapped_column(ForeignKey("evidence.id"), primary_key=True)
     decision: Mapped[str] = mapped_column(String(32))  # accepted|accepted_with_warning|needs_review|rejected
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Job(Base):
@@ -296,10 +307,10 @@ class Job(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     worker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class WorldIntent(Base):
@@ -311,9 +322,9 @@ class WorldIntent(Base):
     world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), primary_key=True)
     scale: Mapped[str] = mapped_column(String(32))
     capabilities: Mapped[list] = mapped_column(JSON, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime, default=utcnow, onupdate=utcnow
     )
 
 
@@ -333,7 +344,7 @@ class CaptureRequest(Base):
     instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | satisfied | dismissed
     created_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Notification(Base):
@@ -346,8 +357,8 @@ class Notification(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     entity_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     entity_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class ActivityEvent(Base):
@@ -363,7 +374,7 @@ class ActivityEvent(Base):
     #: Owning tenant, stamped from the subject when the event is written (apps/api/ownership.py), so an event about a
     #: deleted or purged entity stays visible to its team. NULL = unowned legacy row (hidden from tenants).
     team_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class CompletionProposal(Base):
@@ -381,9 +392,9 @@ class CompletionProposal(Base):
     spec: Mapped[dict] = mapped_column(JSON)       # procedural.spec_store.GeneratedSpec as a dict
     summary: Mapped[dict] = mapped_column(JSON)    # footprint + unit + program, for listing without regenerating
     accepted_version_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime, default=utcnow, onupdate=utcnow
     )
 
 
@@ -398,7 +409,7 @@ class Site(Base):
     grid_cell_m: Mapped[float] = mapped_column(Float, default=50.0)
     #: tenant that owns the site; NULL = unowned.
     team_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class SitePlacement(Base):
@@ -416,7 +427,7 @@ class SitePlacement(Base):
     offset_z_m: Mapped[float] = mapped_column(Float, default=0.0)
     rotation_deg: Mapped[float] = mapped_column(Float, default=0.0)
     scale: Mapped[float] = mapped_column(Float, default=1.0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class SiteComposite(Base):
@@ -428,7 +439,7 @@ class SiteComposite(Base):
     kind: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(200), primary_key=True)
     world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class SiteAnchor(Base):
@@ -443,7 +454,7 @@ class SiteAnchor(Base):
     accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)  # None: not known
     # Nullable because init_db adds columns without a default; a NULL is a row from before, set by hand.
     source: Mapped[str | None] = mapped_column(String(16), default="manual")
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Asset(Base):
@@ -467,9 +478,9 @@ class Asset(Base):
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
     owner_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     team_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime, default=utcnow, onupdate=utcnow
     )
 
 
@@ -485,7 +496,7 @@ class ExportRecord(Base):
     format: Mapped[str] = mapped_column(String(32), index=True)
     size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     artifact_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class JobLog(Base):
@@ -502,7 +513,7 @@ class JobLog(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), index=True)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    timestamp: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
     level: Mapped[str] = mapped_column(String(16), default="INFO")
     message: Mapped[str] = mapped_column(Text)
@@ -535,8 +546,8 @@ class WorldEditCommand(Base):
     version_id_after: Mapped[str | None] = mapped_column(String(64), nullable=True)
     undone: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     sequence: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    undone_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Tenant(Base):
@@ -548,7 +559,7 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(200))
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     status: Mapped[str] = mapped_column(String(32), default="active")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class UserAccount(Base):
@@ -562,7 +573,7 @@ class UserAccount(Base):
     full_name: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(32), default="editor")
     password_hash: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class TenantInvite(Base):
@@ -577,8 +588,8 @@ class TenantInvite(Base):
     token: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     invited_by_user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # pending | accepted | revoked | expired
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 class TenantSubscription(Base):
     """Tenant subscription state and Stripe billing integration (Task T-7.2)."""
@@ -591,10 +602,10 @@ class TenantSubscription(Base):
     status: Mapped[str] = mapped_column(String(32), default="active")  # active | trialing | past_due | canceled
     stripe_customer_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
-    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    current_period_end: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class JobStageRun(Base):
@@ -618,8 +629,8 @@ class JobStageRun(Base):
     warnings: Mapped[list | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     peak_rss_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 from apps.api import ownership  # noqa: E402,F401  -- registers the ActivityEvent owner hook
@@ -633,7 +644,7 @@ class WorldEditState(Base):
 
     world_id: Mapped[str] = mapped_column(ForeignKey("worlds.id"), primary_key=True)
     redo: Mapped[list] = mapped_column(JSON, default=list)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class WorldOption(Base):
@@ -647,7 +658,7 @@ class WorldOption(Base):
     name: Mapped[str] = mapped_column(String(80))
     version_id: Mapped[str] = mapped_column(String(64))
     created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class BoundarySourceRow(Base):

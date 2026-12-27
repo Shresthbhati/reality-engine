@@ -113,6 +113,16 @@ def _entity_exportable_geometry(world: "WorldIR", entity):
     return None
 
 
+def _node_position(entity, geometry) -> "dict | None":
+    """Where the entity's node goes: its own position, else the centre of its geometry's bounds."""
+    if entity.transform and isinstance(entity.transform, dict) and "position" in entity.transform:
+        return entity.transform["position"]
+    lo, hi = getattr(geometry, "bounds_min", None), getattr(geometry, "bounds_max", None)
+    if lo is None or hi is None:
+        return None
+    return {k: float((getattr(lo, k) + getattr(hi, k)) / 2.0) for k in "xyz"}
+
+
 #: smallest side a bounds-sized cube may have, so a flat plane (zero thickness) still renders as a thin slab
 _MIN_CUBE_SIDE_M = 0.02
 
@@ -505,15 +515,7 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
                     "extras": {k: fan[k] for k in ("rotation_axis", "source", "dimensions") if k in fan}})
             continue  # nothing real to export (see module docstring)
 
-        pos = None
-        if entity.transform and isinstance(entity.transform, dict) and "position" in entity.transform:
-            pos = entity.transform["position"]
-        elif geometry and getattr(geometry, "bounds_min", None) is not None and getattr(geometry, "bounds_max", None) is not None:
-            pos = {
-                "x": float((geometry.bounds_min.x + geometry.bounds_max.x) / 2.0),
-                "y": float((geometry.bounds_min.y + geometry.bounds_max.y) / 2.0),
-                "z": float((geometry.bounds_min.z + geometry.bounds_max.z) / 2.0),
-            }
+        pos = _node_position(entity, geometry)
         if pos is None:
             continue  # no placement to export the node with
         mesh_index = 0  # default: shared placeholder cube
@@ -858,12 +860,13 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
     exported, skipped, reasons = [], [], []
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
-        if not entity.transform or "position" not in entity.transform:
-            skipped.append(entity_id)
-            reasons.append("no transform.position to place a node at")
-        elif not _entity_box_geometry(world, entity):
+        geometry = _entity_exportable_geometry(world, entity)
+        if geometry is None:
             skipped.append(entity_id)
             reasons.append("no BOX/PLANE/MESH geometry to export")
+        elif _node_position(entity, geometry) is None:
+            skipped.append(entity_id)
+            reasons.append("no transform.position to place a node at")
         elif unresolved and entity_id in unresolved:
             skipped.append(entity_id)
             reasons.append(unresolved[entity_id])

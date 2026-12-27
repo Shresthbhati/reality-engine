@@ -369,7 +369,7 @@ export default function ExportPanel({
           </div>
           <div className="text-[11px] text-fg-muted">
             Exported {done.entitiesExported} entities successfully.
-            {done.entitiesSkipped > 0 && ` (${done.entitiesSkipped} skipped due to non-mesh geometry)`}
+            {done.entitiesSkipped > 0 && ` (${done.entitiesSkipped} skipped)`}
           </div>
           {done.scaleNote && (
             <div

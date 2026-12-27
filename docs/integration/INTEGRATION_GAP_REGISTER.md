@@ -181,7 +181,7 @@
 |---|---|---|---|---|
 | IG-14a | `RE_EVIDENCE_WORLD` | OFF | Disables evidence_world_stage (Gemini bridge) | Mandate defect #5; RELEASE.md says video/SAM/object tracking "not on the live API path" |
 | IG-14b | `RE_SPATIAL_GLOBAL` | OFF | Omits `spatial_global` from default profile | Mandate defect #6; spatial intelligence off the canonical path |
-| IG-14c | `REALITY_DENSE_AUTO` | ON | CLOSED: the job runner passes it (`apps/api/jobs.py:1104`); dense runs when `dense_readiness` passes (`engine/pipeline/dense_gate.py:54`) | On the default job path, evidence-gated |
+| IG-14c | `REALITY_DENSE_AUTO` | ON | CLOSED: the job runner passes it (`apps/api/jobs.py:1157`); dense runs when `dense_readiness` passes (`engine/pipeline/dense_gate.py:54`) | On the default job path, evidence-gated |
 | IG-14d | `REALITY_OPEN_VOCAB` | unset -> "grounded" | Grounding DINO vs Mask R-CNN | Open-vocab furniture — RELEASE.md: not on live API path |
 | IG-14e | `REALITY_TEST_BACKEND` | unset | Injects synthetic backend (tests only) | Test seam; refused outside REALITY_ENV=test |
 | IG-14f | `REALITY_LAYOUT_MODELS` / `REALITY_OPEN_VOCAB` = "0" | unset | Opt-out for learned layout / open-vocab | Learned single-image layout — implemented locally, opt-out |

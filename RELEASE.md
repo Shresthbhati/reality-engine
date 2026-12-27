@@ -36,7 +36,7 @@ Three kinds of evidence are never mixed, and each box says which it rests on:
 - **Physical ground truth** — photos plus laser/tape measurements under `benchmarks/measured_rooms/PROTOCOL.md`. **None exists yet**, so no dimensional-accuracy claim is made.
 
 ### Must pass
-- [x] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Push run on `main` at `3fabafe0`, checked 2026-12-25: https://github.com/Shresthbhati/reality-engine/actions/runs/51313229270 (Core Tests 3.10/3.11/3.12, shards 1-8, Lint, Frontend, CI Integrity, Security and Room Fidelity passed; the nightly slow tests are not part of a push run and passed in scheduled run https://github.com/Shresthbhati/reality-engine/actions/runs/51558943159). It says nothing about commits not yet on `main`.
+- [ ] Core CI green on Python 3.10, 3.11, 3.12, and the full-suite shards green. Not ticked: the latest CI run on `main` (`2a41be47`, checked 2026-12-27, run https://github.com/Shresthbhati/reality-engine/actions/runs/51991822076) failed Core Tests 3.10, 3.11, 3.12, Lint & Type Check and all eight Full Suite shards (`gh run view`). The earlier green push run on `3fabafe0` (https://github.com/Shresthbhati/reality-engine/actions/runs/51313229270, checked 2026-12-25) is history only and says nothing about later commits. Tick again only against a completed green run on `main`, with its link.
 - [x] The six failing tests are fixed or their capability is removed from the release:
   - `tests/test_capture_quality.py::test_api_frame_picker_keeps_contract_and_falls_back` [Verified]
   - `tests/test_colmap_session.py::test_a_workspace_path_too_long_for_native_colmap_fails_early_with_the_real_cause` [Verified]

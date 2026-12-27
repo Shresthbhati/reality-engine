@@ -126,6 +126,7 @@ import { fetchWorldClashes, downloadBcfZip } from "@/lib/api/bcf";
 // Specialist tools load when first opened, not with the Studio (RE-PERF-000016).
 import AnalyzeDrawer, { SectionDrawingModal, TakeoffScheduleModal, ClashDetectionPanel, LifeSafetyAccessibilityModal, ThermalEnvelopeModal, SurfaceQualityPanel, MepTopologyPanel } from "@/components/studio/AnalyzeDrawer";
 import { useStudioStore, type DrawerTool } from "@/lib/workspace/studio-store";
+import StateBlock from "@/components/ui/StateBlock";
 import { CollabPresenceBar } from "@/components/studio/CollabPresenceBar";
 import { SpatialMarkupModal } from "@/components/studio/SpatialMarkupModal";
 import type { PeerPresence, SpatialMarkup, MarkupTrade, MarkupStatus } from "@/lib/studio/collab-presence-model";
@@ -194,6 +195,9 @@ interface World3DViewportProps {
   isLoading?: boolean;
   loadingMessage?: string;
   hasNoWorldData?: boolean;
+  /** why the world could not be fetched: a failed load is not an empty world */
+  loadFailure?: string | null;
+  onRetryLoad?: () => void;
   onMeasurementChange?: (measurement: MeasurementResult | null) => void;
   onOpenRoomConstruction?: () => void;
   /** Needed to save/list measurements; without it measuring still works but cannot persist. */
@@ -257,6 +261,8 @@ export default function World3DViewport({
   isLoading = false,
   loadingMessage = "Initializing 3D spatial viewport...",
   hasNoWorldData = false,
+  loadFailure = null,
+  onRetryLoad,
   onMeasurementChange,
   onOpenRoomConstruction,
   worldId,
@@ -1535,7 +1541,7 @@ export default function World3DViewport({
           aria-label="Viewport mode"
           data-testid="render-mode-group"
           title={hasModes ? undefined : NO_SHELL_REASON}
-          className="flex items-center gap-1 rounded-lg p-1"
+          className="flex min-w-0 max-w-full items-center gap-1 rounded-lg p-1"
           style={PANEL}
         >
           {VIEW_MODES.map(({ id, label }) => {
@@ -1548,7 +1554,7 @@ export default function World3DViewport({
                 aria-pressed={selected}
                 disabled={!hasModes}
                 onClick={() => changeMode(id)}
-                className="h-8 min-w-[104px] rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed cursor-pointer"
+                className="h-8 w-[104px] min-w-0 truncate rounded-md px-1 text-xs xl:text-sm font-medium transition-colors disabled:cursor-not-allowed cursor-pointer"
                 style={{
                   color: !hasModes ? "var(--text-tertiary)" : selected ? "var(--accent)" : "var(--text-secondary)",
                   background: selected ? "var(--accent-subtle)" : "transparent",
@@ -2402,7 +2408,7 @@ export default function World3DViewport({
         {/* Bottom left: legend / honest no-shell notice */}
         {!hasNoWorldData && !unplaced && (!hasModes || legend.length > 0) && (
           <div
-            className="absolute bottom-3 left-3 z-10 max-w-[240px] rounded-md px-2.5 py-2 text-[11px] leading-snug pointer-events-none"
+            className="absolute bottom-16 left-3 z-10 max-w-[240px] rounded-md px-2.5 py-2 text-[11px] leading-snug pointer-events-none"
             style={PANEL}
             data-testid="render-mode-legend"
           >
@@ -2429,7 +2435,7 @@ export default function World3DViewport({
         )}
 
         {/* Bottom right: metric scale bar, camera orientation, and camera inspection (+ uncertainty legend when on) */}
-        <div className="absolute bottom-3 right-3 z-10 flex flex-col items-end gap-2 pointer-events-none">
+        <div className="absolute bottom-16 right-3 z-10 flex flex-col items-end gap-2 pointer-events-none">
           {inspectedCamera && (
             <div
               data-testid="camera-inspection-pill"
@@ -2578,7 +2584,12 @@ export default function World3DViewport({
       )}
 
       {/* Explicit Empty State when no world data exists (honest, never fake) */}
-      {!isLoading && !isReconFailed && !unplaced && (hasNoWorldData || (!world && stats.points === 0)) && (
+      {!isLoading && loadFailure && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center p-8 bg-[var(--bg-base)]/90 pointer-events-auto">
+          <StateBlock kind="error" title="Couldn't load this world" reason={loadFailure} action={onRetryLoad ? { label: "Retry", onClick: onRetryLoad } : undefined} />
+        </div>
+      )}
+      {!isLoading && !loadFailure && !isReconFailed && !unplaced && (hasNoWorldData || (!world && stats.points === 0)) && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-8 text-center bg-[var(--bg-base)]/90 pointer-events-auto">
           <div className="w-14 h-14 rounded-full flex items-center justify-center bg-surface border border-line-subtle text-fg-muted mb-4 shadow-inner">
             <Box className="w-7 h-7 text-[var(--accent)]" />

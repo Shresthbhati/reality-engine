@@ -159,7 +159,7 @@ def lift_parts(world, table, detections_2d, evidence_items, cameras, depth_by_id
                 made.geometry.quality_metrics = {"payload_role": OBSERVED_POINTS}
             made.entity.custom_properties["class_path"] = class_path
             made.entity.custom_properties["observation_rows"] = sorted(row for row, _ in c)
-            made.entity.relationships.append(Relationship(RelationshipKind.PART_OF, whole, provenance=Provenance.INFERRED,
+            made.entity.relationships.append(Relationship(RelationshipKind.PART_OF, whole, confidence=None, provenance=Provenance.INFERRED,
                                                           metadata={"source": "perception.detection.hierarchical"}))
             promoted.update({row: entity_id for row, _ in c})
 

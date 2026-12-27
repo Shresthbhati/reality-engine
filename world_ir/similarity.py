@@ -385,6 +385,12 @@ def transform_properties(props: dict, sim: Similarity, up: str, *, where: str, r
         if isinstance(v, dict):
             if _scale_dimension_dict(v, sim, here, report):
                 continue
+            if classify(key) is Kind.LENGTH and "value" in v and "unit" not in v:  # dimension_fusion's per-axis {value, sigma}
+                d = {**v, "unit": "m"}   # the key declares the unit; not stored, so no metric claim is added to the world
+                if _scale_dimension_dict(d, sim, here, report):
+                    del d["unit"]
+                    props[key] = d
+                    continue
             transform_properties(v, sim, up, where=here, report=report)
             continue
         if isinstance(v, list) and v and all(isinstance(i, dict) for i in v):

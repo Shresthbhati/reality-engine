@@ -42,7 +42,7 @@ def record_relations(world: WorldIR, *, metric: bool, up_known: bool, up_axis: i
             rels = world.entities[a].relationships
             if any(r.target_id == b and r.kind == _KIND[kind] for r in rels):
                 continue
-            rels.append(Relationship(_KIND[kind], b, provenance=Provenance.INFERRED,
+            rels.append(Relationship(_KIND[kind], b, confidence=None, provenance=Provenance.INFERRED,
                                      metadata={"relation": kind, "source": "world_ir.relations"}))
             written += 1
         for bx in boxes:

@@ -309,9 +309,12 @@ def _score(
         }
     gt_struct = [e for a in sm.annotations_of("structure") for e in a.data.get("elements", [])]
     effective_struct_extractor = structure_extractor or extract_worldir_structure
+    has_worldir = hasattr(getattr(result, "world", None), "entities")   # no WorldIR to read is BLOCKED, never a zero score
     if not gt_struct:
         m["structure_completeness"] = _blocked("no bounded ground-truth structural elements in the manifest")
         m["opening_completeness"] = _blocked("no ground-truth openings in the manifest")
+    elif structure_extractor is None and not has_worldir:
+        m["structure_completeness"] = m["opening_completeness"] = _blocked("the pipeline result has no WorldIR and no structure extractor was given")
     else:
         pred = effective_struct_extractor(result)
         gt_planes = [e for e in gt_struct if e["kind"] in ("wall", "floor", "ceiling")]
@@ -329,6 +332,8 @@ def _score(
     effective_dim_extractor = dimension_extractor or extract_worldir_dimensions
     if not dims:
         m["dimension_error"] = _blocked("no independent dimension measurements exist for this scene")
+    elif dimension_extractor is None and not has_worldir:
+        m["dimension_error"] = _blocked("the pipeline result has no WorldIR and no dimension extractor was given")
     else:
         m["dimension_error"] = G.dimension_errors(effective_dim_extractor(result), dims)
     return m

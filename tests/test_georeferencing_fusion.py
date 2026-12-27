@@ -15,6 +15,7 @@ from reconstruction.scale.georeferencing import (
     solve_umeyama_sim3,
 )
 from world_ir.coordinates import Frame
+from world_ir.validation import validate_world_ir
 from world_ir.world_v1 import WorldIR
 
 
@@ -168,5 +169,7 @@ def test_georeference_world_from_gnss_promotes_world_ir():
     assert world.transforms["world_to_enu"].source_frame == Frame.WORLD
     assert world.transforms["world_to_enu"].target_frame == Frame.ENU
     assert "georeference" in world.metadata
+    codes = [i.code for i in validate_world_ir(world).issues]
+    assert not [c for c in codes if c.startswith("transform_")], codes
     assert world.metadata["georeference"]["status"] == "georeferenced"
     assert result.diagnostics.rmse_total_3d_m < 0.1

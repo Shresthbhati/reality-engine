@@ -191,7 +191,7 @@ export function toWorldRow(dto: WorldDto, evidenceCount = 0): WorldRow {
     timeRangeEnd: null,
     currentVersionId: dto.current_version_id,
     thumbnailUrl: dto.thumbnail_url?.trim() || null,
-    updatedAt: formatTimestamp(dto.updated_at ?? dto.created_at),
+    updatedAt: dto.updated_at ?? dto.created_at ?? null, // ISO: Home sorts it and says "3 hours ago"
   };
 }
 

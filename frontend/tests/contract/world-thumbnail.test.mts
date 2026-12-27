@@ -18,6 +18,7 @@ registerHooks({
 });
 
 const { toWorldRow } = await import("../../src/lib/api/adapters.ts");
+const { relativeTime } = await import("../../src/lib/shell/shell-logic.ts");
 const { resolveApiUrl } = await import("../../src/lib/api/client.ts");
 const { GET: proxyGet } = await import("../../src/app/api/[...path]/route.ts");
 const { runWithRequestPeer } = await import("../../src/lib/api/local-only.ts");
@@ -169,4 +170,9 @@ test("catch-all proxy forwards /api/worlds/:id/thumbnail?v=... and preserves ima
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("a world row keeps a timestamp Home can read", () => {
+  const row = toWorldRow(makeWorldDto({ updated_at: "2026-10-18T10:00:00+00:00" }));
+  assert.equal(relativeTime(row.updatedAt, Date.parse("2026-10-18T12:00:00Z")), "2 hours ago");
 });

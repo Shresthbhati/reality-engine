@@ -1019,54 +1019,54 @@ listed_entries:
   group: 5
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.realityscan.com/eula
   weights: null
-  note: commercial photogrammetry product; vendor licence not read
+  note: 'commercial photogrammetry product (now under Epic Games RealityScan brand); re-checked 2026-12-27: https://www.realityscan.com/eula returned HTTP 200 (JS-rendered shell without EULA body text) and https://www.unrealengine.com/en-US/eula/realityscan returned HTTP 403. Full EULA text not read; licence stays unknown'
 - name: RealityScan
   group: 5
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.realityscan.com/eula
   weights: null
-  note: commercial photogrammetry product; vendor licence not read
+  note: 'commercial photogrammetry product (Epic Games); re-checked 2026-12-27: https://www.realityscan.com/eula returned HTTP 200 (JS-rendered shell without EULA body text) and https://www.unrealengine.com/en-US/eula/realityscan returned HTTP 403. Full EULA text not read; licence stays unknown'
 - name: Agisoft Metashape
   group: 5
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.agisoft.com/pdf/metashape-pro_eula.pdf
   weights: null
-  note: commercial photogrammetry product; vendor licence not read
+  note: 'commercial photogrammetry product; re-checked 2026-12-27: official EULA PDFs returned HTTP 200 (https://www.agisoft.com/pdf/metashape-pro_eula.pdf and https://www.agisoft.com/pdf/metashape_eula.pdf); no PDF reader library is installed in .venv so PDF text was not extracted or read. Licence stays unknown'
 - name: 3DF Zephyr
   group: 5
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'Proprietary Software License Agreement (3Dflow srl); Free edition non-commercial only'
+    use_terms: 'commercial use requires a paid edition under 3DF Zephyr Software License; Free edition states "Use the Software for non-commercial purposes"'
+    licence_source: https://www.3dflow.net/eula/3DF%20Zephyr%20Software%20License.txt
   weights: null
-  note: commercial photogrammetry product; vendor licence not read
+  note: 'Re-checked 2026-12-27: read official plain-text EULAs at https://www.3dflow.net/eula/3DF%20Zephyr%20Software%20License.txt (paid editions, 3Dflow srl) and https://www.3dflow.net/eula/3DF%20Zephyr%20Free%20Software%20License.txt (Free edition restricts use to non-commercial purposes)'
 - name: Depth Anything 3
   group: 6
   kind: learned model
@@ -1985,15 +1985,15 @@ listed_entries:
   group: 13
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'Cesium ion Terms of Service (proprietary hosted SaaS; with Global 3D Content and third-party data appendices)'
+    use_terms: 'governed by Cesium ion Terms of Service (major updates 2025-08-20, minor 2025-08-27); third-party datasets (Bing Maps, Google Maps) carry separate appendix terms'
+    licence_source: https://cesium.com/legal/terms-of-service/
   weights: null
-  note: hosted tiling and streaming service; service terms not read; hosted service; its terms of service were not read
+  note: 'hosted tiling and streaming service; re-checked 2026-12-27 via https://cesium.com/legal/terms-of-service/ (HTTP 200; header read: "Major updates: August 20, 2025 (Minor updates: August 27, 2025)", plus Appendices A, B, B-1 Bing Maps, B-2 Google Maps, C Account Responsibilities). Full SaaS contract clauses not audited'
 - name: 3D Tiles
   group: 13
   kind: format
@@ -2411,80 +2411,80 @@ listed_entries:
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.autodesk.com/company/terms-of-use
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: 'commercial product; re-checked 2026-12-27: https://www.autodesk.com/company/terms-of-use returned HTTP 403. Autodesk Terms of Use / Special Terms text not read; licence stays unknown'
 - name: Bentley iTwin
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.bentley.com/legal/
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: 'commercial product; re-checked 2026-12-27: https://www.bentley.com/legal/ returned HTTP 403. Vendor EULA / developer terms text not read; licence stays unknown'
 - name: Rhino 3D
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'Proprietary EULA (TLM, Inc. d.b.a. Robert McNeel & Associates)'
+    use_terms: 'licensed, not sold; seat-based commercial EULA (Rhinoceros 8 EULA updated 2026-12-16)'
+    licence_source: https://www.rhino3d.com/en/8/eula/
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: 'commercial product; re-checked 2026-12-27: read official EULA at https://www.rhino3d.com/en/8/eula/ (HTTP 200; "Updated Wednesday, December 16, 2026"; states "Rhinoceros is licensed, not sold" between You and Robert McNeel & Associates)'
 - name: Grasshopper
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.rhino3d.com/en/8/eula/
   weights: null
-  note: visual programming environment that ships with Rhino; commercial product; vendor licence (EULA) not read
+  note: 'visual programming environment that ships with Rhino; re-checked 2026-12-27: official Rhino 8 EULA page (https://www.rhino3d.com/en/8/eula/) does not explicitly name Grasshopper in its text, so licence stays unknown pending a dedicated Grasshopper clause'
 - name: 3ds Max
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.autodesk.com/company/terms-of-use
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: 'commercial product; re-checked 2026-12-27: https://www.autodesk.com/company/terms-of-use returned HTTP 403. Autodesk Terms of Use / Special Terms text not read; licence stays unknown'
 - name: SketchUp
   group: 14
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'Trimble Offering Terms v4.1 and Supplemental Terms for Software v3.1 (proprietary)'
+    use_terms: 'commercial subscription/offering terms; full clause text not audited'
+    licence_source: https://www.trimble.com/en/legal/offering-terms
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: 'commercial product; re-checked 2026-12-27: https://www.sketchup.com/en/legal redirects to https://www.trimble.com/en/legal/offering-terms (HTTP 200), which lists "Trimble Offering Terms v4.1 (Last updated: October 13, 2026)" and "Supplemental Terms for Software v3.1 (Last updated: November 5, 2026)"'
 - name: SceneGraphFusion
   group: 15
   kind: algorithm
@@ -2905,15 +2905,15 @@ listed_entries:
   group: 21
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'NVIDIA Software License Agreement (with applicable Product Specific Terms)'
+    use_terms: 'proprietary enterprise software agreement; Product Specific Terms URL redirected to AI products terms — not audited in full'
+    licence_source: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/
   weights: null
-  note: NVIDIA platform; its licence terms were not read
+  note: 'NVIDIA platform; re-checked 2026-12-27: official NVIDIA Software License Agreement read (HTTP 200; governs Software Offerings together with Product Specific Terms); https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-omniverse/ redirected to product-specific-terms-for-ai-products/. Full Product Specific Terms not audited'
 - name: MaterialX
   group: 21
   kind: library
@@ -3588,15 +3588,15 @@ listed_entries:
   group: 23
   kind: commercial product
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: 'Proprietary Autodesk FBX SDK EULA (full installer EULA text not accepted/read)'
+    use_terms: 'subject to end-user license agreement accompanying the free FBX SDK; redistribution terms not audited'
+    licence_source: https://aps.autodesk.com/developer/overview/fbx-sdk
   weights: null
-  note: proprietary format of Autodesk; the FBX SDK terms were not read
+  note: 'proprietary format of Autodesk; re-checked 2026-12-27: official APS page (https://aps.autodesk.com/developer/overview/fbx-sdk, HTTP 200) states "Free products are subject to the terms and conditions of the end-user license agreement that accompanies the software." SDK installer was not downloaded and no licence terms were accepted'
 - name: Ground-truth datasets
   group: 24
   kind: other

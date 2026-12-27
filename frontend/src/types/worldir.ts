@@ -36,7 +36,7 @@ export interface Observation {
   metadata?: ObservationMetadata;
   confidence?: number;
   uncertainty?: {
-    confidence?: number;
+    confidence?: number | null;
     [key: string]: unknown;
   };
 }
@@ -64,7 +64,7 @@ export interface Entity {
   provenance?: ProvenanceType;
   confidence?: number;
   uncertainty?: {
-    confidence?: number;
+    confidence?: number | null;
     [key: string]: unknown;
   };
   custom_properties?: Record<string, unknown>;

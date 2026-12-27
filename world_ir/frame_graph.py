@@ -615,10 +615,11 @@ def build_frame_graph_from_world(world, include_trajectories=True) -> FrameGraph
 def compose_uncertainties(u1: Uncertainty, u2: Uncertainty) -> Uncertainty:
     """Compose two uncertainties for chained transforms.
     
-    Conservative composition: combined confidence is the minimum,
-    notes are merged.
+    Conservative composition: combined confidence is the minimum (unknown if
+    either is unknown), notes are merged.
     """
-    combined_confidence = min(u1.confidence, u2.confidence)
+    a, b = u1.confidence, u2.confidence
+    combined_confidence = None if a is None or b is None else min(a, b)
     notes = []
     if u1.note:
         notes.append(u1.note)

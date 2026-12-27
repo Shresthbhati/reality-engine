@@ -1085,6 +1085,7 @@ Log (2026-12-27, night/spec-audit): not done. `git log HEAD..claude/reality-engi
 - [x] IG-A11 (`compose.py` line 430): take the minimum over known values; `None` if none are known.
 
 Log (2026-12-27, night/spec-audit): 3: `tests/test_no_invented_defaults.py` passed (minimum over known values). Open: 1, IG-A4 is still OPEN in the integrity register (`None` needs `provenance/provenance.py`); 2, no check covers every reader.
+Log (2026-12-27, night/fx04-confidence): IG-A4 fixed: an unstated transform confidence is `None` (`make_rigid_transform`, `Transform` default, reload without the key, `then`, `compose_uncertainties`); stored 0.0 and `Uncertainty()`'s own 0.0 are unchanged. No existing test edited. 328 passed, 15 skipped (transform, compiler-input and invented-default files). Static gate fails before and after; Mypy 392 → 391, Ruff 4242 → 4242. Frontend types widened to `number | null`, not type-checked. Full suite not run.
 
 ### FX05 — One pipeline, one texture projector
  **Level** B · **Needs** FX03

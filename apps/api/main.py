@@ -226,6 +226,55 @@ async def _startup() -> None:
         import logging
         logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
 
+    # Wire licence-eligible depth model adapters into the depth_intelligence group at startup.
+    # External registration per P0 rule #20: no changes to group.py/group_adapter.py/orchestrator.py/ports.py.
+    # Weights load lazily on first inference, so startup wiring is fast and safe.
+    # midas_dpt (CC-BY-NC-40, license_ineligible per preflight) is intentionally excluded.
+    try:
+        from engine_groups.depth_intelligence import DepthIntelligenceGroup
+        from engine_groups.depth_intelligence.models.depth_anything_v2.adapter import (
+            DepthAnythingV2ModelAdapter,
+        )
+
+        _depth_group = DepthIntelligenceGroup()
+        _depth_adapter = DepthAnythingV2ModelAdapter()
+        _depth_group.register_adapter(
+            "depth_anything_v2", _depth_adapter, _depth_adapter.port_id()
+        )
+        app.state.depth_group = _depth_group
+        app.state.depth_adapter = _depth_adapter
+    except Exception:
+        import logging
+
+        logging.getLogger("reality.api.startup").exception("depth adapter wiring failed")
+
+    # Wire every licence-eligible model that passed real inference + validation into app.state.
+    # Weights load lazily on first inference, so startup wiring is fast and safe.
+    # Registration here is deliberately separate from engine groups: formal detection /
+    # segmentation / MVS groups are tracked as blocked work (see docs/IMPLEMENTATION_LEDGER.md).
+    _verified_adapters: dict[str, object] = {}
+    for _eid, _cls_path, _cls_name in (
+        ("grounding_dino", "engine.multiengine.adapters.perception_detectors", "GroundingDinoEngineAdapter"),
+        ("florence2", "engine.multiengine.adapters.perception_detectors", "Florence2EngineAdapter"),
+        ("owlvit", "engine.multiengine.adapters.perception_detectors", "OwlVitEngineAdapter"),
+        ("sam2", "engine.multiengine.adapters.perception_segmenters", "Sam2EngineAdapter"),
+        ("open3d_tsdf", "engine.multiengine.adapters.volumetric_surface", "Open3DTSDFEngineAdapter"),
+    ):
+        try:
+            _mod = __import__(_cls_path, fromlist=[_cls_name])
+            _cls = getattr(_mod, _cls_name)
+            _reg = __import__("engine.multiengine.registry", fromlist=["default_registry"]).default_registry(
+                include_extended=True
+            )
+            _spec = _reg.get(_eid)
+            _adapter = _cls(_spec)
+            _verified_adapters[_eid] = _adapter
+        except Exception:
+            import logging
+
+            logging.getLogger("reality.api.startup").exception("verified adapter wiring failed for %s", _eid)
+    app.state.verified_adapters = _verified_adapters
+
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:

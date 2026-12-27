@@ -142,6 +142,12 @@ class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
         super().__init__(spec)
         self.checkpoint = checkpoint
         self._processor = None
+        self._peak_vram_mb: float | None = None
+        self._peak_ram_mb: float | None = None
+
+    def measured_usage(self) -> tuple[float | None, float | None]:
+        """Peak VRAM and RSS actually observed during the last infer, in MB. Never an estimate."""
+        return self._peak_vram_mb, self._peak_ram_mb
 
     def _load_model_weights(self, device: Device) -> None:
         if importlib.util.find_spec("transformers") is None:
@@ -222,6 +228,16 @@ class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
         scale_state = "METRIC_CALIBRATED" if is_metric else "RELATIVE_UNSCALED"
         is_metric_depth = bool(is_metric)
 
+        if self._device.kind == "cuda":
+            try:
+                torch.cuda.reset_peak_memory_stats(dev_str)
+            except Exception:
+                pass
+        import psutil
+
+        _proc = psutil.Process()
+        _rss_before = _proc.memory_info().rss
+
         for s in sources:
             img = Image.open(s).convert("RGB")
             if request.max_resolution:
@@ -254,7 +270,6 @@ class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
                     source_id=str(s),
                     coordinate_system=f"cam:{Path(str(s)).stem}",
                     predicted={
-                        "array": pred_interp,
                         "depth_min_m": d_min,
                         "depth_max_m": d_max,
                         "depth_mean_m": d_mean,
@@ -272,6 +287,17 @@ class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
                     confidence=None,
                 )
             )
+
+        if self._device.kind == "cuda":
+            try:
+                peak = torch.cuda.max_memory_allocated(dev_str)
+                self._peak_vram_mb = peak / (1024 * 1024)
+            except Exception:
+                pass
+        try:
+            self._peak_ram_mb = (_proc.memory_info().rss - _rss_before) / (1024 * 1024)
+        except Exception:
+            pass
 
         return drafts
 

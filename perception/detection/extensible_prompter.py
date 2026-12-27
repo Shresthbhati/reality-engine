@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from perception.ontology import get_default_ontology
+from perception.ontology import find_best_phrase_match, get_default_ontology
 
 
 class DomainFilter(str, Enum):
@@ -196,19 +196,10 @@ class ExtensiblePrompter:
         if clean in self._prompt_to_target:
             return self._prompt_to_target[clean]
 
-        # Prioritize exact word matching or longer prompt match
-        best_match = None
-        best_len = 0
-        for prompt, target in self._prompt_to_target.items():
-            if prompt == clean:
-                return target
-            if prompt in clean or clean in prompt:
-                if len(prompt) > best_len:
-                    best_len = len(prompt)
-                    best_match = target
-
-        if best_match is not None:
-            return best_match
+        # Whole-word / token-boundary prompt match (no raw substring hits)
+        matched_prompt = find_best_phrase_match(clean, self._prompt_to_target.keys())
+        if matched_prompt is not None:
+            return self._prompt_to_target[matched_prompt]
 
         # Node name fallback
         node = self._ontology.resolve_or_unknown(clean)

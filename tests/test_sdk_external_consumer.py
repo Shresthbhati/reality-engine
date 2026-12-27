@@ -172,3 +172,28 @@ def test_sdk_reconstruct_goes_through_the_production_entry(tmp_path, monkeypatch
     with pytest.raises(_Called):
         reality.reconstruct(tmp_path)
     assert len(calls) == 1 and len(calls[0][0]) == 2
+
+
+def test_sdk_reconstruct_with_an_injected_backend_turns_every_model_stage_off(tmp_path, monkeypatch):
+    """The scene gate loads a segmenter and reads pixels; an injected backend must not trigger it."""
+    from PIL import Image
+
+    from engine.pipeline import progressive
+
+    for i in range(2):
+        Image.new("RGB", (64, 48), (i * 40, 100, 100)).save(tmp_path / f"{i}.jpg")
+    seen = {}
+
+    class _Called(Exception):
+        pass
+
+    def _entry(inputs, *, vs_options, **kwargs):
+        seen["options"] = vs_options
+        raise _Called
+
+    monkeypatch.setattr(progressive, "run_progressive", _entry)
+    with pytest.raises(_Called):
+        reality.reconstruct(tmp_path, backends=[object()])
+    o = seen["options"]
+    assert (o.scene_gate, o.depth_model, o.perception_model, o.mesh_enabled, o.detail_enabled) == (
+        False, None, None, False, False)

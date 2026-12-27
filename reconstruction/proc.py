@@ -44,6 +44,7 @@ import logging
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -182,7 +183,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
     """Terminate a process and its descendants. Best-effort: a dead PID
     is success, not an error."""
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             # On Windows, use taskkill with /T to kill the process tree.
             # The process was started with CREATE_NEW_PROCESS_GROUP so
             # it's the root of a process group.
@@ -223,7 +224,7 @@ def _terminate_gracefully(proc: subprocess.Popen, grace_s: float) -> str:
     if proc.poll() is not None:
         return "gone"
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             proc.send_signal(signal.CTRL_BREAK_EVENT)
         else:
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)

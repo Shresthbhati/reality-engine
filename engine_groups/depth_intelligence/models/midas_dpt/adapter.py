@@ -22,18 +22,18 @@ class MidasDPTModelAdapter(BaseModelAdapter):
 
     adapter_id = "midas_dpt_adapter"
     adapter_version = "1.0.0"
-    model_id = "midas_dpt"
-    port_id = "depth_port_001"
+    _model_id = "midas_dpt"
+    _port_id = "depth_port_001"
 
     def __init__(self, device: Optional[str] = None) -> None:
         self._wrapped = MidasDPTAdapter(device=device)
         self._loaded = False
 
     def model_id(self) -> str:
-        return self.model_id
+        return self._model_id
 
     def port_id(self) -> str:
-        return self.port_id
+        return self._port_id
 
     def declare_capabilities(self) -> dict:
         return {
@@ -68,7 +68,7 @@ class MidasDPTModelAdapter(BaseModelAdapter):
     def health(self) -> dict:
         return {
             "adapter_id": self.adapter_id,
-            "model_id": self.model_id,
+            "model_id": self.model_id(),
             "loaded": self._loaded,
             "licence": self._wrapped.licence,
         }
@@ -104,7 +104,7 @@ class MidasDPTModelAdapter(BaseModelAdapter):
                 )
             )
         return ModelOutput(
-            model_id=self.model_id,
+            model_id=self.model_id(),
             adapter_id=self.adapter_id,
             adapter_version=self.adapter_version,
             results=bundle,

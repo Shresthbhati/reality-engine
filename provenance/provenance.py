@@ -30,20 +30,23 @@ class Uncertainty:
     not state how sure it is must not read as certain. Callers that have
     actually measured or fixed a confidence pass it explicitly.
 
+    None means unknown on a coordinate transform: nothing stated it, and no
+    number (not even 0.0) may stand in.
+
     `calibrated` is False unless explicit measured physical ground truth was
     used to calibrate the uncertainty (RE-GEO-000013).
     """
 
-    confidence: float = 0.0
+    confidence: float | None = 0.0
     note: Optional[str] = None
     calibrated: bool = False
 
     def __post_init__(self):
-        if not (0.0 <= self.confidence <= 1.0):
+        if self.confidence is not None and not (0.0 <= self.confidence <= 1.0):
             raise ValueError(f"confidence must be in [0, 1], got {self.confidence}")
 
     def to_dict(self) -> dict:
-        d = {"confidence": self.confidence}
+        d: dict = {"confidence": self.confidence}
         if self.note is not None:
             d["note"] = self.note
         if self.calibrated:

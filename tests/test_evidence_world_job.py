@@ -67,7 +67,7 @@ def _evidence_dirs(tmp_path):
 
 
 def test_flag_off_leaves_the_production_job_exactly_as_before(client, tmp_path, monkeypatch):
-    monkeypatch.delenv("RE_EVIDENCE_WORLD", raising=False)
+    monkeypatch.setenv("RE_EVIDENCE_WORLD", "0")
     sid, _ = _chain_setup(client, tmp_path, monkeypatch)
     job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=90.0)
     assert job["status"] == "succeeded", job.get("error")
@@ -88,6 +88,29 @@ def test_flag_on_records_the_stage_without_changing_the_job_grade(client, tmp_pa
     assert any("2D" in x for x in ew["limitations"])
     (d,) = _evidence_dirs(tmp_path)
     assert d.name == job["id"] and d.parent.name == wid2 and (d / "snapshot.json").is_file()  # tenant/world/job layout
+
+
+def test_by_default_the_job_runs_the_stage_and_files_a_proposal_without_committing_it(client, tmp_path, monkeypatch):
+    monkeypatch.delenv("RE_EVIDENCE_WORLD", raising=False)
+    _fake_inputs(monkeypatch)
+    sid, wid = _chain_setup(client, tmp_path, monkeypatch)
+    job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=90.0)
+    assert job["status"] == "succeeded", job.get("error")
+    ew = job["payload"]["evidence_world"]
+    assert ew["proposal"]["status"] == "pending" and ew["proposal"]["added_entities"] >= 1, ew
+    (p,) = client.get(f"/api/worlds/{wid}/proposals").json()["proposals"]
+    assert p["proposal_id"] == ew["proposal"]["proposal_id"] and p["status"] == "pending"
+
+
+def test_an_error_outside_the_flow_never_fails_the_job(client, tmp_path, monkeypatch):
+    from apps.api import evidence_world_stage as ew
+
+    monkeypatch.setenv("RE_EVIDENCE_WORLD", "1")
+    monkeypatch.setattr(ew, "run_for_job", lambda **k: (_ for _ in ()).throw(MemoryError("out of memory")))
+    sid, _ = _chain_setup(client, tmp_path, monkeypatch)
+    job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=90.0)
+    assert job["status"] == "succeeded", job.get("error")
+    assert job["payload"]["evidence_world"]["status"] == "failed"
 
 
 def test_a_failing_flow_never_fails_the_job_and_the_failure_is_recorded(client, tmp_path, monkeypatch):

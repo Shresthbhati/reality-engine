@@ -15,6 +15,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import List, Tuple
 
+from perception.architecture.curved_features import (
+    attach_curved_features,  # noqa: F401 -- for apps.api, which may not import perception
+)
 from perception.architecture.furniture_fit import (
     attach_furniture_fits,  # noqa: F401 -- for apps.api, which may not import perception
 )

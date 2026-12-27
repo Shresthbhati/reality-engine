@@ -18,6 +18,7 @@ from reconstruction.matching.interface import MatchResult
 
 class SiftMatcher:
     name = "sift@opencv"
+    threadsafe = True  # match() only reads cached features; OpenCV releases the GIL, so pairs can run in threads
     license = "Apache-2.0"
     non_commercial = False
 
@@ -53,9 +54,11 @@ class SiftMatcher:
         if da is None or db is None or len(da) < 8 or len(db) < 8:
             return result(0, 0)
         bf = cv2.BFMatcher(cv2.NORM_L2)
-        back = {m.queryIdx: m.trainIdx for m in bf.match(db, da)}
-        good = [m[0] for m in bf.knnMatch(da, db, k=2)
-                if len(m) == 2 and m[0].distance < self.ratio * m[1].distance and back.get(m[0].trainIdx) == m[0].queryIdx]
+        ratio_ok = [m[0] for m in bf.knnMatch(da, db, k=2) if len(m) == 2 and m[0].distance < self.ratio * m[1].distance]
+        # mutual check: search back only from the b descriptors that passed the ratio test (same answer, a fraction of the work)
+        idx = sorted({m.trainIdx for m in ratio_ok})
+        back = {idx[m.queryIdx]: m.trainIdx for m in bf.match(db[idx], da)} if idx else {}
+        good = [m for m in ratio_ok if back.get(m.trainIdx) == m.queryIdx]
         if len(good) < 8:
             return result(len(good), 0)
         p1 = pa[[m.queryIdx for m in good]]

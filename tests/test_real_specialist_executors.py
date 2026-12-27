@@ -113,16 +113,16 @@ def test_redetect_crop_with_real_image_and_honest_provenance():
     )
 
     result = redetect_crop_specialist(task, world)
-    assert result is True
-    assert ent.extra_fields["redetected_crop"] is True
+    assert result is False
+    assert "redetected_crop" not in ent.extra_fields
     assert "crop_metadata" in ent.extra_fields
     assert ent.extra_fields["crop_metadata"]["is_real_crop"] is True
     assert ent.extra_fields["crop_metadata"]["source_evidence_id"] == "ev-photo-001"
 
     attr_info = ent.extra_fields["attributes"]["handle_type"]
-    assert attr_info["value"] == "lever"
-    assert attr_info["basis"] == "real_visual_crop_inference"
-    assert attr_info["p"] >= 0.90
+    assert attr_info["value"] is None
+    assert attr_info["basis"] == "unknown"
+    assert "p" not in attr_info
 
 
 def test_redetect_crop_fallback_honest_unverified_prior():
@@ -145,9 +145,9 @@ def test_redetect_crop_fallback_honest_unverified_prior():
     )
 
     result = redetect_crop_specialist(task, world)
-    assert result is True
+    assert result is False
     attr_info = ent.extra_fields["attributes"]["lock_type"]
-    assert attr_info["basis"] == "heuristic_prior_unverified"
+    assert attr_info["basis"] == "unknown"
     assert "crop_metadata" not in ent.extra_fields
 
 
@@ -218,15 +218,10 @@ def test_segment_specialist_fallback_honest_non_visual():
     )
 
     result = segment_specialist(task, world)
-    assert result is True
-    assert ent.extra_fields["is_visual_mask"] is False
-    seg = ent.extra_fields["segmentation"]
-    assert seg["backend"] == "bounding_box_approximation_non_visual"
-    assert seg["confidence"] <= 0.50
-
-    attr = ent.extra_fields["attributes"]["segmentation"]
-    assert attr["basis"] == "bounding_box_approximation_non_visual"
-    assert attr["value"] == "bounding_box_approximation"
+    assert result is False
+    assert "is_visual_mask" not in ent.extra_fields
+    assert "segmentation" not in ent.extra_fields
+    assert "segmentation" not in ent.extra_fields.get("attributes", {})
 
 
 # ==============================================================================

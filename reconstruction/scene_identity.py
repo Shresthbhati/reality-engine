@@ -29,8 +29,10 @@ import hashlib
 import json
 import math
 import os
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -81,6 +83,13 @@ class MatcherPairVerifier:
 
     def __init__(self, matcher):
         self._matcher = matcher
+        #: verdicts for many pairs at once, in order; None when the matcher cannot be called from several threads
+        self.many = self._many if getattr(matcher, "threadsafe", False) else None
+
+    def _many(self, pairs):
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            list(pool.map(self._matcher._features, dict.fromkeys(i for p in pairs for i in p)))  # once per image
+            return list(pool.map(self, *zip(*pairs))) if pairs else []
 
     def __call__(self, a: str, b: str) -> PairEvidence:
         r = self._matcher.match(a, b)
@@ -182,8 +191,8 @@ def group_images(ids: Sequence[str], verifier: PairVerifier,
 
     edges: List[dict] = []
     uncertain: List[dict] = []
-    for a, b in pairs:
-        ev = verifier(a, b)
+    many = getattr(verifier, "many", None)
+    for (a, b), ev in zip(pairs, many(pairs) if many else (verifier(a, b) for a, b in pairs)):
         if ev.inliers >= thresholds.min_inliers and ev.inlier_ratio >= thresholds.min_inlier_ratio:
             edges.append(ev.to_dict())
             parent[find(a)] = find(b)
@@ -439,7 +448,6 @@ def capture_quality(n_input: int, registered_ids: Sequence[str], n_points: int, 
         out["advice"] = [
             "For a model built from all photos, take them from different positions in the same room with roughly 60-80% "
             "overlap between neighbouring views, without changing the scene between shots.",
-            "Real photographs of the real room usually register far better than generated images.",
         ]
         return out
     path_failure = _workspace_path_failure(attempts)
@@ -477,8 +485,7 @@ def capture_quality(n_input: int, registered_ids: Sequence[str], n_points: int, 
                       f"({n_points} points). The model is " + ("incomplete." if state == "partial" else
                       "too sparse to build a trustworthy room."))
     out["advice"] = [
-        "Photos must show one fixed scene: objects, lighting and layout must not change between shots (generated or "
-        "edited images usually fail this).",
+        "Photos must show one fixed scene: objects, lighting and layout must not change between shots.",
         "Move between shots, don't only rotate in place; keep roughly 60-80% overlap between neighbouring views.",
         "Plain walls and glossy surfaces give no features: include furniture, door frames and edges in every view.",
     ]

@@ -22,8 +22,8 @@ class DepthAnythingV2ModelAdapter(BaseModelAdapter):
 
     adapter_id = "depth_anything_v2_adapter"
     adapter_version = "1.0.0"
-    model_id = "depth_anything_v2"
-    port_id = "depth_port_001"
+    _model_id = "depth_anything_v2"
+    _port_id = "depth_port_001"
 
     def __init__(self, checkpoint: Optional[str] = None, device: Optional[str] = None) -> None:
         self._wrapped = DepthAnythingV2Adapter(checkpoint=checkpoint or self._wrapped_checkpoint(), device=device)
@@ -34,10 +34,10 @@ class DepthAnythingV2ModelAdapter(BaseModelAdapter):
         return DepthAnythingV2Adapter.DEFAULT_CHECKPOINT
 
     def model_id(self) -> str:
-        return self.model_id
+        return self._model_id
 
     def port_id(self) -> str:
-        return self.port_id
+        return self._port_id
 
     def declare_capabilities(self) -> dict:
         return {
@@ -72,7 +72,7 @@ class DepthAnythingV2ModelAdapter(BaseModelAdapter):
     def health(self) -> dict:
         return {
             "adapter_id": self.adapter_id,
-            "model_id": self.model_id,
+            "model_id": self.model_id(),
             "loaded": self._loaded,
             "checkpoint": self._wrapped.checkpoint,
             "licence": self._wrapped.licence,
@@ -113,7 +113,7 @@ class DepthAnythingV2ModelAdapter(BaseModelAdapter):
                 )
             )
         return ModelOutput(
-            model_id=self.model_id,
+            model_id=self.model_id(),
             adapter_id=self.adapter_id,
             adapter_version=self.adapter_version,
             results=bundle,

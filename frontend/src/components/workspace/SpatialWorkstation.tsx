@@ -776,6 +776,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
               onCommitTransform={(eid, transform) => handleCommitCorrection(eid, { transform }, `Transform ${eid} in 3D viewport`)}
               isLoading={isIrLoading}
               hasNoWorldData={!has3DContent}
+                  loadFailure={!worldIR && irError ? irError.message : null}
+                  onRetryLoad={() => void refetchIr()}
               onMeasurementChange={setMeasurement}
               worldId={worldId || null}
               onOpenRoomConstruction={() => dispatch({ type: "openDrawer", tool: "construction" })}

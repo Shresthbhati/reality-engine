@@ -861,12 +861,12 @@ def _classify_entities(world: "WorldIR", unresolved: Optional[dict] = None):
     for entity_id in sorted(world.entities):
         entity = world.entities[entity_id]
         geometry = _entity_exportable_geometry(world, entity)
-        if geometry is None:
-            skipped.append(entity_id)
-            reasons.append("no BOX/PLANE/MESH geometry to export")
-        elif _node_position(entity, geometry) is None:
+        if _node_position(entity, geometry) is None:
             skipped.append(entity_id)
             reasons.append("no transform.position to place a node at")
+        elif geometry is None:
+            skipped.append(entity_id)
+            reasons.append("no BOX/PLANE/MESH geometry to export")
         elif unresolved and entity_id in unresolved:
             skipped.append(entity_id)
             reasons.append(unresolved[entity_id])

@@ -41,3 +41,19 @@ test("studio: the viewport dominates, one analyze drawer, Escape returns focus",
   await expect(page.getByTestId("analyze-drawer")).toHaveCount(0);
   await expect(checks).toBeFocused();
 });
+
+test("studio: at 1100px every view mode is reachable and the legend leaves the toolbar free", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto(`/worlds/${seed().worldId}`);
+  const group = page.getByTestId("render-mode-group");
+  await expect(group).toBeVisible();
+  const wrap = (await group.locator("..").boundingBox())!;
+  for (const button of await group.getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(wrap.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(wrap.x + wrap.width);
+  }
+  const legend = await page.getByTestId("render-mode-legend").boundingBox();
+  const select = (await page.locator("select").filter({ hasText: "Orthographic" }).boundingBox())!;
+  if (legend) expect(legend.y + legend.height).toBeLessThanOrEqual(select.y);
+});

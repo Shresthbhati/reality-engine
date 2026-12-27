@@ -9,7 +9,7 @@ import type { CamerasPayload, WorldIR } from "@/types/worldir";
 import {
   anyUncalibrated,
   countWorld,
-  describeWorldCounts,
+  worldSummary,
   scaleSentence,
 } from "@/lib/inspector/entity-facts";
 import { describeScale } from "@/lib/api/scale-model";
@@ -102,7 +102,7 @@ export function WorldOverview({
         <section aria-label="What this world is">
           <SectionTitle>What this is</SectionTitle>
           <p className="text-[13px] leading-relaxed text-[var(--text-primary)]">
-            {counts.total > 0 ? `A reconstructed space with ${describeWorldCounts(counts)}.` : "A reconstructed space with nothing recognised in it yet."}
+            {worldSummary(nEnt, counts)}
           </p>
           <p className="mt-1 text-[12px] text-[var(--text-tertiary)]">Select a wall, window or object in the 3D view to see its properties.</p>
           <dl className="mt-3 grid grid-cols-5 divide-x divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]" data-testid="world-counts">

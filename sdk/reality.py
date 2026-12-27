@@ -298,7 +298,7 @@ def reconstruct(
     A field the ladder does not produce is None: ``spatial_inference`` and ``reconstruction_result`` always,
     ``compile_diagnostics`` when no multi-view model was built. Options the ladder has no input for are listed in
     ``telemetry["ignored_options"]``. An injected ``backends[0]`` runs like the job runner's test backend: no depth,
-    perception, mesh or detail models, and pixels are not inspected."""
+    perception, mesh or detail models, no indoor/outdoor scene gate, and pixels are not inspected."""
     from engine.core.device import select_device
     from engine.pipeline import progressive
     from engine.pipeline.open_vocab_furniture import item_path
@@ -324,7 +324,7 @@ def reconstruct(
     injected: dict[str, Any] = {}
     if opts.backends:
         injected = dict(reconstruction_backend=opts.backends[0], depth_model=None, perception_model=None,
-                        mesh_enabled=False, detail_enabled=False)
+                        mesh_enabled=False, detail_enabled=False, scene_gate=False)
     vs_options = VerticalSliceOptions(seed=opts.seed, measured_baselines=baselines, **injected)
     prog = progressive.run_progressive(inputs, vs_options=vs_options, depth_model=vs_options.depth_model or "DPT_Hybrid")
 

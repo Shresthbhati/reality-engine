@@ -18,6 +18,7 @@ from engine.multiengine.adapters.appearance_tracking import (
     probe_tracking,
 )
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
+from engine.multiengine.adapters.calibration_opencv import OpenCvCalibrationEngineAdapter
 from engine.multiengine.adapters.depth_adapters import (
     DepthAnythingV2EngineAdapter,
     DepthAnythingV2MetricEngineAdapter,
@@ -40,6 +41,7 @@ from engine.multiengine.adapters.geometry_vggt import (
     probe_vggt,
     probe_vggt_omega,
 )
+from engine.multiengine.adapters.matcher_lightglue_disk import LightGlueDiskEngineAdapter
 from engine.multiengine.adapters.metric_3d_lifter import Metric3DLifterAdapter
 from engine.multiengine.adapters.perception_detectors import (
     Florence2EngineAdapter,
@@ -155,6 +157,8 @@ def create_adapters_for_registry(reg: EngineRegistry) -> dict[str, EngineAdapter
         "tracking": TrackingEngineAdapter,
         "open3d_tsdf": Open3DTSDFEngineAdapter,
         "metric_3d_lifter": Metric3DLifterAdapter,
+        "opencv_calibration": OpenCvCalibrationEngineAdapter,
+        "lightglue_disk": LightGlueDiskEngineAdapter,
     }
 
     mapping.update({engine_id: cls for engine_id, (_, cls) in discover_dropins().items()})

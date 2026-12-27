@@ -226,6 +226,28 @@ async def _startup() -> None:
         import logging
         logging.getLogger("reality.api.startup").exception("refinement engine registration failed")
 
+    # Wire licence-eligible depth model adapters into the depth_intelligence group at startup.
+    # External registration per P0 rule #20: no changes to group.py/group_adapter.py/orchestrator.py/ports.py.
+    # Weights load lazily on first inference, so startup wiring is fast and safe.
+    # midas_dpt (CC-BY-NC-40, license_ineligible per preflight) is intentionally excluded.
+    try:
+        from engine_groups.depth_intelligence import DepthIntelligenceGroup
+        from engine_groups.depth_intelligence.models.depth_anything_v2.adapter import (
+            DepthAnythingV2ModelAdapter,
+        )
+
+        _depth_group = DepthIntelligenceGroup()
+        _depth_adapter = DepthAnythingV2ModelAdapter()
+        _depth_group.register_adapter(
+            "depth_anything_v2", _depth_adapter, _depth_adapter.port_id()
+        )
+        app.state.depth_group = _depth_group
+        app.state.depth_adapter = _depth_adapter
+    except Exception:
+        import logging
+
+        logging.getLogger("reality.api.startup").exception("depth adapter wiring failed")
+
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:

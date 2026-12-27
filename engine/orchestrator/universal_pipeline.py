@@ -139,7 +139,7 @@ class UniversalPipelineResult:
                  if self.spatial_inference else "spatial relationships not inferred")
         runtime = self.telemetry.get("total_runtime_s", 0.0)
         device = self.telemetry.get("device", "cpu")
-        valid = self.validation_report.is_valid
+        valid = self.validation_report.is_valid()
         return (
             f"UniversalPipelineResult: {entities} entities ({rooms} rooms, {walls} walls), "
             f"{edges}. Valid={valid}. "
@@ -327,7 +327,7 @@ class UniversalPipeline:
             val_report = validate_world_ir(world)
             telemetry["stages"]["validation"] = {
                 "runtime_s": round(time.perf_counter() - t0, 3),
-                "is_valid": val_report.is_valid,
+                "is_valid": val_report.is_valid(),
                 "issues_count": len(val_report.issues),
             }
 

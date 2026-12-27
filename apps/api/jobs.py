@@ -1141,6 +1141,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
                 perception_model=None,
                 mesh_enabled=False,
                 detail_enabled=False,
+                scene_gate=False,
             )
         else:
             # One persistent COLMAP workspace per world: new photographs are REGISTERED into the

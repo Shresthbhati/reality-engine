@@ -8,6 +8,7 @@ from typing import List
 from .base_adapter import BaseAdapter
 from .core_contracts import ExecutionRequest, ExecutionResult
 from .engine_io import EngineInput, EngineOutput
+from .evidence_contract import EvidenceBundle
 
 
 class BaseGroupAdapter(BaseAdapter, ABC):

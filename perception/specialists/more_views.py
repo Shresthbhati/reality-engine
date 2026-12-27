@@ -172,7 +172,7 @@ def more_views_specialist(
 
     t = entity.transform
     p = t.get("position") if isinstance(t, dict) else getattr(t, "position", None)
-    if hasattr(p, "x"):
+    if p is not None and hasattr(p, "x"):
         pos = [float(p.x), float(p.y), float(p.z)]
     elif isinstance(p, (list, tuple)) and len(p) >= 3:
         pos = [float(p[0]), float(p[1]), float(p[2])]

@@ -76,7 +76,7 @@ class CompetingHypothesis:
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> CompetingHypothesis:
         prov_val = data.get("provenance", Provenance.INFERRED.value)
-        raw_conf = data.get("confidence")
+        raw_conf: Any = data.get("confidence")
         # Missing/unmeasured confidence is unknown (0.0, the provenance.Uncertainty convention),
         # never an invented 0.5; an explicit stored value -- including a legacy 0.5 -- is preserved.
         try:

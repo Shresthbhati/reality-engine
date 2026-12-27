@@ -59,7 +59,7 @@ CREATED_BY = "room_layout"
 _OPENING_TYPES = (EntityType.DOOR, EntityType.WINDOW, EntityType.OPENING)
 
 
-def _store_mesh(world, artifact_store, gid: str, verts, faces, conf: float, prov: Provenance) -> Geometry:
+def _store_mesh(world, artifact_store, gid: str, verts, faces, conf: float | None, prov: Provenance) -> Geometry:
     v = np.asarray(verts, float)
     lo, hi = v.min(axis=0), v.max(axis=0)
     geom = Geometry(id=gid, type=GeometryType.BOX, bounds_min=Vector3(*map(float, lo)), bounds_max=Vector3(*map(float, hi)),

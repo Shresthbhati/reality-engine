@@ -189,7 +189,7 @@ def redetect_crop_specialist(
             p_arr = entity.transform["position"]
             pos_vec = Vec3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
 
-    if pos_vec is not None:  # an entity with no position has no crop
+    if pos_vec is not None and isinstance(cam, PinholeCamera):  # an entity with no position has no crop
         extractor = EntityCropExtractor()
         crop_image, crop_meta = extractor.extract(
             image=source_img,

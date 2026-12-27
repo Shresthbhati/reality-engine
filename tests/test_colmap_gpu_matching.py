@@ -1,4 +1,4 @@
-"""Affine SIFT extraction is CPU-only, but matching is not: it must stay on the GPU when there is one.
+"""Affine SIFT extraction is CPU-only; matching its descriptors on the GPU is opt-in (RE_GPU_MATCHING=1).
 
 Measured on 32 real photographs (496 pairs, RTX 4050): single-threaded CPU matching took ~7 min, GPU matching 19 s."""
 import subprocess
@@ -26,7 +26,14 @@ def _device(args):
     return args[args.index("--FeatureMatching.use_gpu") + 1]
 
 
-def test_affine_extraction_on_cpu_keeps_matching_on_the_gpu(monkeypatch):
+def test_affine_descriptors_are_matched_on_the_cpu_by_default(monkeypatch):
+    monkeypatch.delenv("RE_GPU_MATCHING", raising=False)
+    b, _ = _backend(monkeypatch)
+    assert b._extract_features(["--database_path", "db"], {}, "1") == "0"
+
+
+def test_gpu_matching_is_used_when_asked_for(monkeypatch):
+    monkeypatch.setenv("RE_GPU_MATCHING", "1")
     b, calls = _backend(monkeypatch)
     assert b._extract_features(["--database_path", "db"], {}, "1") == "1"
     assert calls[0][1][-2:] == ["--FeatureExtraction.use_gpu", "0"]   # affine SIFT itself is CPU-only

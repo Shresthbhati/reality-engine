@@ -793,13 +793,14 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
     def _extract_features(self, args: List[str], env: Dict[str, str], gpu_flag: str) -> str:
         """Run feature_extractor and return the use_gpu flag the matcher should use. Affine-shape SIFT extraction is
-        CPU-only and memory-hungry (matching its descriptors is not); when it fails, standard SIFT (GPU when available)
-        keeps the multi-view result."""
+        CPU-only and memory-hungry; when it fails, standard SIFT (GPU when available) keeps the multi-view result. Affine
+        descriptors are matched on the CPU unless ``RE_GPU_MATCHING=1``: GPU matching is far faster but not verified
+        deterministic (camera poses differed by photo order in one run)."""
         if self.robust_sift:
             try:
                 self._run_step("feature_extractor",
                                [*args, *_sift_extraction_args(robust=True), "--FeatureExtraction.use_gpu", "0"], env)
-                return gpu_flag
+                return gpu_flag if os.environ.get("RE_GPU_MATCHING") == "1" else "0"
             except ReconstructionStepError as exc:
                 self.sift_fallback = f"affine SIFT failed, used standard SIFT: {str(exc).splitlines()[0]}"
                 log.warning("%s\n%s", self.sift_fallback, exc.stderr[-4000:])

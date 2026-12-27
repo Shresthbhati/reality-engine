@@ -8,6 +8,7 @@ in model units.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import Counter
 from collections.abc import Sequence
@@ -18,11 +19,16 @@ import numpy as np
 from perception.architecture.columns import detect_column
 from perception.architecture.landmark import fit_landmark
 from perception.architecture.parametric import FitRefused
-from perception.architecture.wall_slabs import EVIDENCE_MIN_FRACTION, _on_arc, _on_edge
+from perception.architecture.room_layout import wall_slab_mesh
+from perception.architecture.wall_slabs import EVIDENCE_MIN_FRACTION, _on_arc, _on_edge, _store_mesh
 from provenance import Provenance
 from world_ir import Entity, EntityType, Geometry, GeometryType, Observation, Vector3, WorldIR
 
+log = logging.getLogger(__name__)
+
 CREATED_BY = "curved_features"
+#: an arched head is cut into the wall as this many short upright pieces
+HEAD_SLICES = 24
 MIN_CLUSTER_POINTS = 100
 #: the fits are pure Python: larger clusters are thinned evenly (deterministic)
 MAX_FIT_POINTS = 4000
@@ -158,7 +164,7 @@ def _opening_heads(world: WorldIR, clusters: Sequence[np.ndarray], unit: str, he
 
     for oid, ent in sorted((e.id, e) for e in world.entities.values() if e.type in _OPENING_TYPES):
         cp = ent.custom_properties
-        wall = world.entities.get(cp.get("host_wall_id") or "")
+        wall = world.entities.get(cp.get("host_wall_id") or (cp.get("in_wall") or {}).get("wall_id") or "")
         slab = wall.custom_properties.get("wall_slab") if wall is not None else None
         if not slab or slab.get("arc"):
             continue                      # an opening in a curved wall is not decided from clusters about a face
@@ -199,9 +205,82 @@ def _opening_heads(world: WorldIR, clusters: Sequence[np.ndarray], unit: str, he
             skipped["flat_or_straight"] += 1
             continue
         rise = float(circle.center[1] + circle.radius_m - top)
+        if circle.center[1] > np.median(xy[:, 1]) or rise <= 0:      # a sag or a low ring, not an arch over the door
+            skipped["not_an_arch_over_the_opening"] += 1
+            continue
         head = {"shape": "arc", f"rise{unit}": round(rise, 4)}
         cp["head"] = head
         heads[oid] = head
+
+
+def _head_holes(opening: dict, rise: float, wall_height: float) -> list[dict]:
+    """The circular segment over a rectangular opening (springline at its top, ``rise`` at mid-width) as short upright
+    holes, each as tall as the arc at its middle. ponytail: stair-stepped by HEAD_SLICES; a true curved mesh if needed."""
+    half, top = opening["width_m"] / 2.0, opening["sill_m"] + opening["height_m"]
+    radius = (half * half + rise * rise) / (2.0 * rise)
+    width = 2.0 * half / HEAD_SLICES
+    holes = []
+    for i in range(HEAD_SLICES):
+        x = (i + 0.5) * width - half
+        h = min(rise - radius + math.sqrt(max(radius * radius - x * x, 0.0)), wall_height - top)
+        if h > 0:
+            holes.append({"offset_m": opening["offset_m"] + i * width, "width_m": width, "sill_m": top, "height_m": h})
+    return holes
+
+
+def _cut_heads(world: WorldIR, heads: dict, artifact_store) -> None:
+    """Write each head onto its wall's opening record (what the exports read) and re-mesh that wall. A wall whose head
+    is gone is re-meshed back to the rectangle."""
+    for wall in list(world.entities.values()):
+        slab = wall.custom_properties.get("wall_slab")
+        if wall.type != EntityType.WALL or not slab or slab.get("arc"):
+            continue
+        changed = False
+        for opening in slab.get("openings") or []:
+            head = heads.get(opening.get("entity_id"))
+            if head and "rise_m" in head:                 # without metres the opening record cannot be trusted either
+                changed |= opening.get("head") != head
+                opening["head"] = head
+            else:
+                changed |= opening.pop("head", None) is not None
+        gid = next((g for g in wall.geometry_ids if g in world.geometries and world.geometries[g].type == GeometryType.MESH), None)
+        if not changed or gid is None or artifact_store is None:
+            continue
+        holes = []
+        for o in slab["openings"]:
+            holes += [o, *(_head_holes(o, o["head"]["rise_m"], slab["height_m"]) if "head" in o else [])]
+        old = world.geometries[gid]
+        verts, faces = wall_slab_mesh(slab["start_xyz_m"], slab["direction"], slab["outward"], slab["up"],
+                                      slab["length_m"], slab["height_m"], slab["thickness_m"], holes)
+        _store_mesh(world, artifact_store, gid, verts, faces, old.confidence, old.provenance)
+
+
+def attach_curved_features(world: WorldIR, points, *, artifact_store) -> dict:
+    """The pipeline step: run on the reconstruction points no plane or object already claims. Never raises -- what it
+    could not do is recorded at ``world.metadata["curved_features"]``."""
+    try:
+        from world_ir.geometry_data import PointCloudData, payload_is_observations
+
+        compiled = world.metadata.get("compiled_from") or {}
+        up = compiled.get("up") if world.metadata.get("frame") else None
+        up = up or next((e.custom_properties["wall_slab"]["up"] for e in world.entities.values()
+                         if e.custom_properties.get("wall_slab")), None)
+        if up is None:
+            report = {"available": False, "reason": "no known up direction"}
+        else:
+            claimed: set = set()
+            for g in world.geometries.values():
+                # plane inliers and the points behind a detected object; the whole-scene clouds claim nothing
+                if g.data_uri and (g.type == GeometryType.PLANE or payload_is_observations(g)):
+                    claimed.update(tuple(np.round(p, 6)) for p in PointCloudData.from_bytes(artifact_store.get(g.data_uri)).points)
+            free = [p for p in np.asarray(points, float).reshape(-1, 3) if tuple(np.round(p, 6)) not in claimed]
+            report = promote_curved_features(world, cluster_unclaimed(free), up, artifact_store=artifact_store)
+            report["unclaimed_points"] = len(free)
+    except Exception as exc:  # noqa: BLE001 -- an extra shape never loses a reconstruction
+        log.warning("curved features failed: %s", exc)
+        report = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    world.metadata[CREATED_BY] = report
+    return report
 
 
 def promote_curved_features(world: WorldIR, clusters: Sequence[np.ndarray], up, *, artifact_store) -> dict:
@@ -271,6 +350,8 @@ def promote_curved_features(world: WorldIR, clusters: Sequence[np.ndarray], up, 
     for oid in (world.metadata.get(CREATED_BY) or {}).get("heads", {}):
         if oid not in heads and oid in world.entities:
             world.entities[oid].custom_properties.pop("head", None)
+
+    _cut_heads(world, heads, artifact_store)
 
     report = {"added": added, "skipped": dict(skipped), "heads": heads, "head_skipped": dict(head_skipped),
               "scale_state": scale_state}

@@ -119,7 +119,7 @@ export default function EvidenceRunPanel({
     <div
       role="dialog"
       aria-labelledby="evidence-panel-title"
-      className="absolute top-4 right-4 z-20 w-[26rem] max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
+      className="absolute top-4 right-4 z-40 w-[26rem] max-h-[85vh] overflow-y-auto rounded-lg p-4 flex flex-col gap-3 shadow-2xl backdrop-blur-md"
       style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", color: "var(--text-primary)" }}
     >
       <div className="flex items-center justify-between pb-1 border-b" style={{ borderColor: "var(--border)" }}>

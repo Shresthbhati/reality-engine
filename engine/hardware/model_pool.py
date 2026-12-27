@@ -2,13 +2,21 @@
 
 ``acquire(name, loader, vram_mb)`` yields a loaded model, evicting least-recently-used ones until it fits.
 If it cannot fit even alone it raises ``ResourceUnavailable`` (callers mark the stage ``skipped``) -- never an OOM crash.
+
+Backends that keep their own model decorate the lazy load with ``@pooled(name)`` and provide ``unload()``; code that
+loads, runs and drops a model calls ``make_room(name)`` first. Both use the one process-wide ``default_pool()``.
 """
 from __future__ import annotations
 
+import functools
+import json
+import sys
 import threading
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 #: measured on the 6 GB RTX 4050 (BUILD_SPEC B13 / model_registry.py)
@@ -21,8 +29,42 @@ MEASURED_VRAM_MB = {
 }
 
 
+#: VRAM measured on this machine at the first load of a model that is not in the table above
+MEASURED_PATH = Path(__file__).with_name("vram_measured.json")
+MB = 1024 * 1024
+
+
 class ResourceUnavailable(RuntimeError):
     pass
+
+
+def _cuda():
+    """torch.cuda when there is a usable GPU, else None."""
+    try:
+        import torch
+
+        return torch.cuda if torch.cuda.is_available() else None
+    except Exception:  # noqa: BLE001 -- no torch or a broken driver: nothing to budget
+        return None
+
+
+def _measured() -> dict[str, float]:
+    try:
+        return json.loads(MEASURED_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+class _Held:
+    """A backend-owned model in the pool. Weak, so the pool never keeps a discarded backend's model alive."""
+
+    def __init__(self, owner: Any) -> None:
+        self.ref = weakref.ref(owner)
+
+    def unload(self) -> None:
+        owner = self.ref()
+        if owner is not None:
+            owner.unload()
 
 
 class ModelPool:
@@ -31,12 +73,13 @@ class ModelPool:
         self._m: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._active: dict[str, int] = {}
         self._clear_on_idle = False
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()   # a loader may itself load through the pool
         self.loads: dict[str, int] = {}
 
     @property
     def used_mb(self) -> float:
         with self._lock:
+            self._prune()
             return sum(v for _, v in self._m.values())
 
     def loaded(self) -> list[str]:
@@ -50,8 +93,75 @@ class ModelPool:
                 unload = getattr(model, "unload", None)
                 if callable(unload):
                     unload()
+                cuda = sys.modules.get("torch") and _cuda()
+                if cuda:
+                    cuda.empty_cache()
                 return True
         return False
+
+    def _need(self, name: str, vram_mb: float | None = None) -> float | None:
+        need = vram_mb if vram_mb is not None else MEASURED_VRAM_MB.get(name, _measured().get(name))
+        return None if need is None else float(need)
+
+    def _prune(self) -> None:
+        """Forget backends that were discarded: their memory went with them."""
+        for key in [k for k, (m, _) in self._m.items() if isinstance(m, _Held) and m.ref() is None]:
+            del self._m[key]
+
+    def _fit(self, name: str, need: float | None) -> None:
+        """Evict until ``need`` MB fit. Unknown need: evict everything idle, so the first load has the whole GPU."""
+        self._prune()
+        if need is None:
+            while self._evict_one():
+                pass
+            return
+        if need > self.budget_mb:
+            raise ResourceUnavailable(f"{name} needs {need:.0f} MB, whole budget is {self.budget_mb:.0f} MB")
+        while sum(v for _, v in self._m.values()) + need > self.budget_mb:
+            if not self._evict_one():
+                raise ResourceUnavailable(f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM")
+
+    def make_room(self, name: str, vram_mb: float | None = None) -> None:
+        """For a model the caller loads, uses and drops itself: make sure it fits first."""
+        with self._lock:
+            self._fit(name, self._need(name, vram_mb))
+
+    def admit(self, name: str, owner: Any, load: Callable[[], Any]) -> Any:
+        """Run ``owner``'s lazy ``load()`` (a no-op when loaded) under the budget; ``owner.unload()`` evicts it."""
+        key = f"{name}#{id(owner)}"
+        with self._lock:
+            held = self._m.get(key)
+            if held is not None and held[0].ref() is owner:
+                self._m.move_to_end(key)
+                return load()
+            need = self._need(name)
+            self._fit(name, need)
+            cuda = _cuda()
+            before = 0
+            if cuda and need is None:
+                cuda.reset_peak_memory_stats()
+                before = cuda.memory_allocated()
+            try:
+                result = load()
+            except Exception as exc:
+                if "out of memory" not in str(exc).lower():
+                    raise
+                while self._evict_one():
+                    pass
+                try:
+                    result = load()
+                except Exception as again:
+                    raise ResourceUnavailable(f"{name}: GPU out of memory with the pool empty: {again}") from again
+            device = str(getattr(owner, "_device", None) or getattr(owner, "device", None) or "")
+            if not cuda or device.startswith("cpu"):
+                return result
+            if need is None:
+                need = (cuda.max_memory_allocated() - before) / MB
+                if need <= 0:
+                    return result
+                MEASURED_PATH.write_text(json.dumps({**_measured(), name: round(need, 1)}, indent=1), encoding="utf-8")
+            self._m[key] = (_Held(owner), need)
+            return result
 
     def release(self, name: str) -> bool:
         """Unload and remove ``name`` from the pool if present and idle."""
@@ -129,3 +239,24 @@ class ModelPool:
                 unload = getattr(unload_model, "unload", None)
                 if callable(unload):
                     unload()
+
+
+_DEFAULT: ModelPool | None = None
+
+
+def default_pool() -> ModelPool:
+    global _DEFAULT
+    if _DEFAULT is None:
+        _DEFAULT = ModelPool()
+    return _DEFAULT
+
+
+def pooled(name: str | Callable[[Any], str]):
+    """Decorator for a backend's lazy load method (idempotent, and the backend has ``unload()``)."""
+    def wrap(load):
+        @functools.wraps(load)
+        def inner(self, *args, **kwargs):
+            return default_pool().admit(name if isinstance(name, str) else name(self), self,
+                                        lambda: load(self, *args, **kwargs))
+        return inner
+    return wrap

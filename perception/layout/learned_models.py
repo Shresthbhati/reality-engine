@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
+from engine.hardware.model_pool import pooled
 
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf"
 SEG_MODEL = "openmmlab/upernet-convnext-tiny"
@@ -60,6 +61,7 @@ class LayoutModels:
 
         return "cuda" if torch.cuda.is_available() else "cpu"
 
+    @pooled("layout_models")
     def _load(self) -> None:
         if self._depth is not None:
             return

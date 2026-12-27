@@ -15,6 +15,8 @@ from typing import List
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
+
 MODEL_ID = "facebook/dinov2-small"
 INPUT_SIZE = 224
 _MIN_MASK_PIXELS = 64   # below this the crop is mostly background fill and says nothing about the object
@@ -49,6 +51,7 @@ class Dinov2Embedder:
         self._mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self._std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
+    @pooled("dinov2_hf")
     def _load(self):
         if self._model is not None:
             return self._model

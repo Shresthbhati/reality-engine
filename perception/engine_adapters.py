@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -313,6 +314,7 @@ def _lightglue_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutpu
     # constructed inside the pair loop, which reloaded the weights for every pair
     # (seconds of I/O per pair, and a new peak allocation each time on a 6 GB card).
     try:
+        default_pool().make_room("lightglue_aliked")
         aliked = kf.ALIKED.from_pretrained("aliked-n16")
         aliked = aliked.to(device).eval()
     except Exception:

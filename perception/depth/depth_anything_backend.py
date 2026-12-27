@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from engine.core.device import drop_models, select_device
+from engine.hardware.model_pool import pooled
 from provenance import Uncertainty
 
 from .interface import DepthMap, IDepthBackend
@@ -140,6 +141,7 @@ class DepthAnythingV2Backend(IDepthBackend):
             return None
         return src_path
 
+    @pooled(lambda self: "depth_anything_v2_small_fp16" if "Small" in self._checkpoint else self._checkpoint)
     def _ensure_model(self) -> None:
         if self._model is not None:
             return

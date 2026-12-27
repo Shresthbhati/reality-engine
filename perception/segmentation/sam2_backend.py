@@ -28,6 +28,7 @@ from provenance import Uncertainty
 
 from .interface import ISegmentationBackend, SegmentedRegion, SegmentationResult
 from .sam_backend import SegmentationBackendUnavailableError
+from engine.hardware.model_pool import pooled
 
 
 def _ensure_sam2_deps() -> None:
@@ -206,6 +207,7 @@ class SAM2SegmentationBackend(ISegmentationBackend):
                 f"SAM 2 checkpoint download failed for {self._model_type}: {exc}"
             ) from exc
 
+    @pooled(lambda self: f"sam2_{self._model_type}")
     def _load_model(self) -> None:
         """Lazily build SAM 2 model and automatic mask generator."""
         _ensure_sam2_deps()

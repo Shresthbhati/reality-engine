@@ -30,6 +30,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
 from perception.detection.ontology_grounding import ground_label
 from perception.engine_evidence import (
     CoordinateFrame,
@@ -86,6 +87,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
         torch.cuda.reset_peak_memory_stats(0)
 
     try:
+        default_pool().make_room("mask_rcnn")
         weights = MaskRCNN_ResNet50_FPN_Weights.COCO_V1
         model = maskrcnn_resnet50_fpn(weights=weights)
         model = model.to(device).eval()

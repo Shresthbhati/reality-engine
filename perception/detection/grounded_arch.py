@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Tuple
 import numpy as np
 from PIL import Image
 
+from engine.hardware.model_pool import pooled
 from perception.detection.normalized import (
     CoordinateConvention,
     NormalizedDetectionBatch,
@@ -111,6 +112,7 @@ class GroundingDinoDetector:
         self._processor = None
         self.load_time_s: float = 0.0
 
+    @pooled(lambda self: "grounding_dino_tiny_fp16" if "tiny" in self.model_id else "grounding_dino")
     def _load(self):
         if self._model is not None:
             return self._model, self._processor

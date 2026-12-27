@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -141,6 +142,7 @@ def _sam2_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     try:
         # Offline only. A missing cache is reported below; it is never papered
         # over by an implicit download during reconstruction.
+        default_pool().make_room(model_name)
         processor = Sam2Processor.from_pretrained(model_name, local_files_only=True)
         model = Sam2Model.from_pretrained(model_name, local_files_only=True)
         model = model.to(device).eval()

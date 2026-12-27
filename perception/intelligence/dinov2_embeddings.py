@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import default_pool
 from perception.intelligence.data_model import (
     AppearanceDescriptor,
     NormalizedPerceptionObservation,
@@ -107,6 +108,7 @@ def extract_dinov2_embeddings(
         torch.cuda.reset_peak_memory_stats()
 
     try:
+        default_pool().make_room(ckpt)
         processor = AutoImageProcessor.from_pretrained(ckpt, local_files_only=local_files_only)
         model = AutoModel.from_pretrained(ckpt, local_files_only=local_files_only).to(device).eval()
     except Exception as exc:

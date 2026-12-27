@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
 from perception.intelligence.data_model import (
     AppearanceDescriptor,
     NormalizedPerceptionObservation,
@@ -81,6 +82,7 @@ class Dinov2CropEmbedder:
         except Exception:
             return False
 
+    @pooled("dinov2_crop")
     def load(self) -> None:
         if self._model is not None:
             return

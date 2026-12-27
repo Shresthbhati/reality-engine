@@ -1,6 +1,12 @@
+import sys
+import uuid
+from pathlib import Path
+
 import pytest
+
 from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
 from reconstruction.backend.colmap_config import ColmapConfig
+from evidence.session import EvidenceItem, EvidenceKind
 
 
 def test_colmap_deterministic_policy_defaults():
@@ -32,3 +38,57 @@ def test_colmap_version_query():
     b = ColmapReconstructionBackend()
     ver = b._get_colmap_version()
     assert "COLMAP" in ver
+
+
+class _Stop(Exception):
+    pass
+
+
+def _order_seen_by_colmap(tmp_path, ids):
+    """Photo contents in the order COLMAP reads the image folder (sorted filenames), for the given evidence ids."""
+    items = []
+    for n, eid in enumerate(ids):
+        src = tmp_path / f"{eid}.jpg"
+        src.write_bytes(b"photo-%d" % n)
+        items.append(EvidenceItem(id=eid, kind=EvidenceKind.PHOTO, source_uri=src.as_uri()))
+    seen = []
+
+    def fake_step(step, args, env):
+        folder = Path(args[args.index("--image_path") + 1])
+        seen.extend(p.read_bytes() for p in sorted(folder.rglob("*.jpg")))
+        raise _Stop
+
+    backend = ColmapReconstructionBackend(colmap_binary=sys.executable, use_gpu=False, robust_sift=False)
+    backend._run_step = fake_step
+    with pytest.raises(_Stop):
+        backend.reconstruct(items)
+    return seen
+
+
+@pytest.mark.xfail(strict=True, reason="B12 open: COLMAP reads images in {evidence_id}.jpg order, ids are random per upload; "
+                                       "names cannot change while consumers take the file stem as the evidence id")
+def test_image_order_does_not_depend_on_evidence_ids(tmp_path):
+    """Ids are random per upload: the same photos must still reach COLMAP in the same order."""
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    assert (_order_seen_by_colmap(tmp_path / "a", ["aaa", "bbb", "ccc"])
+            == _order_seen_by_colmap(tmp_path / "b", ["zzz", "mmm", "ddd"]))
+
+
+@pytest.mark.slow
+def test_two_real_runs_register_the_same_images(tmp_path):
+    """BUILD_SPEC B12 acceptance: same 10 photos twice (fresh ids) -> same registered set, points within 1 %."""
+    photos = sorted((Path(__file__).parents[1] / "datasets" / "south_building" / "images").glob("*.JPG"))[:10]
+    if len(photos) < 10 or not ColmapReconstructionBackend()._colmap_available()[0]:
+        pytest.skip("needs the COLMAP binary and datasets/south_building")
+    runs = []
+    for _ in range(2):
+        items = [EvidenceItem(id=uuid.uuid4().hex, kind=EvidenceKind.PHOTO, source_uri=p.as_uri()) for p in photos]
+        backend = ColmapReconstructionBackend()
+        result = backend.reconstruct(items)
+        name_by_id = {it.id: p.name for it, p in zip(items, photos)}
+        runs.append((sorted(name_by_id[c.evidence_id] for c in result.camera_poses), len(result.points)))
+        assert backend.last_run_info["seed"] == 0 and "COLMAP" in backend.last_run_info["colmap_version"]
+    print("runs:", [(len(r), n) for r, n in runs])
+    assert runs[0][0] == runs[1][0]
+    assert abs(runs[0][1] - runs[1][1]) <= 0.01 * max(runs[0][1], runs[1][1])

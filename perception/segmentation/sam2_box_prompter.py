@@ -16,6 +16,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from engine.hardware.model_pool import pooled
+
 MODEL_ID = "facebook/sam2.1-hiera-small"
 #: revision verified on 2026-11-15 (Apache-2.0 on the model card)
 MODEL_REVISION = "ee5bba1d82bb8749febdf90f45e84b687142ba03"
@@ -32,6 +34,7 @@ class Sam2BoxPrompter:
         self._model = None
         self._processor = None
 
+    @pooled(lambda self: "sam2_1_hiera_small_fp32" if "hiera-small" in self.model_id else self.model_id)
     def _load(self):
         if self._model is not None:
             return self._model, self._processor

@@ -2900,19 +2900,22 @@
   },
   {
    "area": "reconstruction",
-   "category": "native",
+   "category": "physical-data",
    "collected_in_default_run": true,
-   "datasets": [],
+   "datasets": [
+    "south_building"
+   ],
    "file": "tests/test_colmap_deterministic_b12.py",
    "gpu": false,
    "lanes": [
-    "full"
+    "full",
+    "nightly-slow"
    ],
    "native_engine": true,
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": true
   },
   {
    "area": "reconstruction",

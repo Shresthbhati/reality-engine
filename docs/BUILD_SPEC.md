@@ -191,6 +191,12 @@ Log:
 - Done (night/b15-parts): with the hierarchy flag, `engine/pipeline/lift_parts.py` turns detected parts into entities `part_of` the perception object their parent box overlaps (IoU >= 0.5; no such object, no part; wholes are never created twice); every hierarchy row gets a SAM 2 box mask saved as the `masks` artifact (`mask_ref`, box tightened). Fake detector/SAM and synthetic depth only: no real GPU or photo run.
 - Still not done for B06: without the flag there is no observation table, so the live path's SAM 2 masks are used for lifting and then discarded.
 
+**B12 / B13** (branch night/b12-b13).
+Log:
+- B12: seed 0, single-thread matching up to 60 images and the recorded seed/version already existed; COLMAP 4.2.0 also defaults `--default_random_seed` to 0 on every command. Added the two-run acceptance test (slow). Open: COLMAP reads images in `{evidence_id}.jpg` order and ids are random per upload (strict xfail test); renaming by content breaks `geometry_report`, `colmap_observations`, `capture_readiness` and `ensemble`, which take the stem as the id.
+- B13: `@pooled` on the lazy loads of perception/ and reconstruction/ backends, `make_room()` before load-use-drop sites; unmeasured models are measured on first load into `engine/hardware/vram_measured.json`. Open: no CPU fallback (refusal is `ResourceUnavailable`), stages do not yet turn it into `skipped`, load-use-drop models are not counted while running.
+- Verified: 23 affected test files, 3 failures on the first run: 2 SAM tests also fail on night/integration (segment-anything not installed), 1 came from a B12 change since reverted. The slow two-run test (10 South Building photos, 3 registered, 115 points both runs, 17 min) ran with that reverted content-ordering change, not on the committed code. Full suite not completed. No real model load measured through the pool.
+
 For L8–L10: L4 owns the rest of `world_ir/`, so a change to an existing schema file is a request in your Log, not an edit. Frontend display belongs to L5.
 
 ### S.5 Where the blueprint's directories already live

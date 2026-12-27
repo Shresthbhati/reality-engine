@@ -83,8 +83,9 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
     scores_below = 0
     masks_below = 0
     failed_images: list[str] = []
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    if device == "cuda":
+    has_cuda = torch.cuda.is_available() and torch.cuda.device_count() > 0
+    device = "cuda" if has_cuda else "cpu"
+    if has_cuda:
         torch.cuda.init()  # resetting stats before CUDA has started raises "Invalid device argument"
         torch.cuda.reset_peak_memory_stats(0)
 
@@ -213,10 +214,10 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
 
     peak_vram_mb: float | None = None
     try:
-        if device == "cuda" and torch.cuda.is_available():
+        if has_cuda:
             peak_vram_mb = float(torch.cuda.max_memory_allocated(0) / (1024 * 1024))
         del model
-        if torch.cuda.is_available():
+        if has_cuda:
             torch.cuda.empty_cache()
     except Exception:
         pass

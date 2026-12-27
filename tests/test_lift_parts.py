@@ -71,7 +71,10 @@ def test_one_part_entity_per_physical_part_linked_part_of_its_whole(tmp_path):
     assert [(r.kind.value, r.target_id) for r in parts[0].relationships] == [("part_of", "whole")]
     assert parts[0].custom_properties["observation_rows"] == [1, 3]
     assert parts[0].custom_properties["class_path"] == "furniture/wardrobe/handle"
-    assert isinstance(world.geometries[parts[0].geometry_ids[0]].bounds_min.x, float)
+    box = world.geometries[parts[0].geometry_ids[0]]
+    assert "dimension_fusion" in parts[0].custom_properties
+    for axis, key in zip("xyz", ("width_m", "height_m", "depth_m")):   # exporters read the box: same numbers
+        assert getattr(box.bounds_max, axis) - getattr(box.bounds_min, axis) == pytest.approx(parts[0].custom_properties[key])
 
 
 def test_masks_are_stored_and_referenced_and_boxes_tightened(tmp_path):

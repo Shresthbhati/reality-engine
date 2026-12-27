@@ -4313,7 +4313,7 @@
    "slow": false
   },
   {
-   "area": "engine",
+   "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],

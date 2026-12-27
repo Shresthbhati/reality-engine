@@ -278,7 +278,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_device.py` | @Shresthbhati | perception | gpu |  | yes |  |  | torch | torch | full |
 | `tests/test_diagnostics_admission.py` | @Shresthbhati | apps | gpu |  | yes |  |  |  | aiosqlite, sqlalchemy | full |
 | `tests/test_difficult_images_and_worldir.py` | @Shresthbhati | worldstore | unit |  |  |  |  |  |  | full |
-| `tests/test_dimension_fusion_record.py` | @Shresthbhati | engine | unit |  |  |  |  |  |  | full |
+| `tests/test_dimension_fusion_record.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_dimension_gates.py` | @Shresthbhati | world_ir | physical-data |  |  |  | README |  |  | full |
 | `tests/test_dimension_state.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | fidelity-gate, full |
 | `tests/test_dinov2_hf.py` | @Shresthbhati | perception | unit |  |  |  |  | torch | torch | full |

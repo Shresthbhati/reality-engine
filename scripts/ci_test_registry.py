@@ -4,7 +4,7 @@
     python scripts/ci_test_registry.py --check              # exit 1 (naming added/removed/changed files) if stale
     python scripts/ci_test_registry.py --verify-collection  # cross-check the AST discovery against `pytest --collect-only`
 
-Discovery parses ``tests/**/test_*.py`` (no imports, no network, no optional dependencies), so the registry is
+Discovery parses ``tests/`` and ``engine_groups/`` ``test_*.py`` (no imports, no network, no optional dependencies), so the registry is
 deterministic on any machine. Per test file it records: owner, area, category, test count, slow / GPU / native-engine /
 physical-dataset flags, declared optional-dependency requirements, the CI shard it runs in and the CI lanes that run it.
 ``--verify-collection`` proves the AST view equals what pytest really collects, so a file cannot silently be dropped.
@@ -157,7 +157,7 @@ def build_registry(ci_yaml: Path = CI_YAML, tests_dir: Path = ROOT / "tests") ->
     """Backward-compatible keys (core / fidelity_gate / unlisted / ...) plus the per-file ``entries``."""
     core, fidelity = _ci_lists()
     base = tests_dir.parent
-    files = sorted(p.relative_to(base).as_posix() for p in tests_dir.rglob("test_*.py"))   # == ci_shard_tests.all_test_files
+    files = ci_shard_tests.all_test_files(base)
     parts = ci_shard_tests.shards(files, SHARDS, base)
     shard_of = {f: i + 1 for i, p in enumerate(parts) for f in p}
     physics, rules, fp = _physics_excluded(), _owners(), _first_party()
@@ -239,7 +239,7 @@ def verify_collection() -> int:
     (duplicate names, conditionally defined tests) are printed as notes.
     """
     reg = build_registry()
-    proc = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-rs", "-p", "no:cacheprovider", "tests"],
+    proc = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-rs", "-p", "no:cacheprovider", *ci_shard_tests.TEST_ROOTS],
                           cwd=ROOT, capture_output=True, text=True)
     out = proc.stdout
     collected = Counter(line.split("::", 1)[0].replace("\\", "/") for line in out.splitlines() if "::" in line)

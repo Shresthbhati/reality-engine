@@ -493,30 +493,30 @@ listed_entries:
   group: 1
   kind: library
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: https://github.com/ros2/ros2
     exists: true
-    licence: unknown
-    use_terms: unknown
+    licence: 'No single licence: meta-repository has no LICENSE file; constituent packages carry their own licences'
+    use_terms: 'per-package (for example rclcpp and rclpy are Apache-2.0 per GitHub API); check each package'
     licence_source: https://github.com/ros2/ros2
     archived: false
   weights: null
-  note: ROS 2 meta-repository; packages carry their own licences; the meta-repository has no licence file; each ROS package carries its own licence
+  note: Re-checked 2026-12-27 via GitHub API - ros2/ros2 root has no LICENSE/COPYING file (contents listing) and its README states no licence; GitHub API reports Apache-2.0 for ros2/rclcpp and ros2/rclpy. Recorded as per-package, not as a single ROS 2 licence
 - name: NVIDIA VPI
   group: 1
   kind: library
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: 'not found: github.com/NVIDIA/VPI'
     exists: false
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://docs.nvidia.com/vpi/
     archived: null
   weights: null
-  note: Vision Programming Interface; SDK terms not yet read; no repository found at NVIDIA/VPI; SDK terms not read
+  note: 'Re-checked 2026-12-27: official docs index https://docs.nvidia.com/vpi/ fetched (VPI 4.1 Release) and contains no licence page link (only the generic NVIDIA terms-of-service footer link); https://docs.nvidia.com/vpi/license.html and /3.2/license.html returned HTTP 404; no official GitHub repository found at NVIDIA/VPI. Licence stays unknown; no terms accepted, no sign-up'
 - name: Open3D RGB-D
   group: 1
   kind: library
@@ -1091,7 +1091,7 @@ listed_entries:
   group: 6
   kind: learned model
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: https://github.com/YvanYin/Metric3D
     exists: true
@@ -1104,9 +1104,9 @@ listed_entries:
     exists: true
     licence: unknown
     use_terms: unknown
-    licence_source: https://huggingface.co/JUGGHM/Metric3D
+    licence_source: https://github.com/YvanYin/Metric3D/blob/main/README.md
     gated: false
-  note: metric depth model; code is BSD-2-Clause; official weights repository (JUGGHM/Metric3D, linked from the README) has no LICENSE file and no model card, so the weights licence is unknown
+  note: 'metric depth model; code is BSD-2-Clause; Re-checked 2026-12-27: official repo README states only "The Metric 3D code is under a 2-clause BSD License" (code); HF repo JUGGHM/Metric3D API record has no licence tag and raw README returned 404; onnx-community/metric3d-vit-{small,large,giant2} conversions linked from the official README carry cc0-1.0 HF tags, but that is the conversion uploaders'' claim, not a licence statement for the original weights, so weights stay unknown'
 - name: MoGe
   group: 6
   kind: learned model
@@ -1131,7 +1131,7 @@ listed_entries:
   group: 6
   kind: learned model
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: https://github.com/lpiccinelli-eth/UniDepth
     exists: true
@@ -1144,9 +1144,9 @@ listed_entries:
     exists: true
     licence: unknown
     use_terms: unknown
-    licence_source: https://huggingface.co/lpiccinelli/unidepth-v2-vitl14
+    licence_source: https://huggingface.co/api/models/lpiccinelli/unidepth-v2-vitl14
     gated: false
-  note: metric depth model; CC BY-NC 4.0 text read; GitHub detector returned NOASSERTION
+  note: 'metric depth model; CC BY-NC 4.0 text read; GitHub detector returned NOASSERTION. Re-checked 2026-12-27: code repo README says "This software is released under Creatives Common BY-NC 4.0 license" (software); the HF weights repo card/API (lpiccinelli/unidepth-v2-vitl14) has no license field/tag and its README states no licence, so weights stay unknown'
 - name: Video Depth Anything
   group: 6
   kind: learned model
@@ -1501,7 +1501,7 @@ listed_entries:
   group: 11
   kind: learned model
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: https://github.com/Pointcept/PointTransformerV2
     exists: true
@@ -1510,7 +1510,7 @@ listed_entries:
     licence_source: https://github.com/Pointcept/PointTransformerV2
     archived: false
   weights: null
-  note: point-cloud network; no LICENSE file and no licence statement in the README
+  note: 'point-cloud network; re-checked 2026-12-27 via GitHub API: Pointcept/PointTransformerV2 exists (not archived), licence field null, root contents have no LICENSE/COPYING file, and README contains no licence statement'
 - name: Point Transformer V3
   group: 11
   kind: learned model
@@ -1703,7 +1703,7 @@ listed_entries:
   group: 11
   kind: learned model
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: https://github.com/francisengelmann/3D-MPA
     exists: true
@@ -1712,7 +1712,7 @@ listed_entries:
     licence_source: https://github.com/francisengelmann/3D-MPA
     archived: false
   weights: null
-  note: multi-proposal aggregation for 3D instance segmentation; no LICENSE file and no licence statement in the README
+  note: 'multi-proposal aggregation for 3D instance segmentation; re-checked 2026-12-27 via GitHub API: francisengelmann/3D-MPA exists (not archived), licence field null, root contains only README.md and docs/, and README contains no licence statement'
 - name: 3D Gaussian Splatting
   group: 12
   kind: algorithm
@@ -2096,15 +2096,16 @@ listed_entries:
   group: 13
   kind: format
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
-    repo: null
-    exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    repo: https://github.com/opengeospatial/CityGML-3.0CM
+    exists: true
+    licence: 'OGC Document License Agreement (OGC standard text; copyright Open Geospatial Consortium)'
+    use_terms: 'permissive grant in the standard text, retaining copyright notices (read in the standard)'
+    licence_source: https://docs.ogc.org/is/21-006r2/21-006r2.html
+    archived: false
   weights: null
-  note: OGC standard for city models; standard text not read; OGC standard; its licence text was not read
+  note: 'OGC CityGML 3.0 Part 2 standard text read 2026-12-27 (docs.ogc.org/is/21-006r2): "Copyright notice Copyright 2023 Open Geospatial Consortium" and a License Agreement granting permission to implement, use, copy, modify, merge, publish, distribute and sublicense subject to retaining copyright notices. Same License Agreement block in Part 1 (20-010)'
 - name: DEM
   group: 13
   kind: other
@@ -3427,15 +3428,15 @@ listed_entries:
   group: 23
   kind: format
   status: listed
-  checked_on: '2026-12-26'
+  checked_on: '2026-12-27'
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: null
+    licence: '3D Systems allows payment-free use of the format (IANA registration); no formal licence text found'
+    use_terms: 'payment-free use allowed per IANA registration; no licence text located'
+    licence_source: https://www.iana.org/assignments/media-types/model/stl
   weights: null
-  note: proprietary origin (3D Systems); no licence text found; the IANA model/stl registration states 3D Systems allows payment-free use of the format (https://iana.org/assignments/media-types/model/stl)
+  note: 'IANA model/stl registration read 2026-12-27: "Restrictions on usage: None. 3D Systems allows payment-free use of this format." Published specification cited there is 3D Systems, Inc. 1989, StereoLithography Interface Specification. No licence text found; this records the IANA-stated permission, not a formal licence'
 - name: LAS
   group: 23
   kind: format

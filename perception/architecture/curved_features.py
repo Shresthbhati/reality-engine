@@ -15,6 +15,9 @@ from collections.abc import Sequence
 from types import SimpleNamespace
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from perception.architecture.columns import detect_column
 from perception.architecture.landmark import fit_landmark
@@ -63,10 +66,14 @@ def cluster_unclaimed(points, eps_m: float = 0.10, min_points: int = MIN_CLUSTER
     pts = pts[np.isfinite(pts).all(axis=1)]
     if len(pts) < min_points:
         return []
-    import open3d as o3d
-
-    cloud = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(pts))
-    labels = np.asarray(cloud.cluster_dbscan(eps=eps_m, min_points=10))
+    pairs = cKDTree(pts).query_pairs(eps_m, output_type="ndarray")    # scipy: a core dependency, Open3D is not
+    core = np.bincount(pairs.ravel(), minlength=len(pts)) + 1 >= 10    # a point counts itself
+    links = pairs[core[pairs].all(axis=1)]
+    graph = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(len(pts), len(pts)))
+    labels = np.where(core, connected_components(graph, directed=False)[1], -1)
+    for i, j in (pairs.T, pairs.T[::-1]):                              # a border point joins a neighbouring core
+        border = core[i] & ~core[j]
+        labels[j[border]] = labels[i[border]]
     groups = (pts[labels == k] for k in range(labels.max() + 1))
     return [g for g in groups if len(g) >= min_points]
 

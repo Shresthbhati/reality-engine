@@ -248,6 +248,33 @@ async def _startup() -> None:
 
         logging.getLogger("reality.api.startup").exception("depth adapter wiring failed")
 
+    # Wire every licence-eligible model that passed real inference + validation into app.state.
+    # Weights load lazily on first inference, so startup wiring is fast and safe.
+    # Registration here is deliberately separate from engine groups: formal detection /
+    # segmentation / MVS groups are tracked as blocked work (see docs/IMPLEMENTATION_LEDGER.md).
+    _verified_adapters: dict[str, object] = {}
+    for _eid, _cls_path, _cls_name in (
+        ("grounding_dino", "engine.multiengine.adapters.perception_detectors", "GroundingDinoEngineAdapter"),
+        ("florence2", "engine.multiengine.adapters.perception_detectors", "Florence2EngineAdapter"),
+        ("owlvit", "engine.multiengine.adapters.perception_detectors", "OwlVitEngineAdapter"),
+        ("sam2", "engine.multiengine.adapters.perception_segmenters", "Sam2EngineAdapter"),
+        ("open3d_tsdf", "engine.multiengine.adapters.volumetric_surface", "Open3DTSDFEngineAdapter"),
+    ):
+        try:
+            _mod = __import__(_cls_path, fromlist=[_cls_name])
+            _cls = getattr(_mod, _cls_name)
+            _reg = __import__("engine.multiengine.registry", fromlist=["default_registry"]).default_registry(
+                include_extended=True
+            )
+            _spec = _reg.get(_eid)
+            _adapter = _cls(_spec)
+            _verified_adapters[_eid] = _adapter
+        except Exception:
+            import logging
+
+            logging.getLogger("reality.api.startup").exception("verified adapter wiring failed for %s", _eid)
+    app.state.verified_adapters = _verified_adapters
+
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:

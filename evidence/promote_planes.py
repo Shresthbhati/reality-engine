@@ -355,7 +355,8 @@ def promote_plane_to_entity(
                         0.01,
                     ),
                     provenance=Provenance.ESTIMATED,
-                    confidence=min(oriented.uncertainty.confidence, partner.uncertainty.confidence),
+                    confidence=(None if oriented.uncertainty.confidence is None or partner.uncertainty.confidence is None
+                                else min(oriented.uncertainty.confidence, partner.uncertainty.confidence)),
                 ),
             )
 

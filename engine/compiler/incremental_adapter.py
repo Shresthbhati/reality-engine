@@ -64,7 +64,7 @@ class IncrementalUpdatePackage:
     source_session_id: str
     source_evidence_ids: List[str]
     point_count: int
-    mean_confidence: float
+    mean_confidence: float | None
     bounds_min: Vector3
     bounds_max: Vector3
 
@@ -177,18 +177,19 @@ def adapt_reconstruction_to_incremental_update(
         transformed_points.append((px, py, pz))
 
         conf = pt.uncertainty.confidence
-        if not (0.0 <= conf <= 1.0):
-            raise ReconstructionAdapterError(
-                f"Point confidence out of bounds [0, 1]: {conf}"
-            )
-        confidences.append(conf)
+        if conf is not None:  # unknown stays out of the mean
+            if not (0.0 <= conf <= 1.0):
+                raise ReconstructionAdapterError(
+                    f"Point confidence out of bounds [0, 1]: {conf}"
+                )
+            confidences.append(conf)
         source_evidence_ids_set.update(pt.source_evidence_ids)
 
     for cam in reconstruction.camera_poses:
         source_evidence_ids_set.add(cam.evidence_id)
 
     source_evidence_ids = sorted(source_evidence_ids_set)
-    mean_confidence = sum(confidences) / len(confidences) if confidences else 1.0
+    mean_confidence = sum(confidences) / len(confidences) if confidences else None
 
     # 4. Compute Bounding Box
     min_x = min(p[0] for p in transformed_points)

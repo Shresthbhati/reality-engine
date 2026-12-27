@@ -108,3 +108,26 @@ def test_make_correction_handles_null_and_blank_notes(note, expected_note, expec
     assert rec["note"] == expected_note
     assert rec["dimension"]["basis"] == expected_basis
     assert rec["dimension"]["state"] == "VERIFIED"
+
+
+def test_transform_with_no_stated_confidence_is_unknown():
+    """IG-A4: an unstated transform confidence is None, and stays None through reload, inversion and chaining."""
+    from provenance import Uncertainty
+    from world_ir.coordinates import Frame, Transform, make_rigid_transform
+    from world_ir.frame_graph import compose_uncertainties
+
+    unknown = make_rigid_transform(Frame.CAMERA, Frame.SESSION_LOCAL)
+    assert unknown.uncertainty.confidence is None
+    assert Transform(Frame.CAMERA, Frame.SESSION_LOCAL).uncertainty.confidence is None
+    assert unknown.inverse().uncertainty.confidence is None
+    assert Transform.from_dict(unknown.to_dict()).uncertainty.confidence is None
+    bare = unknown.to_dict()
+    del bare["uncertainty"]
+    assert Transform.from_dict(bare).uncertainty.confidence is None
+
+    # one unknown leg makes the whole chain unknown, never as certain as the known leg
+    known = make_rigid_transform(Frame.SESSION_LOCAL, Frame.WORLD, uncertainty=Uncertainty(confidence=0.9))
+    assert unknown.then(known).uncertainty.confidence is None
+    assert Transform.identity(Frame.CAMERA).then(unknown).uncertainty.confidence is None
+    assert compose_uncertainties(unknown.uncertainty, known.uncertainty).confidence is None
+    assert compose_uncertainties(known.uncertainty, unknown.uncertainty).confidence is None

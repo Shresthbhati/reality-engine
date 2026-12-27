@@ -3647,10 +3647,12 @@
    ],
    "native_engine": false,
    "optional_deps": [
+    "ifcopenshell",
     "open3d"
    ],
    "owner": "@Shresthbhati",
    "requires": [
+    "ifcopenshell",
     "open3d"
    ],
    "slow": false

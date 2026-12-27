@@ -238,7 +238,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_cross_entity_validation.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_cross_session_pose_graph.py` | @Shresthbhati | world_ir | unit |  |  |  |  |  |  | full |
 | `tests/test_cross_session_registration.py` | @Shresthbhati | registration | unit |  |  |  |  |  |  | full |
-| `tests/test_curved_features.py` | @Shresthbhati | world_ir | unit |  |  |  |  | open3d | open3d | full |
+| `tests/test_curved_features.py` | @Shresthbhati | world_ir | unit |  |  |  |  | ifcopenshell, open3d | ifcopenshell, open3d | full |
 | `tests/test_dead_worker_recovery.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  |  | core, full |
 | `tests/test_debris_system.py` | @Shresthbhati | engine | physics-excluded |  |  |  |  |  |  | full |
 | `tests/test_december_perception_suite.py` | @Shresthbhati | perception | unit |  |  |  |  | torch, transformers | hf_cache:IDEA-Research/grounding-dino-tiny, hf_cache:facebook/sam2.1-hiera-small, hf_cache:microsoft/Florence-2-base, torch, transformers | full |

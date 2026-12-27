@@ -1698,6 +1698,21 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] On a real photo set, by hand in the browser: new world → photos → process → look in all five styles → select a wall → fix a size → second visit → review → export plan, IFC and GLB → open the GLB in another viewer.
 - [ ] Screenshot at every step. One table row per problem: step, expected, seen, card it belongs to.
 
+Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_building` photos (outdoor, so no room to select or resize). 25 of 32 placed; job `partial`. `datasets/real_room_capture` is synthetic (0 of 21 placed). No screenshots saved to the repo; the GLB was not opened in another viewer.
+
+| Step | Expected | Seen | Card |
+|---|---|---|---|
+| Process | runs on the owner's laptop | refused below about 3.3 GB free RAM; needed the studio server stopped | QA04 |
+| Process | works from a long checkout path | COLMAP workspace over 170 characters fails (message is clear) | - |
+| Look | five different styles | Real = Clay (opaque striped blocks hide the points); X-ray = Wireframe | VW03 |
+| Look | counts agree | header says 4 entities, panel says nothing recognised, all counts 0 | UI04 |
+| Look | advice fits the photos | genuine outdoor set told "generated or edited images usually fail this" | - |
+| Export GLB | geometry, or a refusal | "completed" with 0 entities, 4 skipped | - |
+| Export IFC | file | completed, 4 elements, none measured, model units stated | - |
+| Export plan | DXF | refused: needs a room with a measured footprint | - |
+| Export panel | tabs usable | Add Pin / Markups toolbar floats over the panel's tabs | UI03 |
+| Second visit | worlds listed with times | both listed; "Update time unknown"; minutes-old jobs shown as "5 hours ago" (UTC read as local) | - |
+
 ### QA04 — Limits
  **Level** B · **Needs** Waves 1–4
 

@@ -102,6 +102,9 @@ def find_arc_runs(polygon_ab, wall_points_ab, *, min_points: int = 60, max_rms_m
         straight = float(np.sqrt(np.mean(dist[used] ** 2)))     # dist is to the point's own edge of the run
         if straight <= 1e-9 or straight < min_gain * rms:
             return None
+        line_rms = _per_edge_line_rms(pts, [per_edge[e] for e in edges])
+        if line_rms is not None and rms >= line_rms:
+            return None
         return ArcRun(first, edges[-1], (float(centre[0]), float(centre[1])), radius, float(angle[0]), sweep,
                       rms, straight, len(idx))
 
@@ -116,6 +119,26 @@ def find_arc_runs(polygon_ab, wall_points_ab, *, min_points: int = 60, max_rms_m
             taken |= edges
             runs += _quarters(run, poly, per_edge) if size == n else [run]
     return sorted(runs, key=lambda r: r.first_edge)
+
+
+def _per_edge_line_rms(pts: np.ndarray, edge_indices: list[np.ndarray]) -> float | None:
+    """RMS distance of each edge's points to their own best-fit line.
+
+    A noisy raw footprint inflates ``dist`` on flat facets, which can make a poor circle look better than the raw
+    edges. Requiring the circle to also beat per-edge fitted lines keeps real flat facets from becoming curves.
+    """
+    sq = 0.0
+    dof = 0
+    for idx in edge_indices:
+        if len(idx) < 4:
+            continue
+        p = pts[idx]
+        d = p - p.mean(axis=0)
+        _, _, vt = np.linalg.svd(d, full_matrices=False)
+        err = d @ np.array([-vt[0, 1], vt[0, 0]])
+        sq += float(np.dot(err, err))
+        dof += len(idx) - 2
+    return math.sqrt(sq / dof) if dof > 0 else None
 
 
 def _quarters(run: ArcRun, poly: np.ndarray, per_edge: list) -> list[ArcRun]:

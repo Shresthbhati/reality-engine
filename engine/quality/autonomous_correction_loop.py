@@ -662,7 +662,8 @@ class AutonomousCorrectionLoop:
 
         Uses a priority queue keyed by (-expected_gain / cost_s, seq).
         Stops on: empty heap, max_iterations (default 5), time budget exceeded,
-        or 2 consecutive iterations where entity state remained unchanged.
+        or 2 consecutive iterations where entity state remained unchanged and every task still queued has already been
+        tried. A task runs at most twice if it keeps failing and is not run again once it succeeded.
         """
         priors: Dict[RefinementKind, RefinementPrior] = {
             RefinementKind.REDETECT_CROP: RefinementPrior(successes=2, attempts=3),
@@ -693,6 +694,10 @@ class AutonomousCorrectionLoop:
             tasks = [t for t in tasks if t.kind not in unavailable_kinds]
             if not tasks:
                 stop_reason = "no_executor_available" if unavailable_kinds else "empty_heap"
+                break
+            # Convergence: nothing changed lately and only retries are left. A queued task never tried still gets its turn.
+            if unchanged_iterations >= 2 and all((t.target, t.kind) in attempts_tracker for t in tasks):
+                stop_reason = "converged_state_unchanged"
                 break
 
             # Heap keyed by (-expected_gain / cost_s, seq, task)
@@ -728,6 +733,8 @@ class AutonomousCorrectionLoop:
             priors[task.kind].record_outcome(success)
             if success:
                 tasks_succeeded += 1
+                # Settled: a success that leaves its trigger in place (both vote keys survive) must not run or count again.
+                attempts_tracker[(task.target, task.kind)] = 2
 
             history.append({
                 "iteration": it,
@@ -739,13 +746,10 @@ class AutonomousCorrectionLoop:
                 "updated_prior_prob": round(priors[task.kind].probability, 4),
             })
 
-            # Check for convergence: state unchanged
+            # Track iterations that left the state unchanged
             current_state_hash = AutonomousCorrectionLoop.hash_entities_state(world)
             if current_state_hash == last_state_hash:
                 unchanged_iterations += 1
-                if unchanged_iterations >= 2:
-                    stop_reason = "converged_state_unchanged"
-                    break
             else:
                 unchanged_iterations = 0
                 last_state_hash = current_state_hash

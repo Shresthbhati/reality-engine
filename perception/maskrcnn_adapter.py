@@ -238,7 +238,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
         summary={
             "n_images": len(image_paths),
             "n_observations": len(obs),
-            "n_detections": sum(1 for o in obs if o.category == "object"),
+            "n_detections": sum(1 for o in obs if o.category in ("object", "architecture")),
             "n_instance_segments": sum(1 for o in obs if o.category == "instance_segmentation"),
             "scores_below_threshold": scores_below,
             "masks_below_min_pixels": masks_below,

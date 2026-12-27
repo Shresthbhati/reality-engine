@@ -75,7 +75,11 @@ def water_level(support: dict[str, np.ndarray], up: Sequence[float] | None) -> d
     if up is None or not np.linalg.norm(up):
         return {"level": None, "basis": None, "reason": "up direction unknown"}
     u = np.asarray(up, float) / np.linalg.norm(up)
-    fits = {k: _fit(support[k], u) for k in ("surface", "shoreline")}
+    empty = np.empty((0, 3))
+    fits = {}
+    for k in ("surface", "shoreline"):
+        pts = support.get(k)
+        fits[k] = _fit(empty if pts is None else np.asarray(pts, float).reshape(-1, 3), u)
     good = [k for k in fits if fits[k]["level"] is not None]
     if not good:
         return {"level": None, "basis": None, "reason": "; ".join(f"{k}: {f['reason']}" for k, f in fits.items())}

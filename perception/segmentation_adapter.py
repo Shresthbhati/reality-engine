@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import default_pool, holds_models
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -105,6 +105,7 @@ def _select_best_2d_mask(mask_tensor: Any, iou_scores: Any = None, box_idx: int 
     return np.asarray(arr > 0, dtype=bool)
 
 
+@holds_models
 def _sam2_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     """Run box-prompted SAM 2.1 over ``image_paths`` and emit one observation per mask.
 

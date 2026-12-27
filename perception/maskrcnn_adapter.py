@@ -30,7 +30,7 @@ from typing import Any
 
 import numpy as np
 
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.detection.ontology_grounding import ground_label
 from perception.engine_evidence import (
     CoordinateFrame,
@@ -57,6 +57,7 @@ def _maskrcnn_available() -> str | None:
     return None
 
 
+@holds_models
 def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     """Run Mask R-CNN on every image, producing detection + instance-segmentation
     observations in the UnifiedEngineOutput contract."""
@@ -95,7 +96,7 @@ def _maskrcnn_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput
     except Exception as exc:
         return UnifiedEngineOutput(
             engine_id="maskrcnn", run_id=run_id, observations=(),
-            status="failed", error_message=f"model load failed: {exc}",
+            status="unavailable" if isinstance(exc, ResourceUnavailable) else "failed", error_message=f"model load failed: {exc}",
             wall_time_s=time.perf_counter() - t0,
         )
 

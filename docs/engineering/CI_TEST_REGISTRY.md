@@ -512,7 +512,7 @@ Category priority: release-gate > physics-excluded > physical-data > native > gp
 | `tests/test_model_gate.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
 | `tests/test_model_licence_gate.py` | @Shresthbhati | perception | unit |  |  |  |  |  |  | core, full |
 | `tests/test_model_lifecycle.py` | @Shresthbhati | reconstruction | unit |  |  |  |  |  |  | full |
-| `tests/test_model_pool.py` | @Shresthbhati | engine | gpu |  | yes |  |  |  |  | full |
+| `tests/test_model_pool.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
 | `tests/test_model_registry_task4_1.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
 | `tests/test_model_scheduler_task4_2.py` | @Shresthbhati | perception | gpu |  | yes |  |  |  |  | full |
 | `tests/test_model_selection.py` | @Shresthbhati | engine | gpu |  | yes |  |  |  |  | full |

@@ -10,7 +10,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
-from engine.hardware.model_pool import default_pool
+from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
 from perception.engine_evidence import (
     CoordinateFrame,
     ModelIdentity,
@@ -35,6 +35,7 @@ def _depth_available() -> str | None:
         return str(exc)
 
 
+@holds_models
 def _depth_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     import torch
     from transformers import AutoImageProcessor, AutoModelForDepthEstimation
@@ -55,7 +56,7 @@ def _depth_run(image_paths: Sequence[str], **ctx: Any) -> UnifiedEngineOutput:
     except Exception as exc:
         return UnifiedEngineOutput(
             engine_id="depth_anything", run_id=run_id, observations=(),
-            status="failed", error_message=f"model load failed: {exc}",
+            status="unavailable" if isinstance(exc, ResourceUnavailable) else "failed", error_message=f"model load failed: {exc}",
             wall_time_s=time.perf_counter() - t0,
         )
 

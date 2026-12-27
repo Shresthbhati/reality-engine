@@ -1,15 +1,19 @@
 """LRU model pool under a VRAM budget (BUILD_SPEC B13).
 
 ``acquire(name, loader, vram_mb)`` yields a loaded model, evicting least-recently-used ones until it fits.
-If it cannot fit even alone it raises ``ResourceUnavailable`` (callers mark the stage ``skipped``) -- never an OOM crash.
+A backend with a device attribute that cannot fit runs on the CPU; anything else raises ``ResourceUnavailable`` (callers
+mark the stage ``skipped`` with that reason) -- never an OOM crash.
 
 Backends that keep their own model decorate the lazy load with ``@pooled(name)`` and provide ``unload()``; code that
-loads, runs and drops a model calls ``make_room(name)`` first. Both use the one process-wide ``default_pool()``.
+loads, runs and drops a model is decorated ``@holds_models`` and calls ``make_room(name)`` first, which keeps the model
+counted until the function returns. Both use the one process-wide ``default_pool()``.
 """
 from __future__ import annotations
 
 import functools
+import itertools
 import json
+import logging
 import sys
 import threading
 import weakref
@@ -32,6 +36,9 @@ MEASURED_VRAM_MB = {
 #: VRAM measured on this machine at the first load of a model that is not in the table above
 MEASURED_PATH = Path(__file__).with_name("vram_measured.json")
 MB = 1024 * 1024
+log = logging.getLogger(__name__)
+_SCOPES = threading.local()   # per thread: the open ``holds_models`` frames
+_RUNNING = itertools.count()
 
 
 class ResourceUnavailable(RuntimeError):
@@ -122,12 +129,49 @@ class ModelPool:
                 raise ResourceUnavailable(f"cannot free {need:.0f} MB for {name!r}: active models hold VRAM")
 
     def make_room(self, name: str, vram_mb: float | None = None) -> None:
-        """For a model the caller loads, uses and drops itself: make sure it fits first."""
+        """For a model the caller loads, uses and drops itself: make sure it fits first. Inside ``@holds_models`` it also
+        stays counted until that function returns; an unmeasured one counts as the whole budget."""
         with self._lock:
-            self._fit(name, self._need(name, vram_mb))
+            need = self._need(name, vram_mb)
+            self._fit(name, need)
+            frames = getattr(_SCOPES, "frames", None)
+            if not frames or not _cuda():
+                return
+            key = f"{name}~running{next(_RUNNING)}"
+            self._m[key] = (None, self.budget_mb if need is None else need)
+            self._active[key] = 1
+
+        def done() -> None:
+            with self._lock:
+                self._m.pop(key, None)
+                self._active.pop(key, None)
+                if not self._m:
+                    self._clear_on_idle = False
+
+        frames[-1].append(done)
 
     def admit(self, name: str, owner: Any, load: Callable[[], Any]) -> Any:
-        """Run ``owner``'s lazy ``load()`` (a no-op when loaded) under the budget; ``owner.unload()`` evicts it."""
+        """Run ``owner``'s lazy ``load()`` (a no-op when loaded) under the budget; ``owner.unload()`` evicts it.
+
+        When it cannot fit (or the GPU is out of memory with the pool empty) an owner with a device attribute is loaded on
+        the CPU instead; ponytail: that instance then stays on the CPU."""
+        attr = next((a for a in ("_custom_device", "_device", "device") if hasattr(owner, a)), None)
+        current = str(getattr(owner, "_device", None) or getattr(owner, "device", None) or "")
+        if current.startswith("cpu"):
+            return load()
+        try:
+            return self._admit_gpu(name, owner, load)
+        except ResourceUnavailable as exc:
+            if attr is None:
+                raise
+            log.warning("%s; running %s on CPU", exc, name)
+            unload = getattr(owner, "unload", None)
+            if callable(unload):
+                unload()   # a half-moved model must not be reused
+            setattr(owner, attr, "cpu")
+            return load()
+
+    def _admit_gpu(self, name: str, owner: Any, load: Callable[[], Any]) -> Any:
         key = f"{name}#{id(owner)}"
         with self._lock:
             held = self._m.get(key)
@@ -249,6 +293,20 @@ def default_pool() -> ModelPool:
     if _DEFAULT is None:
         _DEFAULT = ModelPool()
     return _DEFAULT
+
+
+def holds_models(fn):
+    """For a function that loads, uses and drops models: what its ``make_room`` calls reserve is counted until it returns."""
+    @functools.wraps(fn)
+    def inner(*args, **kwargs):
+        frames = _SCOPES.__dict__.setdefault("frames", [])
+        frames.append([])
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            for done in frames.pop():
+                done()
+    return inner
 
 
 def pooled(name: str | Callable[[Any], str]):

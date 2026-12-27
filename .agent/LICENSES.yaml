@@ -513,10 +513,10 @@ listed_entries:
     exists: false
     licence: unknown
     use_terms: unknown
-    licence_source: https://docs.nvidia.com/vpi/
+    licence_source: https://docs.nvidia.com/vpi/EULA.html
     archived: null
   weights: null
-  note: 'Re-checked 2026-12-27: official docs index https://docs.nvidia.com/vpi/ fetched (VPI 4.1 Release) and contains no licence page link (only the generic NVIDIA terms-of-service footer link); https://docs.nvidia.com/vpi/license.html and /3.2/license.html returned HTTP 404; no official GitHub repository found at NVIDIA/VPI. Licence stays unknown; no terms accepted, no sign-up'
+  note: "Re-checked 2026-12-27: VPI-specific EULA text read at https://docs.nvidia.com/vpi/EULA.html (NVIDIA SDK License Agreement + VPI Supplement to the SDK License Agreement, marked April 6, 2020). VPI is a proprietary closed-source SDK (binary lib/ + headers + sample source, no VPI implementation source). Supplement: \"any portion of the SDK\" is distributable in object code into an application that has material additional functionality beyond the SDK and where the SDK is accessed only by your application, with distribution terms consistent with the EULA; full unmodified redistribution only for Jetson dev kits/modules running Linux for Tegra. Redistribution otherwise needs NVIDIA written permission (jetpack-licensing@nvidia.com). Acceptance: apt route has no sign-up/click-through (use = acceptance); SDK Manager route requires NVIDIA Developer login + explicit \"I accept\" checkbox. Bundled third-party/OSS components (OpenCV, FLTK, libSGM, Eigen, Boost, pybind11, KissFFT, AprilTag, Ceres, newlib, softfloat, EuRoC dataset) are subject to their own terms per EULA §1.6 — see https://docs.nvidia.com/vpi/licenses.html. Corroboration: meta-tegra recipe ships /opt/nvidia/vpi4/doc/VPI_EULA.txt in the package (LicenseRef-Proprietary); conda-forge declined to repackage citing §2.2 and noting \"This library is closed-source.\" No terms accepted, no sign-up."
 - name: Open3D RGB-D
   group: 1
   kind: library
@@ -1023,11 +1023,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
+    licence: "Proprietary — RealityScan End User License Agreement (Epic Games, Inc. / Epic Games Commerce GmbH); same agreement as RealityCapture; licensed not sold; non-exclusive, non-transferable, non-sublicensable; seat model; exclusive NY jurisdiction; incorporated Epic Terms of Service and Privacy Policy"
+    use_terms: "proprietary; accept by use/install; non-commercial use for Sample Datasets; seats limited per user; subscription auto-renews"
     licence_source: https://www.realityscan.com/eula
   weights: null
-  note: 'commercial photogrammetry product (now under Epic Games RealityScan brand); re-checked 2026-12-27: https://www.realityscan.com/eula returned HTTP 200 (JS-rendered shell without EULA body text) and https://www.unrealengine.com/en-US/eula/realityscan returned HTTP 403. Full EULA text not read; licence stays unknown'
+  note: "Re-checked 2026-12-27: desktop EULA read at https://www.realityscan.com/eula (RealityScan End User License Agreement), which covers the former RealityCapture."
 - name: RealityScan
   group: 5
   kind: commercial product
@@ -1036,11 +1036,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
+    licence: "Proprietary — RealityScan End User License Agreement (Epic Games, Inc. / Epic Games Commerce GmbH); same agreement as RealityCapture; licensed not sold; non-exclusive, non-transferable, non-sublicensable; seat model; exclusive NY jurisdiction; incorporated Epic Terms of Service and Privacy Policy"
+    use_terms: "proprietary; accept by use/install; non-commercial use for Sample Datasets; seats limited per user; subscription auto-renews"
     licence_source: https://www.realityscan.com/eula
   weights: null
-  note: 'commercial photogrammetry product (Epic Games); re-checked 2026-12-27: https://www.realityscan.com/eula returned HTTP 200 (JS-rendered shell without EULA body text) and https://www.unrealengine.com/en-US/eula/realityscan returned HTTP 403. Full EULA text not read; licence stays unknown'
+  note: "Re-checked 2026-12-27: same desktop EULA text read as RealityCapture (realityscan.com/eula, HTTP 200, full body readable). https://www.unrealengine.com/en-US/eula/realityscan routes to the RealityScan Mobile EULA (a separate agreement) rather than the desktop text — flagged rather than used. The Epic GitHub repo LICENSE (github.com/EpicGames/RealityScan/blob/main/LICENSE) points to realityscan.com/eula. No terms accepted, no sign-up."
 - name: Agisoft Metashape
   group: 5
   kind: commercial product
@@ -1049,11 +1049,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
+    licence: "Proprietary — AgiSoft LLC Metashape Pro End User License Agreement (Version 2.0); licensed not sold; non-exclusive, non-transferable per license type; no redistribution/sale/rent/lease/sublicense/transfer; no third-party/Internet hosting or automated processing service; each VM counts as a separate computer; per-machine seat; 2.x.x updates only; liability capped at amount paid; Educational edition strictly non-commercial"
+    use_terms: "proprietary; accept by install/copy/use; node-locked (one device at a time) or floating; trial/demo editions non-commercial only; no SaaS hosting or Internet access to the software; no license transfer"
     licence_source: https://www.agisoft.com/pdf/metashape-pro_eula.pdf
   weights: null
-  note: 'commercial photogrammetry product; re-checked 2026-12-27: official EULA PDFs returned HTTP 200 (https://www.agisoft.com/pdf/metashape-pro_eula.pdf and https://www.agisoft.com/pdf/metashape_eula.pdf); no PDF reader library is installed in .venv so PDF text was not extracted or read. Licence stays unknown'
+  note: "Re-checked 2026-12-27: Metashape Pro EULA v2.0 read at https://www.agisoft.com/pdf/metashape-pro_eula.pdf."
 - name: 3DF Zephyr
   group: 5
   kind: commercial product
@@ -1104,9 +1104,9 @@ listed_entries:
     exists: true
     licence: unknown
     use_terms: unknown
-    licence_source: https://github.com/YvanYin/Metric3D/blob/main/README.md
+    licence_source: https://huggingface.co/JUGGHM/Metric3D
     gated: false
-  note: 'metric depth model; code is BSD-2-Clause; Re-checked 2026-12-27: official repo README states only "The Metric 3D code is under a 2-clause BSD License" (code); HF repo JUGGHM/Metric3D API record has no licence tag and raw README returned 404; onnx-community/metric3d-vit-{small,large,giant2} conversions linked from the official README carry cc0-1.0 HF tags, but that is the conversion uploaders'' claim, not a licence statement for the original weights, so weights stay unknown'
+  note: "Re-checked 2026-12-27: code is BSD-2-Clause. No weights licence is stated (Hugging Face repository has no licence field or model card; the README limits BSD-2-Clause to code), so weights stay unknown."
 - name: MoGe
   group: 6
   kind: learned model
@@ -1144,9 +1144,9 @@ listed_entries:
     exists: true
     licence: unknown
     use_terms: unknown
-    licence_source: https://huggingface.co/api/models/lpiccinelli/unidepth-v2-vitl14
+    licence_source: https://huggingface.co/lpiccinelli/unidepth-v2-vitl14
     gated: false
-  note: 'metric depth model; CC BY-NC 4.0 text read; GitHub detector returned NOASSERTION. Re-checked 2026-12-27: code repo README says "This software is released under Creatives Common BY-NC 4.0 license" (software); the HF weights repo card/API (lpiccinelli/unidepth-v2-vitl14) has no license field/tag and its README states no licence, so weights stay unknown'
+  note: "Re-checked 2026-12-27: code repository is CC BY-NC 4.0. The weights page has no licence field and no weights-specific statement exists, so weights stay unknown."
 - name: Video Depth Anything
   group: 6
   kind: learned model
@@ -1505,12 +1505,12 @@ listed_entries:
   code:
     repo: https://github.com/Pointcept/PointTransformerV2
     exists: true
-    licence: unknown
-    use_terms: unknown
+    licence: "unknown"
+    use_terms: "unknown"
     licence_source: https://github.com/Pointcept/PointTransformerV2
     archived: false
   weights: null
-  note: 'point-cloud network; re-checked 2026-12-27 via GitHub API: Pointcept/PointTransformerV2 exists (not archived), licence field null, root contents have no LICENSE/COPYING file, and README contains no licence statement'
+  note: "Re-checked 2026-12-27 via GitHub API and repo inspection: Pointcept/PointTransformerV2 exists (not archived) on default branch main; GitHub license endpoint returns 404 (no license file); top-level contents are only .gitignore, README.md, and the directories configs/, figures/, libs/, pcr/, scripts/, tools/ (contents API + recursive git-tree listing — no LICENSE/COPYING/NOTICE anywhere); README has no license section (Overview/Installation/Data Preparation/Quick Start/Model Zoo/Citation/Acknowledgement; Acknowledgement says the repo is derived from Point Transformer code and inspired by MinkowskiEngine, pointnet2, mmcv, Detectron2, i.e. third-party-derived code with no stated outbound license). The successor repo Pointcept/Pointcept carries an explicit MIT license (github.com/Pointcept/Pointcept/blob/main/LICENSE, \"Copyright (c) 2023 Pointcept\"), but that MIT grant covers the Pointcept codebase, not retroactively the archived PointTransformerV2 repo. No terms accepted, no sign-up."
 - name: Point Transformer V3
   group: 11
   kind: learned model
@@ -2404,9 +2404,9 @@ listed_entries:
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: null
+    licence_source: https://www.autodesk.com/terms
   weights: null
-  note: commercial product; vendor licence (EULA) not read
+  note: "Re-checked 2026-12-27: governed by Autodesk Terms of Use (General Terms and Special Terms); no Revit-specific EULA found."
 - name: Autodesk ReCap Pro
   group: 14
   kind: commercial product
@@ -2417,9 +2417,9 @@ listed_entries:
     exists: null
     licence: unknown
     use_terms: unknown
-    licence_source: https://www.autodesk.com/company/terms-of-use
+    licence_source: https://www.autodesk.com/company/terms-of-use/en/general-terms
   weights: null
-  note: 'commercial product; re-checked 2026-12-27: https://www.autodesk.com/company/terms-of-use returned HTTP 403. Autodesk Terms of Use / Special Terms text not read; licence stays unknown'
+  note: "Re-checked 2026-12-27: Two layers identified. (a) Desktop ReCap Pro → Autodesk Terms of Use (same framework as Revit/3ds Max; General Terms §8.1 \"licensed for a limited subscription period, not sold\"). (b) ReCap cloud service → its own ReCap Terms of Service, which \"supplement any other agreements\" and apply on top of the Separate Autodesk Product license. URLs read: autodesk.com/company/terms-of-use/en/general-terms (fully readable, last updated 2026-11-11), autodesk.com/company/legal-notices-trademarks/terms-of-service-autodesk360-web-services/terms-of-service-for-recap (ReCap ToS, fully readable, header says \"Autodesk ReCap Terms of Service (updated. 3/2015)\"), autodesk.com/company/legal-notices-trademarks/terms-of-service-autodesk360-web-services-legacy (index listing ReCap, ReMake, Revit Live). MEDIUM-HIGH confidence: current desktop ReCap Pro is ToU-governed and the ReCap ToS body was readable, but the ReCap ToS is dated 3/2015 and sits on a \"legacy\"-labelled index, so I could not confirm it is still the operative instrument for a current ReCap Pro subscription (vs. being folded into the ToU). It also does not distinguish ReCap Pro desktop from ReCap web. The index says web services not specifically identified fall under the A360 Terms of Service by default. UNKNOWN: whether the 2015 ReCap ToS is still operative for current seats. No terms accepted, no sign-up."
 - name: Bentley iTwin
   group: 14
   kind: commercial product
@@ -2429,10 +2429,10 @@ listed_entries:
     repo: null
     exists: null
     licence: unknown
-    use_terms: unknown
-    licence_source: https://www.bentley.com/legal/
+    use_terms: "proprietary; accept at account creation for iTwin platform; Cloud Services ToS supplements other agreements; right-to-run gate for non-Snapshot iModels"
+    licence_source: https://www.bentley.com/en/legal/overview
   weights: null
-  note: 'commercial product; re-checked 2026-12-27: https://www.bentley.com/legal/ returned HTTP 403. Vendor EULA / developer terms text not read; licence stays unknown'
+  note: "Re-checked 2026-12-27: layered terms (Bentley EULA v2023-10-16, Cloud Services Terms, iTwin Platform Terms). The iTwin Platform Terms page is JavaScript-only and was not read, so the licence stays unknown."
 - name: Rhino 3D
   group: 14
   kind: commercial product
@@ -2454,11 +2454,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: https://www.rhino3d.com/en/8/eula/
+    licence: "Proprietary — Rhino End User License Agreement (McNeel); no separate Grasshopper licence"
+    use_terms: "proprietary; governed by the Rhino EULA"
+    licence_source: https://www.rhino3d.com/9/eula
   weights: null
-  note: 'visual programming environment that ships with Rhino; re-checked 2026-12-27: official Rhino 8 EULA page (https://www.rhino3d.com/en/8/eula/) does not explicitly name Grasshopper in its text, so licence stays unknown pending a dedicated Grasshopper clause'
+  note: "Re-checked 2026-12-27: no separate licence; McNeel states Grasshopper falls under the Rhino EULA."
 - name: 3ds Max
   group: 14
   kind: commercial product
@@ -2467,11 +2467,11 @@ listed_entries:
   code:
     repo: null
     exists: null
-    licence: unknown
-    use_terms: unknown
-    licence_source: https://www.autodesk.com/company/terms-of-use
+    licence: "Proprietary — Autodesk Terms of Use (subscription model; software licensed for a limited subscription period, not sold; per General Terms §8.1), with a 3ds Max–specific provision in Special Terms (Maya Batch and 3ds Max Batch – Hosted License Rights: grants 10 hosted Batch executions per license). Arnold renderer requires a separate Arnold license for batch/network rendering"
+    use_terms: "proprietary; accept via subscription/ToU; Special Terms contain a 3ds Max Batch section; Arnold rendering has its own license requirement"
+    licence_source: https://www.autodesk.com/company/terms-of-use/en/special-terms
   weights: null
-  note: 'commercial product; re-checked 2026-12-27: https://www.autodesk.com/company/terms-of-use returned HTTP 403. Autodesk Terms of Use / Special Terms text not read; licence stays unknown'
+  note: "Re-checked 2026-12-27: governed by Autodesk Terms of Use (Special Terms has a 3ds Max Batch section); legacy perpetual-licence terms not read."
 - name: SketchUp
   group: 14
   kind: commercial product

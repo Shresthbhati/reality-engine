@@ -29,8 +29,10 @@ import hashlib
 import json
 import math
 import os
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -81,6 +83,13 @@ class MatcherPairVerifier:
 
     def __init__(self, matcher):
         self._matcher = matcher
+        #: verdicts for many pairs at once, in order; None when the matcher cannot be called from several threads
+        self.many = self._many if getattr(matcher, "threadsafe", False) else None
+
+    def _many(self, pairs):
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            list(pool.map(self._matcher._features, dict.fromkeys(i for p in pairs for i in p)))  # once per image
+            return list(pool.map(self, *zip(*pairs))) if pairs else []
 
     def __call__(self, a: str, b: str) -> PairEvidence:
         r = self._matcher.match(a, b)
@@ -182,8 +191,8 @@ def group_images(ids: Sequence[str], verifier: PairVerifier,
 
     edges: List[dict] = []
     uncertain: List[dict] = []
-    for a, b in pairs:
-        ev = verifier(a, b)
+    many = getattr(verifier, "many", None)
+    for (a, b), ev in zip(pairs, many(pairs) if many else (verifier(a, b) for a, b in pairs)):
         if ev.inliers >= thresholds.min_inliers and ev.inlier_ratio >= thresholds.min_inlier_ratio:
             edges.append(ev.to_dict())
             parent[find(a)] = find(b)

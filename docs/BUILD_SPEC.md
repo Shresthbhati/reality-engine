@@ -1260,6 +1260,8 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 
 Log (2026-12-27, night/spec-audit): 1-2 and 4: `tests/test_surface_appearance.py`, `test_room_surfaces.py`, `test_compile_appearance.py` passed (44 with `test_mesh_appearance.py`). Tests pass today; that they failed first was not re-observed. 3: one `lab_to_srgb255` call on the whole array, `surface_appearance.py:453`. The 3 s bar was not timed.
 
+Log (2026-12-27, night/timings): timed with `benchmarks/results/timings/tx_timing.py <repo> <south_building>`: a facade patch scaled to 4 × 2.5 model units (not metres), the first 20 South Building photos with their reference COLMAP poses (10 of them see the patch), coverage 1.00, `measure_surface_appearance` on the CPU, three runs each, no profiler, shared machine (under 1 GB RAM free, another agent's test running). 2 cm texels: 1.85 / 1.36 / 1.47 s with photos at 320 px wide, 1.74 / 1.69 / 1.47 s at 1024 px (photo loading 0.3-0.4 s extra). Under the 3 s bar. Not the owner's original wall and photos; the output was not compared with the old loop again.
+
 ### TX02 — 1 cm texels, limited by what the photo really saw
  **Level** B · **Needs** TX01
 **Files:** `perception/materials/room_surfaces.py`; test `tests/test_room_surfaces.py`
@@ -1271,6 +1273,8 @@ Log (2026-12-27, night/spec-audit): 1-2 and 4: `tests/test_surface_appearance.py
 - [ ] 4. Report for one real room: seconds spent, peak memory, PNG size per wall. Over 60 s or 1.5 GB → report and stop.
 
 Log (2026-12-27, night/spec-audit): 1-3: `tests/test_room_surfaces.py` passed (`choose_texel_m` cases; `test_metric_world_texels_stop_at_1cm_and_are_recorded_per_surface`). Tests pass today; that they failed first was not re-observed. Open: 4, no seconds, memory or PNG size for a real room.
+
+Log (2026-12-27, night/timings): box 4 still open: no real room exists (South Building is outdoor). Proxy only, same script and patch as the TX01 line, `choose_texel_m` chose 0.01 model units for 1024 px photos: atlas 401 × 251, 4.06 / 4.65 / 4.06 s, PNG 243 270 bytes, process peak working set 664 MB (cumulative over the whole script).
 
 ### TX03 — Do not paint the sofa onto the wall
  **Level** B · **Needs** TX02, FX02

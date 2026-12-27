@@ -523,14 +523,17 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
             # Read from the run directory, so persisting the same run again (a retry) sees
             # the same lineage and reproduces the same content-addressed version.
             world.metadata["multi_engine_evidence"] = lineage
-        store = WorldStore(root / WORLDSTORE_REL)
-        _record_depth_ensemble(world, store.artifacts, root, job_id)
         withheld = _withhold_unresolved_duplicates(world)
         counts = {"entities": len(world.entities), "geometries": len(world.geometries), "withheld_entities": len(withheld)}
         errors = [str(i) for i in validate_world_ir(world).errors]
         if errors:
             return {"status": "failed", "reason": "the world built from the evidence failed validation and was NOT persisted",
                     "validation_errors": errors[:20], **counts}
+        # Only a world that passed validation touches the store: constructing it (or copying ensemble
+        # outputs into its artifact store) before this point would leave store directories and orphan
+        # blobs behind for a world that is explicitly NOT persisted.
+        store = WorldStore(root / WORLDSTORE_REL)
+        _record_depth_ensemble(world, store.artifacts, root, job_id)
         payload = json.dumps(world.to_dict(), sort_keys=True).encode("utf-8")
         digest = hashlib.sha256(payload).hexdigest()
         vid = f"v-{digest[:16]}"

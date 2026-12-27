@@ -14687,6 +14687,25 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_upload_body_limit.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "fastapi",
+    "sqlalchemy"
+   ],
+   "slow": false
+  },
+  {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_upload_integrity_contract.py",
    "gpu": false,
    "lanes": [

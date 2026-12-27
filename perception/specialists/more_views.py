@@ -155,8 +155,8 @@ def more_views_specialist(
     """Execute active capture guidance planning for an under-observed entity.
 
     Returns:
-        True: structured capture requests and recommended camera poses were generated.
-        False: execution attempted but entity was invalid.
+        True: a capture request was recorded (with camera poses only when the entity has a position).
+        False: the entity is invalid.
         None: task kind mismatch.
     """
     if task.kind != RefinementKind.MORE_VIEWS:
@@ -170,20 +170,18 @@ def more_views_specialist(
     if world.metadata is None:
         world.metadata = {}
 
-    pos = [0.0, 0.0, 1.0]
-    if entity.transform:
-        if isinstance(entity.transform, dict):
-            p = entity.transform.get("position", [0.0, 0.0, 1.0])
-            if isinstance(p, (list, tuple)) and len(p) >= 3:
-                pos = [float(p[0]), float(p[1]), float(p[2])]
-            elif hasattr(p, "x"):
-                pos = [float(p.x), float(p.y), float(p.z)]
-        elif hasattr(entity.transform, "position"):
-            p = entity.transform.position
-            if hasattr(p, "x"):
-                pos = [float(p.x), float(p.y), float(p.z)]
-            elif isinstance(p, (list, tuple)) and len(p) >= 3:
-                pos = [float(p[0]), float(p[1]), float(p[2])]
+    t = entity.transform
+    p = t.get("position") if isinstance(t, dict) else getattr(t, "position", None)
+    if hasattr(p, "x"):
+        pos = [float(p.x), float(p.y), float(p.z)]
+    elif isinstance(p, (list, tuple)) and len(p) >= 3:
+        pos = [float(p[0]), float(p[1]), float(p[2])]
+    else:
+        # Nowhere to aim a camera: ask for more views, with no poses and no coverage numbers.
+        world.metadata.setdefault("capture_requests", []).append({"entity_id": entity.id, "reason": "more_views_needed"})
+        if entity.extra_fields:
+            entity.extra_fields["needs_more_views"] = False
+        return True
 
     # Extract existing cameras from task metadata or world metadata
     existing_cams = task.metadata.get("cameras") or task.metadata.get("existing_cameras")

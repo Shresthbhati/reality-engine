@@ -121,7 +121,8 @@ def test_a_real_mask_without_a_score_or_store_row_has_neither():
 
 def test_an_approximate_outline_does_not_block_a_real_mask():
     world, ent = _one(custom_properties={"eligible_for_mask": True})
-    assert segment_specialist(_task(RefinementKind.SEGMENT), world) is True  # outline only
+    outline = lambda _: {"contour": [[0, 0], [4, 0], [4, 4]], "is_visual_mask": False}
+    assert segment_specialist(_task(RefinementKind.SEGMENT), world, segmenter=outline) is True  # outline only
 
     queued = AutonomousCorrectionLoop.formulate_refinement_tasks
     priors = {kind: type("P", (), {"probability": 1.0})() for kind in RefinementKind}
@@ -166,3 +167,38 @@ def test_capture_guidance_has_no_confidence():
     world, ent = _one(transform={"position": [1.0, 1.0, 1.0]})
     assert more_views_specialist(_task(RefinementKind.MORE_VIEWS), world) is True
     assert ent.extra_fields["attributes"]["coverage"]["p"] is None
+
+
+@pytest.mark.parametrize(
+    "name,attribute",
+    [("Front Door", "lock_type"), ("Kitchen Cabinet", "lock_type"), ("Oak Wardrobe", "lock_type"), ("Front Door", "handle_type")],
+)
+def test_a_name_does_not_say_which_lock_or_handle_is_fitted(name, attribute):
+    world, ent = _one(name)
+    assert redetect_crop_specialist(_task(RefinementKind.REDETECT_CROP, attribute=attribute), world) is False
+    assert attribute not in ent.extra_fields.get("attributes", {})
+
+
+def test_a_wide_crop_of_a_door_does_not_show_a_lever():
+    crop = np.zeros((100, 100, 3), dtype=np.uint8)
+    crop[30:70, 20:80] = 200
+    assert classify_crop_features(crop, "handle_type", entity_hint="front door") == (
+        "unknown", None, "refusal_no_classifier", False,
+    )
+
+
+def test_with_no_mask_source_nothing_is_written():
+    world, ent = _one()
+    assert segment_specialist(_task(RefinementKind.SEGMENT), world) is False
+    assert not {"mask_state", "has_mask", "mask_ref", "is_visual_mask", "segmentation"} & set(ent.extra_fields)
+    assert "segmentation" not in ent.extra_fields.get("attributes", {})
+
+
+@pytest.mark.parametrize("transform", [None, {"rotation": [0.0, 0.0, 0.0, 1.0]}])
+def test_an_object_with_no_position_gets_a_request_but_no_poses(transform):
+    world, ent = _one(transform=transform, custom_properties={"needs_more_views": True})
+    assert more_views_specialist(_task(RefinementKind.MORE_VIEWS), world) is True
+    assert world.metadata["capture_requests"] == [{"entity_id": "e", "reason": "more_views_needed"}]
+    assert ent.extra_fields["needs_more_views"] is False
+    assert "capture_guidance_provided" not in ent.extra_fields
+    assert "coverage" not in ent.extra_fields.get("attributes", {})

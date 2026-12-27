@@ -43,10 +43,10 @@ def test_redetect_crop_specialist_resolves_unknown_attribute():
     )
 
     result = redetect_crop_specialist(task, world)
-    assert result is True
-    assert ent.extra_fields["attributes"]["lock_type"]["value"] == "mortise_lock"
-    assert ent.extra_fields["attributes"]["lock_type"]["p"] >= 0.8
-    assert ent.extra_fields["redetected_crop"] is True
+    assert result is False
+    assert ent.extra_fields["attributes"]["lock_type"]["value"] is None
+    assert "p" not in ent.extra_fields["attributes"]["lock_type"]
+    assert "redetected_crop" not in ent.extra_fields
 
 
 def test_redetect_crop_specialist_with_custom_classifier():
@@ -90,13 +90,12 @@ def test_segment_specialist_generates_mask_and_contour():
     )
 
     result = segment_specialist(task, world)
-    assert result is True
-    assert ent.extra_fields["has_mask"] is True
-    assert ent.extra_fields["mask_ref"] == 1
-    assert "segmentation" in ent.extra_fields
-    assert ent.extra_fields["segmentation"]["num_vertices"] == 8
+    assert result is False
+    assert "has_mask" not in ent.extra_fields
+    assert "mask_ref" not in ent.extra_fields
+    assert "segmentation" not in ent.extra_fields
 
-    # Second call should return False (already segmented)
+    # Second call should return False (still nothing to segment from)
     assert segment_specialist(task, world) is False
 
 
@@ -208,10 +207,10 @@ def test_end_to_end_loop_with_registered_specialists():
             executor=registered_executor,
         )
 
-        assert report.tasks_succeeded >= 4
+        assert report.tasks_succeeded >= 3
         assert report.tasks_unavailable == 0
-        assert ent1.extra_fields["attributes"]["lock_type"]["value"] is not None
-        assert ent2.extra_fields["has_mask"] is True
+        assert ent1.extra_fields["attributes"]["lock_type"]["value"] is None
+        assert "has_mask" not in ent2.extra_fields
         assert ent3.extra_fields["resolved_class"] == "bed"
         assert ent4.extra_fields["needs_more_views"] is False
         assert len(world.metadata.get("capture_requests", [])) >= 1

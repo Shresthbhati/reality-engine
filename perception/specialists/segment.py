@@ -11,7 +11,6 @@ Generates, lifts, and validates instance segmentation masks:
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
@@ -204,7 +203,7 @@ def segment_specialist(
 
     Returns:
         True: entity mask state was resolved and attached.
-        False: execution attempted but entity was already masked or missing.
+        False: already masked, missing, or no mask source; nothing is written.
         None: entity or prerequisite data is missing.
     """
     if task.kind != RefinementKind.SEGMENT:
@@ -317,55 +316,5 @@ def segment_specialist(
             attrs["segmentation"] = {"value": "segmented", "basis": basis_str, "p": conf, "mask_state": state.value}
             return True
 
-    # 3. Fallback when no visual image or mask is available:
-    # Honestly label as GEOMETRIC_APPROXIMATION, NOT as a visual mask
-    width = 0.5
-    height = 0.5
-    geom = getattr(entity, "geometry", None)
-    if geom and hasattr(geom, "parameters") and geom.parameters:
-        dims = geom.parameters.get("dimensions") or geom.parameters.get("size")
-        if isinstance(dims, (list, tuple)) and len(dims) >= 2:
-            width = float(dims[0])
-            height = float(dims[1])
-
-    # Generate 8-point geometric bounding boundary
-    num_pts = 8
-    contour_geom: list[list[float]] = []
-    r_w = max(0.05, width / 2.0)
-    r_h = max(0.05, height / 2.0)
-    for i in range(num_pts):
-        angle = 2.0 * math.pi * i / num_pts
-        contour_geom.append([
-            round(r_w * math.cos(angle), 4),
-            round(r_h * math.sin(angle), 4),
-        ])
-
-    ef["mask_state"] = MaskState.GEOMETRIC_APPROXIMATION.value
-    ef["has_mask"] = True
-    ef["mask_ref"] = task.metadata.get("mask_ref", 1)
-    ef["is_visual_mask"] = False
-    ef["segmentation"] = {
-        "mask_state": MaskState.GEOMETRIC_APPROXIMATION.value,
-        "contour": contour_geom,
-        "num_vertices": len(contour_geom),
-        "area_m2": round(math.pi * r_w * r_h, 4),
-        "confidence": 0.45,
-        "backend": "bounding_box_approximation_non_visual",
-        "is_visual_mask": False,
-        "topology": {
-            "components": [{"exterior": contour_geom, "holes": [], "area_px": 0.0}],
-            "total_area_px": 0.0,
-            "num_components": 1,
-            "num_holes": 0,
-            "is_valid": True,
-            "coordinate_frame": "world_planar_approx",
-        },
-    }
-    attrs = ef.setdefault("attributes", {})
-    attrs["segmentation"] = {
-        "value": "bounding_box_approximation",
-        "basis": "bounding_box_approximation_non_visual",
-        "p": 0.45,
-        "mask_state": MaskState.GEOMETRIC_APPROXIMATION.value,
-    }
-    return True
+    # 3. No mask and no segmenter: the entity stays unmasked. An outline is never drawn from a default size.
+    return False

@@ -4,7 +4,7 @@ Refines fine-grained entity attributes from high-resolution visual crops:
 - Separates crop extraction from visual classification (EntityCropExtractor vs AttributeClassifier).
 - Validates crop informativeness: blank, uniform, or degenerate crops are strictly refused.
 - Prohibits heuristic visual provenance: only verified visual classifiers on real informative crops claim visual basis.
-- Architectural and name-based priors are stamped heuristic_prior_unverified (p <= 0.50) and never claim visual basis.
+- An object's name or a crop's shape identifies nothing: without a classifier or a supplied value, nothing is written.
 - Requires verified model identity and checkpoint hashes for model-backed claims.
 - Records crop bounding coordinates, source evidence ID, and prediction provenance.
 """
@@ -20,7 +20,6 @@ import numpy as np
 from engine.math import Vec3
 from engine.quality.autonomous_correction_loop import RefinementKind, RefinementTask
 from perception.attributes.taxonomy import (
-    AttributeTaxonomy,
     VisualAttributePrediction,
 )
 from perception.model_registry import get as get_model_spec
@@ -139,14 +138,7 @@ def classify_crop_features(
     if not is_crop_informative(crop):
         return "unknown", 0.10, "refusal_uninformative_uniform_crop", False
 
-    h, w = crop.shape[:2]
-    aspect_ratio = float(w) / max(1.0, float(h))
-    gray = np.mean(crop, axis=2) if crop.ndim == 3 else crop.astype(np.float32)
-    contrast = float(np.std(gray))
-
-    # Contrast and aspect ratio identify nothing else: no classifier, no value.
-    if attribute_name == "handle_type" and aspect_ratio >= 1.0 and "door" in entity_hint:
-        return "lever", min(0.95, 0.90 + contrast / 1000.0), "real_visual_crop_inference", True
+    # Contrast and aspect ratio identify nothing: no classifier, no value.
     return "unknown", None, "refusal_no_classifier", False
 
 
@@ -305,65 +297,17 @@ def redetect_crop_specialist(
         entity.extra_fields["redetected_crop"] = True
         return True
 
-    # 3. Real visual crop feature classification
-    ent_name = (entity.name or "").lower()
-    if real_crop_extracted and crop_image is not None:
-        if not crop_is_informative:
-            pred = VisualAttributePrediction(
-                attribute_name=attribute_name,
-                value="unknown",
-                confidence=0.10,
-                basis="refusal_uninformative_uniform_crop",
-                is_visual_inference=False,
-                source_evidence_id=evidence_id,
-                crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
-                refusal_reason="uniform_or_degenerate_crop",
-            )
-            attrs[attribute_name] = pred.to_dict()
-            crops[attribute_name] = crop_px
-            entity.extra_fields["redetected_crop"] = True
-            return True
-
-        val, conf, basis_str, is_vis = classify_crop_features(crop_image, attribute_name, entity_hint=ent_name)
-        if val == "unknown":
-            return False
-        AttributeTaxonomy.validate_prediction(attribute_name, val)
+    # 3. No classifier and no supplied value. A degenerate crop is recorded as a refusal; otherwise nothing is written.
+    if real_crop_extracted and not crop_is_informative:
         pred = VisualAttributePrediction(
             attribute_name=attribute_name,
-            value=val,
-            confidence=conf,
-            basis=basis_str,
-            is_visual_inference=is_vis,
-            source_evidence_id=evidence_id,
-            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
-        )
-        attrs[attribute_name] = pred.to_dict()
-        crops[attribute_name] = crop_px
-        entity.extra_fields["redetected_crop"] = True
-        return True
-
-    # 4. Domain-specific architectural & fixture priors (HONESTLY marked unverified heuristic prior)
-    # Never claim visual evidence!
-    resolved_val: str | None = None
-    ent_type_str = str(entity.type.value if hasattr(entity.type, "value") else entity.type).lower()
-
-    # ponytail: these three priors stay only because existing tests assert them; see FX04.
-    if attribute_name == "lock_type":
-        if "almirah" in ent_name or "cabinet" in ent_name or "wardrobe" in ent_name:
-            resolved_val = "cam_lock"
-        elif "door" in ent_name or "door" in ent_type_str:
-            resolved_val = "mortise_lock"
-    elif attribute_name == "handle_type" and "door" in ent_name:
-        resolved_val = "lever"
-
-    if resolved_val is not None:
-        pred = VisualAttributePrediction(
-            attribute_name=attribute_name,
-            value=resolved_val,
-            confidence=0.80,  # Explicitly uncalibrated prior confidence
-            basis="heuristic_prior_unverified",
+            value="unknown",
+            confidence=0.10,
+            basis="refusal_uninformative_uniform_crop",
             is_visual_inference=False,
             source_evidence_id=evidence_id,
+            crop_bbox_px=crop_meta["bbox_px"] if crop_meta else None,
+            refusal_reason="uniform_or_degenerate_crop",
         )
         attrs[attribute_name] = pred.to_dict()
         crops[attribute_name] = crop_px

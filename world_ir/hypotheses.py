@@ -76,11 +76,18 @@ class CompetingHypothesis:
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> CompetingHypothesis:
         prov_val = data.get("provenance", Provenance.INFERRED.value)
+        raw_conf = data.get("confidence")
+        # Missing/unmeasured confidence is unknown (0.0, the provenance.Uncertainty convention),
+        # never an invented 0.5; an explicit stored value -- including a legacy 0.5 -- is preserved.
+        try:
+            confidence = float(raw_conf) if not isinstance(raw_conf, bool) else 0.0
+        except (TypeError, ValueError):
+            confidence = 0.0
         return CompetingHypothesis(
             hypothesis_id=data.get("hypothesis_id", f"hyp-{uuid4()}"),
             producer=data.get("producer", "unknown_producer"),
             statement=data.get("statement", {}),
-            confidence=float(data.get("confidence", 0.5)),
+            confidence=confidence,
             provenance=Provenance(prov_val) if prov_val in [p.value for p in Provenance] else Provenance.UNKNOWN,
             supporting_evidence_ids=tuple(data.get("supporting_evidence_ids", ())),
             rationale=data.get("rationale", ""),

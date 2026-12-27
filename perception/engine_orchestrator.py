@@ -1111,13 +1111,14 @@ class MultiEngineOrchestrator:
             self._unavailable.extend(unavailable)
             return results
 
-    def run_all(self, image_paths: Sequence[str], context: dict[str, Any] | None = None) -> MultiEngineReport:
+    def run_all(self, image_paths: Sequence[str], context: dict[str, Any] | None = None,
+                engine_ids: Sequence[str] | None = None) -> MultiEngineReport:
         """Run ALL registered engines, merge results into a MultiEngineReport."""
         with self._lock:
             self._deferred = []
             self._unavailable = []
             self._executions = []
-        outputs = self.run_wave(image_paths, context)
+        outputs = self.run_wave(image_paths, context, engine_ids=engine_ids)
         report = merge_engine_outputs(outputs)
         with self._lock:
             report.engine_executions = list(self._executions)

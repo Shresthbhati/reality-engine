@@ -12,14 +12,12 @@ import hashlib
 import re
 from pathlib import Path
 
-from evidence.image_check import file_sha256
-
 _PREFIX = re.compile(r"(^|/)[0-9a-f]{16}~")
 
 
 def content_name(evidence_id: str, source: Path) -> str:
     source = Path(source)
-    digest = file_sha256(source) if source.is_file() else hashlib.sha256(evidence_id.encode()).hexdigest()
+    digest = hashlib.sha256(source.read_bytes() if source.is_file() else evidence_id.encode()).hexdigest()
     return f"{digest[:16]}~{evidence_id}{source.suffix or '.jpg'}"
 
 

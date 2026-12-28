@@ -1,22 +1,27 @@
 # Execution State — Reality Engine
 
-## Session 2026-12-28 — KiloCode: PR #621 merged + lint fix
+## Session 2026-12-28 — L1 release truth + B1 accuracy architecture
 
 PR #621 (Studio: real lighting, water W1, materials, glTF lighting export) is MERGED into origin/main. Local main fast-forwarded to origin/main (`747342b8`).
 
 ### Completed and committed
 1. `bbd6ae44` fix(multiengine): removed duplicate `LIGHTGLUE_DISK_SPEC` registration from `maximum_fidelity_registry()` in `engine/multiengine/registry.py`; replaced deprecated `typing.Dict/List/Tuple` with built-in `dict/list/tuple` (3 UP035 violations fixed). File is now ruff-clean.
+2. `61a388c0` chore(main): ruff F401/I001 fixes (`apps/api/jobs.py`, `perception/multi_engine_stage.py`) + refreshed `benchmarks/agent3/lightglue_disk_adapter_run.json`. Corrective-only, not on merge commit.
 
 ### Verification (actual runs, reproduced)
-- `tests/test_multiengine_foundation.py`: 31 passed, 1 deselected (pre-existing `test_default_registry_availability` — extra auto-discovered adapters, predates this work)
-- `tests/test_stage_runner.py`, `tests/test_job_stage_runs_pipeline.py` (incl. `test_successful_reconstruct_records_the_fine_stages_in_order`): all passed
-- `tests/test_stage_ladder.py`: 3 failed — all due to scene gate classifying test capture as outdoor → stages `degraded`/`partial` per BUILD_SPEC S.1 owner-decision rules. Do NOT edit rules/tests/thresholds.
-- `tests/test_stage_layout.py`: 1 failed — same root cause (outdoor rule)
-- Static analysis gate: pre-existing per-file violations in 7 unrelated files (not caused by this change). `registry.py` was one of them; now fixed.
+- `tests/test_multiengine_foundation.py`: 31 passed, 1 failed — failing test `test_default_registry_availability_matches_the_real_probes_and_never_claims_an_unverified_engine` asserts hardcoded engine set `{"colmap","midas","depth_anything","owlvit","sam","mask_rcnn"}` but registry has many more engines (stale assertion, not a merge regression).
+- `tests/integration/test_golden_workflow_south_building.py`: 1 failed — job is `partial`, not `succeeded`. Cause: South Building is outdoor (scene gate confidence 1.00 on 6/6 views); room layout and indoor-furniture perception skipped per owner-decision rule. Steps 1-14 pass except the final status assertion.
+- `tests/integration/test_release_gate.py`: 2 failed, 1 passed — `test_release_gate_hard_window_is_never_a_success` PASSED; `test_release_gate_real_photos_to_corrected_v2_and_honest_failure` FAILED (job partial, same outdoor cause); `test_release_gate_same_input_reproduces` FAILED (both runs partial, same cause).
+- `tests/integration/test_real_session_adoption_journey.py`: 1 passed in 214.38s with `RE_MEMORY_ADMISSION=enforce` (real session, not synthetic). Fails without that env (conftest defaults to `record`).
+- Ruff: F401 `is_worker_alive` unused import in `apps/api/jobs.py` fixed; I001 import ordering in `perception/multi_engine_stage.py` fixed.
 
 ### Blockers (owner decision required — BUILD_SPEC S.3)
-- Release gate failures: `test_release_gate_real_photos_to_corrected_v2`, `test_release_gate_same_input_reproduces`, `test_B` — caused by two owner rules (outdoor scene skips room layout → partial; estimated focal length → partial). No rule/test/threshold may be edited.
+- Release gate failures: `test_release_gate_real_photos_to_corrected_v2`, `test_release_gate_same_input_reproduces` — caused by two owner rules (outdoor scene skips room layout → partial; estimated focal length → partial). `test_B` not re-run this session (merged into `test_progressive_product_journey.py`). No rule/test/threshold may be edited.
+- Golden test failure: same outdoor cause.
 - Same root cause for `test_stage_ladder.py` ×3 and `test_stage_layout.py` ×1 failures.
+
+### B1 accuracy architecture
+- Created `docs/engineering/ACCURACY_LEDGER.md`: defines 6 accuracy ledgers (camera pose, depth, geometry, semantic perception, surface/appearance, completeness) with per-metric targets, current measured values, and status. Separates geometry errors from semantic errors. Records that no real-room ground truth exists (S5-07 MISSING); every current number is either synthetic, COLMAP-reference-scored, or missing.
 
 ## Session 2026-12-28 — Real-photo reconstruction pipeline reliability (Agent 1 lane)
 

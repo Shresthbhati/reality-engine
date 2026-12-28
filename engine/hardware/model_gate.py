@@ -109,6 +109,13 @@ def _spec(key: str) -> Any:
                  if s.source.startswith("huggingface:") and s.source.partition(":")[2].partition("@")[0] == key), None)
 
 
+def licence_cleared(licence: str | None) -> bool:
+    """Whether a weights licence may run by default."""
+    from perception import model_registry
+
+    return licence in model_registry.ALLOWED_PRODUCTION_LICENCES
+
+
 def refusal(key: str) -> str | None:
     """Why ``key`` may not run here, or None when it may."""
     bench = load_benchmark()

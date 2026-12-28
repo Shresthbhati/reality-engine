@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { seed } from "./support";
 
 test("an old report link says reports are not served and invents none", async ({ page }) => {
   await page.goto("/reports/x");
@@ -72,4 +73,11 @@ test("HTTP 500 on Home worlds shows role=alert with Retry and recovers when API 
   await retryButton.click();
   await expect(recent.getByText("Recovered World")).toBeVisible();
   await expect(recent.getByRole("alert")).toHaveCount(0);
+});
+
+test("studio: a world that fails to load is an error with Retry, not an empty world", async ({ page }) => {
+  await page.route("**/api/worlds/*/worldir*", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.goto(`/worlds/${seed().worldId}`);
+  await expect(page.getByRole("button", { name: "Retry" }).first()).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("No 3D Reconstructed World Available")).toHaveCount(0);
 });

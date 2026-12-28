@@ -27,8 +27,9 @@ import numpy as np
 
 from engine.multiengine.association import Candidate
 from engine.multiengine.association import PairScore as EvidencePairScore
+from engine.multiengine.ensemble import family, fuse
 from engine.multiengine.evidence_matrix import EvidenceContext, EvidenceMatrix
-from engine.multiengine.lift_stage import LIFT_ENGINE_PREFIX, align_depth_record
+from engine.multiengine.lift_stage import LIFT_ENGINE_PREFIX, align_depth_map, align_depth_record
 from engine.multiengine.lift_stage import LIMITATIONS as LIFT_LIMITATIONS
 from engine.multiengine.metric3d import Metric3DObservation, ScaleState, ingest
 from engine.multiengine.observation import ObservationDraft, make_observation
@@ -202,7 +203,10 @@ def run_spatial_stage(
 ) -> dict[str, Any]:
     from PIL import Image
 
-    from engine.multiengine.spatial_intelligence.integration import DetectionInput, reconstruct_spatial_scene
+    from engine.multiengine.spatial_intelligence.integration import (
+        DetectionInput,
+        reconstruct_spatial_scene,
+    )
 
     state = state if state is not None else {}
     report: dict[str, Any] = {"status": "ran", "limitations": list(LIMITATIONS), "images": [], "lifted": 0, "rejected": 0,
@@ -260,6 +264,7 @@ def run_spatial_stage(
             img["note"] = f"camera size {K.width}x{K.height} and photograph {iw}x{ih} have different aspect ratios (frame mismatch)"
             continue
         best = None  # the depth record whose alignment generalises best on held-out points
+        members: list[tuple] = []  # every aligned depth map of this image, for the ensemble
         for depth_oid, drec in depth_recs[src]:
             d_info: dict[str, Any] = {"depth_observation": depth_oid, "depth_engine": drec.engine_id}
             img["depth_engines"].append(d_info)
@@ -269,6 +274,8 @@ def run_spatial_stage(
                 d_info["status"] = f"depth artifact unreadable: {type(exc).__name__}: {exc}"
                 continue
             d_info["status"] = "aligned" if al.is_aligned else "not_aligned"
+            if al.is_aligned:
+                members.append((al, drec, d_info))
             if al.is_aligned and (best is None or (al.held_out_relative_rmse or 9) < best[0]):
                 best = ((al.held_out_relative_rmse or 9), al, drec, d_info)
         if best is None:
@@ -279,6 +286,14 @@ def run_spatial_stage(
             continue
         _, al, drec, d_info = best
         img["chosen_depth_engine"] = drec.engine_id
+        cited = [d_info["depth_observation"]]
+        if len({family(d.engine_id) for _, d, _ in members}) >= 2:
+            al, img["ensemble"] = _ensemble_depth(members, al, drec.engine_id, cam, (observations or {}).get(src), pts_list)
+            if img["ensemble"]["used"] == "fused":
+                img["chosen_depth_engine"] = "ensemble"
+                cited = [i["depth_observation"] for _, _, i in members]
+                d_info["alignment"] = img["ensemble"]["alignment"]
+        d_info["cited_depth_observations"] = cited
         sx, sy = K.width / iw, K.height / ih
         work_cams[src] = to_working_camera(cam)
         depth_maps[src] = al.aligned_depth_map
@@ -315,7 +330,7 @@ def run_spatial_stage(
     # depth maps", because this state was only written on the detections path).
     state.update({
         "aligned": {src: (depth_maps[src], cameras[src]) for src in depth_maps},  # per image: aligned depth + its JOB-frame camera
-        "aligned_depth_observations": {src: image_of[src][3]["depth_observation"] for src in depth_maps},
+        "aligned_depth_observations": {f"{src}#{oid}": oid for src in depth_maps for oid in image_of[src][3]["cited_depth_observations"]},
         "surface_depth_available": len(depth_maps),
     })
     if not det_inputs:
@@ -423,6 +438,27 @@ def run_spatial_stage(
         "rejected": sum(i["rejected"] for i in report["images"]),
     })
     return report
+
+
+def _ensemble_depth(members: Sequence[tuple], best_al: Any, best_engine: str, cam: Any, own: Mapping[str, Any] | None,
+                    pts_list: Sequence[Sequence[float]]) -> tuple[Any, dict[str, Any]]:
+    """``ensemble.fuse`` over the aligned maps of one image (unweighted median, one vote per model family), then the same
+    alignment gates as any single map. The fused map is used only when it beats the best single engine on the held-out points;
+    agreement between models is never counted as accuracy."""
+    maps = {d.engine_id: al.aligned_depth_map for al, d, _ in members}
+    # no fit-error weights: the disparity branch of the aligner reports a NaN fit residual, which would poison the median
+    fused, disagreement = fuse(maps)  # ponytail: with two families this is the nearer depth per pixel; the held-out gate decides
+    info: dict[str, Any] = {}
+    fal = align_depth_map(fused, cam, own, pts_list, info)
+    errors = {d.engine_id: al.held_out_relative_rmse for al, d, _ in members}
+    errors["fused"] = fal.held_out_relative_rmse if fal.is_aligned else None
+    better = errors["fused"] is not None and errors["fused"] < (best_al.held_out_relative_rmse or 9)
+    finite = disagreement[np.isfinite(disagreement)]
+    return (fal if better else best_al), {
+        "members": sorted(maps), "families": sorted({family(k) for k in maps}), "held_out_relative_rmse": errors,
+        "median_disagreement": float(np.median(finite)) if finite.size else None,
+        "used": "fused" if better else best_engine, "alignment": info.get("alignment"),
+    }
 
 
 def _rejected(src: str, region: Sequence[float], reason: str, *, frame: str) -> Metric3DObservation:

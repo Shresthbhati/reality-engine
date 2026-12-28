@@ -87,10 +87,10 @@ def test_classify_crop_features_informative_crop_provenance() -> None:
     crop[35:45, 10:70] = 220
 
     val, conf, basis, is_vis = classify_crop_features(crop, attribute_name="handle_type", entity_hint="door")
-    assert val in ("lever", "knob", "pull_handle", "push_plate")
-    assert conf >= 0.70
-    assert is_vis is True
-    assert basis == "real_visual_crop_inference"
+    assert val == "unknown"
+    assert conf is None
+    assert is_vis is False
+    assert basis == "refusal_no_classifier"
 
 
 def test_redetect_crop_specialist_distinguishes_visual_from_heuristic() -> None:
@@ -131,11 +131,10 @@ def test_redetect_crop_specialist_distinguishes_visual_from_heuristic() -> None:
     )
 
     res_vis = redetect_crop_specialist(task_visual, world)
-    assert res_vis is True
+    assert res_vis is False
     attrs_vis = door.extra_fields["attributes"]
     assert "handle_type" in attrs_vis
-    assert attrs_vis["handle_type"]["is_visual_inference"] is True
-    assert attrs_vis["handle_type"]["basis"] == "real_visual_crop_inference"
+    assert attrs_vis["handle_type"] == {"value": None, "basis": "unknown"}
 
     # Case B: No image available -> relies solely on architectural prior heuristics
     door_no_img = Entity(
@@ -158,9 +157,8 @@ def test_redetect_crop_specialist_distinguishes_visual_from_heuristic() -> None:
     )
 
     res_heur = redetect_crop_specialist(task_heuristic, world)
-    assert res_heur is True
+    assert res_heur is False
     attrs_heur = door_no_img.extra_fields["attributes"]
     assert "handle_type" in attrs_heur
     # Must NOT claim visual inference!
-    assert attrs_heur["handle_type"]["is_visual_inference"] is False
-    assert attrs_heur["handle_type"]["basis"] == "heuristic_prior_unverified"
+    assert attrs_heur["handle_type"] == {"value": None, "basis": "unknown"}

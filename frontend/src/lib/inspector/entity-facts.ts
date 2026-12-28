@@ -389,6 +389,19 @@ export function describeWorldCounts(c: WorldCounts): string {
   return parts.length ? parts.join(", ") : "Nothing recognised yet";
 }
 
+/** `entities` is the number the viewport header shows; the sentence accounts for every one of them. */
+export function worldSummary(entities: number, c: WorldCounts): string {
+  const named = c.total - c.other;
+  const rest = entities - named;
+  const what = "rooms, walls, doors, windows or furniture";
+  if (!named) {
+    return "A reconstructed space with nothing recognised in it yet."
+      + (rest > 0 ? ` Its ${plural(rest, "entity is", "entities are")} not among ${what}.` : "");
+  }
+  return `A reconstructed space with ${describeWorldCounts(c)}.`
+    + (rest > 0 ? ` ${plural(rest, "other entity is", "other entities are")} not counted here.` : "");
+}
+
 export type ScaleViewLike = { kind: "relative" | "estimated" | "measured" | "unknown" };
 export function scaleSentence(v: ScaleViewLike): string {
   switch (v.kind) {

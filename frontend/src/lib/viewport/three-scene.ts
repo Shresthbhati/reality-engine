@@ -29,9 +29,9 @@ import { isOversizedEntity } from "./oversized";
 import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
 import { installLighting, presetFor, shadowFlags } from "./lighting";
 import { furnitureRecord, furnitureSurfaces, parseMesh, type FitMesh } from "./furniture-appearance";
-import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
+import { atlasUrl, buildRoomShellParts, confidenceRamp, drawsEdges, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
-import { entityDisplay } from "./entity-display";
+import { blockPaint, entityDisplay, isGroup } from "./entity-display";
 import { shouldAutoFrame } from "./autoframe";
 import { buildOutdoor, derivePalette, emptyOutdoorResult, meshBounds, partMesh, type OutdoorPart, type OutdoorResult } from "./outdoor-model";
 import type { MeasureKind, Vec3 } from "./measure-model";
@@ -1201,6 +1201,7 @@ export class WorldSceneController {
         mesh.userData = {
           home: mesh.position.clone(),
           coveredByShell: this.isCoveredByShell(e),
+          contains: (e.relationships ?? []).some((r) => (r.kind ?? r.type) === "contains"),
           entityId: e.id,
           entityType: e.type.toLowerCase(),
           confidence: conf,
@@ -1473,13 +1474,13 @@ export class WorldSceneController {
       // a textured part is never confidence mode (no atlas is used there)
       return surfaceMaterial(part.kind, {
         map: atlas, color: 0xffffff, side: THREE.DoubleSide, alphaTest: 0.02, transparent: m.opacity < 1, opacity: m.opacity,
-        depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        depthWrite: m.opacity >= 1, polygonOffset: drawsEdges(this.renderMode), polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
     const mat = surfaceMaterial(part.kind, {
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
-      depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      depthWrite: m.opacity >= 1, polygonOffset: drawsEdges(this.renderMode), polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }, this.renderMode === "confidence");
     if (m.hatch) {
       addHatch(mat);
@@ -1800,7 +1801,7 @@ export class WorldSceneController {
         solid.visible = show && !(this.renderMode === "wireframe" && part.kind === "window_glass");
         solid.renderOrder = this.renderMode === "wireframe" ? -1 : 0;
       }
-      if (wire) wire.visible ||= show && this.renderMode !== "solid" && this.renderMode !== "clay";
+      if (wire) wire.visible ||= show && drawsEdges(this.renderMode);
       total.set(part.entityId, (total.get(part.entityId) ?? 0) + 1);
       if (!show) hidden.set(part.entityId, (hidden.get(part.entityId) ?? 0) + 1);
     });
@@ -2301,17 +2302,24 @@ export class WorldSceneController {
    */
   private applyEntityDisplay() {
     const mode = renderToViewMode(this.renderMode);
+    // structure markers are not a cloud; the uncertainty layer colours the blocks, so it needs them drawn
+    const cloudShown = (this.pointMode === "full" || this.pointMode === "decimated")
+      && this.layerVisibility.points && !this.layerVisibility.uncertainty;
     for (const [eid, mesh] of this.entityMeshes) {
       const u = mesh.userData;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       const show = entityDisplay(
         // hasMesh: the viewer loads no per-entity mesh yet, so an entity is at most its bounds
-        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell },
+        { type: u.entityType, hasMesh: false, coveredByShell: u.coveredByShell && !!this.layers.shell, contains: u.contains },
         mode, this.selectedEntityIds.has(eid),
       );
-      const block = show === "bounds" && (mode === "realistic" || mode === "clay");
-      mat.visible = show !== "hidden"; // the mesh itself stays as an invisible picking proxy
-      mesh.children.forEach((c) => { c.visible = show !== "hidden" && !block; });
+      const paint = show === "hidden" ? "none" : blockPaint(mode, {
+        cloudShown, photoShape: !!furnitureRecord(this.world, eid), selected: this.selectedEntityIds.has(eid),
+        group: isGroup({ type: u.entityType, contains: u.contains }),
+      });
+      const block = paint === "solid";
+      mat.visible = block || paint === "tint"; // the mesh itself stays as an invisible picking proxy
+      mesh.children.forEach((c) => { c.visible = paint === "tint" || paint === "edges"; });
       this.showFit(eid, mesh, block && mode === "realistic" && !this.layerVisibility.uncertainty);
       if (block === !!u.block) continue;
       u.block = block;
@@ -3944,7 +3952,7 @@ export class WorldSceneController {
   public getStatistics(): ViewportStatistics {
     const pts = this.pointsData ? this.pointsData.length / 3 : 0;
     const cams = this.camerasData ? (this.camerasData.cameras || []).length : 0;
-    const ents = this.entityMeshes.size + this.outdoor.parts.length;
+    const ents = Object.keys(this.world?.entities ?? {}).length;
     return {
       points: pts,
       canonicalPoints: pts,

@@ -46,6 +46,11 @@ class Frame(str, Enum):
     STOREY_LOCAL = "storey-local"
 
 
+def _unstated() -> Uncertainty:
+    """Uncertainty of a transform whose producer stated none."""
+    return Uncertainty(confidence=None)
+
+
 def _row_mul(a: Mat4, b: Mat4, i: int) -> tuple[float, float, float, float]:
     return (
         sum(a[i][k] * b[k][0] for k in range(4)),
@@ -102,7 +107,7 @@ class Transform:
     target_frame: Frame
     matrix: Mat4 = IDENTITY_MATRIX
     timestamp: Optional[float] = None
-    uncertainty: Uncertainty = field(default_factory=Uncertainty)
+    uncertainty: Uncertainty = field(default_factory=_unstated)
 
     @staticmethod
     def identity(frame: Frame, timestamp: Optional[float] = None) -> "Transform":
@@ -134,13 +139,16 @@ class Transform:
         this, a composed transform silently reset to the Uncertainty()
         default (confidence=1.0), which understated the error of any
         chained lookup through CoordinateRegistry.
+
+        An unknown (None) leg makes the chain's confidence unknown.
         """
         if self.target_frame != other.source_frame:
             raise ValueError(
                 f"cannot compose {self.source_frame}->{self.target_frame} "
                 f"with {other.source_frame}->{other.target_frame}: frame mismatch"
             )
-        combined_confidence = self.uncertainty.confidence * other.uncertainty.confidence
+        a, b = self.uncertainty.confidence, other.uncertainty.confidence
+        combined_confidence = None if a is None or b is None else a * b
         notes = [n for n in (self.uncertainty.note, other.uncertainty.note) if n]
         return Transform(
             source_frame=self.source_frame,
@@ -178,7 +186,7 @@ class Transform:
             target_frame=Frame(data["target_frame"]),
             matrix=matrix,
             timestamp=data.get("timestamp"),
-            uncertainty=Uncertainty.from_dict(data.get("uncertainty", {})),
+            uncertainty=Uncertainty.from_dict({"confidence": None, **data.get("uncertainty", {})}),
         )
 
 
@@ -241,5 +249,5 @@ def make_rigid_transform(
         source_frame=source_frame,
         target_frame=target_frame,
         matrix=matrix,
-        uncertainty=uncertainty if uncertainty is not None else Uncertainty(),
+        uncertainty=uncertainty if uncertainty is not None else _unstated(),
     )

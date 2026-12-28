@@ -482,8 +482,8 @@ export function resolveEvidenceState(
 function annotate(world: WorldIR, raw: RawPart[]): ShellPart[] {
   return raw.map((p) => {
     const e = world.entities[p.entityId];
-    const c = typeof e?.confidence === "number" ? e.confidence
-      : typeof e?.uncertainty?.confidence === "number" ? e.uncertainty.confidence : null;
+    // uncertainty.confidence is never read: the compiler writes 0.0 there as a placeholder
+    const c = typeof e?.confidence === "number" ? e.confidence : null;
     const provenance = typeof e?.provenance === "string" ? e.provenance : null;
     const cpr = (e?.custom_properties ?? {}) as Props;
     const rawEvState = typeof cpr.evidence_state === "string" ? cpr.evidence_state : null;
@@ -731,6 +731,14 @@ export function partMaterial(part: ShellPart, mode: ShellRenderMode, pal: Confid
     : part.confidenceState === "unknown" || part.confidence === null ? pal.unknown
     : confidenceRamp(part.confidence, pal);
   return { color, hatch: isEstimated(part), opacity: part.opacity, textured: false };
+}
+
+/**
+ * True when this style draws edge lines over the surfaces. Only then are surfaces pushed back in depth: without lines
+ * the same push lets the ground grid show through a floor seen at a slant.
+ */
+export function drawsEdges(mode: ShellRenderMode): boolean {
+  return mode !== "solid" && mode !== "clay";
 }
 
 export interface LegendItem { label: string; color: V3; hatch: boolean }

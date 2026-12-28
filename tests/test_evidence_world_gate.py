@@ -1,11 +1,11 @@
-"""The stage is opt-in and the production-default gate is honest: not ready while any criterion is unmet."""
+"""The stage is on by default (product decision) and the accuracy gate stays honest: not ready while any criterion is unmet."""
 
 from apps.api import evidence_world_stage as ew
 
 
-def test_stage_is_off_unless_explicitly_enabled(monkeypatch):
+def test_stage_is_on_unless_the_env_turns_it_off(monkeypatch):
     monkeypatch.delenv(ew.ENV_FLAG, raising=False)
-    assert ew.enabled() is False
+    assert ew.enabled() is True
     for v in ("0", "", "no", "off"):
         monkeypatch.setenv(ew.ENV_FLAG, v)
         assert ew.enabled() is False
@@ -31,8 +31,8 @@ def test_a_claimed_criterion_is_demoted_when_its_evidence_file_is_missing(tmp_pa
 
 
 def test_the_gate_is_ready_only_when_every_criterion_is_met_and_never_flips_the_flag(monkeypatch):
-    monkeypatch.delenv(ew.ENV_FLAG, raising=False)
+    monkeypatch.setenv(ew.ENV_FLAG, "0")
     all_met = tuple((c, True, ("tests/test_evidence_world_gate.py",), "") for c, *_ in ew.ENABLEMENT_CRITERIA)
     monkeypatch.setattr(ew, "ENABLEMENT_CRITERIA", all_met)
     assert ew.enablement_gate()["ready"] is True  # synthetic table: proves the logic, not that the real criteria are met
-    assert ew.enabled() is False  # a ready gate still does not turn the stage on by itself
+    assert ew.enabled() is False  # the gate is a report: it never overrides the env

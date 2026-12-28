@@ -451,6 +451,9 @@ def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry, u
 
     line = _straight_slab(ws, up)
     if line:
+        rise = min(float((op.get("head") or {}).get("rise_m") or 0.0), line[5] - sill - height)
+        if rise > 0:
+            return _make_arched_void(builder, line, offset, sill, width, height, rise)
         return _make_prism(builder, line, offset, offset + width, -0.02, line[6] + 0.02, sill, sill + height)
 
     start, d, u = ws.get("start_xyz_m"), ws.get("direction"), ws.get("up")
@@ -459,6 +462,22 @@ def _make_slab_opening_solid(builder, ws: dict, op: dict, wall_geom: Geometry, u
         p1 = [p + width * a + height * b for p, a, b in zip(p0, d, u)]
         return _make_box_cut(builder, wall_geom, tuple(map(min, p0, p1)), tuple(map(max, p0, p1)), u)
     return _make_opening_solid(builder, wall_geom, wall_geom, up)
+
+
+def _make_arched_void(builder, line: tuple, offset: float, sill: float, width: float, height: float, rise: float):
+    """The opening rectangle topped by a circular segment (``rise`` at mid-width), extruded through the wall."""
+    start, d, out, up = line[:4]
+    half, top = width / 2.0, sill + height
+    radius = (half * half + rise * rise) / (2.0 * rise)
+    xs = [half - width * i / 24.0 for i in range(25)]
+    outline = [(offset, sill), (offset + width, sill)] + [
+        (offset + half + x, top + rise - radius + math.sqrt(max(radius * radius - x * x, 0.0))) for x in xs]
+    z = _cross(d, up)                                   # with x along d, the profile's y is then up
+    t0 = -0.02 if sum(a * b for a, b in zip(z, out)) >= 0 else -(line[6] + 0.02)
+    return builder.extrude(builder.profile(builder.polyline(outline, closed=True)), magnitude=float(line[6] + 0.04),
+                           position=tuple(float(p + t0 * a) for p, a in zip(start, z)),
+                           position_z_axis=tuple(map(float, z)), position_x_axis=tuple(map(float, d)),
+                           extrusion_vector=(0.0, 0.0, 1.0))
 
 
 def _make_arc_solid(builder, ws: dict, s0: float, s1: float, z0: float, z1: float, pad: float = 0.0):

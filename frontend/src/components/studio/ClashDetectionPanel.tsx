@@ -17,6 +17,7 @@ import {
   getClashSeverityColor,
   getClashTypeColor,
   countClashesBySeverity,
+  emptyClashText,
   filterClashes,
 } from "@/lib/studio/clash-bcf-model";
 
@@ -27,6 +28,8 @@ export interface ClashDetectionPanelProps {
   onExportBcf: () => void;
   onRefreshClashes?: () => void;
   isLoading?: boolean;
+  /** the last request for the report failed */
+  failed?: boolean;
   className?: string;
 }
 
@@ -37,6 +40,7 @@ export function ClashDetectionPanel({
   onExportBcf,
   onRefreshClashes,
   isLoading = false,
+  failed = false,
   className = "",
 }: ClashDetectionPanelProps) {
   const [severityFilter, setSeverityFilter] = useState<ClashSeverity | "all">("all");
@@ -89,7 +93,7 @@ export function ClashDetectionPanel({
           }`}
         >
           <span className="text-[9px] uppercase tracking-wider text-fg-subtle">Critical</span>
-          <span className="font-mono font-bold text-[12px]">{counts.critical}</span>
+          <span className="font-mono font-bold text-[12px]">{report ? counts.critical : "-"}</span>
         </button>
 
         <button
@@ -102,7 +106,7 @@ export function ClashDetectionPanel({
           }`}
         >
           <span className="text-[9px] uppercase tracking-wider text-fg-subtle">Major</span>
-          <span className="font-mono font-bold text-[12px]">{counts.major}</span>
+          <span className="font-mono font-bold text-[12px]">{report ? counts.major : "-"}</span>
         </button>
 
         <button
@@ -115,7 +119,7 @@ export function ClashDetectionPanel({
           }`}
         >
           <span className="text-[9px] uppercase tracking-wider text-fg-subtle">Minor</span>
-          <span className="font-mono font-bold text-[12px]">{counts.minor}</span>
+          <span className="font-mono font-bold text-[12px]">{report ? counts.minor : "-"}</span>
         </button>
 
         <button
@@ -128,7 +132,7 @@ export function ClashDetectionPanel({
           }`}
         >
           <span className="text-[9px] uppercase tracking-wider">Total</span>
-          <span className="font-mono font-bold text-[12px]">{items.length}</span>
+          <span className="font-mono font-bold text-[12px]">{report ? items.length : "-"}</span>
         </button>
       </div>
 
@@ -173,7 +177,7 @@ export function ClashDetectionPanel({
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-fg-subtle text-center py-6 text-[11px]">
-            {items.length === 0 ? "No clashes detected in this model." : "No clashes match the selected filters."}
+            {emptyClashText(!!report, items.length, failed)}
           </div>
         ) : (
           filtered.map((clash) => {

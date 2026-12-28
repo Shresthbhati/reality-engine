@@ -585,6 +585,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         self.dense_mvs = self._config.dense_mvs if dense_mvs is None else bool(dense_mvs)
         #: why affine SIFT was abandoned in the last run, or None
         self.sift_fallback: str | None = None
+        self.matching_fallback: str | None = None
         #: Optional ArtifactStore. When set AND dense_mvs=True, the
         #: fused cloud is ingested through the canonical chain
         #: (parse -> PointCloudData -> content-addressed artifact)
@@ -670,6 +671,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         env = _subprocess_env(colmap_path)
         gpu_flag = self._gpu_flag()
         self.sift_fallback = None
+        self.matching_fallback = None
 
         # Dense continuation is an explicit opt-in, and its capability
         # precondition is checked BEFORE any compute is spent: a binary
@@ -722,16 +724,11 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 self._run_step(step, args, env)
 
             db_path = workspace / "database.db"
-            # Affine-shape SIFT is CPU-only in COLMAP: when robust SIFT
-            # is on, extraction/matching run on CPU (the measured
-            # configuration); GPU stays available for the baseline.
             matching_gpu = self._extract_features(
                 ["--database_path", str(db_path), "--image_path", str(image_dir), *extractor_args], env, gpu_flag)
             matcher_extra = ["--FeatureMatching.num_threads", "1"] if is_det else []
-            _run("exhaustive_matcher",
-                 ["--database_path", str(db_path),
-                  "--FeatureMatching.use_gpu", matching_gpu,
-                  *_sift_matching_args(guided=self.guided_matching), *matcher_extra])
+            self._match(["--database_path", str(db_path),
+                         *_sift_matching_args(guided=self.guided_matching), *matcher_extra], env, matching_gpu)
             sparse_dir = workspace / "sparse"
             sparse_dir.mkdir()
             mapper_args = ["--database_path", str(db_path),
@@ -795,18 +792,31 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         return "1" if use else "0"
 
     def _extract_features(self, args: List[str], env: Dict[str, str], gpu_flag: str) -> str:
-        """Run feature_extractor and return the use_gpu flag the matcher should use. Affine-shape SIFT is CPU-only
-        and memory-hungry; when it fails, standard SIFT (GPU when available) keeps the multi-view result."""
+        """Run feature_extractor and return the use_gpu flag the matcher should use. Affine-shape SIFT extraction is
+        CPU-only and memory-hungry; when it fails, standard SIFT (GPU when available) keeps the multi-view result. Affine
+        descriptors are matched on the CPU unless ``RE_GPU_MATCHING=1``: GPU matching is far faster but not verified
+        deterministic (camera poses differed by photo order in one run)."""
         if self.robust_sift:
             try:
                 self._run_step("feature_extractor",
                                [*args, *_sift_extraction_args(robust=True), "--FeatureExtraction.use_gpu", "0"], env)
-                return "0"
+                return gpu_flag if os.environ.get("RE_GPU_MATCHING") == "1" else "0"
             except ReconstructionStepError as exc:
                 self.sift_fallback = f"affine SIFT failed, used standard SIFT: {str(exc).splitlines()[0]}"
                 log.warning("%s\n%s", self.sift_fallback, exc.stderr[-4000:])
         self._run_step("feature_extractor", [*args, "--FeatureExtraction.use_gpu", gpu_flag], env)
         return gpu_flag
+
+    def _match(self, args: List[str], env: Dict[str, str], gpu_flag: str) -> None:
+        """exhaustive_matcher on the GPU when there is one, else (or if that fails, e.g. out of VRAM) on the CPU."""
+        try:
+            self._run_step("exhaustive_matcher", [*args, "--FeatureMatching.use_gpu", gpu_flag], env)
+        except ReconstructionStepError as exc:
+            if gpu_flag == "0":
+                raise
+            self.matching_fallback = f"GPU matching failed, used CPU: {str(exc).splitlines()[0]}"
+            log.warning("%s\n%s", self.matching_fallback, exc.stderr[-4000:])
+            self._run_step("exhaustive_matcher", [*args, "--FeatureMatching.use_gpu", "0"], env)
 
     def _run_step(self, step: str, args: List[str], env: Dict[str, str]) -> None:
         # Bounded, OWNED subprocess lifecycle: a hung COLMAP step
@@ -1027,8 +1037,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
                 args += ["--image_list_path", str(lst)]
             cpu_or_gpu = self._extract_features(args, env, gpu_flag)
             matcher_extra = ["--FeatureMatching.num_threads", "1"] if is_det else []
-            run("exhaustive_matcher", ["--database_path", str(db_path), "--FeatureMatching.use_gpu", cpu_or_gpu,
-                                       *_sift_matching_args(guided=self.guided_matching), *matcher_extra])
+            self._match(["--database_path", str(db_path), *_sift_matching_args(guided=self.guided_matching),
+                         *matcher_extra], env, cpu_or_gpu)
 
         mapper_attempts_log: List[Dict[str, object]] = []
 
@@ -1061,7 +1071,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
 
         info: Dict[str, object] = {
             "prior_images": len(prior["images"]) if prior else 0,
-            "new_images": [evidence_id_by_name[n] for n in new_names],
+            "new_images": sorted(evidence_id_by_name[n] for n in new_names),
             "prior_registered": len(prior["registered"]) if prior else 0,
             "colmap_version": self._get_colmap_version(),
             "seed": 0,
@@ -1205,6 +1215,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             info["mapper_attempts"] = [dict(a) for a in mapper_attempts_log]
         if self.sift_fallback:
             info["sift_fallback"] = self.sift_fallback
+        if self.matching_fallback:
+            info["matching_fallback"] = self.matching_fallback
         info["registered_total"] = len(registered_names)
         info["unregistered"] = sorted(evidence_id_by_name[n] for n in by_name if n not in set(registered_names))
         info["seconds"] = dict(timings, total=round(time.time() - t_start, 2))

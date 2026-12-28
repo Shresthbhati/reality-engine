@@ -64,6 +64,21 @@ def _overall_status(engines_run: dict[str, str]) -> str:
     return "partial"
 
 
+def uncached_weight_engines() -> dict[str, str]:
+    """Engines whose loader would DOWNLOAD weights right now, with the reason. A job never downloads."""
+    import os
+
+    from engine.multiengine.adapters.depth_adapters import midas_hybrid_missing
+
+    ckpt = Path(os.environ.get("TORCH_HOME") or Path.home() / ".cache" / "torch") / "hub" / "checkpoints"
+    needs = {"lightglue_aliked": ("aliked-n16.pth", "aliked_lightglue*"), "maskrcnn": ("maskrcnn_resnet50_fpn_coco-*.pth",)}
+    out = {e: f"weights not cached ({', '.join(p)}); a job never downloads them"
+           for e, p in needs.items() if not all(any(ckpt.glob(g)) for g in p)}
+    if midas_hybrid_missing():
+        out["midas"] = str(midas_hybrid_missing())
+    return out
+
+
 def run_multi_engine_for_job(
     *,
     sources: Sequence[str],
@@ -123,7 +138,11 @@ def run_multi_engine_for_job(
                         "tile_scale", "tile_overlap", "queries", "model_name"):
                 if key in detection and detection[key] is not None:
                     context[key] = detection[key]
-        report = orch.run_all(list(sources), context=context)
+        uncached = uncached_weight_engines()
+        not_cached = [{"engine_id": e, "reason": uncached[e]} for e in available if e in uncached]
+        available = [e for e in available if e not in uncached]
+        unavailable = list(unavailable) + not_cached
+        report = orch.run_all(list(sources), context=context, engine_ids=available if not_cached else None)
 
         # Persist segmentation masks (SAM 2 and any mask-emitting engine) into
         # the run's MaskStore and stamp each observation with its persisted
@@ -149,10 +168,12 @@ def run_multi_engine_for_job(
             if len(mask_store) > 0:  # only persist when a mask was actually produced
                 digest, _ = store_bytes(mask_store_bytes(mask_store))
                 mask_store_uri = f"sha256://{digest}"
+        # an engine left out for uncached weights still counts: a run without it must not read as complete
+        engines_run = {**report.engines_run, **{n["engine_id"]: "unavailable" for n in not_cached}}
         facts: dict[str, Any] = {
-            "status": _overall_status(dict(report.engines_run)),
+            "status": _overall_status(engines_run),
             "available": available,
-            "engines_run": report.engines_run,
+            "engines_run": engines_run,
             "n_observations": len(report.observations),
             "n_contradictions": len(report.contradictions),
             "n_duplicate_observations": report.duplicate_observations,

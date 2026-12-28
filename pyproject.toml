@@ -65,6 +65,7 @@ reality = "apps.cli.main:main"
 
 [tool.setuptools.packages.find]
 include = [
+    "engine_contracts*", "engine_groups*", "port_system*",
     "engine*", "world_ir*", "provenance*", "events*",
     "evidence*", "reconstruction*", "perception*", "exporters*",
     "sdk*", "apps*", "uncertainty*", "worldstore*",
@@ -77,7 +78,7 @@ include = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "engine_groups"]
 asyncio_mode = "auto"  # slice HTTP concurrency tests use plain async fixtures
 markers = [
     "canonical_interior: canonical two-storey interior fixture tests",

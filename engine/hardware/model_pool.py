@@ -41,6 +41,10 @@ _SCOPES = threading.local()   # per thread: the open ``holds_models`` frames
 _RUNNING = itertools.count()
 
 
+#: unload hooks for models cached outside the pool; the owning module registers its own, and a finished job runs them all
+JOB_UNLOADERS: list[Callable[[], None]] = []
+
+
 class ResourceUnavailable(RuntimeError):
     pass
 

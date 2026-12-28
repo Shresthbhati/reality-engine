@@ -61,7 +61,7 @@ class VisualAttributePrediction:
 
     attribute_name: str
     value: str
-    confidence: float
+    confidence: float | None
     basis: str
     is_visual_inference: bool
     source_evidence_id: str | None = None
@@ -77,8 +77,8 @@ class VisualAttributePrediction:
         return {
             "attribute_name": self.attribute_name,
             "value": self.value,
-            "confidence": round(self.confidence, 4),
-            "p": round(self.confidence, 4),
+            "confidence": None if self.confidence is None else round(self.confidence, 4),
+            "p": None if self.confidence is None else round(self.confidence, 4),
             "basis": self.basis,
             "is_visual_inference": self.is_visual_inference,
             "source_evidence_id": self.source_evidence_id,

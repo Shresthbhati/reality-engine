@@ -8,6 +8,7 @@ from engine.quality.autonomous_correction_loop import (
     RefinementReport,
     RefinementTask,
 )
+from perception.specialists.reassociate import reassociate_specialist
 from world_ir import Entity, EntityType, WorldIR
 
 
@@ -152,3 +153,31 @@ def test_each_reassociation_counts_as_a_state_change_so_no_entity_is_left_behind
 
     assert [e.extra_fields.get("resolved_class") for e in world.entities.values()] == ["chair"] * 3
     assert report.stop_reason == "empty_heap"
+
+
+def test_two_tasks_that_change_nothing_do_not_stop_the_loop_before_queued_work_is_tried():
+    world = WorldIR(id="w1", name="T")
+    for eid in ("a", "b", "c"):
+        world.entities[eid] = Entity(id=eid, name=eid, type=EntityType.FURNITURE,
+                                     custom_properties={"eligible_for_mask": True})
+    tried = []
+
+    def never_helps(task: RefinementTask, w: WorldIR) -> bool:
+        tried.append(task.target)
+        return False
+
+    report = AutonomousCorrectionLoop.run_refinement_loop(world, max_iterations=10, executor=never_helps)
+
+    assert set(tried) == {"a", "b", "c"}
+    assert max(tried.count(t) for t in tried) <= 2 and report.iterations <= 6
+
+
+def test_a_reassociation_that_succeeded_is_not_run_or_counted_again():
+    world = WorldIR(id="w1", name="T")
+    world.entities["e"] = Entity(id="e", name="X", type=EntityType.FURNITURE,
+                                 custom_properties={"class_votes": {"bed": 5, "couch": 2}})
+
+    # leaves both vote keys in place, so the same question is still formulated afterwards
+    report = AutonomousCorrectionLoop.run_refinement_loop(world, executor=reassociate_specialist)
+
+    assert report.tasks_evaluated == 1 and report.tasks_succeeded == 1

@@ -92,6 +92,8 @@ Tier 4 — perception / multi-engine intelligence (opt-in / experimental)
 ├── perception/instances/association.py    resolve_hypotheses — gated Hungarian association (production vertical_slice path)
 ├── perception/instances/object_resolution.py merge_hypotheses / fuse_overlapping_candidates
 ├── perception/entities/taxonomy.py        ontology-backed entity taxonomy shim (reads config/ontology.yaml)
+├── engine/capability/toggle.py            CapabilityToggleSystem — independent domain/capability/provider toggle (BUILD_SPEC 28.6)
+├── engine/capability/pipeline_integration.py  stage_toggle_verdict / build_skipped_result / capability_metadata — opt-in toggle gate for pipeline stages (BUILD_SPEC 28.6)
 └── perception/ontology.py                 Ontology / OntologyNode — canonical ontology (BUILD_SPEC B03)
 
 Tier 5 — applications (production entry points)
@@ -122,6 +124,7 @@ Tier 6 — exports
 | WorldIR canonical model | shared | coordinate |
 | WorldStore persistence | shared | coordinate |
 | pipeline stages (engine/pipeline/stages) | shared | coordinate |
+| capability framework (engine/capability/) | this role (built), A7 (adoption) | coordinate — toggle + pipeline integration, not yet consumed by production stages |
 | vertical_slice.py | shared | refactor + integration |
 | jobs.py (API job worker) | shared | refactor + integration |
 

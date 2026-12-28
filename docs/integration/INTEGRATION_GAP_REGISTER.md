@@ -236,6 +236,41 @@ Build a Python script (`scripts/reachability_report.py`) that:
 
 ---
 
+## IG-19 — Capability toggle system exists but is not consumed by any production stage (new gap)
+
+| # | Module | Role | Production caller? | Gap |
+|---|---|---|---|---|
+| IG-19a | `engine/capability/toggle.py` (`CapabilityToggleSystem`) | Independent domain/capability/provider toggle with job-scoped resolution, dependency-disabled propagation, append-only persistence | NO — opt-in utility only; no pipeline stage or job calls `stage_toggle_verdict` | Toggle infrastructure is built and tested (21 tests) but isolated; disabling a capability does not prevent any production stage from executing |
+| IG-19b | `engine/capability/pipeline_integration.py` (`stage_toggle_verdict`, `build_skipped_result`, `capability_metadata`) | Opt-in toggle gate for pipeline stages; emits auditable capability metadata | NO — no stage imports it | The contract exists but is not wired into `engine/pipeline/stages/` or `apps/api/jobs.py` |
+
+**Required action:** Wire `stage_toggle_verdict` into production stages (per-stage `StageCapability` declaration) and record `capability_metadata` in WorldIR/job metadata (P0-02–P0-04 pending owner integration).
+
+---
+
+## IG-20 — Depth ensemble is CLI-only, not wired into the pipeline
+
+| # | Module | Gap |
+|---|---|---|
+| IG-20a | `engine/multiengine/ensemble.py` | `ensemble_matching` / depth fusion exists only as a `python -m` tool; `record_ensemble_run` is not called by any production path |
+| IG-20b | Fusion honesty | Measured fusion (1.13%) does not beat best single model (1.07%) on South Building; fusion is not superior and must not be enabled by default |
+
+**Required action:** Do not enable the ensemble in production until it demonstrably improves on the best single model with held-out evidence (BUILD_SPEC 28.10).
+
+---
+
+## IG-21 — Water W1 and lighting records live outside the stage ladder
+
+| # | Module | Gap |
+|---|---|---|
+| IG-21a | `perception/water.py` + `world_ir/water.py` (`record_water_body`) | Wired via `photo_records.py` (opt-in `REALITY_WATER_SEGMENTER`), not a `sNN_*` stage; depth/volume/area always null (honest unknown) |
+| IG-21b | `perception/materials/lighting_estimator.py` + `world_ir/lighting_record.py` | Sun direction + spherical-harmonics fit exist but are not wired into a pipeline stage (L1 request pending) |
+
+**Required action:** Wire water W1 and lighting records into pipeline stages (P1-03, P1-04) or keep them opt-in and documented as off the release path.
+
+---
+
+---
+
 ## Required fixes (prioritised)
 
 | Priority | Fix | Gap refs |

@@ -176,6 +176,20 @@
 
 ---
 
+## Contract C13 — Capability toggle (independent enable/disable)
+
+**Schema:** `engine/capability/toggle.py` `ToggleRecord(capability_id, enabled, reason, source, version, set_at, set_by)`; `ToggleState(capability_id, enabled, reason, source, version, dependency_disabled)`; `engine/capability/pipeline_integration.py` `StageCapability(capability_id, domain, depends_on)`, `StageToggleVerdict(run, state, skip_reason)`, `build_skipped_result(...)`, `capability_metadata(...)`. Toggle sources: `global` | `project` | `world` | `job` | `entity`; resolution order most-specific-wins: entity > job > world > project > global. Persisted append-only to `~/.reality_engine/config/toggles.json` (versioned).
+
+**Producer:** user / operator via `CapabilityToggleSystem.enable()` / `disable()` at any source level; `set_toggle()` appends a `ToggleRecord` (never overwrites).
+
+**Consumer:** pipeline stages opt in via `stage_toggle_verdict(toggle, stage_capability, ctx)` returning `run=True/False`; a `run=False` verdict yields a `skipped` `StageResult` via `build_skipped_result` with `skip_reason` `"disabled"` or `"dependency_disabled: <id>"`; `capability_metadata()` emits an auditable JSON record (enabled state, source, version, disabled dependencies) for WorldIR/job metadata.
+
+**Rule:** Disabled means the capability does not execute — it must not silently run another provider. If a disabled capability is a dependency (`StageCapability.depends_on`), every dependent stage is skipped and the disabling dependency id is reported (`dependency_disabled`), never hidden. Job-scoped toggle (`source="job"`, context `{"job": job_id}`) overrides global/project/world for that job.
+
+**Conflicts:** `engine/multiengine/contract.py` `EngineSpec.integration` (`registry-only` | `adapter` | `wired`) and `commercial_ok` govern whether a provider may run at all; the toggle governs whether a capability executes. A provider can be commercially-ok and integrated yet toggle-disabled; then the capability is skipped. No provider substitution on disable.
+
+---
+
 ## Cross-cutting contract rules (mandate §D)
 
 1. **Schema validation at subsystem boundaries** — `validate_world_ir` gate before returning from compiler; `SpatialInputsV1.validate()`; `ObservationTable` schema fixed.

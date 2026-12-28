@@ -161,3 +161,17 @@ Full capability-first matrix for the 178 registered specs and 403 master-registr
 3. 6 unknown code licences + 2 unknown weight licences (`Metric3D V2`, `UniDepth V2`) must be resolved before their weights are wired.
 4. Canonical interpreter split: `.venv` (transformers 5.23.0) vs global `C:\Python314` (has `lightglue` 0.0, transformers 5.16.1). The prior `lightglue.py`/`superglue.py` inference report is not reproducible in the canonical `.venv`. Owner decision: allow a pinned `lightglue` install in `.venv`, or rewrite both adapters against transformers-native weights.
 5. Open owner-decision rules in `docs/BUILD_SPEC.md` S.1 (outdoor scene skips room layout; estimated COLMAP focal length marks job `partial`) are untouched by this work and remain the cause of the failing release gate tests.
+6. Pre-existing regression observed in this session's broader test sweep: `tests/test_multiengine_foundation.py::test_default_registry_availability_matches_the_real_probes_and_never_claims_an_unverified_engine` fails because `default_registry()` already contained 178 specs at `09c7bdac` (commit `f79a9d03`) while the test asserts the original 6-engine set. Not caused by this work; the test was not weakened.
+
+---
+
+## 7. Commit identifiers (local branch `feat/models-and-one-folder`)
+
+| Commit | Change |
+|---|---|
+| `bcebb7da` | Strict DISK + LightGlue loader, hub routing, real drop-in adapter, tests, complete matching benchmark |
+| `7f0005c4` | Common Engine Capability & Evidence Contract + 5 contract tests |
+| `594c139b` | Correct `commercial_ok` on 24 copyleft/proprietary adapters + honesty test |
+| `69bde651` | Programmatic engine audit, fusion comparison tool, audit JSON/report, regenerated CI test registry |
+
+Prior Agent 3 work on this branch: `f79a9d03` (171 drop-in adapters), `122e98ea` (superpoint/superglue/depth_pro), `09c7bdac` (lightglue/superglue library-backed adapters and inference report). Nothing was pushed or merged.

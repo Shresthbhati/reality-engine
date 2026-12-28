@@ -974,6 +974,21 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 
 "Merged" is not "done" in the sense of section 0A.11: a card with a screen is done only after the browser check.
 
+**What is really missing** (checked 2026-12-27; size S = under half a day, M = about a day, L = more):
+
+1. VW01-VW07, UI01-UI10, GM03, PL05-PL07, GE03, TX06 screen: a browser check of every screen card. L
+2. QA03: the whole journey on an indoor photo set, with screenshots; it last failed. M
+3. FX06 (and FX01 box 5): a green Core CI run on `main` and the real-session adoption run. M
+4. GM05: call `promote_curved_features` from the job, and make the wall mesh cut the arched head. M
+5. FX03: the 18-commit table for the owner, then the approved cherry-picks. M
+6. QA04, TX01/TX02 timings: measure the limits on the owner's laptop. S
+7. QA02: the owner measures six rooms; no accuracy claim before that. Owner, then S
+8. FX04 IG-A4: unknown transform confidence as `None` (`provenance/provenance.py`), and check the readers. S
+9. EN01 and FX05 step 5: owner's yes, then remove the duplicate lists and the old projector. S
+10. EN02: compare the photo-to-3D candidates on the GPU. L
+11. QA01 box 1: re-run the `off:maskrcnn` case so its time is recorded. S
+12. FX05: `test_universal_pipeline_autonomous_run_from_folder` fails (empty world from the production ladder); fix the ladder path or the old test. S
+
 ---
 
 ## 10. Wave 0 — fix what is broken
@@ -986,7 +1001,7 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 **Likely cause, to confirm in step 1:** each session numbers its entities from the same start, so equal ids in two separate reconstructions are a coincidence, not an identity.
 
 - [ ] 1. Reproduce. In the failing integration test's proposal, record for each conflicting id: the id, its type in both worlds, both positions, the distance. If the ids are *not* repeated between sessions, stop and report the table.
-- [ ] 2. Add to `tests/test_world_adoption_api.py`:
+- [x] 2. Add to `tests/test_world_adoption_api.py`:
   ```python
   def test_same_id_from_another_session_is_not_treated_as_the_same_object():
       # base: "wall-1" at x=0 (session A). candidate: "wall-1" at x=6 (session B), same type
@@ -1002,12 +1017,14 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
   def test_user_edited_object_is_still_protected():     # base is a manual edit, candidate 3 cm away
       assert cs.conflicting and cs.new == []
   ```
-- [ ] 3. Add **NEW** `_separate_reused_ids(base_world, candidate_world, session_id, user_edited_ids) -> WorldIR` and call it just before `_compute_change_set` in the propose route. It returns a copy. It gives a repeated id a new value when the type differs or the position differs by more than 0.15 m (the file's existing "ambiguous" limit): `s-<first 8 of session id>-<old id>`. Rewrite the entity's id, its geometry ids, and every relationship `target_id` that pointed at it. Store the old id in `custom_properties["source_entity_id"]`. Skip renaming when the base entity is a user edit: rule 18 must still see it.
-- [ ] 4. Save the renamed candidate world in the proposal, so commit uses the same ids.
+- [x] 3. Add **NEW** `_separate_reused_ids(base_world, candidate_world, session_id, user_edited_ids) -> WorldIR` and call it just before `_compute_change_set` in the propose route. It returns a copy. It gives a repeated id a new value when the type differs or the position differs by more than 0.15 m (the file's existing "ambiguous" limit): `s-<first 8 of session id>-<old id>`. Rewrite the entity's id, its geometry ids, and every relationship `target_id` that pointed at it. Store the old id in `custom_properties["source_entity_id"]`. Skip renaming when the base entity is a user edit: rule 18 must still see it.
+- [x] 4. Save the renamed candidate world in the proposal, so commit uses the same ids.
 - [ ] 5. Run `python -m pytest tests/test_world_adoption_api.py -q` → all pass. Run the integration test → passes.
 
 **Do not:** change the 409 guard, default conflicts to "accept", or edit the integration test.
 **Done when:** the "Adoption real-session journey" test passes unmodified.
+
+Log (2026-12-27, night/spec-audit): 2-4: `tests/test_world_adoption_api.py` 14 passed. Tests pass today; that they failed first was not re-observed. Open: 1, the per-id table is not recorded; 5, the real-session journey was not run (it needs the South Building photos, COLMAP, MiDaS and about 3.3 GB free RAM).
 
 ### FX02 — The scene check never switches itself off
  **Level** B · **Needs** nothing
@@ -1025,14 +1042,16 @@ Five situations a real user will hit that are easy to miss. Each is pinned to a 
 
 Correct links kept (126 pairs of the larger set): SIFT 60, LightGlue 25, ALIKED 16. No real photos were used, so this is a reason to choose, not an accuracy figure. The card merges only after a check on real photos shows that SIFT does not split one real place into two groups.
 
-- [ ] 1. Failing test: with the learned matchers available, the scene check still uses SIFT and records that name; missing learned weights never make it "unavailable".
-- [ ] 2. The scene check in `apps/api/jobs.py` asks for SIFT by name. Matching for camera positions does not change.
-- [ ] 3. Write `matcher_name` into the scene-gate facts the job already records.
-- [ ] 4. A photo with too few matches is "unlinked", never "same room" or "different room". Do not change the thresholds.
+- [x] 1. Failing test: with the learned matchers available, the scene check still uses SIFT and records that name; missing learned weights never make it "unavailable".
+- [x] 2. The scene check in `apps/api/jobs.py` asks for SIFT by name. Matching for camera positions does not change.
+- [x] 3. Write `matcher_name` into the scene-gate facts the job already records.
+- [x] 4. A photo with too few matches is "unlinked", never "same room" or "different room". Do not change the thresholds.
 
 **Do not:** pass `weights_only=False` to load a downloaded file. It can run code.
 
 Log (2026-12-26, night/wire-pipeline, ffed4983): all four steps done (2 is `matcher_name="sift"`; 3 and 4 were already true). Real photos, 32 South Building, CPU SIFT, unchanged thresholds: 496 pairs, 108 verified, ONE group of 32, 0 unlinked, 352 uncertain links, verified inliers min/median/max 12/24/1158, 470 s. One building only; that SIFT keeps two real places apart is still not measured on real photos.
+
+Log (2026-12-27, night/spec-audit): 1-4: `tests/test_scene_identity.py` passed (`test_scene_job_asks_for_sift_by_name`, `test_scene_check_uses_sift_even_when_learned_matchers_are_available`, `..._leaves_photos_with_too_few_matches_unlinked_not_excluded`); `apps/api/jobs.py:597,611`.
 
 ### FX03 — Bring in the 18 commits that never reached main
  **Level** A · **Needs** owner's yes to the list in step 2
@@ -1045,6 +1064,8 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 - [ ] 3. `git switch -c build/FX03 integration/product`, then `git cherry-pick -x <commit>` for the approved ones, oldest first. Run each commit's own tests before the next.
 
 **Do not:** merge the whole branch. Do not touch other old branches or worktrees; 193 worktrees exist and only the owner decides which go.
+
+Log (2026-12-27, night/spec-audit): not done. `git log HEAD..claude/reality-engine-spatial-scales-f5b8cb` still lists 18 commits; no table or owner's answer is recorded. 1efe7521 ("FX03") brought back Studio pieces, not this list.
 
 ### FX04 — Remove invented numbers
  **Level** B · **Needs** nothing · one commit per row
@@ -1061,26 +1082,33 @@ Branch `claude/reality-engine-spatial-scales-f5b8cb` is 18 commits ahead and 169
 
 - [ ] For each row: write the assertion, see it fail, grep every reader of the field (`grep -rn "<field>" --include=*.py .` and the frontend), make each reader handle `None`, change the default, run the tests that mention the module, run R.
 - [ ] A reader that needs a number and gets `None` must say "unknown" or skip the calculation. It must not substitute one.
-- [ ] IG-A11 (`compose.py` line 430): take the minimum over known values; `None` if none are known.
+- [x] IG-A11 (`compose.py` line 430): take the minimum over known values; `None` if none are known.
+
+Log (2026-12-27, night/spec-audit): 3: `tests/test_no_invented_defaults.py` passed (minimum over known values). Open: 1, IG-A4 is still OPEN in the integrity register (`None` needs `provenance/provenance.py`); 2, no check covers every reader.
+Log (2026-12-27, night/fx04-confidence): IG-A4 fixed: an unstated transform confidence is `None` (`make_rigid_transform`, `Transform` default, reload without the key, `then`, `compose_uncertainties`); stored 0.0 and `Uncertainty()`'s own 0.0 are unchanged. No existing test edited. 328 passed, 15 skipped (transform, compiler-input and invented-default files). Static gate fails before and after; Mypy 392 → 391, Ruff 4242 → 4242. Frontend types widened to `number | null`, not type-checked. Full suite not run.
 
 ### FX05 — One pipeline, one texture projector
  **Level** B · **Needs** FX03
 **Files:** `sdk/reality.py`, `engine/orchestrator/__init__.py`, `engine/orchestrator/universal_pipeline.py`, `reconstruction/texturing/`, `tests/test_texture_projection_task10_1.py`
 
-- [ ] 1. `engine/orchestrator/universal_pipeline.py` is a second pipeline used only by `sdk/reality.py` (import at line 43). List what the SDK method returns and which callers use it: `grep -rn "UniversalPipeline\|reality.reconstruct" --include=*.py .`
-- [ ] 2. Failing test in the SDK's existing test file: monkeypatch the production pipeline entry in `engine/pipeline/progressive.py`, call the SDK method, assert the production entry was called once.
-- [ ] 3. Point the SDK method at the production entry and keep its return fields.
-- [ ] 4. `reconstruction/texturing/projection.py` (`MeshTextureProjector`) is used only by its own test. Production uses `perception/materials/surface_appearance.py`.
+- [x] 1. `engine/orchestrator/universal_pipeline.py` is a second pipeline used only by `sdk/reality.py` (import at line 43). List what the SDK method returns and which callers use it: `grep -rn "UniversalPipeline\|reality.reconstruct" --include=*.py .`
+- [x] 2. Failing test in the SDK's existing test file: monkeypatch the production pipeline entry in `engine/pipeline/progressive.py`, call the SDK method, assert the production entry was called once.
+- [x] 3. Point the SDK method at the production entry and keep its return fields.
+- [x] 4. `reconstruction/texturing/projection.py` (`MeshTextureProjector`) is used only by its own test. Production uses `perception/materials/surface_appearance.py`.
 - [ ] 5. **Ask the owner before deleting** either module; list the files and tests that go. After the yes, delete, then run R and `python -m pytest tests -q -k "sdk or orchestrator or textur"`.
+
+Log (2026-12-27, night/spec-audit): 1: `sdk.reality.reconstruct` returns `UniversalPipelineResult`; its callers are `tests/test_sdk_external_consumer.py` and `tests/test_universal_pipeline.py`; `sdk/reality.py:45` still imports that module's option and result types. 2-3: `tests/test_sdk_external_consumer.py` passed (it patches `progressive.run_progressive`). `tests/test_universal_pipeline.py::test_universal_pipeline_autonomous_run_from_folder` FAILS: the SDK returns a world with 0 entities where the test expects 4 (synthetic photos, injected mock backend). Tests pass today; that they failed first was not re-observed. 4: only `tests/test_texture_projection_task10_1.py` imports the projector (grep). Open: 5, the owner's yes. Fix (night/fx05-pipeline): the failure was the scene gate, which loaded UperNet and read pixels with an injected backend and judged the noise frames outdoor; the SDK now passes `scene_gate=False` there, and the test passes on CPU.
 
 ### FX06 — Make the paperwork true
  **Level** B · **Needs** FX01, FX02
 **Files:** `RELEASE.md`, `docs/integration/INTEGRATION_GAP_REGISTER.md`, `docs/integrity/INTEGRITY_GAP_REGISTER.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/status.yaml` (then regenerate `docs/STATUS.md` with `scripts/render_status.py`)
 
 - [ ] 1. `RELEASE.md` "Core CI green": open the latest main run, confirm Python 3.10, 3.11, 3.12 and every shard passed, then tick it with the run link. A failed or skipped shard means it stays open.
-- [ ] 2. IG-3 is recorded open but `engine/pipeline/stages/runner.py` already uses `input_hashes`. Verify and close with the line reference.
-- [ ] 3. `KNOWN_LIMITATIONS.md` says dense reconstruction is off. It is now automatic (`REALITY_DENSE_AUTO`, `engine/pipeline/dense_gate.py`). Correct it.
+- [x] 2. IG-3 is recorded open but `engine/pipeline/stages/runner.py` already uses `input_hashes`. Verify and close with the line reference.
+- [x] 3. `KNOWN_LIMITATIONS.md` says dense reconstruction is off. It is now automatic (`REALITY_DENSE_AUTO`, `engine/pipeline/dense_gate.py`). Correct it.
 - [ ] 4. Every changed status needs a file and line, or a run link. No evidence, no change.
+
+Log (2026-12-27, night/spec-audit): 2: IG-3 is closed in the register and `engine/pipeline/stages/runner.py:181-184` hashes declared inputs only. 3: `docs/KNOWN_LIMITATIONS.md:113` says dense runs automatically. Open: 1, Core CI is red on the last run recorded in `RELEASE.md`; 4, not audited line by line.
 
 ### Owner tasks (no agent can do these)
 
@@ -1124,6 +1152,10 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 
 **Done when:** corners and floor contact show soft shading, and a wall of known colour `(180, 90, 60)` samples within 12 per channel of it on its lit side.
 
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`lighting`); no screenshots and no wall colour sample.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): soft shading seen (m-nocut-home.png). Lit wall (180,90,60) sampled (161,72,36) in n-wall-a-lit.png: outside 12 per channel, so Done-when is not met. No cast shadows seen; shadows stay unverified. Screenshots are in C:/rr_screens (not committed).
+
 ### VW02 — Real surface materials
  **Level** A · **Needs** VW01
 **Files:** create `frontend/src/lib/viewport/surface-materials.ts`; modify `three-scene.ts` (`shellMaterial` and the other 20-odd `MeshLambertMaterial` uses); test **NEW** `frontend/tests/contract/surface-materials.test.mts`
@@ -1131,9 +1163,13 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 
 - [ ] 1. Failing test: `surfaceParams("wall")` → `{ roughness: 0.9, metalness: 0, basis: "display_default" }`; floor `0.6`; window_glass `0.05`; window_frame `0.5`; ceiling `0.95`. `surfaceParams("floor", { roughness: 0.3, metallic: 0 }).basis === "hypothesis"`. A value outside 0–1 is ignored.
 - [ ] 2. Use `MeshStandardMaterial` with these values. Glass: `MeshPhysicalMaterial`, `transmission: 0`, opacity 0.25. Real transmission renders the scene twice and is too slow here.
-- [ ] 3. Evidence mode keeps `MeshBasicMaterial`, so its colours are exact.
-- [ ] 4. Keep the stripe overlay and the `alphaTest: 0.02` rule for unobserved texels exactly as they are. The stripe shader edits `gl_FragColor` after `dithering_fragment`; confirm stripes still show after the material change.
-- [ ] 5. Defaults are for drawing only. Never write them into the world or show them in the Inspector as facts.
+- [x] 3. Evidence mode keeps `MeshBasicMaterial`, so its colours are exact.
+- [x] 4. Keep the stripe overlay and the `alphaTest: 0.02` rule for unobserved texels exactly as they are. The stripe shader edits `gl_FragColor` after `dithering_fragment`; confirm stripes still show after the material change.
+- [x] 5. Defaults are for drawing only. Never write them into the world or show them in the Inspector as facts.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`surface-materials`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Evidence flat colours (l-evidence.png), stripes on unmeasured surfaces and see-through glass (m-nocut-home.png), no roughness in the Inspector (n-wall-a-lit.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW03 — View styles people expect, and a clean wireframe
  **Level** A · **Needs** VW02
@@ -1149,8 +1185,12 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
 
 - [ ] 1. Failing tests: `VIEW_MODES.map(m => m.id)` equals `["realistic","clay","xray","wireframe","confidence"]`; `loadStoredMode` with `"clay"` returns `"clay"` and with `"rubbish"` returns `"realistic"`; `renderToViewMode(viewModeToRender(id)) === id` for all five; `partMaterial(texturedPart, "clay", pal).textured === false`.
 - [ ] 2. Add `"clay" | "xray"` to `ShellRenderMode` and handle both in every `switch`/ternary that reads it: `grep -rn "ShellRenderMode\|renderMode" frontend/src`.
-- [ ] 3. Hidden lines: in wireframe, draw the solids first with `colorWrite: false` and `polygonOffset` 1/1, then the edges. Lines behind a wall disappear. Use `EdgesGeometry(geometry, 25)` so nearly flat joins draw no line. One wall split around a door must not show the cut lines: build edges per wall from the merged outline, not per box.
-- [ ] 4. Run F and capture all five styles from one camera.
+- [x] 3. Hidden lines: in wireframe, draw the solids first with `colorWrite: false` and `polygonOffset` 1/1, then the edges. Lines behind a wall disappear. Use `EdgesGeometry(geometry, 25)` so nearly flat joins draw no line. One wall split around a door must not show the cut lines: build edges per wall from the merged outline, not per box.
+- [x] 4. Run F and capture all five styles from one camera.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`view-model`, `room-shell-model`, `real-wireframe-evidence-views`). The QA03 walk saw Real look like Clay and X-ray like Wireframe.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): no hidden lines and no cut lines round the door (n-wireframe.png); five styles from one camera by viewer-looks (realistic.png, clay.png, xray.png, wireframe.png, confidence.png). Real no longer shows the ground grid through floors (o-real.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW04 — No more ghost boxes
  **Level** A · **Needs** VW03
@@ -1166,8 +1206,12 @@ export function installLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scen
   assert.equal(entityDisplay({ ...box, type: "room" }, "realistic", true), "bounds");
   assert.equal(entityDisplay({ ...box, coveredByShell: true }, "realistic", false), "hidden");
   ```
-- [ ] 2. In Real and Clay, `"bounds"` is an opaque neutral block with 1 cm rounded edges (`RoundedBoxGeometry`, `three/examples/jsm/geometries/RoundedBoxGeometry.js`) and the existing "not measured" stripes. In Evidence it stays a see-through outlined box.
-- [ ] 3. The tree and Inspector still list hidden entities. The legend says "Block = size known, shape not known".
+- [x] 2. In Real and Clay, `"bounds"` is an opaque neutral block with 1 cm rounded edges (`RoundedBoxGeometry`, `three/examples/jsm/geometries/RoundedBoxGeometry.js`) and the existing "not measured" stripes. In Evidence it stays a see-through outlined box.
+- [x] 3. The tree and Inspector still list hidden entities. The legend says "Block = size known, shape not known".
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`entity-display`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): striped opaque block in Real/Clay, outlined see-through in Evidence, legend line and tree entries (l-block-real.png, l-block-evidence.png). The 1 cm rounding is not distinguishable on screen. A building box that hid every room was fixed (j-real.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW05 — A true top view
  **Level** A · **Needs** VW04
@@ -1177,8 +1221,12 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 
 - [ ] 1. Failing test for **NEW** `orthoFrustum(bounds: {w: number; h: number}, aspect: number, margin = 1.1): { left; right; top; bottom }`: for a 4×3 m plan at aspect 2 → `top = 1.65`, `right = 3.3`; for aspect 1 → `right = 2.2`, `top = 2.2`.
 - [ ] 2. Keep one `PerspectiveCamera` and one `OrthographicCamera`; `activeCamera` is used by render, raycast, gizmo, frustum and `captureImage`. Find every use with `grep -n "this\.camera" three-scene.ts` and check each one.
-- [ ] 3. Switching keeps the look-at point and the visible width at that point.
-- [ ] 4. Check by hand: in top view a known 4.00 m wall and the scale bar agree within 1 px.
+- [x] 3. Switching keeps the look-at point and the visible width at that point.
+- [x] 4. Check by hand: in top view a known 4.00 m wall and the scale bar agree within 1 px.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`view-model`); the 1 px check is not done.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): perspective to top keeps the view (m-top-persp.png); a 5.00 m floor measured 214.96 px against 215.08 px from the scale bar (m-top-ortho.png). Screenshots are in C:/rr_screens (not committed).
 
 ### VW06 — Soft corners, and stays fast
  **Level** A · **Needs** VW05
@@ -1191,13 +1239,21 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 
 **Done when:** orbiting a normal room stays under 33 ms per frame at 1440×900 on the owner's laptop. Report the measured number.
 
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`quality-tier`); frame time not measured.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): frame time and contact shading cannot be judged in software rendering. Screenshots are in C:/rr_screens (not committed).
+
 ### VW07 — Pictures that catch a regression
  **Level** B · **Needs** VW06
 **Files:** create `frontend/e2e/viewer-looks.spec.ts`; read `frontend/e2e/support.ts`
 
-- [ ] 1. Using `seed()` and `visit()`, open the seeded world, choose each of the five styles, wait until the canvas has rendered, and save a screenshot to the Playwright output folder.
-- [ ] 2. Assert on pixels, not on a stored image (graphics cards differ): the canvas is not one colour; Real and Evidence differ in more than 5 % of pixels; Clay has average saturation below 0.1; no console errors (`watchErrors`).
-- [ ] 3. `cd frontend && npx playwright test viewer-looks`.
+- [x] 1. Using `seed()` and `visit()`, open the seeded world, choose each of the five styles, wait until the canvas has rendered, and save a screenshot to the Playwright output folder.
+- [x] 2. Assert on pixels, not on a stored image (graphics cards differ): the canvas is not one colour; Real and Evidence differ in more than 5 % of pixels; Clay has average saturation below 0.1; no console errors (`watchErrors`).
+- [x] 3. `cd frontend && npx playwright test viewer-looks`.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/viewer-looks.spec.ts` exists and was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `viewer-looks` passed (1 test) and wrote five screenshots. The seeded smoke world is all blocks, so its Real and Clay pictures look the same. Screenshots are in C:/rr_screens (not committed).
 
 ---
 
@@ -1209,22 +1265,30 @@ Today "orthographic" is a 3° perspective lens far away. Measurements and plan o
 
 Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texels: 19.5 s under the profiler, 17.7 s of it in the per-texel Python loop at the end of `_finish_surface`. At 1 cm there are four times as many texels. It must be fast before it can be sharp.
 
-- [ ] 1. Copy the current loop into the test file as `_reference_blend`. Failing test: build 20 000 texels with 1–12 random samples each and assert the new function `_blend_texels(tex_s, lab_s, wt_s, outlier_delta_e) -> (texel_ids, lab)` equals the reference within `1e-9`. Include texels with 1, 2 agreeing, 2 disagreeing, and 3+ samples with an outlier.
-- [ ] 2. Implement without a per-texel loop: group texels **by number of samples**. All texels with *k* samples form an array `(m, k, 3)`. Then `np.median(axis=1)`, a boolean inlier mask, and a weighted sum over axis 1. There are at most as many groups as photos.
-- [ ] 3. Convert Lab to sRGB once for the whole array.
-- [ ] 4. `python -m pytest tests/test_surface_appearance.py tests/test_room_surfaces.py tests/test_compile_appearance.py -q` → all pass.
+- [x] 1. Copy the current loop into the test file as `_reference_blend`. Failing test: build 20 000 texels with 1–12 random samples each and assert the new function `_blend_texels(tex_s, lab_s, wt_s, outlier_delta_e) -> (texel_ids, lab)` equals the reference within `1e-9`. Include texels with 1, 2 agreeing, 2 disagreeing, and 3+ samples with an outlier.
+- [x] 2. Implement without a per-texel loop: group texels **by number of samples**. All texels with *k* samples form an array `(m, k, 3)`. Then `np.median(axis=1)`, a boolean inlier mask, and a weighted sum over axis 1. There are at most as many groups as photos.
+- [x] 3. Convert Lab to sRGB once for the whole array.
+- [x] 4. `python -m pytest tests/test_surface_appearance.py tests/test_room_surfaces.py tests/test_compile_appearance.py -q` → all pass.
 
 **Done when:** the same 2 cm wall takes under 3 s and the output image is identical to before.
+
+Log (2026-12-27, night/spec-audit): 1-2 and 4: `tests/test_surface_appearance.py`, `test_room_surfaces.py`, `test_compile_appearance.py` passed (44 with `test_mesh_appearance.py`). Tests pass today; that they failed first was not re-observed. 3: one `lab_to_srgb255` call on the whole array, `surface_appearance.py:453`. The 3 s bar was not timed.
+
+Log (2026-12-27, night/timings): timed with `benchmarks/results/timings/tx_timing.py <repo> <south_building>`: a facade patch scaled to 4 × 2.5 model units (not metres), the first 20 South Building photos with their reference COLMAP poses (10 of them see the patch), coverage 1.00, `measure_surface_appearance` on the CPU, three runs each, no profiler, shared machine (under 1 GB RAM free, another agent's test running). 2 cm texels: 1.85 / 1.36 / 1.47 s with photos at 320 px wide, 1.74 / 1.69 / 1.47 s at 1024 px (photo loading 0.3-0.4 s extra). Under the 3 s bar. Not the owner's original wall and photos; the output was not compared with the old loop again.
 
 ### TX02 — 1 cm texels, limited by what the photo really saw
  **Level** B · **Needs** TX01
 **Files:** `perception/materials/room_surfaces.py`; test `tests/test_room_surfaces.py`
 **Produces:** **NEW** `choose_texel_m(surface_size_m: float, median_gsd_m: float | None, *, floor_m: float = 0.01, max_texels: int = 2048) -> float`. *GSD* is the size of one photo pixel on the wall: distance ÷ focal length in pixels.
 
-- [ ] 1. Failing test: `choose_texel_m(4.0, 0.002) == 0.01`; `choose_texel_m(4.0, 0.03) == 0.03` (never finer than the photo); `choose_texel_m(40.0, 0.002) == pytest.approx(40/2048)`; `choose_texel_m(4.0, None) == 0.05` (unknown → the old value).
-- [ ] 2. Per surface: median GSD over the views that see it, then call `measure_surface_appearance` with that texel and `max_texels=2048`.
-- [ ] 3. Record `texel_m` and `median_gsd_m` per surface in `world.metadata["surface_appearance"]`.
+- [x] 1. Failing test: `choose_texel_m(4.0, 0.002) == 0.01`; `choose_texel_m(4.0, 0.03) == 0.03` (never finer than the photo); `choose_texel_m(40.0, 0.002) == pytest.approx(40/2048)`; `choose_texel_m(4.0, None) == 0.05` (unknown → the old value).
+- [x] 2. Per surface: median GSD over the views that see it, then call `measure_surface_appearance` with that texel and `max_texels=2048`.
+- [x] 3. Record `texel_m` and `median_gsd_m` per surface in `world.metadata["surface_appearance"]`.
 - [ ] 4. Report for one real room: seconds spent, peak memory, PNG size per wall. Over 60 s or 1.5 GB → report and stop.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_room_surfaces.py` passed (`choose_texel_m` cases; `test_metric_world_texels_stop_at_1cm_and_are_recorded_per_surface`). Tests pass today; that they failed first was not re-observed. Open: 4, no seconds, memory or PNG size for a real room.
+
+Log (2026-12-27, night/timings): box 4 still open: no real room exists (South Building is outdoor). Proxy only, same script and patch as the TX01 line, `choose_texel_m` chose 0.01 model units for 1024 px photos: atlas 401 × 251, 4.06 / 4.65 / 4.06 s, PNG 243 270 bytes, process peak working set 664 MB (cumulative over the whole script).
 
 ### TX03 — Do not paint the sofa onto the wall
  **Level** B · **Needs** TX02, FX02
@@ -1232,11 +1296,13 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 
 `views_from_photos(poses, items_by_id, depth_by_id=None)` already accepts depth, and `measure_surface_appearance` already skips hidden texels when it gets it. The job simply never passes it. The metric depth maps exist inside `vertical_slice.py` (`DepthOutcome.metric_maps`, each with `evidence_id`).
 
-- [ ] 1. Failing test: a wall, a red box 1 m in front of it in one photo, depth maps given through `views_from_photos`. Assert no texel is red, and that without depth the summary says `"occlusion": "not_tested"`.
-- [ ] 2. Add `metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)` to `VerticalSliceResult`. Never put it in the WorldIR or a JSON report.
-- [ ] 3. In the job, read it from `prog.vs_result` (may be `None`), pass it on, and release it afterwards.
-- [ ] 4. Depth map and photo sizes differ. Resize depth with nearest-neighbour, never linear: linear invents depth at object edges.
-- [ ] 5. Record `"occlusion": "tested" | "partly" | "not_tested"` in the summary.
+- [x] 1. Failing test: a wall, a red box 1 m in front of it in one photo, depth maps given through `views_from_photos`. Assert no texel is red, and that without depth the summary says `"occlusion": "not_tested"`.
+- [x] 2. Add `metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)` to `VerticalSliceResult`. Never put it in the WorldIR or a JSON report.
+- [x] 3. In the job, read it from `prog.vs_result` (may be `None`), pass it on, and release it afterwards.
+- [x] 4. Depth map and photo sizes differ. Resize depth with nearest-neighbour, never linear: linear invents depth at object edges.
+- [x] 5. Record `"occlusion": "tested" | "partly" | "not_tested"` in the summary.
+
+Log (2026-12-27, night/spec-audit): 1, 2, 5: `tests/test_room_surfaces.py` passed. Tests pass today; that they failed first was not re-observed. 3: read in `apps/api/jobs.py` (`prog.vs_result`, then `_depth.clear()`). 4: `cv2.INTER_NEAREST`, `perception/materials/room_surfaces.py:193`.
 
 ### TX04 — Sharp instead of averaged
  **Level** B · **Needs** TX01
@@ -1244,9 +1310,11 @@ Measured on the owner's laptop, one 4 × 2.5 m wall, 20 small photos, 2 cm texel
 
 Averaging twenty photos that are each a few millimetres off gives mush.
 
-- [ ] 1. Failing test: a 4 cm checkerboard wall seen by 12 cameras, each pose shifted by a random 5 mm. The contrast (90th minus 10th percentile of lightness) of the atlas must be at least 70 % of the true contrast. Record what today's code gives.
-- [ ] 2. After outlier rejection, blend only the **two best-weighted** samples per texel. The surface's overall colour keeps using all samples.
-- [ ] 3. The existing exposure test (`test_exposure_and_white_balance_are_normalised_across_views`) must still pass: gains hide the seams.
+- [x] 1. Failing test: a 4 cm checkerboard wall seen by 12 cameras, each pose shifted by a random 5 mm. The contrast (90th minus 10th percentile of lightness) of the atlas must be at least 70 % of the true contrast. Record what today's code gives.
+- [x] 2. After outlier rejection, blend only the **two best-weighted** samples per texel. The surface's overall colour keeps using all samples.
+- [x] 3. The existing exposure test (`test_exposure_and_white_balance_are_normalised_across_views`) must still pass: gains hide the seams.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_surface_appearance.py` passed. Box 1's test never failed: its docstring records 0.927 of true contrast on the old blend and 0.938 now; the two-best rule has its own test.
 
 ### TX05 — The exported model carries its photos
  **Level** B · **Needs** TX02
@@ -1254,21 +1322,27 @@ Averaging twenty photos that are each a few millimetres off gives mush.
 
 The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored materials. It ignores `custom_properties["appearance"]["texture"]`, which has `uri`, `hash` and `frame` (`origin`, `u_axis`, `v_axis`, `u_range_m`, `v_range_m`; image row 0 is the top).
 
-- [ ] 1. Failing test: a world with one wall and a 4×2 texel atlas in a `MemoryArtifactStore`. Export, parse the GLB, and assert: one image; the wall's material has `baseColorTexture`; `alphaMode == "MASK"`; a vertex at the frame's top-left has UV `(0, 0)`.
-- [ ] 2. UV formula, the same as `atlasProjector` in `room-shell-model.ts`: `s = (dot(p-origin, u_axis) - u0)/(u1-u0)`, `t = (dot(p-origin, v_axis) - v0)/(v1-v0)`. glTF counts V from the top, so write `1 - t`.
-- [ ] 3. The exporter changes axes and may centre the model. Compute UVs from world positions **before** that.
-- [ ] 4. A wall nobody photographed: neutral colour, no image, and `extras.color_state = "not_measured"`. Test it.
-- [ ] 5. Image missing from the store → export continues with the flat colour and a warning in the report.
-- [ ] 6. Run `python -m pytest tests -q -k gltf` and R.
+- [x] 1. Failing test: a world with one wall and a 4×2 texel atlas in a `MemoryArtifactStore`. Export, parse the GLB, and assert: one image; the wall's material has `baseColorTexture`; `alphaMode == "MASK"`; a vertex at the frame's top-left has UV `(0, 0)`.
+- [x] 2. UV formula, the same as `atlasProjector` in `room-shell-model.ts`: `s = (dot(p-origin, u_axis) - u0)/(u1-u0)`, `t = (dot(p-origin, v_axis) - v0)/(v1-v0)`. glTF counts V from the top, so write `1 - t`.
+- [x] 3. The exporter changes axes and may centre the model. Compute UVs from world positions **before** that.
+- [x] 4. A wall nobody photographed: neutral colour, no image, and `extras.color_state = "not_measured"`. Test it.
+- [x] 5. Image missing from the store → export continues with the flat colour and a warning in the report.
+- [x] 6. Run `python -m pytest tests -q -k gltf` and R.
+
+Log (2026-12-27, night/spec-audit): 1-5: `tests/test_gltf_appearance_texture.py` passed. Tests pass today; that they failed first was not re-observed. 6: every `tests/*gltf*` file, the glTF-named tests in other files (`-k gltf`) and line R passed (R: 27).
 
 ### TX06 — Photo texture on furniture
  **Level** A · **Needs** GM04, TX03
 **Files:** **NEW** `perception/materials/mesh_appearance.py`; test **NEW** `tests/test_mesh_appearance.py`
 **Produces:** `surfaces_from_box_parts(entity, components) -> list[PlanarSurface]`
 
-- [ ] 1. GM04 furniture is made of boxes. Each box face is a flat polygon, so reuse `measure_surface_appearance` with an outside `interior_point`. Do not write a second projector.
-- [ ] 2. Failing test: a cabinet with a blue front and white sides, seen by 6 cameras → front face blue within ΔE 6, the side against the wall `not_measured`.
-- [ ] 3. Only when occlusion was tested (TX03). Otherwise skip and say why.
+- [x] 1. GM04 furniture is made of boxes. Each box face is a flat polygon, so reuse `measure_surface_appearance` with an outside `interior_point`. Do not write a second projector.
+- [x] 2. Failing test: a cabinet with a blue front and white sides, seen by 6 cameras → front face blue within ΔE 6, the side against the wall `not_measured`.
+- [x] 3. Only when occlusion was tested (TX03). Otherwise skip and say why.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_mesh_appearance.py` passed. Tests pass today; that they failed first was not re-observed. Screen part: built, not seen in a browser.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Screen part seen: photo on the top and front of the demo sideboard, the unseen part and sides stay striped (t-sideboard-1.png, t-sideboard-2.png). Screenshots are in C:/rr_screens (not committed).
 
 ---
 
@@ -1280,10 +1354,14 @@ The exporter already writes `baseColorTexture` and `TEXCOORD_0` for authored mat
  **Level** C · **Needs** nothing · Spec §2
 **Files:** `frontend/next.config.ts`; test `frontend/e2e/routes.spec.ts`
 
-- [ ] 1. Failing test: a table of `[from, to]` for every row marked `redirect` in spec §2. For each: visit `from`, assert the final path and query equal `to`.
-- [ ] 2. Add `async redirects()` returning those rows with `permanent: false`. Keep `turbopack`, `output` and `outputFileTracingRoot` as they are.
+- [x] 1. Failing test: a table of `[from, to]` for every row marked `redirect` in spec §2. For each: visit `from`, assert the final path and query equal `to`.
+- [x] 2. Add `async redirects()` returning those rows with `permanent: false`. Keep `turbopack`, `output` and `outputFileTracingRoot` as they are.
 - [ ] 3. Do not add a redirect whose target does not work yet. Until UI08 exists, leave the `/results`, `/reports` and `/analysis` rows out and list them in the report.
 - [ ] 4. Do not delete page files. The spec needs the owner's yes for that.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/routes.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `routes.spec.ts` passed (33 tests with the layout drawer test, run log pw4.log). Screenshots are in C:/rr_screens (not committed).
 
 ### UI02 — One store decides what is open
  **Level** B · **Needs** UI01 · Spec §3
@@ -1302,15 +1380,23 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 2. Wrap the reducer in a Zustand store. Replace these booleans in `SpatialWorkstation.tsx`: `diffModalOpen`, `qualityModalOpen`, `constructionModalOpen`, `constructionProgressModalOpen`, `buildModalOpen`, `queryPanelOpen`, `exportPanelOpen`, `evidencePanelOpen`, `bottomOpen`. Existing window events now dispatch store actions.
 - [ ] 3. Nothing should look different after this card. Run F and `npx playwright test shell layout studio-integration`.
 
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass except `studio-store`, which could not load: the audit worktree has no `node_modules` (`zustand`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): `?panel=clash` opens the Checks drawer (q-panel-clash.png). Screenshots are in C:/rr_screens (not committed).
+
 ### UI03 — Four zones and one drawer
  **Level** A · **Needs** UI02 · Spec §3, §4
 **Files:** create `frontend/src/components/studio/AnalyzeDrawer.tsx`, `frontend/src/components/studio/StudioLayout.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/layout.spec.ts`
 
-- [ ] 1. Failing Playwright test at 1440×900: the viewport covers at least 60 % of the window; opening Quantities and then Checks leaves exactly one `[data-testid="analyze-drawer"]`; Escape closes it and focus returns to the button that opened it.
+- [x] 1. Failing Playwright test at 1440×900: the viewport covers at least 60 % of the window; opening Quantities and then Checks leaves exactly one `[data-testid="analyze-drawer"]`; Escape closes it and focus returns to the button that opened it.
 - [ ] 2. `StudioLayout`: CSS grid. Left 280, right 340, top 48, timeline 40/220, drawer 420 px over the Inspector. Under 1100 px the left zone is an overlay.
 - [ ] 3. `AnalyzeDrawer` loads each specialist tool with `next/dynamic`, gives it a title and the `PreliminaryBadge`, and removes the tool's own full-screen frame. Move them **one per commit**, in the order of spec §4.
 - [ ] 4. Move, do not rewrite, each tool's inside. Its data calls stay the same.
 - [ ] 5. After the last one, `SpatialWorkstation.tsx` only arranges parts. Target: under 400 lines.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/layout.spec.ts` was not run. The QA03 walk saw a toolbar over the export panel's tabs.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): the layout test passed; one drawer, Preliminary badge, Escape returns focus (q-checks.png, q-quantities.png), left zone overlays at 1000 px (r-w1000-overlay.png). Only two of the tools were opened. Screenshots are in C:/rr_screens (not committed).
 
 ### UI04 — An Inspector you can read
  **Level** A · **Needs** UI03 · Spec §3, §5
@@ -1319,15 +1405,23 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 1. List every section inside `EntityDetails` (lines 219–2326) and give each one of the four tabs. Put the list in the first commit message. Nothing may be lost.
 - [ ] 2. Move one tab per commit. Existing tests stay unchanged and green.
 - [ ] 3. Header, always visible: name, type, one main size, evidence badge, number of photos.
-- [ ] 4. Tabs are real tabs: `role="tablist"`, arrow keys move, the choice is kept when the selection changes.
+- [x] 4. Tabs are real tabs: `role="tablist"`, arrow keys move, the choice is kept when the selection changes.
 - [ ] 5. Each file stays under 600 lines.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass for the inspector files. The QA03 walk saw the header and panel counts disagree.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): arrows move between tabs and the tab is kept across selection (q-tab-arrow.png, q-tab-kept.png). No item with a recorded size was seen in the header. Screenshots are in C:/rr_screens (not committed).
 
 ### UI05 — A top bar with one job
  **Level** C · **Needs** UI03 · Spec §3 "Top bar", "Modes"
 **Files:** create `frontend/src/components/studio/StudioTopBar.tsx`; modify `SpatialWorkstation.tsx`; test `frontend/e2e/studio-integration.spec.ts`
 
 - [ ] Contents, left to right: breadcrumb, version switcher, job chip, Inspect/Edit/Review control, presence avatars, Share, Export, `⋯`.
-- [ ] Failing test: no text is clipped at 1100, 1280 and 1440 px (`scrollWidth <= clientWidth` for every button); Review is absent without a pending proposal; undo and redo show only in Edit.
+- [x] Failing test: no text is clipped at 1100, 1280 and 1440 px (`scrollWidth <= clientWidth` for every button); Review is absent without a pending proposal; undo and redo show only in Edit.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): no clipped button text and no Review at 1100, 1280, 1440 (u-w1100.png); undo/redo only in Edit (q-edit.png). No job chip was on screen. Screenshots are in C:/rr_screens (not committed).
 
 ### UI06 — One evidence badge everywhere
  **Level** C · **Needs** nothing · Spec §5
@@ -1338,13 +1432,21 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] 2. Add the five `--ev-*` tokens with dark and light values. The contrast test must report at least 4.5:1.
 - [ ] 3. Use the badge in the tree, Inspector header and measurement rows. Label text always shows. Colour is never the only sign.
 
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`evidence-state`, `design-tokens`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): Generated, Inferred and Estimated badges seen in the Inspector, light and dark (t-dark-badge.png). Tree and measurement rows not seen. Screenshots are in C:/rr_screens (not committed).
+
 ### UI07 — Loading, empty, failed, partial: one component
  **Level** C · **Needs** nothing · Spec §7
 **Files:** create `frontend/src/components/ui/StateBlock.tsx`; modify the pages `/`, `/worlds`, `/sessions/[id]`; test `frontend/e2e/honest.spec.ts`
 
-- [ ] 1. Failing test: answer the page's API call with HTTP 500 through `page.route`. Assert an element with `role="alert"` and a `Retry` button is visible, and "No worlds yet" is not. Then let the call succeed, press Retry, and assert the list shows.
+- [x] 1. Failing test: answer the page's API call with HTTP 500 through `page.route`. Assert an element with `role="alert"` and a `Retry` button is visible, and "No worlds yet" is not. Then let the call succeed, press Retry, and assert the list shows.
 - [ ] 2. `StateBlock` props: `kind: "loading" | "empty" | "error" | "partial"`, `title`, `reason?`, `action?: { label; onClick }`. Use the exact words from spec §7.
 - [ ] 3. Search for places that turn a failure into an empty list: `grep -rn "catch.*\[\]\|?? \[\]" frontend/src`. Fix only those on the three pages; list the others.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/honest.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): the HTTP 500 and unreachable-API tests in `honest.spec.ts` passed. Screenshots are in C:/rr_screens (not committed).
 
 ### UI08 — A Deliveries page
  **Level** B · **Needs** UI07 · Spec §6 "Deliveries"
@@ -1352,7 +1454,11 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 
 - [ ] 1. Find what the API already lists: exports (`frontend/src/lib/api/export.ts`), reports, share links. Do not add an endpoint. If a source has no list call, say so and leave that type out.
 - [ ] 2. Failing test: `mergeDeliveries(exports, reports, links)` returns one list, newest first; every row has a version; a row without a known version shows `Version unknown`, not the current one.
-- [ ] 3. Then add the redirects UI01 left out.
+- [x] 3. Then add the redirects UI01 left out.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`deliveries-model`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): old results/reports/analysis links land on /deliveries (routes.spec.ts). One export listed with its version (q-phone-deliveries.png); ordering and `Version unknown` not seen. Screenshots are in C:/rr_screens (not committed).
 
 ### UI09 — Capture that tells you what to do next
  **Level** B · **Needs** UI07 · Spec §6 "Capture"
@@ -1361,14 +1467,22 @@ export function studioStateFromQuery(q: URLSearchParams): Partial<StudioState>;
 - [ ] Three visible steps: choose world, add photos, process. Each photo card shows at most one problem, the worst one. "What to capture next" lists the backend's requests. No percentage bar.
 - [ ] Failing test: leaving the page while a job runs and coming back shows the same job.
 
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): three step labels seen at phone width (q-phone-capture.png). Upload, processing and return were not tried. Screenshots are in C:/rr_screens (not committed).
+
 ### UI10 — Everyone can use it
  **Level** C · **Needs** UI03–UI09
 **Files:** **NEW** `frontend/e2e/a11y.spec.ts`; `frontend/package.json` (dev dependency `@axe-core/playwright`, allowed by this card)
 
-- [ ] axe on Home, Capture and Studio: zero serious or critical problems.
+- [x] axe on Home, Capture and Studio: zero serious or critical problems.
 - [ ] Full keyboard path: open a world → pick a wall in the tree → read its length → export a plan.
 - [ ] `prefers-reduced-motion` stops camera flights: the camera jumps instead.
 - [ ] Fix what is found in the component's own file; list anything bigger.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. `frontend/e2e/a11y.spec.ts` was not run.
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): axe passed on Home, Capture and Studio. The keyboard test did not pass: `export/formats` did not answer within 15 s in the browser run, so SVG Plan stayed disabled (cause not established). Reduced motion not checked. Screenshots are in C:/rr_screens (not committed).
 
 ---
 
@@ -1397,7 +1511,7 @@ class ArcRun:
 def find_arc_runs(polygon_ab, wall_points_ab, *, min_points: int = 60, max_rms_m: float = 0.03,
                   min_sweep_rad: float = 0.35, min_gain: float = 2.0) -> list[ArcRun]
 ```
-- [ ] 1. Failing tests, points with 5 mm Gaussian noise, fixed seed:
+- [x] 1. Failing tests, points with 5 mm Gaussian noise, fixed seed:
   ```python
   def test_half_round_bay():        # radius 2.0 m, 180 degrees, 10 straight edges, 400 points
       (run,) = find_arc_runs(poly, pts)
@@ -1408,10 +1522,12 @@ def find_arc_runs(polygon_ab, wall_points_ab, *, min_points: int = 60, max_rms_m
   def test_too_few_points_is_refused():       assert find_arc_runs(poly, pts[:40]) == []
   def test_concave_curve_is_found():          # same bay turned inwards: the sweep sign flips
   ```
-- [ ] 2. Algorithm: look at runs of 3 or more edges that all turn the same way. Take the wall points within 0.15 m of the run. Fit with `fit_circle` on `(a, b, 0)`, normal `(0, 0, 1)`. Accept when RMS ≤ `max_rms_m`, sweep ≥ `min_sweep_rad`, radius between 0.3 and 50 m, and `polyline_rms / arc_rms ≥ min_gain`. Try longer runs first; accepted runs do not overlap.
-- [ ] 3. Use the **raw** footprint polygon. `solve_room_layout` straightens it.
+- [x] 2. Algorithm: look at runs of 3 or more edges that all turn the same way. Take the wall points within 0.15 m of the run. Fit with `fit_circle` on `(a, b, 0)`, normal `(0, 0, 1)`. Accept when RMS ≤ `max_rms_m`, sweep ≥ `min_sweep_rad`, radius between 0.3 and 50 m, and `polyline_rms / arc_rms ≥ min_gain`. Try longer runs first; accepted runs do not overlap.
+- [x] 3. Use the **raw** footprint polygon. `solve_room_layout` straightens it.
 
 **If the half-round test fails the gain rule** because 10 edges already follow the curve well: compare against the *simplified* outline that `solve_room_layout` produces, since that is what the user would get. State it in the docstring.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_arc_walls.py` passed. Tests pass today; that they failed first was not re-observed. 3: `solve_room_layout` passes the raw polygon to `find_arc_runs`.
 
 ### GM02 — Build curved walls
  **Level** A · **Needs** GM01
@@ -1424,19 +1540,25 @@ def curved_wall_mesh(center_xyz, e1_xyz, e2_xyz, up_xyz, radius, start, sweep, h
 ```
 and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1", "e2", "radius_m", "start_angle_rad", "sweep_rad", "rms_m"}`.
 
-- [ ] 1. Failing tests: `arc_segments(2.0, math.pi) == 23` (`ceil(sweep / (2·acos(1 − e/r)))`); the volume of a quarter wall, r 2 m, 0.1 m thick outwards, 2.5 m high, is within 1 % of `(2.1² − 2²)·π/4·2.5`; the mesh is watertight (`trimesh.Trimesh(v, f).is_watertight`); a 0.9 × 2.1 m door at arc length 1 m removes its volume within 2 %.
-- [ ] 2. Opening offsets are measured **along the inner arc**, in metres. `length_m` is the arc length.
-- [ ] 3. Floor and ceiling outlines use the same arc points, so there is no gap: test that every wall base vertex on the inner face lies within 1 mm of the floor outline.
-- [ ] 4. Every existing test in `tests/test_room_layout.py` and `tests/test_non_rectangular_rooms.py` passes unchanged.
-- [ ] 5. Run R, and the plan, DXF and IFC exports of one curved room. If an exporter writes a straight line for a curved wall, that is wrong output: write it as short straight pieces and list the exporter in the report.
+- [x] 1. Failing tests: `arc_segments(2.0, math.pi) == 23` (`ceil(sweep / (2·acos(1 − e/r)))`); the volume of a quarter wall, r 2 m, 0.1 m thick outwards, 2.5 m high, is within 1 % of `(2.1² − 2²)·π/4·2.5`; the mesh is watertight (`trimesh.Trimesh(v, f).is_watertight`); a 0.9 × 2.1 m door at arc length 1 m removes its volume within 2 %.
+- [x] 2. Opening offsets are measured **along the inner arc**, in metres. `length_m` is the arc length.
+- [x] 3. Floor and ceiling outlines use the same arc points, so there is no gap: test that every wall base vertex on the inner face lies within 1 mm of the floor outline.
+- [x] 4. Every existing test in `tests/test_room_layout.py` and `tests/test_non_rectangular_rooms.py` passes unchanged.
+- [x] 5. Run R, and the plan, DXF and IFC exports of one curved room. If an exporter writes a straight line for a curved wall, that is wrong output: write it as short straight pieces and list the exporter in the report.
+
+Log (2026-12-27, night/spec-audit): 1-3 and 5: `tests/test_arc_walls.py` passed (volume, watertight, door on the inner arc, floor outline, plan, DXF, IFC). Tests pass today; that they failed first was not re-observed. 4: `test_room_layout.py`, `test_non_rectangular_rooms.py` passed. 5: line R passed.
 
 ### GM03 — Draw curved walls
  **Level** A · **Needs** GM02, VW06
 **Files:** `frontend/src/lib/viewport/room-shell-model.ts` (`Slab`, `slabParts`), `frontend/src/lib/studio/floor-plan-model.ts`; tests `room-shell-model.test.mts`, `floor-plan-model.test.mts`
 
 - [ ] Failing test: a slab with an `arc` (r 2, sweep π) makes parts whose inner points are all 2 m from the centre within 1 mm; a slab without `arc` gives exactly the same parts as before; a door in the arc leaves a hole; the plan draws an arc.
-- [ ] Smooth normals along the curve, sharp at the ends, so no vertical bands show.
+- [x] Smooth normals along the curve, sharp at the ends, so no vertical bands show.
 - [ ] A broken `arc` (missing radius, NaN) falls back to the straight wall and does not crash.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`room-shell-model`, `floor-plan-model`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): curve is smooth with sharp ends, frame and plan arc follow it (m-nocut-home.png, p-plan.png). Screenshots are in C:/rr_screens (not committed).
 
 ### GM04 — Furniture with a shape
  **Level** A · **Needs** FX03
@@ -1444,11 +1566,13 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 **Consumes:** `parametric.fit_parametric_object(points, class_path, bounds) -> ParametricObjectFit` (`template`, `components`, `rms_residual_m`, `yaw_rad`)
 **Produces:** `attach_furniture_fits(world, *, artifact_store, max_rms_m: float = 0.05, min_points: int = 200) -> dict`
 
-- [ ] 1. First find where a multi-photo object keeps its 3D points (start at `resolve_hypotheses` in `perception/instances/association.py` and follow its result into the world). Write the answer in the report. If points are not kept, stop: keeping them is a separate card.
-- [ ] 2. Failing tests: points of a table (top + 4 legs, 5 mm noise) → a mesh with 5 parts, provenance `ESTIMATED`; a random blob → entity unchanged and `furniture_fit = {"status": "refused", "reason": …}`; a single-photo candidate (`semantic_labels` contains `furniture_candidate`) is skipped.
-- [ ] 3. The dispatcher's last branch returns a plain box for unknown classes. Treat template `bounding_box` as "no fit". Do not present it as a shape.
-- [ ] 4. Store the mesh with the same helper pattern as `_store_mesh` in `wall_slabs.py`. Keep the measured bounds beside it.
-- [ ] 5. A failure is written to `world.metadata["furniture_fit"]` and never fails the job.
+- [x] 1. First find where a multi-photo object keeps its 3D points (start at `resolve_hypotheses` in `perception/instances/association.py` and follow its result into the world). Write the answer in the report. If points are not kept, stop: keeping them is a separate card.
+- [x] 2. Failing tests: points of a table (top + 4 legs, 5 mm noise) → a mesh with 5 parts, provenance `ESTIMATED`; a random blob → entity unchanged and `furniture_fit = {"status": "refused", "reason": …}`; a single-photo candidate (`semantic_labels` contains `furniture_candidate`) is skipped.
+- [x] 3. The dispatcher's last branch returns a plain box for unknown classes. Treat template `bounding_box` as "no fit". Do not present it as a shape.
+- [x] 4. Store the mesh with the same helper pattern as `_store_mesh` in `wall_slabs.py`. Keep the measured bounds beside it.
+- [x] 5. A failure is written to `world.metadata["furniture_fit"]` and never fails the job.
+
+Log (2026-12-27, night/spec-audit): 1: the answer is in the `furniture_fit.py` docstring (points kept with `payload_role: observed_points`). 2-5: `tests/test_furniture_fit.py` passed; unknown classes come back `generic_box` and are refused. Tests pass today; that they failed first was not re-observed.
 
 ### GM05 — Columns, arches, domes, towers
  **Level** B · **Needs** GM02
@@ -1456,11 +1580,15 @@ and on the entity: `custom_properties["wall_slab"]["arc"] = {"center_xyz_m", "e1
 **Consumes:** `landmark.fit_landmark(points, up, kind_hint, baseline_m) -> LandmarkResult` (`kind`, `refusal_reason`, `scale_state`), `columns.detect_column`
 **Produces:** `promote_curved_features(world, clusters: Sequence[np.ndarray], up, *, artifact_store) -> dict`
 
-- [ ] 1. Input is only points that no wall, floor, ceiling or furniture claims, grouped with DBSCAN from open3d (0.10 m, at least 100 points).
-- [ ] 2. Failing tests: a dome of radius 3 m → one entity with radius within 3 cm; a flat patch → nothing; `kind == "none"` → nothing added and the reason counted.
-- [ ] 3. An arched door: when the top edge of an opening fits an arc better than a line (the GM01 gain rule), store `head: {"shape": "arc", "rise_m": …}` on the opening. The mesh cuts it as short pieces.
-- [ ] 4. `scale_state == "relative"` → sizes are stored without metres.
-- [ ] 5. Report the hook position in the pipeline; add the one-line call in `apps/api/jobs.py` after GM04.
+- [x] 1. Input is only points that no wall, floor, ceiling or furniture claims, grouped with DBSCAN from open3d (0.10 m, at least 100 points).
+- [x] 2. Failing tests: a dome of radius 3 m → one entity with radius within 3 cm; a flat patch → nothing; `kind == "none"` → nothing added and the reason counted.
+- [x] 3. An arched door: when the top edge of an opening fits an arc better than a line (the GM01 gain rule), store `head: {"shape": "arc", "rise_m": …}` on the opening. The mesh cuts it as short pieces.
+- [x] 4. `scale_state == "relative"` → sizes are stored without metres.
+- [x] 5. Report the hook position in the pipeline; add the one-line call in `apps/api/jobs.py` after GM04.
+
+Log (2026-12-27, night/spec-audit): 2 and 4: `tests/test_curved_features.py` passed. Tests pass today; that they failed first was not re-observed. Open: 1 and 5, `promote_curved_features` is called only by its test, so production never runs it; 3, the arched head is stored but no wall mesh reads it.
+
+Log (2026-12-27, night/gm05-curves): 1, 3 and 5: `attach_curved_features` runs in `apps/api/jobs.py` right after GM04; it drops points held by plane geometries and observed-object payloads, then clusters the rest. A head is cut into the straight host wall mesh as 24 upright pieces, recorded on `wall_slab["openings"]`, and cut as a circular segment in IFC; glTF takes the mesh. New tests failed first (missing function, then flat IFC void, then the job hook passing the wrong point type). Ran: `tests/test_curved_features.py` (22 passed, the job test failed; it passed alone after the fix), and 102 related tests passed. Not done: no real capture tried; object-point subtraction has no test of its own; floor plan areas still count the rectangle only; curved walls and relative scale get no cut.
 
 ---
 
@@ -1484,20 +1612,24 @@ Claude, ChatGPT and others speak MCP. The server is a thin layer over the HTTP A
 
 Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 
-- [ ] 1. Failing tests, with the FastAPI app behind `httpx.ASGITransport`: `list_entities` returns the seeded wall; an unknown world gives a readable error with the API's own message; a world without scale returns `scale_state == "unknown"` and no unit "m".
-- [ ] 2. Settings: `REALITY_API_URL` (default `http://127.0.0.1:8000`), `REALITY_API_TOKEN`. The token never appears in output or errors.
-- [ ] 3. Results over 50 items are cut, with `truncated: true` and the total.
-- [ ] 3b. A caller-supplied id goes into a URL path only after a full match against the id pattern. Failing test: `<id>/archive#` and `<id>/archive?x=` send no request. (Found by the check on 2026-12-23: a "read-only" tool could archive a world.)
-- [ ] 4. `docs/MCP.md`: start command `python -m apps.mcp.server` and a ready-to-paste client config.
+- [x] 1. Failing tests, with the FastAPI app behind `httpx.ASGITransport`: `list_entities` returns the seeded wall; an unknown world gives a readable error with the API's own message; a world without scale returns `scale_state == "unknown"` and no unit "m".
+- [x] 2. Settings: `REALITY_API_URL` (default `http://127.0.0.1:8000`), `REALITY_API_TOKEN`. The token never appears in output or errors.
+- [x] 3. Results over 50 items are cut, with `truncated: true` and the total.
+- [x] 3b. A caller-supplied id goes into a URL path only after a full match against the id pattern. Failing test: `<id>/archive#` and `<id>/archive?x=` send no request. (Found by the check on 2026-12-23: a "read-only" tool could archive a world.)
+- [x] 4. `docs/MCP.md`: start command `python -m apps.mcp.server` and a ready-to-paste client config.
+
+Log (2026-12-27, night/spec-audit): 1-3b: `tests/test_mcp_server.py` passed. Tests pass today; that they failed first was not re-observed. 4: `docs/MCP.md`.
 
 ### MC02 — The agent can see
  **Level** B · **Needs** MC01
 **Files:** `apps/api/routes_worlds_options.py` (`render_world_view`), `apps/mcp/server.py`; tests `tests/test_mcp_server.py`, `tests/test_camera_views_and_renders.py` Added 2026-12-23: `apps/api/render_service.py` (it printed metres on worlds without a metric scale) and `docs/MCP.md`.
 
-- [ ] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
-- [ ] 2. MCP tool `snapshot(world_id, view="iso"|"top"|"front"|"side"|"custom", eye?, look_at?, version?)` returns a PNG image. Presets are worked out from the world's bounds.
-- [ ] 3. Failing tests: `top` and `front` give different pictures; `eye=1,2,nan` → 422; an empty world gives a clear message, not a blank picture.
-- [ ] 4. `render_service.py` draws simple boxes. Say in the tool description: *"simplified shapes; textures and curves are not shown"*, so the agent does not judge colour from it.
+- [x] 1. `GET /api/worlds/{id}/render` takes a saved view or a fixed camera. Add optional `eye=x,y,z`, `look_at=x,y,z`, `fov` (10–120). Six finite numbers or HTTP 422. Limit width and height to 2048.
+- [x] 2. MCP tool `snapshot(world_id, view="iso"|"top"|"front"|"side"|"custom", eye?, look_at?, version?)` returns a PNG image. Presets are worked out from the world's bounds.
+- [x] 3. Failing tests: `top` and `front` give different pictures; `eye=1,2,nan` → 422; an empty world gives a clear message, not a blank picture.
+- [x] 4. `render_service.py` draws simple boxes. Say in the tool description: *"simplified shapes; textures and curves are not shown"*, so the agent does not judge colour from it.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_mcp_server.py`, `test_camera_views_and_renders.py` passed. Tests pass today; that they failed first was not re-observed. 4: the `snapshot` description in `apps/mcp/server.py`.
 
 ### MC03 — The agent can change things, safely
  **Level** A · **Needs** MC01
@@ -1505,22 +1637,26 @@ Copy each tool's arguments from `assistant/tools.py` `TOOLS`; do not invent any.
 
 Today `propose_edit` only updates or deletes generated items. `POST /api/worlds/{id}/commands` can move, rotate, transform, replace, recolour and delete, but has no preview. It also lets `create` past the first check and then answers 422 "Unknown command type": creating is **not** implemented.
 
-- [ ] 1. New operation `entity_command` for `propose_edit`: `command_type` in `move | rotate | transform | replace | surface_finish | delete`, `entity_id`, `params`. `_propose` runs the same function the command route uses on an in-memory copy and returns before/after position, size and warnings. It saves only the plan.
-- [ ] 2. `confirm` runs the real command and stores the version id. The checks for stale and expired plans stay as they are.
-- [ ] 3. Move shared code out of the route into one function that both callers use. Do not copy it.
-- [ ] 4. Implement `create` in that shared function: a furniture item from `engine/furniture/catalog.py` at a given position and rotation. Look at how `replace` uses the catalogue. Undo removes it. Test: create → one more entity, provenance `GENERATED`; undo → gone; unknown catalogue id → 422.
-- [ ] 5. MCP tools `propose_edit`, `confirm_edit(plan_id)`, `undo(world_id)`. They exist only when `REALITY_MCP_WRITE=1`.
-- [ ] 6. Failing tests: propose changes nothing (version id equal before and after); confirm makes one new version; a change in between gives 409 and the text "propose the edit again"; undo restores the position; without the setting the write tools are not listed; moving an unknown entity → error, no plan.
-- [ ] 7. Anything an agent creates has provenance `GENERATED`. An agent can never mark something as observed.
+- [x] 1. New operation `entity_command` for `propose_edit`: `command_type` in `move | rotate | transform | replace | surface_finish | delete`, `entity_id`, `params`. `_propose` runs the same function the command route uses on an in-memory copy and returns before/after position, size and warnings. It saves only the plan.
+- [x] 2. `confirm` runs the real command and stores the version id. The checks for stale and expired plans stay as they are.
+- [x] 3. Move shared code out of the route into one function that both callers use. Do not copy it.
+- [x] 4. Implement `create` in that shared function: a furniture item from `engine/furniture/catalog.py` at a given position and rotation. Look at how `replace` uses the catalogue. Undo removes it. Test: create → one more entity, provenance `GENERATED`; undo → gone; unknown catalogue id → 422.
+- [x] 5. MCP tools `propose_edit`, `confirm_edit(plan_id)`, `undo(world_id)`. They exist only when `REALITY_MCP_WRITE=1`.
+- [x] 6. Failing tests: propose changes nothing (version id equal before and after); confirm makes one new version; a change in between gives 409 and the text "propose the edit again"; undo restores the position; without the setting the write tools are not listed; moving an unknown entity → error, no plan.
+- [x] 7. Anything an agent creates has provenance `GENERATED`. An agent can never mark something as observed.
+
+Log (2026-12-27, night/spec-audit): 1-7: `tests/test_assistant_tools.py`, `test_mcp_server.py` passed. Tests pass today; that they failed first was not re-observed. 3: `routes_assistant.py` imports `apply_command` from `routes_worlds_commands.py`.
 
 ### MC04 — Design with numbers
  **Level** B · **Needs** MC03, MC02
 **Files:** `apps/mcp/server.py`, `docs/MCP.md`; test **NEW** `tests/test_mcp_design_loop.py`
 
-- [ ] 1. Tool `create_room(world_id, name, width_m, depth_m, height_m, openings)` and one each for the other generators in `apps/api/routes_procedural.py`. Copy limits from that route's request models.
-- [ ] 2. Tool `check(world_id)`: returns the existing validation, clash and life-safety results in one list. These are automated checks, and the text says so.
-- [ ] 3. Full-loop test: create a 4 × 3 m room → snapshot → propose moving a table through a wall → `check` reports the clash → undo → no clash.
-- [ ] 4. `docs/MCP.md` gets a short instruction for agents: look first, make one change at a time, check after each, never state a size that `measure` did not return.
+- [x] 1. Tool `create_room(world_id, name, width_m, depth_m, height_m, openings)` and one each for the other generators in `apps/api/routes_procedural.py`. Copy limits from that route's request models.
+- [x] 2. Tool `check(world_id)`: returns the existing validation, clash and life-safety results in one list. These are automated checks, and the text says so.
+- [x] 3. Full-loop test: create a 4 × 3 m room → snapshot → propose moving a table through a wall → `check` reports the clash → undo → no clash.
+- [x] 4. `docs/MCP.md` gets a short instruction for agents: look first, make one change at a time, check after each, never state a size that `measure` did not return.
+
+Log (2026-12-27, night/spec-audit): 1 and 3: `tests/test_mcp_design_loop.py` passed. Tests pass today; that they failed first was not re-observed. 2: the `check` tool in `apps/mcp/server.py`. 4: `docs/MCP.md:112`.
 
 ### MC05 — Blender as an extra renderer — **BLOCKED**
 - **DECISION REQUIRED:** should Reality Engine drive Blender on the user's computer?
@@ -1586,18 +1722,22 @@ class PlaceRelation:
 def level_name(country: str, level: int) -> str | None      # from config; None when unknown
 def relations_from_geometry(children, parents, *, within_at: float = 0.98) -> list[PlaceRelation]
 ```
-- [ ] 1. Failing tests: `level_name("IND", 2) == "District"`; `level_name("XXX", 2) is None`; a square fully inside gives `within`; a 60/40 split gives two `overlaps` with fractions 0.6 and 0.4 (±0.01); touching edges give nothing; two places with the same name keep different ids.
-- [ ] 2. Compute areas in an equal-area projection (`pyproj`, EPSG:6933), never in degrees.
-- [ ] 3. Physical objects stay `Entity` objects. Do not add administrative areas to `EntityType`.
+- [x] 1. Failing tests: `level_name("IND", 2) == "District"`; `level_name("XXX", 2) is None`; a square fully inside gives `within`; a 60/40 split gives two `overlaps` with fractions 0.6 and 0.4 (±0.01); touching edges give nothing; two places with the same name keep different ids.
+- [x] 2. Compute areas in an equal-area projection (`pyproj`, EPSG:6933), never in degrees.
+- [x] 3. Physical objects stay `Entity` objects. Do not add administrative areas to `EntityType`.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_places_model.py` passed. Tests pass today; that they failed first was not re-observed. 3: PL01 added nothing to `EntityType` (its `WARD`/`DISTRICT` date from e224062a).
 
 ### PL02 — Import borders
  **Level** B · **Needs** PL01
 **Files:** create `scripts/import_boundaries.py`, `geo/boundaries.py`, migration `0010_places.py`; modify `apps/api/models.py`; test **NEW** `tests/test_import_places.py`
 
-- [ ] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
-- [ ] 2. `python scripts/import_boundaries.py --country IND --levels 1,2 --yes`. Without `--yes`: print source, licence, year and size, then stop. The API gives the addresses: `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/`.
-- [ ] 3. Failing tests with a small local GeoJSON and a fake HTTP client: running twice makes no duplicates; no licence in the reply → refused; an invalid polygon is repaired with `shapely.make_valid` and counted; a broken download leaves the old data in place (one transaction).
-- [ ] 4. Only https, only the geoBoundaries host and where it redirects to on GitHub, 500 MB limit. Tests never use the network.
+- [x] 1. Tables `boundary_sources`, `places` (with `min_lat/max_lat/min_lon/max_lon`, indexed, and `geometry_path`), `place_relations`. Shapes are GeoJSON files under `WORLDSTORE_ROOT/boundaries/<source>/`. Follow the style of `0009_world_edit_state.py`.
+- [x] 2. `python scripts/import_boundaries.py --country IND --levels 1,2 --yes`. Without `--yes`: print source, licence, year and size, then stop. The API gives the addresses: `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/`.
+- [x] 3. Failing tests with a small local GeoJSON and a fake HTTP client: running twice makes no duplicates; no licence in the reply → refused; an invalid polygon is repaired with `shapely.make_valid` and counted; a broken download leaves the old data in place (one transaction).
+- [x] 4. Only https, only the geoBoundaries host and where it redirects to on GitHub, 500 MB limit. Tests never use the network.
+
+Log (2026-12-27, night/spec-audit): 1-4: `tests/test_import_places.py` passed, including migration 0010 up and down. Tests pass today; that they failed first was not re-observed. No real download was run.
 
 ### PL03 — Which place is this?
  **Level** A · **Needs** PL01 (PL02 for real data)
@@ -1615,9 +1755,11 @@ class PlaceMatch:
 
 def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex, levels: Sequence[int]) -> list[PlaceMatch]
 ```
-- [ ] 1. Failing tests, two square districts sharing a border: 5 km from it, accuracy 10 m → `inside`; 5 m from it, accuracy 10 m → `uncertain` with both; accuracy `None` → `uncertain`, reason `"position accuracy unknown"`; in the sea → `none`; exactly on the border → `uncertain`; no data for that level → `none`, reason `"no boundary data imported"`.
-- [ ] 2. Method: box filter → `shapely` contains → distance to the border in a local metre projection → `inside` only if the distance is greater than the accuracy.
-- [ ] 3. Two sources that disagree both appear as candidates. The resolver does not choose between them.
+- [x] 1. Failing tests, two square districts sharing a border: 5 km from it, accuracy 10 m → `inside`; 5 m from it, accuracy 10 m → `uncertain` with both; accuracy `None` → `uncertain`, reason `"position accuracy unknown"`; in the sea → `none`; exactly on the border → `uncertain`; no data for that level → `none`, reason `"no boundary data imported"`.
+- [x] 2. Method: box filter → `shapely` contains → distance to the border in a local metre projection → `inside` only if the distance is greater than the accuracy.
+- [x] 3. Two sources that disagree both appear as candidates. The resolver does not choose between them.
+
+Log (2026-12-27, night/spec-audit): 1-3: `tests/test_place_resolver.py` passed. Tests pass today; that they failed first was not re-observed.
 
 ### PL04 — The place API
  **Level** B · **Needs** PL02, PL03
@@ -1632,47 +1774,63 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 | `GET /api/places/{id}/worlds` | worlds in it that **this user may see** |
 | `GET /api/worlds/{id}/place` | physical path and administrative path, separate |
 
-- [ ] Declare `/resolve` before `/{id}`, or FastAPI reads "resolve" as an id.
-- [ ] Failing tests: another team's world is never listed or counted (use `apps/api/tenancy.py::visible`); lat 91 → 422; unknown id → 404; a world without a position → `administrative: []`, reason `"not placed on the map"`; responses carry the attribution.
+- [x] Declare `/resolve` before `/{id}`, or FastAPI reads "resolve" as an id.
+- [x] Failing tests: another team's world is never listed or counted (use `apps/api/tenancy.py::visible`); lat 91 → 422; unknown id → 404; a world without a position → `administrative: []`, reason `"not placed on the map"`; responses carry the attribution.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_api_places.py` passed. Tests pass today; that they failed first was not re-observed.
 
 ### PL05 — Where am I
  **Level** C · **Needs** PL04, UI05
 **Files:** create `frontend/src/lib/places/place-path-model.ts`, `frontend/src/components/studio/PlacePath.tsx`, `frontend/src/lib/api/places.ts`; test **NEW** `place-path-model.test.mts`
 
-- [ ] In the Studio breadcrumb, two short rows: *Room › Storey › Building* and *City › District › State › Country*.
+- [x] In the Studio breadcrumb, two short rows: *Room › Storey › Building* and *City › District › State › Country*.
 - [ ] Uncertain levels read `District: A or B?` with the reason on hover. Missing levels are left out, not guessed. A world without a position shows `Place on map`.
 - [ ] Each level opens a small card: source, licence and year, for example *geoBoundaries, 2021, ODbL*.
 - [ ] Failing test covers: all known, one uncertain, one missing, none.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`place-path-model`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): both breadcrumb rows seen (n-wall-a-lit.png). City, Country, source card and `Place on map` not seen. Screenshots are in C:/rr_screens (not committed).
 
 ### PL06 — A real map
  **Level** B · **Needs** nothing
 **Files:** create `frontend/src/lib/map/map-style.ts`; modify `frontend/src/components/map/WorldMap.tsx` (line 9 uses a demo style); test **NEW** `map-style.test.mts`
 
-- [ ] 1. Default style `https://tiles.openfreemap.org/styles/liberty` (answered 200 on 2026-12-23; commercial use allowed; attribution required and added by MapLibre). `NEXT_PUBLIC_MAP_STYLE_URL` overrides it.
+- [x] 1. Default style `https://tiles.openfreemap.org/styles/liberty` (answered 200 on 2026-12-23; commercial use allowed; attribution required and added by MapLibre). `NEXT_PUBLIC_MAP_STYLE_URL` overrides it.
 - [ ] 2. Satellite: off by default. It appears only when `NEXT_PUBLIC_SATELLITE_TILES_URL` **and** `NEXT_PUBLIC_SATELLITE_ATTRIBUTION` are set. No built-in provider: satellite pictures nearly always need a paid licence or a key, and the owner picks one.
 - [ ] 3. Failing test: only one of the two set → no satellite and one console warning; `http://` addresses are refused.
-- [ ] 4. Map server down → the building outline still shows on a plain background, with a `StateBlock`.
-- [ ] 5. A line under the map says that the map area viewed is sent to the tile provider.
+- [x] 4. Map server down → the building outline still shows on a plain background, with a `StateBlock`.
+- [x] 5. A line under the map says that the map area viewed is sent to the tile provider.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`map-style`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): default map with attribution and the note (p-map.png); no satellite button; with tiles blocked the outline shows with an error block and Retry (t-tiles-blocked.png). The style override was not tried. Screenshots are in C:/rr_screens (not committed).
 
 ### PL07 — Map, plan and 3D move together
  **Level** A · **Needs** PL06, VW05
 **Files:** create `frontend/src/lib/viewport/linked-camera.ts`, `frontend/src/components/studio/SplitView.tsx`; modify `World3DViewport.tsx`, `SpatialWorkstation.tsx`; test **NEW** `linked-camera.test.mts`
 **Produces:** `export interface ViewFocus { x: number; z: number; widthM: number; bearingDeg: number }`, and `focusToMap(f, anchor)`, `mapToFocus(m, anchor)`
 
-- [ ] 1. Layouts: 3D · Plan · Map · Plan + 3D · Map + 3D. On the map, the plan is drawn at its true size and rotation.
+- [x] 1. Layouts: 3D · Plan · Map · Plan + 3D · Map + 3D. On the map, the plan is drawn at its true size and rotation.
 - [ ] 2. Failing test: `mapToFocus(focusToMap(f)) ≈ f` within 1 cm and 0.01° at latitudes 0, 28.6 and −60; a pane that receives a focus does not send it back.
 - [ ] 3. Selecting a room highlights it in every pane.
 - [ ] 4. Zoom from the country to the room is one movement: below 200 m wide the map fades to 3D, and back again. A world without a position has no map pane; it shows `Place on map`.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`linked-camera`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): layouts on keys 1 to 5, plan drawn on the map at size and rotation (p-plan.png, p-split.png, p-map.png, p-map3d.png). Narrow panes clip the 3D controls. Screenshots are in C:/rr_screens (not committed).
 
 ### PL08 — Put a building on the map honestly
  **Level** B · **Needs** PL04
 **Files:** migration `0011_site_anchor_accuracy.py`; modify `apps/api/models.py` (`SiteAnchor`), `apps/api/routes_sites.py` (`AnchorIn`, `_anchor_dict`, `put_anchor`); test `tests/test_api_sites.py`
 
-- [ ] `SiteAnchor` gets `accuracy_m` (may be empty) and `source` (`manual | exif_gps | gnss | survey`). Old rows get accuracy empty and source `manual`.
-- [ ] Failing tests: saving without accuracy returns `accuracy_m: null` and the resolver answers `uncertain`; negative or infinite accuracy → 422; `source: "colmap"` → 422.
+- [x] `SiteAnchor` gets `accuracy_m` (may be empty) and `source` (`manual | exif_gps | gnss | survey`). Old rows get accuracy empty and source `manual`.
+- [x] Failing tests: saving without accuracy returns `accuracy_m: null` and the resolver answers `uncertain`; negative or infinite accuracy → 422; `source: "colmap"` → 422.
 - [ ] Phone GPS is offered as a *suggestion* the user confirms. It is never applied on its own.
 
 **Later, not now:** wards per city, streets as linked objects across worlds, live city-size 3D. Each needs a data source or streaming work that no current user is waiting for.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_api_sites.py` passed. Tests pass today; that they failed first was not re-observed. Open: 3, the phone GPS suggestion is a screen: built or not, it was not seen in a browser.
 
 ---
 
@@ -1682,11 +1840,15 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
  **Level** B · **Needs** FX02, FX03
 **Files:** create `scripts/engine_ablation.py`; output `benchmarks/results/engine_ablation/<date>.json`; test **NEW** `tests/test_engine_ablation.py`
 
-- [ ] 0. Read `scripts/run_multi_engine_real_capture.py` first and reuse its run and evidence functions.
+- [x] 0. Read `scripts/run_multi_engine_real_capture.py` first and reuse its run and evidence functions.
 - [ ] 1. For one real capture: run normally, then once with each optional engine off. Record per run: registered cameras, reprojection error, wall count, openings, time, peak GPU memory, and what the engine reported (`ran`, `unavailable`, `failed`).
-- [ ] 2. Test with fake engines: an engine that failed is reported `failed`, never "no effect"; the same input gives the same table.
-- [ ] 3. An engine that changes nothing on three captures is a candidate for removal from the default path. Report it; do not remove it.
-- [ ] 4. Without measured rooms this shows *difference*, not *accuracy*. The report must say so.
+- [x] 2. Test with fake engines: an engine that failed is reported `failed`, never "no effect"; the same input gives the same table.
+- [x] 3. An engine that changes nothing on three captures is a candidate for removal from the default path. Report it; do not remove it.
+- [x] 4. Without measured rooms this shows *difference*, not *accuracy*. The report must say so.
+
+Log (2026-12-27, night/spec-audit): 0, 2-4: `scripts/engine_ablation.py` runs `run_multi_engine_real_capture.py`; `tests/test_engine_ablation.py` passed. Open: 1, `benchmarks/results/engine_ablation/2026-12-25.json` covers one capture, but the `off:maskrcnn` run has no time (not re-run: GPU).
+
+Log (2026-12-28, night/timings): `off:maskrcnn` not re-run: `~/.reality_engine/gpu.lock` was held by other work at every poll from 2026-12-27 23:43 to 2026-12-28 01:15. Ready to run when the GPU is free: `bash benchmarks/results/timings/run.sh qa01 5600 <venv python> qa01.py` (the scripts expect to sit in `C:/rr_timings`).
 
 ### QA02 — Measured accuracy
  **Level** B · **Needs** owner's six rooms
@@ -1694,6 +1856,8 @@ def resolve(lat: float, lon: float, accuracy_m: float | None, index: PlaceIndex,
 - [ ] Report wall length error (median, 90th percentile, worst), openings found and missed, and every failure.
 - [ ] Rooms 5–6 stay closed until the owner asks for the final run. Never open their ground truth while code is changing.
 - [ ] No accuracy number goes into the app, README or website from anything else.
+
+Log (2026-12-27, night/spec-audit): not run. Needs the owner's six measured rooms.
 
 ### QA03 — The whole journey
  **Level** B · **Needs** Waves 1 and 2
@@ -1715,6 +1879,8 @@ Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_buildi
 | Export panel | tabs usable | Add Pin / Markups toolbar floats over the panel's tabs | UI03 |
 | Second visit | worlds listed with times | both listed; "Update time unknown"; minutes-old jobs shown as "5 hours ago" (UTC read as local) | - |
 
+Log (night/journey-fixes): fixes with unit tests, not yet re-walked in a browser, for five findings: the two Look rows on styles and counts, advice, the panel tabs, update time. The minutes-old job times were already fixed by 2c48b7b7. Open: the Process, Export and checklist rows.
+
 ### QA04 — Limits
  **Level** B · **Needs** Waves 1–4
 
@@ -1727,6 +1893,12 @@ Log 2026-12-27 (`night/integration`, not passed): walked on the 32 `south_buildi
 | Three photo sets twice | same entity count both times |
 
 - [ ] Measure each and report the number, pass or fail. Over the limit → a finding with the slowest function named, not a changed limit.
+
+Log (2026-12-27, night/quality-speed): evidence-quality matching, 32 South Building photos, CPU SIFT, thresholds unchanged, outputs identical (496 pair records, scene grouping, readiness report bar its runtime field): scene gate 727 s -> 302 s, readiness (budget lifted) 218 s -> 99 s. Shared machine, one run each. Slowest: brute-force descriptor matching in `SiftMatcher.match` / `capture_readiness._match_pair`; threads scale poorly. Readiness still over its 90 s budget on this run.
+
+Log (2026-12-27, night/spec-audit): not run. The limits need a browser and the GPU.
+
+Log (2026-12-28, night/timings): still not run. Texture step for one room: no real room exists (South Building is outdoor; see the TX02 proxy). GPU peak and "three photo sets twice": the GPU lock never came free for this run; `benchmarks/results/timings/qa04.py` (South Building photos 6-11, 16-21, 25-30, each twice through the API) is ready and has not been executed. The browser limits are out of scope here.
 
 ---
 
@@ -1768,6 +1940,8 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 - [x] Failing test: an engine without a recorded licence cannot be past `discovered`; one without a benchmark file cannot be `validated`. (`tests/test_engine_lifecycle.py`.)
 - [ ] Extend the list the production path reads (`perception/model_registry.py`). The others become views of it or are proposed for deletion to the owner.
 
+Log (2026-12-27, night/spec-audit): open box: `engine/multiengine/catalogue.py` and `engine/technologies/catalog.py` read the lifecycle from `model_registry`, but keep their own engine lists, and no deletion proposal is recorded.
+
 ### EN02 — One photo to a 3D object, labelled as generated
 **Level** B · **Needs** EN01, GM04 · GPU, one job at a time
 **Status note:** TripoSR adapter exists (`engine/multiengine/image_to_3d_triposr.py`, `tests/test_image_to_3d_triposr.py`, `tests/test_image_to_3d_api.py`) and runs from Home via `/api/engines/image-to-3d`; output is `GENERATED` and has never been measured.
@@ -1775,6 +1949,8 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 - [ ] 2. A licence that forbids commercial use, or is undeclared, ends that candidate.
 - [ ] 3. The winner sits behind one adapter, off by default. Its mesh is always `GENERATED`, never replaces measured geometry, and never feeds a measurement. Size comes only from the scene.
 - [ ] 4. No candidate passes → report the numbers and add nothing.
+
+Log (2026-12-27, night/spec-audit): not started as a comparison (needs the GPU).
 
 ### GE01 — Read a GPS track
 **Level** B · **Needs** nothing
@@ -1792,6 +1968,10 @@ Words replaced by VS01: see `LIFECYCLE` in `perception/model_registry.py`; `ACTI
 **Level** C · **Needs** PL06
 - [ ] A search box on the map. The address service is a setting with no built-in provider; without it the box is hidden. The typed address is sent only when the user presses search, and the page says to whom.
 - [ ] Several results → the user picks. A result is a suggestion for `Place on map`, with source `geocoder` and accuracy empty.
+
+Log (2026-12-27, night/spec-audit): built, not seen in a browser. No box ticked. Node contract tests pass (`geocoder`, `address-search`).
+
+Log (2026-12-28, night/screen-check, headless Edge, software rendering): without the setting no address box is shown (p-map.png). The search itself was not tried. Screenshots are in C:/rr_screens (not committed).
 
 ### GE04 — Real ground height
 **Level** B · **Needs** PL08
@@ -1811,8 +1991,10 @@ Found on 2026-12-25 by checking section 0A against the code. CT01 and CT02 are s
 
 **What is known.** The normal upload counts bytes while reading. The chunked one does not: `resumable_start` accepts any `total_size`, and `resumable_chunk` reads a whole chunk into memory and compares it with a `total_size` the client sends again each time, not with the one stored at the start.
 
-- [ ] 1. Failing tests: a start above the normal upload limit is 413; a chunk that goes past the size **stored at the start** is refused even when the client sends a larger `total_size`; nothing is written in either case.
-- [ ] 2. Reuse the normal upload's limit. Compare with the stored `up.size`. Read a chunk with the same counted reader.
+- [x] 1. Failing tests: a start above the normal upload limit is 413; a chunk that goes past the size **stored at the start** is refused even when the client sends a larger `total_size`; nothing is written in either case.
+- [x] 2. Reuse the normal upload's limit. Compare with the stored `up.size`. Read a chunk with the same counted reader.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_resumable_upload.py` passed. Tests pass today; that they failed first was not re-observed.
 
 ### CT02 — A project package cannot harm the app
 **Level** B · **Needs** nothing
@@ -1820,15 +2002,19 @@ Found on 2026-12-25 by checking section 0A against the code. CT01 and CT02 are s
 
 **What is known.** `import_world_package_zip` unpacks entries without looking at their unpacked size, so a small file can fill the memory. An enclosed file whose hash is wrong is left out silently, and the world then points at something that is not there. The route adds the world row before the version is saved, so a bad package leaves an empty world.
 
-- [ ] 1. Failing tests: a package whose entries unpack to more than the limit is refused before unpacking; one damaged enclosed file refuses the whole package and names it; after any refusal the world list is unchanged.
-- [ ] 2. Add up `ZipInfo.file_size` first and refuse above the limit. Raise `WorldPackageError` on a wrong hash. If saving the version fails, remove the new world row.
+- [x] 1. Failing tests: a package whose entries unpack to more than the limit is refused before unpacking; one damaged enclosed file refuses the whole package and names it; after any refusal the world list is unchanged.
+- [x] 2. Add up `ZipInfo.file_size` first and refuse above the limit. Raise `WorldPackageError` on a wrong hash. If saving the version fails, remove the new world row.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_world_package_export_import_task11_2.py` passed. Tests pass today; that they failed first was not re-observed.
 
 ### CT03 — Errors have a fixed code
 **Level** B · **Needs** nothing
 **Files:** `apps/api/main.py`; test **NEW** `tests/test_error_codes.py`
 
-- [ ] 1. Failing test: 404, 409, 413, 422 and 500 replies carry `code` and `request_id` beside today's `detail`, and `detail` is unchanged.
-- [ ] 2. One handler in `main.py` adds both. The code comes from the status (`not_found`, `conflict`, `too_large`, `invalid_input`, `internal`). Do not edit the routes. A finer code is added only when a screen needs to tell two cases apart.
+- [x] 1. Failing test: 404, 409, 413, 422 and 500 replies carry `code` and `request_id` beside today's `detail`, and `detail` is unchanged.
+- [x] 2. One handler in `main.py` adds both. The code comes from the status (`not_found`, `conflict`, `too_large`, `invalid_input`, `internal`). Do not edit the routes. A finer code is added only when a screen needs to tell two cases apart.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_error_codes.py` passed; the handlers are in `apps/api/main.py`. Tests pass today; that they failed first was not re-observed.
 
 ### CT04 — Adopting a visit brings everything with it
 **Level** A · **Needs** FX01
@@ -1836,21 +2022,27 @@ Found on 2026-12-25 by checking section 0A against the code. CT01 and CT02 are s
 
 **What is known.** The commit step carries entities and geometry, but not the materials, surfaces and observations they point to.
 
-- [ ] 1. Failing test: a new wall with a photo texture, adopted in a second visit, still has its material, surface and observations in the new version, and exports with its texture.
-- [ ] 2. Copy what the adopted entities refer to, and only that. An id that already exists with other content gets the FX01 treatment, never an overwrite.
+- [x] 1. Failing test: a new wall with a photo texture, adopted in a second visit, still has its material, surface and observations in the new version, and exports with its texture.
+- [x] 2. Copy what the adopted entities refer to, and only that. An id that already exists with other content gets the FX01 treatment, never an overwrite.
+
+Log (2026-12-27, night/spec-audit): 1-2: `tests/test_world_adoption_api.py` passed (the GLB carries the adopted texture; an existing material is not overwritten). Tests pass today; that they failed first was not re-observed.
 
 ### CT05 — Exports and corrections say only what is known
 **Level** B · **Needs** FX04
 **Files:** `exporters/ifc_bridge.py`, `world_ir/corrections.py`; tests `tests/test_ifc_bridge.py`, `tests/test_no_invented_defaults.py`
 
-- [ ] 1. IFC: a property nobody measured or entered (load-bearing, external, ratings, voltage) is left out. Failing test first.
-- [ ] 2. A correction sent without a note is saved. Today `/corrections/reclassify` answers 500.
+- [x] 1. IFC: a property nobody measured or entered (load-bearing, external, ratings, voltage) is left out. Failing test first.
+- [x] 2. A correction sent without a note is saved. Today `/corrections/reclassify` answers 500.
+
+Log (2026-12-27, night/spec-audit): 1: `tests/test_ifc_claims.py`, `test_ifc_bridge.py` passed. 2: `test_a_correction_without_a_note_is_saved_with_no_note` passed. Tests pass today; that they failed first was not re-observed.
 
 ### CT06 — Fix contract C11
 **Level** C · **Needs** nothing
 **Files:** `docs/integration/CONTRACT_REGISTRY.md`
 
-- [ ] C11 says a version id is the hash of its content. The code makes a random `v-…` id (`apps/api/worldstore_service.py`), stores the content hash beside it, and recognises repeats by comparing content. Correct the text; do not change the code.
+- [x] C11 says a version id is the hash of its content. The code makes a random `v-…` id (`apps/api/worldstore_service.py`), stores the content hash beside it, and recognises repeats by comparing content. Correct the text; do not change the code.
+
+Log (2026-12-27, night/spec-audit): Contract C11 now says the id is random; `apps/api/worldstore_service.py:137` uses `uuid4`.
 
 ## 18. Engines: use, optional, or no
 

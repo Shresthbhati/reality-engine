@@ -23,8 +23,10 @@ import hashlib
 import itertools
 import json
 import math
+import os
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -270,14 +272,19 @@ def assess_readiness(images: Sequence[tuple[str, Any]], *, labels: Mapping[str, 
         mode = "window"
         allp = [p for p in allp if order[p[1]] - order[p[0]] <= int(THRESHOLDS["window"])][:max_pairs]
     rows: dict[tuple[str, str], dict] = {}
-    for a, b in allp:
+    def evaluate(pair: tuple[str, str]) -> dict:
+        a, b = pair
         row: dict[str, Any] = {"a": a, "b": b}
         if a not in feats or b not in feats or time.monotonic() - t0 > budget:
             row["not_evaluated"] = True
         else:
             row.update(_match_pair(feats[a], feats[b], recs[a], recs[b]))
         row["status"] = _pair_status(row)
-        rows[(a, b)] = row
+        return row
+
+    # pairs are independent and OpenCV releases the GIL; map() keeps the order, so a budget cut still keeps the nearest ones
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        rows.update(zip(allp, pool.map(evaluate, allp)))
     base["pairs"] = [rows[k] for k in allp]
     n_eval = sum(1 for r in rows.values() if r["status"] != "not_evaluated")
     base["pairing"] = {"mode": mode, "possible": len(readable) * (len(readable) - 1) // 2, "listed": len(allp), "evaluated": n_eval,

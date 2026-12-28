@@ -6,8 +6,16 @@ import math
 import numpy as np
 import pytest
 
-from perception.architecture.curved_features import cluster_unclaimed, promote_curved_features
-from world_ir import Entity, EntityType, WorldIR
+from exporters.gltf.exporter import export_to_gltf_with_report
+from perception.architecture.curved_features import (
+    attach_curved_features,
+    cluster_unclaimed,
+    promote_curved_features,
+)
+from provenance import Provenance
+from tests.test_furniture_appearance_export import _run_job, client  # noqa: F401 -- the job fixture and runner
+from world_ir import Entity, EntityType, Geometry, GeometryType, WorldIR
+from world_ir.geometry_data import MeshData
 
 Z = (0.0, 0.0, 1.0)
 
@@ -176,3 +184,115 @@ def test_cluster_unclaimed_drops_small_groups():
     pts = np.vstack([_shaft(0.25, 1.0, n=2000), _shaft(0.25, 1.0, n=2000) + (5, 0, 0), _shaft(0.05, 0.1, n=40) + (10, 0, 0)])
     assert [len(c) for c in cluster_unclaimed(pts)] == [2000, 2000]
     assert cluster_unclaimed(np.empty((0, 3))) == []
+
+
+# ---- wiring: the head is cut in the host wall mesh, reaches exports, and the job runs it -------------------------------
+
+def _carved_world(tmp_path, claimed=None):
+    from perception.architecture.room_layout import wall_slab_mesh
+    from perception.architecture.wall_slabs import _store_mesh
+    from world_ir.artifact_store import FileArtifactStore
+    from world_ir.geometry_data import PointCloudData
+
+    store = FileArtifactStore(tmp_path)
+    world = _door_world()
+    opening = {"entity_id": "door-1", "kind": "door", "offset_m": 1.55, "sill_m": 0.0, "width_m": 0.9, "height_m": 2.1}
+    slab = world.entities["wall-1"].custom_properties["wall_slab"]
+    slab.update({"direction": [1, 0, 0], "outward": [0, 1, 0], "length_m": 4.0, "thickness_m": 0.1, "openings": [opening]})
+    verts, faces = wall_slab_mesh((0, 0, 0), (1, 0, 0), (0, 1, 0), Z, 4.0, 3.0, 0.1, [opening])
+    _store_mesh(world, store, "geom-wall-1", verts, faces, 0.9, Provenance.RECONSTRUCTED)
+    world.entities["wall-1"].geometry_ids = ["geom-wall-1"]
+    if claimed is not None:     # the same points already belong to the wall's evidence plane
+        uri, digest = store.put(PointCloudData.from_positions([tuple(p) for p in claimed.tolist()]).to_bytes())
+        world.geometries["geom-plane"] = Geometry(id="geom-plane", type=GeometryType.PLANE, data_uri=uri, data_hash=digest)
+        world.entities["plane-1"] = Entity(id="plane-1", type=EntityType.WALL, geometry_ids=["geom-plane"])
+    return world, store
+
+
+def _solid_at(world, store, x, z) -> bool:
+    """Is the wall's room face (y = 0) solid at (x, z)?"""
+    mesh = MeshData.from_bytes(store.get(world.geometries["geom-wall-1"].data_uri))
+    v = np.asarray(mesh.vertices)
+    for f in mesh.faces:
+        t = v[list(f)]
+        if np.abs(t[:, 1]).max() > 1e-9:
+            continue
+        a, b, c = t[:, [0, 2]]
+        d = [(q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]) for p, q in ((a, b), (b, c), (c, a))]
+        if min(d) >= -1e-9 or max(d) <= 1e-9:
+            return True
+    return False
+
+
+def test_arched_head_is_cut_in_the_wall_mesh_and_in_the_gltf(tmp_path):
+    world, store = _carved_world(tmp_path)
+    assert _solid_at(world, store, 2.0, 2.3)                        # flat head before
+    report = attach_curved_features(world, _head(), artifact_store=store)
+    assert list(report["heads"]) == ["door-1"]
+    assert not _solid_at(world, store, 2.0, 2.3) and not _solid_at(world, store, 2.0, 2.5)
+    assert _solid_at(world, store, 2.0, 2.62) and _solid_at(world, store, 1.60, 2.45)   # above and beside the arc
+    assert world.entities["wall-1"].custom_properties["wall_slab"]["openings"][0]["head"]["shape"] == "arc"
+    assert world.geometries["geom-wall-1"].triangle_count > 0 and len(world.entities) == 2
+    gltf, _ = export_to_gltf_with_report(world, store)
+    mesh = MeshData.from_bytes(store.get(world.geometries["geom-wall-1"].data_uri))
+    assert max(a.get("count", 0) for a in gltf["accessors"]) >= len(mesh.vertices)
+
+
+def test_a_recompile_without_the_evidence_closes_the_arch_again(tmp_path):
+    world, store = _carved_world(tmp_path)
+    attach_curved_features(world, _head(), artifact_store=store)
+    attach_curved_features(world, _head(flat=True), artifact_store=store)
+    assert _solid_at(world, store, 2.0, 2.3)
+    assert "head" not in world.entities["wall-1"].custom_properties["wall_slab"]["openings"][0]
+    assert "head" not in world.entities["door-1"].custom_properties
+
+
+def test_points_a_wall_already_claims_are_not_evidence(tmp_path):
+    pts = _head()
+    world, store = _carved_world(tmp_path, claimed=pts)
+    report = attach_curved_features(world, pts, artifact_store=store)
+    assert report["heads"] == {} and report["unclaimed_points"] == 0 and _solid_at(world, store, 2.0, 2.3)
+
+
+def test_a_curve_bending_the_wrong_way_is_not_an_arched_head():
+    world = _door_world()
+    pts = _head()
+    pts[:, 2] = 2.1 + 0.45 - (pts[:, 2] - 2.1)                      # a sag, not an arch
+    report = promote_curved_features(world, [pts], Z, artifact_store=None)
+    assert report["heads"] == {} and report["head_skipped"] == {"not_an_arch_over_the_opening": 1}
+
+
+def test_attach_never_raises():
+    world = _door_world()
+    report = attach_curved_features(world, [["not", "a", "point"]], artifact_store=None)
+    assert report["available"] is False and world.metadata["curved_features"] == report
+
+
+def test_ifc_void_has_the_arched_head(tmp_path):
+    pytest.importorskip("ifcopenshell")
+    import ifcopenshell.geom
+    import ifcopenshell.util.shape
+
+    from exporters.ifc_bridge import export_world_to_ifc
+
+    world, store = _carved_world(tmp_path)
+    attach_curved_features(world, _head(), artifact_store=store)
+    out = tmp_path / "w.ifc"
+    export_world_to_ifc(world, str(out))
+    model = ifcopenshell.open(str(out))
+    settings = ifcopenshell.geom.settings()
+    voids = [ifcopenshell.util.shape.get_volume(ifcopenshell.geom.create_shape(settings, o).geometry)
+             for o in model.by_type("IfcOpeningElement")]
+    r = world.entities["door-1"].custom_properties["head"]["rise_m"]
+    segment = 0.9 * 2 / 3 * r + r ** 3 / (2 * 0.9)                  # area of a circular segment, textbook approximation
+    assert voids and max(voids) == pytest.approx((0.9 * 2.1 + segment) * 0.14, rel=0.02)
+
+
+def test_the_job_runs_curved_features_on_the_reconstruction_points(client, tmp_path, monkeypatch):  # noqa: F811
+    import apps.api.jobs as jobs
+
+    seen = []
+    monkeypatch.setattr(jobs, "attach_curved_features",
+                        lambda world, points, *, artifact_store: seen.append((len(points), artifact_store)))
+    _run_job(client, tmp_path, monkeypatch, lambda world, views, *, artifact_store: None)
+    assert len(seen) == 1 and seen[0][0] > 0 and seen[0][1] is not None

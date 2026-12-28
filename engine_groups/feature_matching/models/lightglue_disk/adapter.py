@@ -2,7 +2,7 @@
 
 Thin adapter around the real implementation in
 ``reconstruction.matching.lightglue.LightGlueMatcher``. Produces keypoint
-correspondences, match confidence, inlier ratio and reprojection error as
+correspondences, match confidence, and inlier ratio as
 measured evidence -- never faked.
 """
 
@@ -27,8 +27,8 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
 
     adapter_id = "lightglue_disk_adapter"
     adapter_version = "1.0.0"
-    model_id = "lightglue_disk"
-    port_id = "feature_matching_port_001"
+    _model_id = "lightglue_disk"
+    _port_id = "feature_matching_port_001"
 
     def __init__(self, paths: Optional[dict] = None, max_side: int = 960, ransac_px: float = 1.0, device: Optional[str] = None) -> None:
         self._paths = {str(k): Path(v) for k, v in (paths or {}).items()}
@@ -39,10 +39,10 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
         self._loaded = False
 
     def model_id(self) -> str:
-        return self.model_id
+        return self._model_id
 
     def port_id(self) -> str:
-        return self.port_id
+        return self._port_id
 
     def declare_capabilities(self) -> dict:
         return {
@@ -74,6 +74,8 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
         self._loaded = True
 
     def unload(self) -> None:
+        if self._wrapped is not None:
+            self._wrapped.unload()
         self._wrapped = None
         self._loaded = False
 
@@ -83,7 +85,7 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
     def health(self) -> dict:
         return {
             "adapter_id": self.adapter_id,
-            "model_id": self.model_id,
+            "model_id": self.model_id(),
             "loaded": self._loaded,
             "max_side": self._max_side,
             "ransac_px": self._ransac_px,
@@ -93,21 +95,24 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
     def run(self, model_input: ModelInput) -> ModelOutput:
         if not self._loaded:
             self.load()
+        assert self._wrapped is not None  # load() sets it
         payload = model_input.payload or {}
         image_a = payload.get("image_a")
         image_b = payload.get("image_b")
         if image_a is None or image_b is None:
             return ModelOutput(
-                model_id=self.model_id,
+                model_id=self.model_id(),
                 adapter_id=self.adapter_id,
                 adapter_version=self.adapter_version,
                 results=EvidenceBundle(),
                 provenance=Provenance(source="lightglue_disk_adapter"),
                 errors=["image_a and image_b are required"],
             )
-        eid_a, eid_b = str(payload.get("eid_a", "a")), str(payload.get("eid_b", "b"))
-        self._wrapped.paths[eid_a] = Path(image_a)
-        self._wrapped.paths[eid_b] = Path(image_b)
+        eid_a, eid_b = str(payload.get("eid_a", image_a)), str(payload.get("eid_b", image_b))
+        for eid, image in ((eid_a, image_a), (eid_b, image_b)):
+            if self._wrapped.paths.get(eid) != Path(image):
+                self._wrapped._feat.pop(eid, None)  # features are cached by id, not by file
+                self._wrapped.paths[eid] = Path(image)
         result: MatchResult = self._wrapped.match(eid_a, eid_b)
         bundle = EvidenceBundle()
         provenance = Provenance(
@@ -124,19 +129,18 @@ class LightGlueDiskModelAdapter(BaseModelAdapter):
                 payload={
                     "image_a": eid_a,
                     "image_b": eid_b,
-                    "num_matches": result.n_match,
-                    "num_inliers": result.n_inlier,
+                    "num_matches": result.matches,
+                    "num_inliers": result.inliers,
                     "inlier_ratio": result.inlier_ratio,
-                    "reprojection_error": result.reproj_err,
-                    "keypoints_a": result.pts1.tolist() if hasattr(result.pts1, "tolist") else [],
-                    "keypoints_b": result.pts2.tolist() if hasattr(result.pts2, "tolist") else [],
+                    "keypoints_a": result.points_a.tolist(),
+                    "keypoints_b": result.points_b.tolist(),
                 },
                 provenance=provenance,
                 metadata={"matcher": self._wrapped.name},
             )
         )
         return ModelOutput(
-            model_id=self.model_id,
+            model_id=self.model_id(),
             adapter_id=self.adapter_id,
             adapter_version=self.adapter_version,
             results=bundle,

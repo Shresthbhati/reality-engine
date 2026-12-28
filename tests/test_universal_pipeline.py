@@ -32,6 +32,7 @@ from reconstruction.backend.interface import (
 from reconstruction.scale import ScaleReference, ScaleState
 from sdk import reality
 from world_ir.schema_v1 import EntityType, RelationshipKind
+from world_ir.validation import ValidationIssue, ValidationSeverity
 from worldstore.store import WorldStore
 
 
@@ -129,7 +130,10 @@ def test_universal_pipeline_autonomous_run_from_folder(tmp_path):
 
     # Check validation report
     assert result.validation_report is not None
-    assert result.validation_report.is_valid
+    assert result.validation_report.is_valid(), result.validation_report.render()
+    assert "Valid=True" in result.summary()
+    result.validation_report.issues.append(ValidationIssue(ValidationSeverity.ERROR, "forced", "forced error"))
+    assert "Valid=False" in result.summary()
 
     # Check telemetry
     assert "total_runtime_s" in result.telemetry
@@ -165,6 +169,7 @@ def test_universal_pipeline_scale_anchoring_and_export(tmp_path):
 
     result = UniversalPipeline.reconstruct(img_dir, options=options)
 
+    assert result.telemetry["stages"]["validation"]["is_valid"] is result.validation_report.is_valid()
     assert result.scale_state == ScaleState.METRIC
     assert result.world.metadata["scale"]["state"] == "metric"
 

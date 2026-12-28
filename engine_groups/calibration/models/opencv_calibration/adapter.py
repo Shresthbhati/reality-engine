@@ -1,7 +1,7 @@
 """OpenCV camera calibration model adapter.
 
 Thin adapter around real OpenCV calibration
-(cv2.calibrateCamera / calibrateCameraExtended on object-image point
+(cv2.calibrateCamera on object-image point
 correspondences). Produces intrinsics, distortion coefficients,
 extrinsics and reprojection error as measured evidence -- never faked.
 """
@@ -25,17 +25,17 @@ class OpenCvCalibrationAdapter(BaseModelAdapter):
 
     adapter_id = "opencv_calibration_adapter"
     adapter_version = "1.0.0"
-    model_id = "opencv_calibration"
-    port_id = "calibration_port_001"
+    _model_id = "opencv_calibration"
+    _port_id = "calibration_port_001"
 
     def __init__(self) -> None:
         self._loaded = True  # OpenCV is a library, not a loadable checkpoint
 
     def model_id(self) -> str:
-        return self.model_id
+        return self._model_id
 
     def port_id(self) -> str:
-        return self.port_id
+        return self._port_id
 
     def declare_capabilities(self) -> dict:
         return {
@@ -68,7 +68,7 @@ class OpenCvCalibrationAdapter(BaseModelAdapter):
     def health(self) -> dict:
         return {
             "adapter_id": self.adapter_id,
-            "model_id": self.model_id,
+            "model_id": self.model_id(),
             "loaded": self._loaded,
             "opencv_version": cv2.__version__,
             "licence": "Apache-2.0",
@@ -85,7 +85,7 @@ class OpenCvCalibrationAdapter(BaseModelAdapter):
 
         if object_points is None or image_points is None or image_size is None:
             return ModelOutput(
-                model_id=self.model_id,
+                model_id=self.model_id(),
                 adapter_id=self.adapter_id,
                 adapter_version=self.adapter_version,
                 results=EvidenceBundle(),
@@ -93,14 +93,14 @@ class OpenCvCalibrationAdapter(BaseModelAdapter):
                 errors=["object_points, image_points and image_size are required"],
             )
 
-        obj_pts = [np.asarray(p, dtype=np.float64) for p in object_points]
-        img_pts = [np.asarray(p, dtype=np.float64) for p in image_points]
+        obj_pts = [np.asarray(p, dtype=np.float32) for p in object_points]
+        img_pts = [np.asarray(p, dtype=np.float32) for p in image_points]
         w, h = int(image_size[0]), int(image_size[1])
 
         mtx = np.asarray(camera_matrix, dtype=np.float64) if camera_matrix is not None else None
         dist = np.asarray(dist_coeffs, dtype=np.float64) if dist_coeffs is not None else None
 
-        rms, mtx_out, dist_out, rvecs, tvecs = cv2.calibrateCameraExtended(
+        rms, mtx_out, dist_out, rvecs, tvecs = cv2.calibrateCamera(
             obj_pts, img_pts, (w, h), mtx, dist, flags=flags
         )
 
@@ -128,7 +128,7 @@ class OpenCvCalibrationAdapter(BaseModelAdapter):
             )
         )
         return ModelOutput(
-            model_id=self.model_id,
+            model_id=self.model_id(),
             adapter_id=self.adapter_id,
             adapter_version=self.adapter_version,
             results=bundle,

@@ -139,9 +139,8 @@ def test_segment_specialist_geometric_approximation_fallback() -> None:
     )
 
     result = segment_specialist(task, world)
-    assert result is True
+    assert result is False
     ef = ent.extra_fields
-    assert ef["mask_state"] == MaskState.GEOMETRIC_APPROXIMATION.value
-    assert ef["is_visual_mask"] is False
-    assert ef["segmentation"]["is_visual_mask"] is False
-    assert ef["segmentation"]["backend"] == "bounding_box_approximation_non_visual"
+    assert "mask_state" not in ef
+    assert "is_visual_mask" not in ef
+    assert "segmentation" not in ef

@@ -152,3 +152,19 @@ def test_single_image_fallback_skips_the_fine_stages_and_grades_partial_not_fail
     for name in FINE:
         assert by[name]["status"] == "skipped" and "simulated" in by[name]["warnings"][0], name
     assert by["compile_validate"]["status"] == "succeeded"
+
+
+def test_the_test_backend_turns_the_scene_gate_off(client, tmp_path, monkeypatch):
+    """The scene gate loads a segmenter and reads pixels; the injected backend must not trigger it."""
+    import apps.api.jobs as jobs_mod
+
+    seen = []
+    real = jobs_mod.run_progressive
+
+    def spy(*args, vs_options, **kwargs):
+        seen.append(vs_options.scene_gate)
+        return real(*args, vs_options=vs_options, **kwargs)
+
+    monkeypatch.setattr(jobs_mod, "run_progressive", spy)
+    _, job = _first_run(client, tmp_path, monkeypatch)
+    assert seen == [False]

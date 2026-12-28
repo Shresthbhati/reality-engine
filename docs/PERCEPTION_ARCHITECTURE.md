@@ -41,7 +41,7 @@ Runtime requirements: Python 3.14, PyTorch 2.14+cu130, `transformers` 5.23+, `to
 
 ## 4. Feature Flags & Production Enablement
 
-- `RE_EVIDENCE_WORLD` (default OFF): Opt-in gate in `apps/api/evidence_world_stage.py` controlled by `ENABLEMENT_CRITERIA`. Remains opt-in until `real_multi_photo_job_run`, `detector_accuracy_benchmark`, `confidence_calibration`, and `quality_gate_thresholds` are satisfied on labelled datasets.
+- `RE_EVIDENCE_WORLD` (default ON; `0` turns it off): `apps/api/evidence_world_stage.py`. Default-on is a product decision; `ENABLEMENT_CRITERIA` (`real_multi_photo_job_run`, `detector_accuracy_benchmark`, `confidence_calibration`, `quality_gate_thresholds`) are still unmet. Depth engines default to the installed, commercially licensed ones (`RE_EVIDENCE_WORLD_DEPTH_ENGINES`; `none` turns depth off). A job never downloads weights.
 - `RE_EVIDENCE_WORLD_DETECTION` (`pipeline` | `legacy`)
 - `RE_EVIDENCE_WORLD_DEPTH_ENGINES` (comma-separated depth adapter names)
 - `RE_EVIDENCE_WORLD_LIFT` (`spatial` | `legacy`)
@@ -67,7 +67,7 @@ Run the contract, adversarial, scene intelligence, bridge, spatial reasoning, an
 | Video frame deduplication & temporal tracking | 1. Implemented and tested | Preserves frame indices, timestamps, tracks |
 | WorldIR / WorldStore scene intelligence round-trip | 1. Implemented and tested | Verified with `WorldStore.save_version` / `load_version` |
 | `spatial_inputs.v1` producer & `register_inputs_provider` (`perception/spatial_inputs.py`) | 1. Implemented and tested | Emitted by `apps/api/evidence_world_stage.py` (`spatial_inputs_v1.json`) |
-| Production API job stage (`RE_EVIDENCE_WORLD=1`) | 2. Implemented; opt-in by default | Intentionally gated by `ENABLEMENT_CRITERIA` in `apps/api/evidence_world_stage.py` |
+| Production API job stage (`RE_EVIDENCE_WORLD`) | 2. Implemented; on by default | Files a pending change proposal; accuracy criteria in `ENABLEMENT_CRITERIA` are unmet |
 | Labelled interior precision/recall benchmark (ScanNet/Matterport3D) | 5. Blocked | No ScanNet/Matterport3D/Replica ground-truth datasets present on disk |
 
 ## 7. Real Photographic Multi-Session & FP16 Benchmarks (RTX 4050 Laptop GPU, 6140.5 MB VRAM)
@@ -84,4 +84,4 @@ SAM 2.1 FP16 autocast vs FP32 trade-off (`6` boxes @ `640px`):
 ## 8. Known Limitations
 - Ground-truth labelled indoor datasets (ScanNet, Matterport3D, Replica) are not present in this checkout; real-photo evaluations on COLMAP sessions are therefore qualitative/unscored for precision/recall.
 - Minimal synthetic line-art rooms produce `0` detections from pretrained visual detectors (Mask R-CNN, OWL-ViT).
-- `RE_EVIDENCE_WORLD` remains opt-in (`False` by default) pending dataset-calibrated confidence and quality thresholds.
+- `RE_EVIDENCE_WORLD` is on by default; no dataset-calibrated confidence or quality threshold exists yet.

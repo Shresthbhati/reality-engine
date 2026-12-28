@@ -123,6 +123,16 @@ def probe_midas() -> Availability:
     return Availability(AvailabilityStatus.BLOCKED, m.reason, m.remediation)
 
 
+def midas_hybrid_missing() -> str | None:
+    """Why loading MiDaS DPT_Hybrid would have to download, or None when the hub repo and weights are both cached."""
+    import os
+
+    hub = Path(os.environ.get("TORCH_HOME") or Path.home() / ".cache" / "torch") / "hub"
+    if (hub / "checkpoints" / "dpt_hybrid_384.pt").is_file() and (hub / "intel-isl_MiDaS_master").is_dir():
+        return None
+    return "MiDaS DPT_Hybrid weights/repository are not cached; a job never downloads them"
+
+
 class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
     """Adapter for Depth Anything V2 monocular depth estimation."""
 
@@ -355,6 +365,9 @@ class MidasEngineAdapter(BaseModelEngineAdapter):
             raise EngineError(EngineErrorKind.UNAVAILABLE, "torch missing for MiDaS.")
         import torch
 
+        missing = midas_hybrid_missing()
+        if missing:
+            raise EngineError(EngineErrorKind.MISSING_CHECKPOINT, missing)
         dev_str = "cuda:0" if device.kind == "cuda" else "cpu"
         try:
             self._model = (

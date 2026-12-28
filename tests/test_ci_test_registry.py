@@ -29,7 +29,7 @@ def test_doc_is_current():
 
 
 def test_registry_has_exactly_the_files_on_disk_and_every_entry_is_complete():
-    on_disk = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_*.py"))
+    on_disk = sorted(p.relative_to(ROOT).as_posix() for r in ("tests", "engine_groups") for p in (ROOT / r).rglob("test_*.py"))
     assert [e["file"] for e in reg["entries"]] == on_disk
     for e in reg["entries"]:
         assert e["owner"] != "unowned" and e["category"] and 1 <= e["shard"] <= 8 and e["lanes"], e["file"]

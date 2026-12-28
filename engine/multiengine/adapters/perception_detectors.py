@@ -23,7 +23,7 @@ from engine.multiengine.contract import (
     EngineSpec,
 )
 from engine.multiengine.observation import ObservationDraft
-from perception.detection.extensible_prompter import ExtensiblePrompter, ScaleFilter
+from perception.detection.extensible_prompter import ExtensiblePrompter
 
 
 def get_balanced_default_prompts(prompter: ExtensiblePrompter | None = None, domain: str = "all") -> list[str]:

@@ -230,7 +230,7 @@ class DepthAnythingV2EngineAdapter(BaseModelEngineAdapter):
 
         if self._device.kind == "cuda":
             try:
-                torch.cuda.reset_peak_memory_stats(dev_str)
+                torch.cuda.reset_peak_memory_stats()
             except Exception:
                 pass
         import psutil

@@ -262,11 +262,9 @@ def maximum_fidelity_registry() -> EngineRegistry:
         probe_vggt_omega,
     )
     from engine.multiengine.adapters.calibration_opencv import SPEC as CALIBRATION_SPEC
-    from engine.multiengine.adapters.matcher_lightglue_disk import SPEC as LIGHTGLUE_DISK_SPEC
 
     reg = EngineRegistry()
     reg.register(CALIBRATION_SPEC)
-    reg.register(LIGHTGLUE_DISK_SPEC)
 
     # 1. Structure from Motion & Dense Multi-View Reconstruction
     reg.register(

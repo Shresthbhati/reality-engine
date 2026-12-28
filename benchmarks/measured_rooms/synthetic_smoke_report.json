@@ -1,0 +1,19 @@
+{
+  "status": "SYNTHETIC_SMOKE",
+  "data_type": "synthetic_smoke_test",
+  "physical_accuracy_claim": false,
+  "room_id": "smoke-01",
+  "split": "dev",
+  "note": "metric mechanics on synthetic fixture; not physical accuracy",
+  "raw_synthetic_deviation_m": {
+    "n": 2,
+    "mae_m": 0.009499999999999842,
+    "rmse_m": 0.010124228365658166,
+    "median_m": 0.009499999999999842,
+    "p95_m": 0.012649999999999894,
+    "bias_m": 0.0035000000000000586,
+    "min_m": 0.005999999999999783,
+    "max_m": 0.0129999999999999
+  },
+  "dataset_version": "4b106e87977d28b7554501245d9ec6f42a830ed715137aafb788bfc06e2aabcb"
+}

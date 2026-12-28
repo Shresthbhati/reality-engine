@@ -1,0 +1,5 @@
+  File "<stdin>", line 18
+    PY' && cat .tmp/discard_scan.out
+      ^
+SyntaxError: unterminated string literal (detected at line 18)
+EXIT:0

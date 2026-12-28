@@ -1,0 +1,111 @@
+{
+  "reference": "COLMAP camera poses (SIFT multi-view geometry, not surveyed truth)",
+  "store": "C:\\Users\\shres\\.reality_engine\\hypotheses-agent3-disk-20261228",
+  "pairs": 24,
+  "commercial_ok_matchers": [
+    "efficientloftr",
+    "lightglue_disk"
+  ],
+  "settings": {
+    "gaps": [
+      1,
+      3
+    ],
+    "min_shared_points": 100,
+    "inlier_px": 2.0,
+    "ransac_px": 1.0
+  },
+  "sources": {
+    "superglue": {
+      "median_matches": 267.5,
+      "median_inlier_ratio": 0.6936,
+      "median_residual_px": 1.083,
+      "median_rotation_error_deg": 1.43,
+      "median_translation_error_deg": 1.617,
+      "pose_under_5deg": 0.9167,
+      "pose_under_10deg": 0.9167
+    },
+    "lightglue_superpoint": {
+      "median_matches": 212.5,
+      "median_inlier_ratio": 0.8827,
+      "median_residual_px": 0.7,
+      "median_rotation_error_deg": 1.559,
+      "median_translation_error_deg": 1.425,
+      "pose_under_5deg": 0.9167,
+      "pose_under_10deg": 0.9167
+    },
+    "lightglue_disk": {
+      "median_matches": 755.0,
+      "median_inlier_ratio": 0.9917,
+      "median_residual_px": 0.24,
+      "median_rotation_error_deg": 0.787,
+      "median_translation_error_deg": 0.687,
+      "pose_under_5deg": 1.0,
+      "pose_under_10deg": 1.0
+    },
+    "efficientloftr": {
+      "median_matches": 1436.0,
+      "median_inlier_ratio": 0.9308,
+      "median_residual_px": 0.365,
+      "median_rotation_error_deg": 0.488,
+      "median_translation_error_deg": 0.577,
+      "pose_under_5deg": 0.9583,
+      "pose_under_10deg": 0.9583
+    },
+    "raft_small": {
+      "median_matches": 126.5,
+      "median_inlier_ratio": 0.8881,
+      "median_residual_px": 0.565,
+      "median_rotation_error_deg": 4.031,
+      "median_translation_error_deg": 5.453,
+      "pose_under_5deg": 0.5,
+      "pose_under_10deg": 0.5833
+    },
+    "raft_large": {
+      "median_matches": 400.5,
+      "median_inlier_ratio": 0.9705,
+      "median_residual_px": 0.432,
+      "median_rotation_error_deg": 1.28,
+      "median_translation_error_deg": 1.401,
+      "pose_under_5deg": 0.7083,
+      "pose_under_10deg": 0.7917
+    },
+    "commercial_pooled": {
+      "median_matches": 2051.5,
+      "median_inlier_ratio": 0.9569,
+      "median_residual_px": 0.306,
+      "median_rotation_error_deg": 0.612,
+      "median_translation_error_deg": 0.637,
+      "pose_under_5deg": 1.0,
+      "pose_under_10deg": 1.0
+    },
+    "commercial_most_inliers": {
+      "median_matches": 1436.0,
+      "median_inlier_ratio": 0.9474,
+      "median_residual_px": 0.345,
+      "median_rotation_error_deg": 0.48,
+      "median_translation_error_deg": 0.539,
+      "pose_under_5deg": 1.0,
+      "pose_under_10deg": 1.0
+    },
+    "all_pooled": {
+      "median_matches": 3066.5,
+      "median_inlier_ratio": 0.9116,
+      "median_residual_px": 0.38,
+      "median_rotation_error_deg": 1.109,
+      "median_translation_error_deg": 0.843,
+      "pose_under_5deg": 1.0,
+      "pose_under_10deg": 1.0
+    }
+  },
+  "comparisons": {
+    "commercial_best_single_vs_efficientloftr": 15,
+    "commercial_best_single_vs_lightglue_disk": 9,
+    "commercial_pooled_beats_best_single_pairs": 5,
+    "commercial_most_inliers_beats_best_single_pairs": 0,
+    "commercial_most_inliers_equals_per_pair_oracle_best_pairs": 16,
+    "commercial_most_inliers_beats_all_pooled_pairs": 19,
+    "all_pooled_beats_best_single_pairs": 2
+  },
+  "median_inlier_ratio_gain_commercial_most_inliers_over_best_single": -0.0464
+}

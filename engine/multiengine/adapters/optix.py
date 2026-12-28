@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("optix",),
     hardware=HardwareRequirement(gpu_required=True, cpu_supported=True),
     licence="Proprietary",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("NVIDIA ray tracing engine",),
     priority=9,
     integration="adapter",

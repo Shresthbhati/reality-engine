@@ -136,7 +136,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("ultralytics", "torch",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="AGPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("open-vocabulary object detection",),
     priority=11,
     integration="adapter",

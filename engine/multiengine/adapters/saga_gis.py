@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("saga",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-2.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("system for automated geoscientific analyses",),
     priority=7,
     integration="adapter",

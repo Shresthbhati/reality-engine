@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("python",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="CeCILL-B",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("IGN photogrammetry library",),
     priority=16,
     integration="adapter",

@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("freecad",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="LGPL-2.1",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("parametric 3D CAD modeler",),
     priority=9,
     integration="adapter",

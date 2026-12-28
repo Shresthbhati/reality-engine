@@ -1036,6 +1036,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_agent3_licence_honesty.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "apps",
    "category": "unit",
    "collected_in_default_run": true,
@@ -2458,6 +2474,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_capability_audit.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_capability_evidence_contract.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -7407,6 +7439,44 @@
    "datasets": [],
    "file": "tests/test_lifting_scale_safety.py",
    "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "south_building"
+   ],
+   "file": "tests/test_lightglue_disk.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "torch"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "south_building"
+   ],
+   "file": "tests/test_lightglue_superglue_inference.py",
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -14026,6 +14096,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_studio_reconstruct_and_compile.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_superglue_honesty.py",
    "gpu": false,
    "lanes": [
     "full"

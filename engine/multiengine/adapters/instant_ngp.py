@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("torch",),
     hardware=HardwareRequirement(gpu_required=True, cpu_supported=True),
     licence="NVIDIA Source Code License",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("instant neural graphics primitives",),
     priority=11,
     integration="adapter",

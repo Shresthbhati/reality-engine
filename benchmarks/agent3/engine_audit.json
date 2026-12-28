@@ -1,0 +1,585 @@
+{
+  "generated_by": "engine.multiengine.agent3_engine_audit",
+  "inputs": {
+    "master_registry": "engine/multiengine/master_registry.py",
+    "engine_registry": "engine/multiengine/registry.py",
+    "adapters": "engine/multiengine/adapters/",
+    "hub_models": "engine/multiengine/hub_models.py",
+    "hub_evidence": "benchmarks/hub_models/evidence.json",
+    "licences": ".agent/LICENSES.yaml",
+    "matching_benchmark": "benchmarks/ensemble/matching/south_building.json",
+    "depth_benchmark": "benchmarks/ensemble/south_building_depth.json"
+  },
+  "counts": {
+    "master_registry_entries": 403,
+    "master_registry_groups": 24,
+    "master_registry_statuses": {
+      "installed": 8,
+      "listed": 305,
+      "runs": 11,
+      "adapter_verified": 12,
+      "planned_slot": 15,
+      "registered": 48,
+      "wired_production": 2,
+      "adapter": 1,
+      "probed_blocked": 1
+    },
+    "engine_specs": 178,
+    "dropin_adapter_modules": 172,
+    "hub_models": 36,
+    "hub_runs_recorded": 34,
+    "hub_downloaded_only": 1,
+    "hub_without_evidence": 0,
+    "specs_with_benchmark_path": 1,
+    "listed_licence_records": 289,
+    "unknown_code_licences": 6,
+    "unknown_weight_licences": 2,
+    "stub_adapters": 143,
+    "real_adapters": 29
+  },
+  "category_1_real_inference_engines": {
+    "hub_models_sanity_runs": [
+      "clip",
+      "deformable_detr",
+      "depth_anything_v1_small",
+      "depth_anything_v2_base",
+      "depth_anything_v2_large",
+      "depth_anything_v2_metric_indoor",
+      "depth_anything_v2_metric_outdoor",
+      "depth_anything_v2_small",
+      "depth_pro",
+      "dinov2_base",
+      "dinov2_small",
+      "dpt_hybrid",
+      "dpt_large",
+      "efficientloftr",
+      "florence2",
+      "grounding_dino_base",
+      "grounding_dino_tiny",
+      "lightglue_superpoint",
+      "mask2former_ade",
+      "mask2former_coco",
+      "oneformer_ade",
+      "owlv2",
+      "raft_large",
+      "raft_small",
+      "rtdetr",
+      "sam2_large",
+      "sam2_small",
+      "sam2_tiny",
+      "sam_vit_base",
+      "segformer_ade",
+      "siglip2",
+      "superglue",
+      "superpoint",
+      "zoedepth"
+    ],
+    "hub_models_commercial_ok": [
+      "deformable_detr",
+      "depth_anything_v1_small",
+      "depth_anything_v2_small",
+      "dinov2_base",
+      "dinov2_small",
+      "dpt_hybrid",
+      "dpt_large",
+      "efficientloftr",
+      "florence2",
+      "grounding_dino_base",
+      "grounding_dino_tiny",
+      "oneformer_ade",
+      "owlv2",
+      "rtdetr",
+      "sam2_large",
+      "sam2_small",
+      "sam2_tiny",
+      "sam_vit_base",
+      "siglip2",
+      "zoedepth"
+    ],
+    "hub_models_noncommercial_or_undeclared": [
+      "clip",
+      "depth_anything_v2_base",
+      "depth_anything_v2_large",
+      "depth_anything_v2_metric_indoor",
+      "depth_anything_v2_metric_outdoor",
+      "depth_pro",
+      "lightglue_superpoint",
+      "mask2former_ade",
+      "mask2former_coco",
+      "raft_large",
+      "raft_small",
+      "segformer_ade",
+      "superglue",
+      "superpoint"
+    ],
+    "note": "Sanity runs only; quality is measured separately in benchmarks/ensemble/."
+  },
+  "category_2_loaded_but_no_useful_inference": [],
+  "repaired_since_hub_evidence_record": [
+    "lightglue_disk"
+  ],
+  "category_3_adapter_only": [
+    "alicevision",
+    "aliked",
+    "aspanformer",
+    "brdf_fitting",
+    "chrono_fsi",
+    "clip",
+    "colored_icp",
+    "conceptgraphs",
+    "concerto",
+    "cre_stereo",
+    "ct_icp",
+    "depth_anything_3",
+    "depthcrafter",
+    "detic",
+    "direct3d",
+    "disk",
+    "dkm",
+    "dpvo",
+    "droid_slam",
+    "dso",
+    "dualsphysics",
+    "efficient_loftr",
+    "eslam",
+    "fast_lio2",
+    "fgr",
+    "fli_to",
+    "flowformer",
+    "fpfh",
+    "gaussian_slam",
+    "gaussian_splatting",
+    "geowizard",
+    "gicp",
+    "global_illumination",
+    "glomap",
+    "grounded_sam",
+    "gs_2d",
+    "gsplat",
+    "hdl_graph_slam",
+    "hi3dgen",
+    "hierarchical_3dgs",
+    "hunyuan3d_2",
+    "hunyuan3d_2_1",
+    "hunyuan3d_2mv",
+    "hunyuan3d_omni",
+    "idol",
+    "igev_stereo",
+    "instant_mesh",
+    "instant_ngp",
+    "inverse_rendering",
+    "kimera",
+    "kiss_icp",
+    "lego_loam",
+    "lio_sam",
+    "loftr",
+    "lotus",
+    "lsd_slam",
+    "marigold",
+    "mask2former",
+    "mask3d",
+    "maskdino",
+    "material_reconstruction",
+    "meshroom",
+    "metric3d_v2",
+    "micmac",
+    "minkowski_engine",
+    "mip_nerf_360",
+    "mitsuba_3",
+    "moge",
+    "moge_2",
+    "mp3d",
+    "ndt",
+    "nerf",
+    "nerfstudio",
+    "neural_sdf",
+    "neural_surfaces",
+    "nice_slam",
+    "octree_gs",
+    "oneformer",
+    "oneformer3d",
+    "open_mask3d",
+    "open_scene",
+    "opendronemap",
+    "openfoam",
+    "openmvg",
+    "openmvs",
+    "openvins",
+    "optix",
+    "orb_slam3",
+    "part_crafter",
+    "part_packer",
+    "patchfusion",
+    "pbrt",
+    "pcl",
+    "photometric_stereo",
+    "point_group",
+    "point_transformer_v2",
+    "point_transformer_v3",
+    "pointcept",
+    "raft",
+    "raft_stereo",
+    "roma",
+    "rtab_map",
+    "sam_3d_objects",
+    "scaffold_gs",
+    "scenegraphfusion",
+    "sea_raft",
+    "segment_anything3d",
+    "sharp",
+    "shot",
+    "siglip_2",
+    "soft_group",
+    "sonata",
+    "spar3d",
+    "splatam",
+    "splishsplash",
+    "spvcnn",
+    "sst_net",
+    "stable_fast_3d",
+    "step1x_3d",
+    "suga_r",
+    "super4pcs",
+    "tartan_vo",
+    "teaser_plus_plus",
+    "trellis",
+    "trellis_2",
+    "tripo_sg",
+    "tripo_sr",
+    "unidepth_v2",
+    "unik3d",
+    "unimat",
+    "utonia",
+    "video_depth_anything",
+    "vins_fusion",
+    "water_reflection",
+    "water_refraction",
+    "water_segmentation",
+    "water_shoreline",
+    "water_surface_reconstruction",
+    "water_waves",
+    "xfeat",
+    "yolo_world",
+    "zip_nerf",
+    "zoedepth"
+  ],
+  "category_4_placeholder_implementations": {
+    "count": 143,
+    "marker": "is_test_double + weights_not_loaded",
+    "examples": [
+      "alicevision",
+      "aliked",
+      "aspanformer",
+      "brdf_fitting",
+      "chrono_fsi",
+      "clip",
+      "colored_icp",
+      "conceptgraphs",
+      "concerto",
+      "cre_stereo",
+      "ct_icp",
+      "depth_anything_3"
+    ]
+  },
+  "category_5_misrepresented_or_wrongly_named": [
+    "superglue"
+  ],
+  "category_6_unavailable_weights": [],
+  "category_7_incompatible_licences": {
+    "strong_copyleft_or_proprietary_marked_commercial_ok": [],
+    "weak_copyleft_requiring_conditions": [
+      {
+        "engine_id": "alicevision",
+        "licence": "MPL-2.0",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "cgal",
+        "licence": "LGPL-3.0",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "freecad",
+        "licence": "LGPL-2.1",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "ifc_openshell",
+        "licence": "MPL-2.0",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "meshroom",
+        "licence": "MPL-2.0",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "micmac",
+        "licence": "CeCILL-B",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "open_cascade",
+        "licence": "LGPL-2.1",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "openmvg",
+        "licence": "MPL-2.0",
+        "commercial_ok": null
+      },
+      {
+        "engine_id": "salome",
+        "licence": "LGPL-2.1",
+        "commercial_ok": null
+      }
+    ],
+    "hub_noncommercial": {
+      "clip": {
+        "licence": null,
+        "note": ""
+      },
+      "depth_anything_v2_base": {
+        "licence": "cc-by-nc-4.0",
+        "note": "non-commercial weights"
+      },
+      "depth_anything_v2_large": {
+        "licence": "cc-by-nc-4.0",
+        "note": "non-commercial weights"
+      },
+      "depth_anything_v2_metric_indoor": {
+        "licence": null,
+        "note": ""
+      },
+      "depth_anything_v2_metric_outdoor": {
+        "licence": null,
+        "note": ""
+      },
+      "depth_pro": {
+        "licence": "apple-amlr",
+        "note": "non-commercial weights"
+      },
+      "lightglue_superpoint": {
+        "licence": "other",
+        "note": "uses SuperPoint weights (non-commercial)"
+      },
+      "mask2former_ade": {
+        "licence": "other",
+        "note": "card says 'other': commercial terms not established"
+      },
+      "mask2former_coco": {
+        "licence": "other",
+        "note": "card says 'other': commercial terms not established"
+      },
+      "raft_large": {
+        "licence": "BSD-3-Clause",
+        "note": "weights trained on research datasets"
+      },
+      "raft_small": {
+        "licence": "BSD-3-Clause",
+        "note": "weights trained on research datasets"
+      },
+      "segformer_ade": {
+        "licence": "other",
+        "note": "NVIDIA licence: non-commercial"
+      },
+      "superglue": {
+        "licence": "other",
+        "note": "Magic Leap licence: non-commercial"
+      },
+      "superpoint": {
+        "licence": "other",
+        "note": "Magic Leap licence: non-commercial"
+      }
+    },
+    "listed_unknown_code": [
+      "3D-MPA",
+      "Autodesk ReCap Pro",
+      "Autodesk Revit",
+      "Bentley iTwin",
+      "NVIDIA VPI",
+      "Point Transformer V2"
+    ],
+    "listed_unknown_weights": [
+      "Metric3D V2",
+      "UniDepth V2"
+    ]
+  },
+  "category_8_redundant_capabilities": [
+    [
+      "superglue",
+      "lightglue"
+    ]
+  ],
+  "category_9_never_benchmarked": {
+    "specs_with_no_benchmark_path": 177,
+    "hub_models_with_no_accuracy_ground_truth": [
+      "clip",
+      "deformable_detr",
+      "depth_anything_v1_small",
+      "depth_anything_v2_base",
+      "depth_anything_v2_large",
+      "depth_anything_v2_metric_indoor",
+      "depth_anything_v2_metric_outdoor",
+      "depth_anything_v2_small",
+      "depth_pro",
+      "dinov2_base",
+      "dinov2_small",
+      "dpt_hybrid",
+      "dpt_large",
+      "efficientloftr",
+      "florence2",
+      "grounding_dino_base",
+      "grounding_dino_tiny",
+      "lightglue_superpoint",
+      "mask2former_ade",
+      "mask2former_coco",
+      "oneformer_ade",
+      "owlv2",
+      "raft_large",
+      "raft_small",
+      "rtdetr",
+      "sam2_large",
+      "sam2_small",
+      "sam2_tiny",
+      "sam_vit_base",
+      "segformer_ade",
+      "siglip2",
+      "superglue",
+      "superpoint",
+      "zoedepth"
+    ]
+  },
+  "category_10_remove_replace_upgrade": {
+    "replace_stubs_with_real_inference_priority": [
+      "metric3d_v2",
+      "unidepth_v2",
+      "marigold",
+      "roma",
+      "dkm",
+      "xfeat",
+      "aliked",
+      "loftr",
+      "kiss_icp",
+      "teaser_plus_plus",
+      "point_transformer_v3",
+      "grounded_sam"
+    ],
+    "fix_mislabelled_commercial_ok": [],
+    "repair_or_remove_duplicate": [
+      "superglue (LightGlue-backed)",
+      "lightglue (global Python only)"
+    ],
+    "already_repaired_this_session": [
+      "lightglue_disk"
+    ]
+  },
+  "real_adapters": [
+    "build123d",
+    "cad_query",
+    "cesiumjs",
+    "cgal",
+    "citygml",
+    "cityjson",
+    "depth_pro",
+    "freecad",
+    "gdal",
+    "gmsh",
+    "grass_gis",
+    "ifc_openshell",
+    "lightglue",
+    "lightglue_disk",
+    "material_x",
+    "open_cascade",
+    "open_usd",
+    "opencolorio",
+    "openexr",
+    "openimageio",
+    "pdal",
+    "postgis",
+    "proj",
+    "qgis",
+    "saga_gis",
+    "salome",
+    "superglue",
+    "superpoint",
+    "whitebox_tools"
+  ],
+  "builtin_adapters": [
+    "colmap",
+    "depth_anything",
+    "mask_rcnn",
+    "midas",
+    "owlvit",
+    "sam"
+  ],
+  "allowed_licence_declarations": [
+    {
+      "engine_id": "dualsphysics",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "gmsh",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "grass_gis",
+      "licence": "GPL-2.0"
+    },
+    {
+      "engine_id": "instant_ngp",
+      "licence": "NVIDIA Source Code License"
+    },
+    {
+      "engine_id": "lsd_slam",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "opendronemap",
+      "licence": "AGPL-3.0"
+    },
+    {
+      "engine_id": "openfoam",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "openmvs",
+      "licence": "AGPL-3.0"
+    },
+    {
+      "engine_id": "optix",
+      "licence": "Proprietary"
+    },
+    {
+      "engine_id": "orb_slam3",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "postgis",
+      "licence": "GPL-2.0"
+    },
+    {
+      "engine_id": "qgis",
+      "licence": "GPL-2.0"
+    },
+    {
+      "engine_id": "saga_gis",
+      "licence": "GPL-2.0"
+    },
+    {
+      "engine_id": "vins_fusion",
+      "licence": "GPL-3.0"
+    },
+    {
+      "engine_id": "yolo_world",
+      "licence": "AGPL-3.0"
+    }
+  ],
+  "licence_file_keys": [
+    "declared_runtime",
+    "external_binaries",
+    "federation_candidates",
+    "listed_entries",
+    "models"
+  ]
+}

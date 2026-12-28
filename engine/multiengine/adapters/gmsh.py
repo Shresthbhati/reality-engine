@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("gmsh",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("3D finite element mesh generator",),
     priority=8,
     integration="adapter",

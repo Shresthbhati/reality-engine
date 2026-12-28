@@ -29,6 +29,7 @@ from world_ir.similarity import (
     SimilarityError,
     TransformReport,
     classify,
+    plan_basis_of,
     transform_entity_evidence,
     transform_properties,
     transform_quality_metrics,
@@ -382,3 +383,158 @@ def test_rotated_axis_sigmas_become_a_covariance():
     transform_entity_evidence(cp, sim, where="e", report=TransformReport())
     cov = np.array(cp["evidence"]["determinations"]["position"]["uncertainty"]["covariance"])
     assert np.diag(cov) == pytest.approx([(S * 0.5) ** 2, 0.0, (S * 0.1) ** 2], abs=1e-9)  # x and z swapped by the 90-degree yaw
+
+
+# ------------------------------------------------------------------------------------------------- producer properties
+
+
+def test_dimension_fusion_scales_values_and_sigmas_and_keeps_the_id_lists():
+    """B14 writes fused object sizes to custom_properties[dimension_fusion]; a Sim(3) must re-express them."""
+    sim = _sim(scale_std_error=0.01)
+    props, rep = _tp({"dimension_fusion": {
+        "width_m": {"value": 4.0, "sigma": 0.05, "used": ["img0|r0", "img1|r0"], "rejected": ["img3|r0"]},
+        "height_m": {"value": 1.0, "sigma": None, "used": ["img0|r0"], "rejected": []},
+        "depth_m": {"value": 0.5, "sigma": 0.02, "used": ["img0|r0"], "rejected": []},
+    }}, sim)
+    w = props["dimension_fusion"]["width_m"]
+    assert w["value"] == pytest.approx(4.0 * S)
+    assert w["sigma"] == pytest.approx(math.hypot(S * 0.05, 0.01 * 4.0))  # scale error carried in
+    assert w["used"] == ["img0|r0", "img1|r0"] and w["rejected"] == ["img3|r0"]  # identifiers never change
+    assert props["dimension_fusion"]["height_m"]["sigma"] is None  # unknown stays unknown
+    assert props["dimension_fusion"]["depth_m"]["value"] == pytest.approx(0.5 * S)
+    assert rep.transformed["length"] == 3
+
+
+def test_dimension_fusion_with_an_unexpected_axis_or_shape_is_refused():
+    for bad in (
+        {"diagonal_m": {"value": 1.0, "sigma": 0.1, "used": [], "rejected": []}},
+        {"width_m": 4.0},
+        {"width_m": {"value": "4.0", "sigma": 0.1}},
+        {"width_m": {"value": 4.0, "sigma": "0.1"}},
+        {"width_m": {"value": 4.0, "used": "img0|r0"}},
+    ):
+        with pytest.raises(SimilarityError):
+            _tp({"dimension_fusion": bad})
+
+
+def test_dimension_fusion_reframe_through_the_adoption_path():
+    cp = {"dimension_fusion": {"width_m": {"value": 4.0, "sigma": 0.05, "used": ["img0|r0"], "rejected": []}}}
+    out = reframe_candidate(_cand(cp), _sim().matrix(), None)
+    rec = out.entities["e"].custom_properties["dimension_fusion"]["width_m"]
+    assert rec["value"] == pytest.approx(4.0 * S) and rec["sigma"] == pytest.approx(0.05 * S)
+    assert rec["used"] == ["img0|r0"]
+
+
+@pytest.mark.parametrize("key,value,expected", [
+    ("center_xyz_m", [1.0, 2.0, 3.0], None),
+    ("rms_m", 0.02, 0.02 * S),
+    ("distance_to_wall_m", 0.5, 0.5 * S),
+    ("bottom_m", 0.4, 0.4 * S),
+    ("top_m", 1.2, 1.2 * S),
+    ("ceiling_height_min_m", 2.4, 2.4 * S),
+    ("base_height_above_floor_m", 0.1, 0.1 * S),
+    ("effective_pitch_mm", 2.0, 2.0 * S),
+    ("unobserved_spans_m", [[0.0, 1.0], [2.0, 3.0]], [[0.0, S], [2 * S, 3 * S]]),
+])
+def test_real_producer_metric_fields_are_declared_and_transformed(key, value, expected):
+    sim = _sim(t=(1.0, 2.0, 3.0))
+    props, _ = _tp({key: value}, sim)
+    if key == "center_xyz_m":
+        assert props[key] == pytest.approx(sim.point(value))
+    elif key == "unobserved_spans_m":
+        assert [p for pair in props[key] for p in pair] == pytest.approx([p for pair in expected for p in pair])
+    else:
+        assert props[key] == pytest.approx(expected)
+
+
+def test_display_offset_is_a_vector_scaled_and_rotated_without_translation():
+    sim = _sim(yaw=math.pi / 2, t=(10.0, 20.0, 30.0))
+    props, _ = _tp({"fusion": {"display_offset": [1.0, 0.0, 0.0]}}, sim)
+    out = props["fusion"]["display_offset"]
+    expected = sim.scale * sim.rotation @ np.array([1.0, 0.0, 0.0])
+    assert out == pytest.approx(expected)  # not moved by the translation
+
+
+def test_nested_2d_plan_fields_refuse_instead_of_being_left_in_the_old_gauge():
+    for key in ("footprint", "footprint_polygon_m", "polygon_m"):
+        with pytest.raises(SimilarityError, match="footprint basis"):
+            _tp({key: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]})
+    with pytest.raises(SimilarityError, match="footprint basis"):
+        _tp({"ceiling_layers": [{"polygon_m": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]}]})
+
+
+def test_unknown_metric_dict_values_refuse_and_metric_named_labels_pass():
+    with pytest.raises(SimilarityError, match="not a schema-declared"):
+        _tp({"display_thickness": {"value": 0.002, "basis": "display only, not measured"}})
+    props, _ = _tp({"height_basis": "measured", "thickness_basis": "default_unmeasured"})
+    assert props == {"height_basis": "measured", "thickness_basis": "default_unmeasured"}
+
+
+def test_plan_basis_parsing_accepts_orthonormal_and_refuses_malformed():
+    good = {"e1": [1.0, 0.0, 0.0], "e2": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0]}
+    assert plan_basis_of(good) is not None
+    assert plan_basis_of({"e1": [1.0, 0.0, 0.0], "e2": [1.0, 0.0, 0.0]}) is None  # parallel
+    assert plan_basis_of({"e1": [2.0, 0.0, 0.0], "e2": [0.0, 0.0, 1.0]}) is None  # not unit
+    assert plan_basis_of({"e1": [1.0, 0.0, 0.0], "e2": [0.0, 0.0, 1.0], "up": [1.0, 0.0, 0.0]}) is None  # up not orthogonal
+    assert plan_basis_of(None) is None
+
+
+def _plan_props() -> dict:
+    return {
+        "footprint_basis": {"e1": [1.0, 0.0, 0.0], "e2": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0]},
+        "footprint_polygon_m": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
+        "plan_obb_centre_m": [0.5, 0.25],
+        "ceiling_layers": [{"polygon_m": [[0.0, 0.0], [1.0, 0.0]]}],
+    }
+
+
+def test_plan_fields_are_reexpressed_when_the_room_records_its_basis():
+    """A 2D plan coordinate (a, b) is the world point a*e1 + b*e2; under p' = s R p + t the basis rotates too."""
+    sim = _sim(scale=S, yaw=0.4, t=(1.0, 2.0, 3.0))
+    cp = _plan_props()
+    rep = TransformReport()
+    transform_properties(cp, sim, "y", where="room", report=rep, plan_basis=cp["footprint_basis"])
+    e1, e2 = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    shift = [float(sim.translation @ (sim.rotation @ e1)), float(sim.translation @ (sim.rotation @ e2))]
+    exp = lambda p: [S * p[0] + shift[0], S * p[1] + shift[1]]  # noqa: E731
+    flat = lambda pts: [c for p in pts for c in p]  # noqa: E731
+    assert flat(cp["footprint_polygon_m"]) == pytest.approx(flat([exp(p) for p in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]))
+    assert cp["plan_obb_centre_m"] == pytest.approx(exp([0.5, 0.25]))
+    assert flat(cp["ceiling_layers"][0]["polygon_m"]) == pytest.approx(flat([exp(p) for p in [[0.0, 0.0], [1.0, 0.0]]]))
+    assert cp["footprint_basis"]["e1"] == pytest.approx(sim.direction(e1))
+    assert cp["footprint_basis"]["e2"] == pytest.approx(sim.direction(e2))
+    assert cp["footprint_basis"]["up"] == pytest.approx(sim.direction([0.0, 1.0, 0.0]))
+    assert rep.transformed.get("plan_2d") == 3
+
+
+def test_reframe_candidate_transforms_room_plan_fields_and_objects_using_the_room_basis():
+    room_cp = _plan_props()
+    sim = _sim(scale=S, yaw=0.4, t=(1.0, 2.0, 3.0))
+    w = _cand(room_cp)
+    w.entities["e"].type = EntityType.ROOM
+    w.entities["obj"] = Entity(id="obj", type=EntityType.FURNITURE, name="obj", custom_properties={
+        "room_id": "e", "plan_obb_centre_m": [0.2, 0.4]})
+    out = reframe_candidate(w, sim.matrix(), None)
+    e1, e2 = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    shift = [float(sim.translation @ (sim.rotation @ e1)), float(sim.translation @ (sim.rotation @ e2))]
+    assert out.entities["e"].custom_properties["plan_obb_centre_m"] == pytest.approx([S * 0.5 + shift[0], S * 0.25 + shift[1]])
+    assert out.entities["obj"].custom_properties["plan_obb_centre_m"] == pytest.approx([S * 0.2 + shift[0], S * 0.4 + shift[1]])
+
+
+def test_rigid_reframe_also_uses_the_recorded_plan_basis():
+    w = _cand(_plan_props())
+    w.entities["e"].type = EntityType.ROOM
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = Rotation.from_euler("y", 0.4).as_matrix(), (1.0, 2.0, 3.0)
+    out = reframe_candidate(w, m, None)
+    e1, e2 = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    shift = [float(m[:3, 3] @ (m[:3, :3] @ e1)), float(m[:3, 3] @ (m[:3, :3] @ e2))]
+    assert out.entities["e"].custom_properties["plan_obb_centre_m"] == pytest.approx([0.5 + shift[0], 0.25 + shift[1]])
+    assert out.entities["e"].custom_properties["footprint_polygon_m"][1] == pytest.approx([1.0 + shift[0], shift[1]])
+
+
+def test_malformed_basis_does_not_silently_leave_plan_fields_untransformed():
+    w = _cand({"footprint_basis": {"e1": [1.0, 0.0, 0.0], "e2": [1.0, 0.0, 0.0]}, "footprint_polygon_m": [[0.0, 0.0], [1.0, 0.0]]})
+    with pytest.raises(HTTPException) as exc:
+        reframe_candidate(w, _sim().matrix(), None)
+    assert exc.value.status_code == 409 and "footprint basis" in exc.value.detail

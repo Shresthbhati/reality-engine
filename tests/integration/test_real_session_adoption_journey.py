@@ -87,6 +87,23 @@ def _dataset_identity() -> dict:
     return out
 
 
+def _peak_rss_mb() -> int | None:
+    """Process peak RSS in MiB: ``resource`` on POSIX, ``peak_wset`` (or current RSS) via psutil on Windows."""
+    try:
+        import resource
+
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    except ImportError:
+        pass
+    try:
+        import psutil
+
+        info = psutil.Process().memory_info()
+        return int(getattr(info, "peak_wset", info.rss) // 2**20)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _environment() -> dict:
     import psutil
 
@@ -205,8 +222,6 @@ def _refusal_survey(wid: str, sid: str, head: str, source_version: str) -> dict:
 
 @pytest.mark.skipif(not _OK, reason=f"real production journey cannot run here -- UNVERIFIED ({_WHY})")
 def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart(tmp_path):
-    import resource
-
     import apps.api.worldstore_service as ws
     from apps.api.adoption_registration import evidence_store
 
@@ -223,7 +238,7 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
             b = _post(c, SOURCE)
             st_b = _settle(c, b["world_id"])
             summary["reconstruction"] = {"target": _session_report(c, a["world_id"]), "source": _session_report(c, b["world_id"])}
-            summary["memory"] = {"peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024}
+            summary["memory"] = {"peak_rss_mb": _peak_rss_mb()}
             levels = {"target": st_a["model"]["level"], "source": st_b["model"]["level"]}
             summary["levels"] = levels
             if min(levels.values()) < 2:  # a silent fall back to the single-image hypothesis is a FAILURE, never a pass

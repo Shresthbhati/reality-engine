@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("opencv-python",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("large-scale direct SLAM",),
     priority=13,
     integration="adapter",

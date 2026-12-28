@@ -1,0 +1,15 @@
+{
+  "engine_id": "lightglue_disk",
+  "revision": "2df49cd2b07e",
+  "pair": [
+    "P1180141.JPG",
+    "P1180145.JPG"
+  ],
+  "status": "succeeded",
+  "num_matches": 334,
+  "mean_match_score": 0.621850427708583,
+  "wall_s": 50.729,
+  "peak_vram_mb": 59.9,
+  "confidence": null,
+  "checkpoint_sha256": "dd831d7372c85bc8b7aa1a5e17d6aee20fb13049d3aaf6fc3753734bdf1dd02b"
+}

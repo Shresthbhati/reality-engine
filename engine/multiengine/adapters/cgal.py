@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("python",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="LGPL-3.0",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("computational geometry algorithms",),
     priority=8,
     integration="adapter",

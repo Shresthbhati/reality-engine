@@ -197,6 +197,11 @@ def load(key: str, device: str | None = None) -> tuple[Any, Any, str]:
         weights = _raft_weights(m)
         builder = getattr(optical_flow, m.repo.split(":")[1])
         return builder(weights=weights, progress=False).to(device).eval(), weights.transforms(), device
+    if key == "lightglue_disk":
+        from engine.multiengine import disk_lightglue
+
+        disk, matcher, device = disk_lightglue.load(device)
+        return disk, matcher, device
     path = _local(m)
     sam2 = "sam2" in m.repo
     model_class, processor_class = {
@@ -233,6 +238,10 @@ def infer(key: str, loaded: tuple[Any, Any, str], images: list[Image.Image], lab
             a, b = (torch.from_numpy(np.array(i.convert("RGB").resize((520, 360)))).permute(2, 0, 1)[None] for i in images[:2])
             a, b = processor(a, b)
             return {"flow": model(a.to(device), b.to(device))[-1][0].cpu().numpy()}
+        if m.key == "lightglue_disk":
+            from engine.multiengine import disk_lightglue
+
+            return disk_lightglue.infer_pair(loaded, images[0], images[1])
         if m.task == "matching":
             pair = [i.convert("RGB") for i in images[:2]]
             inputs = processor([pair], return_tensors="pt").to(device)

@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("postgresql",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-2.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("spatial database extender",),
     priority=6,
     integration="adapter",

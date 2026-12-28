@@ -1,0 +1,15 @@
+{
+  "branch": "feat/studio-visual-intelligence",
+  "head_sha": "2bbf0424048edc7fdcbf817bec78f0d478c8cb3e",
+  "head_one_line": "2bbf0424 fix(api): reject unknown query params on GET /api/worlds",
+  "status_short": "M apps/api/routes_worlds.py\n?? .tmp/chunk_check.sh\n?? .tmp/current_state.py\n?? .tmp/diff_router.py\n?? .tmp/diff_router2.py\n?? .tmp/diff_search_tail.py\n?? .tmp/diff_tail.py\n?? .tmp/diff_tail2.py\n?? .tmp/diff_tail3.py\n?? .tmp/diff_tail4.py\n?? .tmp/discard_scan.out\n?? .tmp/missing_block.py\n?? .tmp/ruff_fix_reload.py\n?? .tmp/ruff_only_my_lines.py\n?? .tmp/swarm_commands.out\n?? .tmp/swarm_commands.sh\n?? baseline_registration_diagnostics.json\n?? docs/engineering/B1_BASELINE_SCIENCE.md\n?? docs/engineering/B1_MODEL_ADMISSION_GATE.md\n?? docs/engineering/B1_OWNERSHIP_REGISTER.md\n?? docs/engineering/B1_PHYSICAL_MEASUREMENT_PROTOCOL.md",
+  "file_lines": 5231,
+  "modular_router_start": 5118,
+  "modular_router_end": 5143,
+  "modular_router_present": true,
+  "modular_router_text_len": 619,
+  "ruff_select_rc": 1,
+  "ruff_E403_count": 0,
+  "tests_exit": 0,
+  "tests_output_tail": "..                                                                       [100%]\n2 passed in 0.90s\n"
+}

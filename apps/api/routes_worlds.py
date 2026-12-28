@@ -1,70 +1,8 @@
 """Routes: worlds (WorldStore remains authoritative for computational data)."""
 
-from __future__ import annotations
-
-import json
-import logging
-import math
-import os
-import struct
-from datetime import timezone
-from pathlib import Path
-from uuid import uuid4
+from __future__ import annotationsimport jsonimport loggingimport mathimport osimport structfrom datetime import timezonefrom pathlib import Pathfrom uuid import uuid4log = logging.getLogger("reality.api.worlds")
 
-log = logging.getLogger("reality.api.worlds")
-
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel
-from starlette.requests import Request
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from apps.api.db import get_db
-from apps.api.tenancy import world_scope
-from apps.api.auth import (
-    AuthContext,
-    Role,
-    enforce_project_isolation,
-    get_auth_context,
-    is_global_admin,
-    issue_share_token,
-    revoke_share_token_in_memory,
-    verify_share_token,
-)
-from apps.api.models import (
-    ActivityEvent,
-    CaptureRequest,
-    Evidence,
-    ExportRecord,
-    Location,
-    Session,
-    World,
-    WorldCameraView,
-    WorldShareLink,
-    WorldVersion,
-    WorldEditCommand,
-    new_id,
-    utcnow,
-)
-from world_ir.diff import diff_worlds
-from world_ir.schema_v1 import (
-    Entity,
-    EntityType,
-    Geometry,
-    GeometryType,
-    Material,
-    Provenance,
-    Relationship,
-    RelationshipKind,
-    SurfaceFinish,
-    Vector3,
-)
-from world_ir.world_v1 import WorldIR
-from world_ir.artifact_store import FileArtifactStore
-from worldstore.store import WorldStore, WorldStoreError
-
-
-def _worldstore_root() -> Path:
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFilefrom pydantic import BaseModelfrom sqlalchemy import delete, func, selectfrom sqlalchemy.ext.asyncio import AsyncSessionfrom starlette.requests import Requestfrom apps.api.auth import (    AuthContext,    Role,    enforce_project_isolation,    get_auth_context,    is_global_admin,    issue_share_token,    revoke_share_token_in_memory,    verify_share_token,)from apps.api.db import get_dbfrom apps.api.models import (    ActivityEvent,    CaptureRequest,    Evidence,    ExportRecord,    Location,    Session,    World,    WorldCameraView,    WorldEditCommand,    WorldShareLink,    WorldVersion,    new_id,    utcnow,)from apps.api.tenancy import world_scopefrom world_ir.artifact_store import FileArtifactStorefrom world_ir.diff import diff_worldsfrom world_ir.schema_v1 import (    Entity,    EntityType,    Geometry,    GeometryType,    Material,    Provenance,    Relationship,    RelationshipKind,    SurfaceFinish,    Vector3,)from world_ir.world_v1 import WorldIRfrom worldstore.store import WorldStore, WorldStoreErrordef _worldstore_root() -> Path:
     """Same root the reconstruct job persists WorldStore versions under."""
     return Path(os.environ.get("WORLDSTORE_ROOT", "./data/worldstore"))
 
@@ -84,12 +22,7 @@ class WorldIn(BaseModel):
 
 @worlds.post("", status_code=201)
 async def create_world(body: WorldIn, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)) -> dict:
-    from apps.api.validation import (
-        require_json_size,
-        require_latitude,
-        require_longitude,
-        require_name,
-    )
+    from apps.api.validation import (        require_json_size,        require_latitude,        require_longitude,        require_name,    )
 
     w = World(
         id=new_id("wld"),
@@ -128,14 +61,7 @@ async def import_world_package(
     Validates package integrity, manifest format, checksums, and restores enclosed artifacts.
     Registers the world in WorldStore and database.
     """
-    from apps.api.routes_misc import _read_bounded_upload
-    from apps.api.storage import storage_root
-    from apps.api.worldstore_service import commit_version, worldstore_root
-    from world_ir.serialization import (
-        WorldFormatVersionError,
-        WorldPackageError,
-        import_world_package_zip,
-    )
+    from apps.api.routes_misc import _read_bounded_upload    from apps.api.storage import storage_root    from apps.api.worldstore_service import commit_version, worldstore_root    from world_ir.serialization import (        WorldFormatVersionError,        WorldPackageError,        import_world_package_zip,    )
 
     content = await _read_bounded_upload(file)
     artifact_store = FileArtifactStore(worldstore_root() / "pipeline-artifacts")
@@ -272,8 +198,7 @@ async def _world_or_404(db: AsyncSession, world_id: str, auth: AuthContext | Non
 @worlds.patch("/{world_id}")
 async def patch_world(world_id: str, body: WorldPatch, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)) -> dict:
     """Rename / edit the description. Identity (id, versions, sessions) is untouched. A trashed world must be restored first."""
-    from apps.api.validation import require_json_size, require_name
-    from apps.api.world_lifecycle import record_event
+    from apps.api.validation import require_json_size, require_name    from apps.api.world_lifecycle import record_event
 
     w = await _world_or_404(db, world_id, auth)
     if w.status == "trashed":
@@ -302,10 +227,7 @@ async def duplicate_world(world_id: str, db: AsyncSession = Depends(get_db), aut
     WorldIR JSON is re-saved under the new world id (version rows are keyed by world), but geometry, points and
     cameras are content-addressed blobs that both worlds reference -- no file copies. Sessions/evidence are not
     copied (the duplicate shares the reconstruction, not the capture history)."""
-    from worldstore.store import WorldStoreError
-
-    from apps.api import worldstore_service
-    from apps.api.world_lifecycle import record_event
+    from apps.api import worldstore_service    from apps.api.world_lifecycle import record_event    from worldstore.store import WorldStoreError
 
     src = await _world_or_404(db, world_id, auth)
     if src.status == "trashed":
@@ -374,7 +296,7 @@ async def delete_world(world_id: str, permanent: bool = False, db: AsyncSession 
     """Soft delete (default): cancel the world's queued/running jobs FIRST, then status=trashed, deleted_at=now; the
     trash sweep purges it after 30 days. ``?permanent=true`` purges now: rows, WorldStore versions and only the blobs
     nothing else references (409 while a job is still stopping)."""
-    from apps.api.world_lifecycle import JobsStillRunning, cancel_world_jobs, purge_world, record_event
+    from apps.api.world_lifecycle import (        JobsStillRunning,        cancel_world_jobs,        purge_world,        record_event,    )
 
     w = await _world_or_404(db, world_id, auth)
     if permanent:
@@ -932,10 +854,7 @@ async def world_review_coco(
     """The pipeline's own 2D detections for this version as COCO 1.0, ready to upload to CVAT (or convert for Label Studio / FiftyOne
     with scripts/export_annotation_review.py). A human corrects the boxes, and `benchmarks.annotation_review.score` turns the corrected
     file into per-label precision/recall. Image sizes are the EXIF-oriented ones the detections were computed on."""
-    from apps.api.models import Evidence
-    from apps.api.storage import resolve_artifact
-    from benchmarks import annotation_review
-    from engine.core.image_io import open_oriented
+    from apps.api.models import Evidence    from apps.api.storage import resolve_artifact    from benchmarks import annotation_review    from engine.core.image_io import open_oriented
 
     row = await _version_row(db, world_id, version, auth=auth)
     detections = (((row.report or {}).get("stages") or {}).get("perception") or {}).get("detections_2d")
@@ -2215,8 +2134,7 @@ class RollbackIn(BaseModel):
 @worlds.post("/{world_id}/rollback")
 async def rollback_world(world_id: str, body: RollbackIn, db: AsyncSession = Depends(get_db), auth: AuthContext = Depends(get_auth_context)) -> dict:
     """Move HEAD back to an earlier version (history stays immutable; see worldstore_service.rollback_head)."""
-    from apps.api import worldstore_service as wss
-    from apps.api.models import Job, Session as _Session
+    from apps.api import worldstore_service as wss    from apps.api.models import Job    from apps.api.models import Session as _Session
 
     w = await db.get(World, world_id)
     if w is None:
@@ -2328,8 +2246,7 @@ async def reject_scale_suggestion(
     auth: AuthContext = Depends(get_auth_context),
 ) -> dict:
     """Decline the current suggestion. Changes nothing about the world: it stays RELATIVE."""
-    from apps.api import worldstore_service as wss
-    from engine.pipeline.facade import suggest_scale_for_world
+    from apps.api import worldstore_service as wss    from engine.pipeline.facade import suggest_scale_for_world
 
     row = await _version_row(db, world_id, None, auth=auth)
     sug = suggest_scale_for_world(_load_world_or_409(row))
@@ -2349,12 +2266,7 @@ async def set_world_scale(world_id: str, body: ScaleIn, db: AsyncSession = Depen
     applies it through the existing scale anchoring. The result is a new version of the same world whose
     report states the scale source and ratio spread; if the reference cannot be applied, the world stays
     RELATIVE and the report says why."""
-    from apps.api import jobs as jobrunner
-    from apps.api import worldstore_service as wss
-    from apps.api.models import Job, Session as _Session
-    from engine.pipeline.facade import (
-        ScaleAnchoringError, ScaleReference, gate_ratios, scale_symbols, suggest_scale_for_world,
-    )
+    from apps.api import jobs as jobrunner    from apps.api import worldstore_service as wss    from apps.api.models import Job    from apps.api.models import Session as _Session    from engine.pipeline.facade import (        ScaleAnchoringError,        ScaleReference,        gate_ratios,        scale_symbols,        suggest_scale_for_world,    )
     _SYM = scale_symbols()
     KNOWN_LENGTH = _SYM["KNOWN_LENGTH"]
     MODEL_SPACE_METHODS = _SYM["MODEL_SPACE_METHODS"]
@@ -2469,9 +2381,7 @@ async def set_world_camera(world_id: str, body: CameraIn, db: AsyncSession = Dep
     Without trusted intrinsics depth, perception and meshing skip. This supplies them when EXIF is missing;
     the principal point is assumed at the image centre, so the result is labelled ``estimated``. Never guessed:
     nothing is recorded unless the operator gives a value."""
-    from apps.api import jobs as jobrunner
-    from apps.api import worldstore_service as wss
-    from apps.api.models import Job, Session as _Session
+    from apps.api import jobs as jobrunner    from apps.api import worldstore_service as wss    from apps.api.models import Job    from apps.api.models import Session as _Session
 
     w = await db.get(World, world_id)
     if w is None:
@@ -2549,9 +2459,7 @@ async def get_world_spatial_intelligence(
     row = await _version_row(db, world_id, version, auth=auth)
     world = _load_world_or_409(row)
 
-    from engine.pipeline.facade import validate_world_plausibility, analyze_world_style
-    from engine.compiler.building_envelope import reconstruct_building_envelope
-    from planning.completeness import evaluate_scene_completeness
+    from engine.compiler.building_envelope import reconstruct_building_envelope    from engine.pipeline.facade import analyze_world_style, validate_world_plausibility    from planning.completeness import evaluate_scene_completeness
 
     style_meta = world.metadata.get("design_style")
     if not style_meta:
@@ -2598,25 +2506,7 @@ async def get_world_spatial_intelligence(
 
 
 # Modular routers for shares, design options, views, and commands (RE-ARCH-000009)
-from apps.api.routes_worlds_shares import (
-    shares_router,
-    CreateShareIn,
-    _is_share_link_active,
-)
-from apps.api.routes_worlds_options import (
-    options_router,
-    DesignOptionIn,
-    VersionLabelIn,
-    CameraViewIn,
-)
-from apps.api.routes_worlds_commands import (
-    commands_router,
-    WorldCommandIn,
-)
-
-from apps.api.routes_worlds_refine import refine_router
-
-worlds.include_router(shares_router)
+from apps.api.routes_worlds_commands import (    WorldCommandIn,    commands_router,)from apps.api.routes_worlds_options import (    CameraViewIn,    DesignOptionIn,    VersionLabelIn,    options_router,)from apps.api.routes_worlds_refine import refine_routerfrom apps.api.routes_worlds_shares import (    CreateShareIn,    _is_share_link_active,    shares_router,)worlds.include_router(shares_router)
 worlds.include_router(options_router)
 worlds.include_router(commands_router)
 worlds.include_router(refine_router)
@@ -2641,8 +2531,7 @@ async def get_version_observations(
     if v is None:
         raise HTTPException(404, "Version not found")
 
-    from world_ir.observation_table import ObservationTable
-    from apps.api.storage import resolve_artifact
+    from apps.api.storage import resolve_artifact    from world_ir.observation_table import ObservationTable
     table = None
     obs_uri = (v.report or {}).get("observations_artifact_uri")
     if obs_uri:

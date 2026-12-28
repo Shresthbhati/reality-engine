@@ -1,0 +1,6 @@
+branch: feat/studio-visual-intelligence
+head: 2bbf0424 fix(api): reject unknown query params on GET /api/worlds
+ruff_select_clean: False
+list_worlds_sig_ok: True
+list_worlds_sig: (request: 'Request', status: 'str' = 'active', db: 'AsyncSession' = Depends(dependency=<function get_db at 0x000002C148D12E50>, use_cache=True, scope=None), auth: 'AuthContext' = Depends(dependency=<function get_auth_context at 0x000002C148D7DD20>, use_cache=True, scope=None)) -> 'dict'
+EXIT:0

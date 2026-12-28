@@ -9532,3 +9532,320 @@ This category is important for moving from raw geometry to a world that understa
 ![SegPoint: Segment Any Point Cloud via Large Language Model](https://images.openai.com/static-rsc-4/HSwp0b1B7n-_TAMD8yshCpTBVWBpQovBoDGtTBgINjaoQR_Zl9IE_kjrGAGcVBo0DG7XUnM8bAWonk6W3B0TKBk3J7J9F8QWjyaNje5Vge32u-yo-F8dA6fy_Ng6xHIgLOtULBIRH3_03yRh2oVf6_Xbou9T-HuD-rCn2NB2kQHcmyRXRCj6qR8TSR1fmnpE?purpose=fullsize)
 
 ![Working with Geoscience Data - MATLAB & Simulink](https://images.openai.com/static-rsc-4/W2P4XUaANK-RNYnioe4hQxsPJMEblS_9GqvhFKqjTw7EeM5gHx8ws12JB7v197rCUfyzrgz0q7Tg
+## 28. Universal Capability Extraction and Engine Reuse
+
+Added 2026-12-28. This section implements the Universal Capability Extraction mission: discover existing engines, models, algorithms, libraries and research implementations; extract their useful capabilities; integrate them through a common contract; and build only the missing architecture around them.
+
+Governing rules (override nothing in S.3):
+- If an existing implementation achieves a capability, reuse it. Do not rebuild what works.
+- If multiple implementations offer complementary capabilities, integrate them through a common contract. Do not silently substitute providers.
+- If no existing implementation adequately achieves a capability, create the required architecture incrementally.
+- Nothing here is aspirational-only. Every capability below is classified against actual code verified by read-only inspection of `engine/multiengine/`, `world_ir/`, `perception/`, `reconstruction/`, `engine/pipeline/`, `exporters/`, `frontend/`, and `apps/api/`.
+- No stubs, no fake adapters, no empty directories, no invented numbers. Not verified means saying so.
+
+### 28.1 Classification scale (A–G)
+
+| Class | Meaning |
+|---|---|
+| A | Already available and validated — real inference verified on this machine (RTX 4050, 6 GB) with validated observation output. |
+| B | Available but not integrated — code exists and runs, but is not wired into the production pipeline / stage ladder / WorldIR write path. |
+| C | Partially implemented — works on test data, not through the real app; accuracy claims not verified against ground truth. |
+| D | Requires another engine — capability exists upstream but needs a different provider than the one currently registered. |
+| E | Requires new implementation — no existing implementation adequate; build incrementally. |
+| F | Research blocked — licence or dependency prevents use on the default path; runs only under `REALITY_DEV_MODE=1`, never a default (S.3). |
+| G | Requires physical data — cannot be achieved from photos alone; needs a measured reference (tape, laser, LiDAR, survey control). |
+
+### 28.2 Capability extraction matrix
+
+Every capability below carries a Capability ID (stable, referenced by the traceability matrix in 28.5). Statuses reflect the audit state; an integration status of "registered" means nothing is downloaded, installed or adapted — it is a catalogue entry, not an operational engine (master_registry.py docstring, line 5).
+
+#### 28.2.1 Domain: Geometry and multi-view reconstruction
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-GEO-01 | Camera recovery (intrinsics, extrinsics, poses) | COLMAP, GLOMAP, OpenMVG, OpenMVS, AliceVision, MicMac | `sfm_colmap` adapter (real pycolmap/CLI) | `engine/multiengine/adapters/sfm_colmap.py`; wired in `default_registry()` | A | None for SfM; GLOMAP not separately available (now inside COLMAP per S.18) | None — reuse COLMAP |
+| CAP-GEO-02 | Feature detection and description | SuperPoint, ALIKED, DISK, XFeat, EfficientLoFTR | `superpoint` adapter (real HF inference) | `engine/multiengine/adapters/superpoint.py` | A | ALIKED/DISK weights not product-cleared (non-commercial / no DISK type in transformers) | Reuse SuperPoint; evaluate ALIKED under dev mode |
+| CAP-GEO-03 | Feature matching / correspondence | LightGlue, SuperGlue, LoFTR, RoMa, EfficientLoFTR, RAFT | `superglue` adapter (runs LightGlue+SuperPoint stand-in) | `engine/multiengine/adapters/superglue.py` | A | `superglue` id is backed by LightGlue+SuperPoint, not genuine SuperGlue (honestly documented as stand-in, `is_genuine_superglue=False`) | Register genuine LightGlue as its own id; do not conflate |
+| CAP-GEO-04 | Bundle adjustment and pose refinement | COLMAP, Ceres Solver, GTSAM, g2o | COLMAP backend | `reconstruction/backend/colmap_backend.py` | A | Ceres/GTSAM are installable (`_MODULES` probe = installed) but no adapter wraps them | Reuse COLMAP BA; optional Ceres/GTSAM adapter later |
+| CAP-GEO-05 | Sparse point cloud and triangulation | COLMAP SfM | COLMAP backend | `reconstruction/backend/colmap_backend.py` | A | None | None |
+| CAP-GEO-06 | Relative / monocular depth estimation | Depth Anything V2, Depth Anything 3, MiDaS DPT, Depth Pro, ZoeDepth, MoGe-2, UniDepth V2 | `depth_adapters`, `depth_pro` adapters (real HF inference) | `engine/multiengine/adapters/depth_adapters.py`, `depth_pro.py` | A | Metric depth needs scale anchor; relative depth only without scale | Depth ensemble (`ensemble.py`) is CLI-only, not wired into pipeline — wire it |
+| CAP-GEO-07 | Metric depth with scale | MiDaS, Depth Pro, Depth Anything V2 Metric | depth adapters + `vertical_slice._depth_stage` metricization against sparse cloud | `engine/pipeline/vertical_slice.py:_depth_stage` | C | Metric scale not established without measured reference | G — needs measured scale source |
+| CAP-GEO-08 | Dense geometry / multi-view stereo | COLMAP dense (patch_match_stereo + stereo_fusion), OpenMVS, Open3D TSDF | COLMAP dense pipeline + `open3d_tsdf` adapter | `reconstruction/dense_pipeline.py`, `engine/multiengine/adapters/volumetric_surface.py` | A | Dense MVS off by default (`dense_mvs_enabled=False`) | Enable behind gate; no change to default |
+| CAP-GEO-09 | Voxel fusion of multi-source points | Open3D ScalableTSDFVolume | `VoxelCloud` (inverse-variance weighting, MIN_OBSERVED=3) | `reconstruction/fusion/voxel_cloud.py` | A | None | None |
+| CAP-GEO-10 | Surface reconstruction (mesh) | Poisson, Ball Pivoting, Marching Cubes, TSDF, MeshFix, Manifold | `open3d_tsdf` (TSDF → mesh), `volumetric_surface` adapter | `reconstruction/dense_pipeline.py`, `engine/multiengine/adapters/volumetric_surface.py` | A | Watertight/manifold guarantees not yet validated | Validation stage (section 25 Part 26) |
+| CAP-GEO-11 | Feed-forward geometry (blank walls, few photos) | VGGT, DUSt3R, MASt3R, MapAnything, Pi3, GLUEMAP | `geometry_vggt`, `geometry_dust3r`, `sfm_mapanything` adapters (real inference) | `engine/multiengine/adapters/geometry_vggt.py`, `geometry_dust3r.py`, `sfm_mapanything.py` | B | VGGT weights not on disk (not_installed); DUSt3R/MASt3R non-commercial (CC-BY-NC-4.0, F); MapAnything licence_unverified | F for DUSt3R/MASt3R; E for VGGT (download + verify); B for MapAnything (read licence first) |
+
+#### 28.2.2 Domain: Objects and semantic understanding
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-OBJ-01 | Open-vocabulary object detection | Grounding DINO, Florence-2, OWL-ViT, OWLv2, YOLO-World, Detic | `perception_detectors` adapter (Grounding DINO, Florence-2, Mask R-CNN, OWL-ViT) | `engine/multiengine/adapters/perception_detectors.py` | A | None for detection; OWLv2 in hub, not wired into production adapter | Reuse Grounding DINO/Florence-2; wire OWLv2 |
+| CAP-OBJ-02 | Instance segmentation | SAM 2, SAM, Mask2Former, OneFormer, MaskDINO | `perception_segmenters` adapter (SAM, SAM 2, sam3) | `engine/multiengine/adapters/perception_segmenters.py` | A | sam3 package not released (probe requires it); Mask2Former/OneFormer in hub, not production-wired adapters | Reuse SAM/SAM 2 |
+| CAP-OBJ-03 | Semantic classification (material-relevant classes) | ADE20K via OneFormer, Mask2Former | `segment_material.py` MATERIAL_OF lookup (window glass, water, soil, rock, vegetation) | `perception/materials/segment_material.py` | B | Only classes that name a material map; everything else `unknown`; no confidence (model reports none) | Extend MATERIAL_OF mapping; no default values |
+| CAP-OBJ-04 | Instance identity across views | DINOv2 embeddings + `global_association` union-find | `dinov2_embeddings.py`, `global_association.py` | `perception/instances/dinov2_embeddings.py`, `perception/instances/global_association.py` | B | DINOv2 in hub, not wired into the API path `associate()` call site (appearance param exists but unused) | Wire `appearance` into live path |
+| CAP-OBJ-05 | Part segmentation / object-part hierarchy | PartCrafter, PartPacker, SAM 3D Objects | None wired | `perception/detection/hierarchical.py` (B04 spec, not yet implemented) | E | No part-aware 3D generation; parts are entities linked by `part_of` relationship | Implement B04–B05; evaluate PartCrafter (MIT) |
+| CAP-OBJ-06 | Point-cloud understanding (3D semantic/instance) | Point Transformer V2/V3, Pointcept, Mask3D, OpenScene, OpenMask3D, OneFormer3D | None wired | `engine/multiengine/candidates.py` (registered-only) | D | No 3D intelligence adapter; 2D segmenters projected onto surfaces instead | E — build 3D intelligence adapter group |
+| CAP-OBJ-07 | Spatial relationships (on, inside, attached_to, adjacent_to, contains) | SceneGraphFusion, ConceptGraphs | `derive_relations()` (box-based, 0.5 m grid) | `world_ir/relations.py` | B | `part_of` validated but not derived; `contains` requires observed interior; no cross-scale references | Extend `derive_relations` with part_of; keep conflict-preserving |
+
+#### 28.2.3 Domain: Texture and materials
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-TEX-01 | UV unwrapping | xatlas, Blender UV, Instant Meshes | None wired | `exporters/` | E | No UV unwrap adapter; texture projection uses existing `atlasProjector` math | E — add xatlas/Blender adapter |
+| CAP-TEX-02 | Texture projection (photo → surface atlas) | OpenCV, surface rectification | `measure_surface_appearance()` (rectify + project + robust median blend) | `perception/materials/surface_appearance.py` | A | Texel colour is capture-lighting, not albedo; no per-texel loop (vectorised by sample count, TX01) | None |
+| CAP-TEX-03 | Texture blending across views | Weighted median in CIELAB, outlier rejection, exposure/gain fit | `measure_surface_appearance()` | `perception/materials/surface_appearance.py` | A | Two-best-weighted blend (TX04) for sharpness | Already done (TX01–TX04) |
+| CAP-TEX-04 | Colour correction / exposure normalization | Per-view white-balance/exposure gains (F5 log-domain ALS) | `measure_surface_appearance()` | `perception/materials/surface_appearance.py` | A | None | None |
+| CAP-TEX-05 | Albedo estimation (intrinsic decomposition) | Retinex, intrinsic image decomposition networks | None | `perception/materials/` | E | Colour explicitly NOT albedo ("approximate under capture lighting") | E — requires inverse-rendering model with commercial licence |
+| CAP-TEX-06 | Roughness estimation | Material estimation networks | None; roughness always `{"value": null, "basis": "unknown"}` | `perception/materials/segment_material.py` | G | Cannot be derived from a photo; needs physical measurement or BRDF model | G — requires physical data |
+| CAP-TEX-07 | Metallic estimation | Material estimation networks | None; metallic always `{"value": null, "basis": "unknown"}` | `perception/materials/segment_material.py` | G | Same as roughness | G — requires physical data |
+| CAP-TEX-08 | Normal / height maps | Normal estimation from depth/voxel normals | `VoxelCloud.normal` (NaN where < 3 points) | `reconstruction/fusion/voxel_cloud.py` | B | Voxel normals exist but not exported as normal maps | B — export via glTF/IFC |
+| CAP-TEX-09 | Material classification (wood, concrete, glass, …) | ADE20K segmenter material terms | MATERIAL_OF lookup + `material_hypotheses` | `perception/materials/segment_material.py`, `material_hypotheses.py` | B | Hypotheses are ESTIMATED, `asserted=False`, confidence capped | None — honest uncertainty preserved |
+| CAP-TEX-10 | Texture enhancement / super-resolution | Real-ESRGAN, SwinIR, etc. | None | — | E | No super-resolution adapter | E — optional, after core |
+
+#### 28.2.4 Domain: Lighting and optical systems
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-LGT-01 | Light detection (sun direction from capture) | `sun_from_photo` from EXIF GPS + timestamp | `lighting_estimator.py` | `perception/materials/lighting_estimator.py:sun_from_photo` | A | Only when photo records both GPS position and GPS UTC stamp (or DateTimeOriginal + OffsetTimeOriginal); otherwise `unknown` | None — honest unknown |
+| CAP-LGT-02 | Environment lighting estimation | 9-coefficient spherical harmonics fit | `fit_spherical_harmonics_lighting()` | `perception/materials/lighting_estimator.py:181` | B | Assumes uniform albedo (mixes surface colour with light); `environment["lighting"]` key separate from `environment["lighting_record"]` | Unify keys; document albedo assumption |
+| CAP-LGT-03 | Shadow reconstruction / reasoning | Three.js `PCFSoftShadowMap` (VW01) | `lighting.ts` `installLighting()` | `frontend/src/lib/viewport/lighting.ts` | C | Shadows unverified in browser (software rendering); no shadow reasoning in backend | VW01 verification |
+| CAP-LGT-04 | Reflections | Environment map (Three.js `scene.environment`, PMREM) | `lighting.ts` | `frontend/src/lib/viewport/lighting.ts` | C | Screen-space reflections not implemented | Optional |
+| CAP-LGT-05 | Refraction / transmission | Glass `MeshPhysicalMaterial` (transmission 0, opacity 0.25 — real transmission too slow) | `surface-materials.ts` | `frontend/src/lib/viewport/surface-materials.ts` | C | Real transmission not rendered | Not for 1.0 |
+| CAP-LGT-06 | Fresnel | Three.js MeshPhysicalMaterial default | `surface-materials.ts` | `frontend/src/lib/viewport/surface-materials.ts` | C | Part of glass material | None |
+| CAP-LGT-07 | Relighting (user-editable) | `relighting` dict in lighting record (user edits only) | `lighting_record.py` | `world_ir/lighting_record.py:set_relighting()` | B | No inverse rendering model; no estimated light sources/intensity/colour | E — needs model with read source+licence; none identified |
+| CAP-LGT-08 | Global illumination representation | None | — | — | E | Not implemented | Deferred (P9 simulation) |
+
+#### 28.2.5 Domain: Water
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-WTR-01 | Water detection (mask + shoreline) | oneformer_ade / mask2former_ade / segformer_ade semantic segmenter | `detect_water()` (perception/water.py) | `perception/water.py` | B | Mask is a model prediction, `confidence: None`, provenance INFERRED; no real-water photos in repo to test | Wired via `photo_records.py` (not a stage); real-photo verification not possible (no water photos) |
+| CAP-WTR-02 | Water segmentation | Same segmenter masks | `detect_water()` | `perception/water.py` | B | Shoreline = outline excluding frame edge | None |
+| CAP-WTR-03 | Water-body geometry (surface plane) | PLANE geometry from supporting-point bounds | `record_water_body()` | `world_ir/water.py:54` | B | Plane only when level known; no depth/volume measurement | None — honest unknown |
+| CAP-WTR-04 | Water level estimation | Points inside water or on shore | `geometry/water.py` level | `perception/water.py` + `world_ir/water.py` | B | Thresholds chosen, not calibrated against measured water level | Owner decision: accept or supply measured level |
+| CAP-WTR-05 | Water transmission | None | — | — | E | Not implemented | E |
+| CAP-WTR-06 | Water absorption | None | — | — | E | Not implemented | E |
+| CAP-WTR-07 | Water reflections | None | — | — | E | Not implemented | E |
+| CAP-WTR-08 | Water Fresnel | None | — | — | E | Not implemented | E |
+| CAP-WTR-09 | Water refraction | None | — | — | E | Not implemented | E |
+| CAP-WTR-10 | Wave displacement (W2) | None | — | — | E | W2 not in scope (W1 only per L8) | Deferred to W2/W3 |
+| CAP-WTR-11 | Water surface normals | None | — | — | E | Not implemented | E |
+| CAP-WTR-12 | Caustics | None | — | — | E | Not implemented | E |
+| CAP-WTR-13 | Foam and spray | None | — | — | E | Not implemented | E |
+| CAP-WTR-14 | Damping | None | — | — | E | Not implemented | E |
+| CAP-WTR-15 | Meniscus | None | — | — | E | Not implemented | E |
+| CAP-WTR-16 | Fluid simulation (SPH/FLIP/shallow-water) | Mantaflow, NVIDIA Warp, Taichi, DualSPHysics, SPlisHSPlasH, Project Chrono, OpenFOAM, Houdini FLIP | None wired | `engine_groups/water_intelligence/` (reserved, Part 29) | F/G | No simulation adapter; physical simulation needs physical data | G — deferred; W1 only |
+
+Separation: W1 (static surface + appearance) exists; W2 (animated waves/ripples/foam/shoreline) and W3 (physical simulation) are explicitly not in scope (L8 log, section 25 Part 29). Visual approximation (shaders) is distinct from physical simulation.
+
+#### 28.2.6 Domain: Terrain and geospatial systems
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-TER-01 | DEM/DSM/DTM import | GeoTIFF elevation tiles | `geo/terrain.py` | `geo/terrain.py` | B | Missing heights stay missing (never filled with 0); format choice needs owner yes | GE04 |
+| CAP-TER-02 | Coordinate reference systems / datum transforms | PROJ (pyproj), GDAL (osgeo) | `world_ir/coordinates.py`, PROJ adapter | `world_ir/coordinates.py`, `engine/multiengine/master_registry.py:_MODULES` | A | WGS84 + local ENU; pyproj for Earth distances (never degrees) | None |
+| CAP-TER-03 | Building footprints / road networks | OpenStreetMap, CityGML, CityJSON | OSM water bodies via `city_compiler`; geo/ | `engine/compiler/city_compiler.py`, `geo/` | B | OSM water bodies get a box from `city_compiler`, not the water record | Align city_compiler with water record (L8 request) |
+| CAP-TER-04 | Administrative boundaries (place resolution) | geoBoundaries (India ADM1/2/3) | `world_ir/places.py`, `geo/place_resolver.py` | `world_ir/places.py`, `geo/place_resolver.py` | A | Wards not covered (need per-city source); ODbL share-alike — kept in own tables | PL01–PL05 |
+| CAP-TER-05 | Large-scale spatial indexing / streaming | 3D Tiles, LOD, spatial tiles | `world_ir/spatial_tiles.py`, `worldstore/tiles.py` | `world_ir/spatial_tiles.py` | B | Tiles exist; streaming viewer not built | Deferred |
+
+#### 28.2.7 Domain: Other physical domains (vegetation, terrain, infrastructure, atmosphere)
+
+| Cap ID | Description | Existing technology | Existing engine provider | Implementation path | Status | Missing functionality | Planned implementation |
+| CAP-PHY-01 | Vegetation / land cover | ADE20K "vegetation" class; TorchGeo, Orfeo Toolbox, ESA SNAP | MATERIAL_OF maps vegetation to material | `perception/materials/segment_material.py` | B | No dedicated vegetation reconstruction | E — after core |
+| CAP-PHY-02 | Trees / grass / rocks / snow / ice / clouds / fog | None wired | — | — | E | Not implemented | Deferred (P6 specialist domains) |
+| CAP-PHY-03 | Roads / sidewalks / infrastructure | OSM; `EntityType.ROAD/CURB/SIDEWALK/INFRASTRUCTURE` | `world_ir/schema_v1.py` EntityType | `world_ir/schema_v1.py:89-92` | A (schema only) | No detection/reconstruction adapter | E — after core |
+| CAP-PHY-04 | Vehicles / human environments / structural components | EntityType VEHICLE, BUILDING, STRUCTURE | `world_ir/schema_v1.py` | `world_ir/schema_v1.py:59-64,79-82` | A (schema only) | No detection adapter | E — after core |
+
+### 28.3 Duplicate models and capabilities identified
+
+The audit found the following duplicates — these must be integrated through a common contract, not silently substituted:
+
+1. **`lightglue_disk` duplicate adapter** (`engine/multiengine/adapters/lightglue_disk.py` real vs `matcher_lightglue_disk.py` dead orphan). Real adapter wins at runtime via `create_adapters_for_registry()` overwrite (`adapters/__init__.py:164`). Dead file remains in the tree — remove or leave as inert (owner decision; do not delete per S.3).
+
+2. **Depth family duplication**: hub_models has Depth Anything V2 (small/base/large/metric-indoor/metric-outdoor/v1) and two MiDaS DPTs. `ensemble.py:39-43` `family()` collapses `depth_anything*` → `depth_anything`, `dpt_*` → `midas_dpt`, so correlated copies cannot outvote a lone model. Consistent.
+
+3. **VGGT family duplication**: `maximum_fidelity_registry()` registers both `vggt` and `vggt_omega` with `family="vggt"` (`registry.py:323-350`). Correlated evidence — consistent.
+
+4. **SuperPoint/LightGlue family duplication**: `superglue.py:282` `family="lightglue"` — "same base model as the lightglue adapter: correlated evidence, never independent." The `superglue` engine id is actually backed by LightGlue+SuperPoint (`is_genuine_superglue=False`). `ensemble_matching.py:31` lists `superglue` separately from `lightglue_superpoint`/`lightglue_disk` — but the `superglue` matcher IS LightGlue+SuperPoint, so agreement is not independent.
+
+5. **Four association implementations, four taxonomies, three camera/scale representations** diverging (docs catalogs audit). Unify on `config/ontology.yaml` + `perception/ontology.py` (B03) and `ObservationTable` (B02).
+
+### 28.4 Models registered but not operational
+
+| Model | Registration | Why not operational |
+|---|---|---|
+| Candidates (candidates.py): 52 of 53 are `registered` | `registered` = nothing downloaded/installed/adapted | No adapter in `engine/multiengine/adapters/` except TripoSR |
+| `owlvit` in `default_registry()` | `integration="registry-only"` | Adapter exists in `maximum_fidelity_registry` but not default |
+| `sam` in `default_registry()` | `integration="registry-only"` | "segmentation modules are not reachable from the production job" (`registry.py:196`) |
+| `dinov2` | eligible but cache incomplete | `preprocessor_config.json` missing for `facebook/dinov2-base` |
+| `midas`, `sam`, `mask_rcnn` | `license_unverified` | Weights present, licence not read (S.3 forbids agents changing licence gates) |
+| `dust3r`, `mast3r` | `license_ineligible` | CC-BY-NC-4.0, commercial_ok=False |
+| `vggt` | `not_installed` | Weights not on disk (VGGT-1B-Commercial) |
+
+### 28.5 Universal capability architecture
+
+BUILD_SPEC sections 20–25 already define the target architecture (domain layer, capability layer, provider layer, execution layer, validation layer, WorldIR layer). This section restates the binding rules and adds what was missing: toggle semantics and traceability.
+
+#### 28.5.1 Domain layer
+
+Domains are independent, versioned, and each contains a fixed set of capabilities. The canonical domains (from section 25 Parts 21–34 and WorldIR `EntityType`):
+
+1. Geometry and multi-view reconstruction
+2. Depth and spatial perception
+3. Objects and semantic understanding
+4. Texture and materials
+5. Lighting and optical systems
+6. Water (W1 static; W2/W3 deferred)
+7. Terrain and geospatial
+8. Vegetation, atmosphere, infrastructure, transportation, human environments (P6+)
+
+Each domain is independently enable/disable-able (see 28.6). A domain disabled means none of its capabilities execute; it does not silently fall back to another domain.
+
+#### 28.5.2 Capability layer
+
+Each domain contains independently controllable capabilities (CAP-* IDs in 28.2). Every capability declares:
+- Inputs (evidence types, photo ids, prior stage outputs)
+- Outputs (WorldIR entities, geometries, materials, lighting records, uncertainty)
+- Provider(s) — explicit, never silently substituted
+- Dependencies — if a disabled capability is a dependency, the consequence is exposed
+- Validation requirements — successful inference ≠ successful physical reconstruction
+- Integration status (A–G)
+
+#### 28.5.3 Provider layer
+
+Multiple models/algorithms may implement the same capability. Example depth estimation: Depth Anything V2, MiDaS DPT, Depth Pro. Provider selection is explicit:
+- A provider is chosen by configuration, not by the orchestrator silently swapping.
+- Disabling a provider does not cause another provider to take over without a record.
+- Correlated providers (same family) are grouped (`spec.family`) so they cannot outvote an independent model.
+
+#### 28.5.4 Execution layer
+
+- Sequential execution by default (Sequential Maximum-Fidelity Execution Policy, UNIVERSAL_RECONSTRUCTION_ARCHITECTURE.md §2).
+- Parallel execution where safe (independent branches: photogrammetry, depth, SLAM, LiDAR, semantic perception may operate as separate reconstruction branches; section 25 Part 35).
+- Resource scheduling: `ModelPool` (5000 MB VRAM budget on 6 GB card, LRU eviction, CPU fallback), `model_gate.py` licence + sha256 + VRAM/RAM enforcement.
+- Cancellation, model unloading, caching (content-addressed artifacts by sha256), deterministic inference where possible.
+- One GPU job at a time (S.3, `~/.reality_engine/gpu.lock`).
+
+#### 28.5.5 Validation layer
+
+Every capability defines its own output validation (section 25 Parts 26, 39):
+- Camera: reprojection error, pose error, calibration residual.
+- Depth: AbsRel, RMSE, δ accuracy, SILog (separate metric vs relative).
+- Matching: precision, recall, inlier ratio, reprojection error.
+- SfM: registered images, trajectory error, reprojection error.
+- Meshes: watertightness, manifoldness, surface deviation.
+- Segmentation: IoU, mIoU, precision, recall.
+- Materials: parameter error where reference material properties exist.
+- Lighting: radiometric/photometric errors where references exist.
+- Water: surface/depth/flow/mass-conservation error where applicable.
+- Successful inference is NOT treated as successful physical reconstruction. Ground truth is independent where possible; no fabricated accuracy numbers.
+
+#### 28.5.6 WorldIR layer
+
+WorldIR (`world_ir/schema_v1.py`) preserves: entities, geometry, surfaces, volumes, materials, textures, colours, optical properties, relationships, measurements, provenance, uncertainty, simulation states, versions. Every entity/geometry/measurement carries a Provenance value (OBSERVED/RECONSTRUCTED/ESTIMATED/INFERRED/GENERATED/UNKNOWN/CONFLICT). Confidence is a number only when something measured it — never 0.5, never 1.0. Generated stays generated through edits, versions and exports.
+
+### 28.6 Independent toggle system (mandatory)
+
+The user must be able to toggle independently:
+- Entire domains
+- Individual capabilities
+- Individual engine providers
+- Individual simulation systems
+- Individual rendering effects
+- Export capabilities
+
+Disabled means the capability does not execute. It must not silently run another provider. If a disabled capability is a dependency, the consequence is exposed (not hidden).
+
+#### 28.6.1 Toggle semantics
+
+A toggle record has: `capability_id` (or `domain`), `enabled: boolean`, `reason: string | null`, `source` (global/project/world/job/entity), `version` (monotonic), `set_at` (timestamp), `set_by`.
+
+Toggle resolution order (most specific wins): per-entity > per-job > per-world > per-project > global. A capability enabled at global but disabled at job is disabled for that job.
+
+If capability X depends on capability Y, and Y is disabled, X is recorded as `skipped` with reason `"dependency_disabled: <Y>"` — never silently substituted or failed.
+
+#### 28.6.2 Configuration levels and persistence
+
+| Level | Scope | Persisted where |
+|---|---|---|
+| Global | All worlds/jobs | `~/.reality_engine/config/toggles.json` (versioned) |
+| Per project | One project folder | `<project>/.reality_engine/toggles.json` |
+| Per world | One WorldIR version | `world.metadata["capability_toggles"]` |
+| Per job | One reconstruction job | `jobs` row `capability_toggles` column |
+| Per entity | One entity where justified | `entity.custom_properties["capability_toggles"]` |
+
+Persisted with version history. Each change appends a record (never overwrites) so the toggle history is auditable.
+
+#### 28.6.3 Examples
+
+- Disable texture generation but retain real texture reconstruction → `CAP-TEX-05` (albedo) disabled; `CAP-TEX-02`/`CAP-TEX-03` still run from observed photos.
+- Disable water simulation but retain water geometry → `CAP-WTR-16` disabled; `CAP-WTR-01`–`CAP-WTR-04` (W1) still run.
+- Disable caustics but retain water optics → `CAP-WTR-12` disabled; other W1 optics unaffected.
+- Disable material classification but retain observed surface evidence → `CAP-OBJ-03` disabled; colour from `CAP-TEX-02` still recorded as ESTIMATED.
+- Disable relighting but retain lighting observations → `CAP-LGT-07` disabled; `CAP-LGT-01`/`CAP-LGT-02` still recorded.
+- Disable a model without deleting outputs from other models → provider toggle only; outputs already in WorldIR/artifact store are preserved.
+
+### 28.7 Traceability matrix
+
+Each requirement links to: implementation package, existing reusable technology, files/modules, tests, acceptance criteria, dependencies.
+
+| Req ID | Requirement (BUILD_SPEC ref) | Status | Implementation package | Reusable technology | Files / modules | Tests | Acceptance criteria | Dependencies |
+| REQ-ENG-01 | Engine provider contract (0A.7, 25 Part 3) | A | L7 (adapter contract) | `engine/multiengine/contract.py` | `engine/multiengine/contract.py:107`, `adapters/` | `tests/test_multiengine_dropin.py`, `tests/test_multi_engine_adapters.py` | New model addable via manifest+adapter alone, no orchestrator edit | contract.py |
+| REQ-ENG-02 | Engine lifecycle (25 Part 0.4) | A | VS01 | `perception/model_registry.py` | `perception/model_registry.py:lifecycle()` | `tests/test_engine_lifecycle.py` | No checkpoint shows as ACTIVE without recorded inference | model_registry |
+| REQ-GEO-01 | Camera recovery (S.18 table, section 25 Part 5) | A | B12 (deterministic COLMAP) | COLMAP 4.2.0 CUDA | `reconstruction/backend/colmap_backend.py`, `sfm_colmap.py` | `tests -k colmap` | Same 10-photo set → identical registered set ±1% | colmap binary |
+| REQ-GEO-02 | Depth ensemble (section 21, 22) | B | L3 (ensemble beyond depth) | Depth Anything V2, MiDaS, Depth Pro | `engine/multiengine/ensemble.py` (CLI only) | `tests/test_ensemble.py`, `test_ensemble_matching.py` | Fusion beats best single on held-out points — NOT met (1.13% vs 1.07%) | hub_models weights |
+| REQ-OBJ-01 | Object detection + segmentation (section 25 Part 10) | A | B06–B08 | SAM 2, Grounding DINO, OWL-ViT | `perception/detection/`, `perception/segmentation/` | `tests/test_hierarchical_detection.py`, `test_mask_store.py`, `test_global_association.py` | One object = one entity across photos | hub_models (non-commercial gated) |
+| REQ-TEX-01 | Texture + colour (TX01–TX06) | A | TX01–TX06 | surface_appearance, room_surfaces | `perception/materials/surface_appearance.py`, `room_surfaces.py` | `tests/test_surface_appearance.py`, `test_room_surfaces.py`, `test_mesh_appearance.py` | 2 cm wall < 3 s; output identical to before | None |
+| REQ-TEX-02 | Material intelligence (VS13) | B | VS13 | segment_material, MATERIAL_OF | `perception/materials/segment_material.py` | `tests/test_material_segmentation.py` | Roughness/metallic `null`/`unknown`, never defaulted | OneFormer opt-in |
+| REQ-LGT-01 | Lighting record (VS13-adjacent) | B | L10 | sun_from_photo + SH fit | `perception/materials/lighting_estimator.py`, `world_ir/lighting_record.py` | `tests/test_lighting_estimator.py`, `test_lighting_record.py` | Sun vs NREL SPA ±0.1°; captured/estimated/relighting separate | Photo EXIF+GPS |
+| REQ-WTR-01 | Water W1 (section 25 Part 29) | B | L8 | water.py, record_water_body | `perception/water.py`, `world_ir/water.py`, `photo_records.py` | `tests/test_water_body.py` | Depth/volume/area always null with reason | No real-water photos (G) |
+| REQ-WIR-01 | WorldIR representation (section 25 Part 25) | A | B01–B02, L4 | schema_v1, ObservationTable | `world_ir/schema_v1.py`, `observation_table.py` | `tests/test_observation_table.py` | Provenance on every entity; confidence null when unmeasured | None |
+| REQ-TOG-01 | Independent toggle system (NEW in 28.6) | A | P0-01 implemented | engine/capability/toggle.py | tests/test_capability_toggle.py | Disabled capability does not execute; no silent substitution | None |
+| REQ-VAL-01 | Validation per capability (25 Part 39) | B | QA01–QA04 | benchmarks/ | `benchmarks/`, `scripts/engine_ablation.py` | `tests/test_engine_ablation.py` | Ablation: engine off → reported `failed`, never "no effect" | Measured rooms (0/6 verified) |
+
+### 28.8 Implementation package map (P0–P3)
+
+Priorities align with section 25 Part 44 (P0–P7) and section 9.5 wave order. Packages are independently owned.
+
+**P0 — Capability contract, toggle semantics, dependency management, WorldIR compatibility, engine reuse**
+| Package | Description | Owner files | Status |
+| P0-01 | Capability toggle system (engine/capability/toggle.py) + resolution + persistence | engine/capability/toggle.py + tests/test_capability_toggle.py | A — implemented, 14 tests pass |
+| P0-02 | Wire depth ensemble (`ensemble.py`) into production pipeline (not CLI-only) | `engine/multiengine/ensemble.py` → pipeline stage | B → A |
+| P0-03 | Wire OWLv2 / ALIKED / mask2former / oneformer into production adapters | `engine/multiengine/adapters/` | B → A |
+| P0-04 | WorldIR capability_toggles metadata + validation | `world_ir/schema_v1.py`, `validation.py` | E — not started |
+| P0-05 | Registry audit: remove dead `matcher_lightglue_disk.py`, resolve `superglue` stand-in | `engine/multiengine/adapters/` | Identified, owner decision |
+
+**P1 — Texture and colour reconstruction, PBR materials, multi-view texture fusion, water optics, lighting integration**
+| Package | Description | Owner files | Status |
+| P1-01 | Multi-view texture fusion validation (TX05/TX06 glTF texture export) | `exporters/gltf/exporter.py` | A (TX05 done) |
+| P1-02 | Material hypotheses → PBR `extras` with basis unknown | `exporters/gltf/exporter.py`, `segment_material.py` | A (done) |
+| P1-03 | Lighting record wired into pipeline stage (not just photo_records.py) | `engine/pipeline/stages/`, `perception/lighting_record.py` | B → A |
+| P1-04 | Water W1 wired into a pipeline stage (currently photo_records.py only) | `engine/pipeline/stages/`, `perception/water.py` | B → A |
+| P1-05 | Albedo estimation feasibility study (inverse-rendering model with commercial licence) | — | E — no model identified |
+
+**P2 — Advanced water dynamics, terrain, vegetation, atmosphere, advanced material estimation**
+| Package | Description | Owner files | Status |
+| P2-01 | Water W2 (waves, ripples, foam) — deferred; no physical data | — | G — deferred |
+| P2-02 | Terrain DEM/DSM import validation | `geo/terrain.py` | B → A |
+| P2-03 | 3D point-cloud intelligence (Point Transformer, Mask3D) | New adapter group | E — not started |
+
+**P3 — Large-scale environments, advanced physical simulation, additional domains**
+| Package | Description | Owner files | Status |
+| P3-01 | 3D Tiles / CityGML streaming | `exporters/tiles3d/`, `citygml/` | B |
+| P3-02 | Physical simulation (fluid, structural) — deferred | — | G — deferred |
+
+### 28.9 Acceptance test matrix
+
+| Test | Command | What it proves | Status |
+| Toggle disabled capability does not execute | `pytest tests/test_capability_toggle.py` (new) | Disabled ≠ silent substitution | E — test to write |
+| Depth ensemble beats best single (or reports it did not) | `python -m engine.multiengine.ensemble` + compare | Fusion honesty (not met yet: 1.13% vs 1.07%) | B — CLI, honest result |
+| glTF exports PBR `extras` with basis unknown | `pytest tests -k gltf` | Unknown never becomes default | A |
+| Water depth/volume/area always null with reason | `pytest tests/test_water_body.py` | Honest unknown preserved | A |
+| Lighting captured/estimated/relighting separate | `pytest tests/test_lighting_record.py` | Three-part separation enforced | A |
+| Registry: no duplicate engine ids; dead adapters skipped | `python -m engine.multiengine.master_registry` + `tests/test_multi_engine_adapters.py` | No silent duplicate registration | A |
+| ci_test_registry.py --check + ci_shard_tests.py --of 8 --check | Both exit 0 | No registry drift | A |
+
+### 28.10 What is deliberately NOT claimed
+
+- No accuracy claim for any reconstruction without measured rooms (0 of 6 measured rooms verified; QA02 blocked on owner).
+- No claim that fusion beats the best single model (measured: it does not, on South Building).
+- No claim that any non-commercial model (DUSt3R, MASt3R, Magic Leap SuperPoint/SuperGlue, Depth Anything V2 base/large) is on the default path.
+- No claim that water optics beyond W1 (transmission, absorption, caustics, refraction, Fresnel, waves, foam, meniscus, damping, simulation) exist — they are E/G and deferred.
+- No claim that albedo, roughness, metallic, or normal maps can be derived from photos alone — they are G/E.
+- The toggle system (P0-01) is implemented at `engine/capability/toggle.py` with 14 passing tests; it is NOT yet wired into pipeline stages (P0-02–P0-04 remain pending).
+
+BUILD_SPEC sections 0–27 remain unchanged; their numbering and conventions are preserved. This section (28) is additive and does not weaken any existing requirement.

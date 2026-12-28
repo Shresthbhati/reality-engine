@@ -1,5 +1,57 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-28 — Real-photo reconstruction pipeline reliability (Agent 1 lane)
+
+Work started on `feat/models-and-one-folder`, local only, never pushed by this lane; it is now merged into the shared
+branch (`21ccd2b4`, PR #619). Lane: audit + real-photo reconstruction to world, adoption blocker #507,
+WorldIR/persistence, real-session acceptance.
+
+### Completed and committed
+1. `372fa304` Sim(3) adoption completeness: `dimension_fusion`, declared producer metric fields and recorded-basis
+   2D plan fields now transform; missing/malformed plan basis and unknown metric-looking dicts fail closed (409).
+   `world_ir/similarity.py`, `apps/api/adoption_registration.py`, `world_ir/compose.py`, `tests/test_world_ir_similarity.py`.
+2. `764b23bf` Legacy `superglue` adapter honesty: keeps the legacy id, declares LightGlue family/output and
+   `is_genuine_superglue=False`; new `tests/test_superglue_honesty.py`; CI registry regenerated.
+3. `dabb9657` Journey peak-RSS read is portable on Windows and POSIX.
+4. `135c8986` Sim(3) ICP refinement budget 80 -> 200; real clouds converge at iteration 94 with the unchanged
+   `1e-7` criterion. No threshold changed.
+5. `8daf5091` Journey artifact report stores registration/measurement/solver diagnostics before the assertions.
+
+### Verification observed
+- `tests/test_superglue_honesty.py tests/test_world_ir_similarity.py`: 73 passed.
+- Adoption suites (`test_adoption_registration_measure`, `test_adoption_safety`, `test_adoption_reframe`,
+  `test_adoption_sim3_scale`): 64 passed in 287.60 s.
+- Ruff clean on changed files except two findings in `world_ir/compose.py` that already exist at base `09c7bdac`.
+- `scripts/ci_test_registry.py --check` returns 0; `scripts/ci_shard_tests.py --of 8 --check` OK (954 files).
+- Real evidence run `P5arcJ`: target 6/6 cameras, 48,843 dense points, level 3; source 4/6 cameras (67% < 80%),
+  level 2; adoption proposal 200, overlap 0.81092; measurement refused for non-convergence at budget 80.
+  Offline with budget 200: converged at iteration 94, scale 0.987158; reframe of the saved source world succeeded.
+
+### Blockers
+- Owner-decision release-gate failures (`real_photos_to_corrected_v2`, `same_input_reproduces`, `test_B`) remain.
+  Do not edit those rules, tests or thresholds.
+- Full real journey needs 3,300 MB free RAM (guard) and 2,500 MB + 768 MB reserve (production admission).
+  Shared desktop/other-agent load caused skips. Admission was not lowered.
+- Pre-existing `test_multiengine_foundation` registry-availability failure on the shared branch.
+- A duplicate `lightglue_disk` registry entry blocked app import; the other agent removed it in a later commit.
+- No measured room ground truth; no HAWK scan; mypy gate not run.
+
+### Real-session journey result (2026-12-28)
+`tests/integration/test_real_session_adoption_journey.py` passed once: **1 passed in 410.89 s**, run with
+`RE_MEMORY_ADMISSION=enforce`, 4 GB+ free RAM and the GPU lock held. Artifact `summary.json`: `result=ADOPTED`,
+`stage_reached=done`, peak RSS 2,388 MB. Target level 3, 6/6 cameras, 48,842 dense points (`v-737dac2c45fb`);
+source level 2, 4/6 cameras (67% < 80%), dense skipped (`v-0e34b35452dc`); ICP scale `0.9874725068662472`, overlap
+`0.815`, inliers `0.61438`; commit `v-03cfccd5768b`; after restart HEAD is that commit, 3 adopted entities, audit
+events `proposed` and `committed`, evidence readable.
+
+A duplicate `lightglue_disk` registration blocked app import during the rerun. This lane removed the duplicate
+explicit spec (`01511826`); `tests/test_multiengine_dropin.py` passed (6).
+
+### Next action
+S5-13 stays IMPL-UNVERIFIED: one passing run is not repeatability, and `same_input_reproduces` plus the two
+owner-rule release-gate tests still fail. Next: run the journey again for repeatability once the owner rules are
+decided; do not change the rules or thresholds.
+
 ## Session 2026-12-14 — Camera-geometry bundle adjustment (S5-25 work package)
 
 Branch `feat/camera-geometry-bundle-adjustment` from `origin/main` (`886990db`); review PR opened against current main, not merged. Commits: `9803fe6e` verbatim rotations+sparse-LM relocation to engine.core; `1d9b6447` canonical BA in `engine/core/bundle_adjustment.py` (fixed rotation-Jacobian sign/right-Jacobian and translation-block `R`→`I` defects in the previously untested perception BA, finite-difference verified; gauge camera + scale-anchor prior with exact post-normalisation; cheirality/parallax/component refusals; distortion-aware projection) + perception adapter; `e7004898` BundleAdjustmentOptimizer consolidated onto it (contract preserved) + python_backend wiring with refusal fallback (COLMAP untouched); `e3b0169a` harness BA stage + pose-graph honesty fixes (extreme baseline-spread ambiguity at ratio >1e6; fixed `P`-shadowing crash in `_translation_average` cheirality path).

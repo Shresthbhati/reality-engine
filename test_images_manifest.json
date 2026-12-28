@@ -1,0 +1,1518 @@
+{
+  "generated_at_utc": "2026-12-28T07:42:48.652447+00:00",
+  "generator": "scripts/inventory_test_images.py",
+  "folder": "C:\\Users\\shres\\OneDrive\\Desktop\\codes\\reality-engine\\test images",
+  "original_images_modified": false,
+  "counts": {
+    "files": 51,
+    "subfolders": 0,
+    "decoded": 51,
+    "corrupt_or_unreadable": 0,
+    "duplicate_sha256_groups": 0,
+    "near_duplicate_dhash_pairs_le5": 0,
+    "with_exif": 0
+  },
+  "formats": {
+    "JPEG": 51
+  },
+  "dimensions": {
+    "1928x2560": 51
+  },
+  "capture_groups": {
+    "capture_2026-12-25_14-23-00": 51
+  },
+  "size_bytes": {
+    "min": 348614,
+    "max": 950027,
+    "total": 36167053
+  },
+  "duplicate_sha256_groups": [],
+  "near_duplicate_dhash_pairs": [],
+  "dataset_classification": {
+    "classification": "real_room_photographs",
+    "classification_confidence": "high_visual_low_metadata",
+    "classification_basis": "Manual visual inspection of photo_1_2026-12-25_14-23-00.jpg and photo_25_2026-12-25_14-23-00.jpg shows a real furnished bedroom (wardrobe with mirror, curtain, ceiling, bed, laptop, personal photographs), not a synthetic render. EXIF is stripped from all images, so device, focal length, GPS and capture time are unverified beyond the shared filename timestamp token.",
+    "capture_session_hypothesis": "All 51 filenames share one timestamp token 2026-12-25_14-23-00 and identical dimensions; grouped as one provisional capture session pending geometric verification of overlap by COLMAP/SIFT. No surveyed dimensions or scale anchor exist."
+  },
+  "images": [
+    {
+      "relative_path": "photo_10_2026-12-25_14-23-00.jpg",
+      "sha256": "d5418db104463238eab8d794780d40c04bf1de38abf9c07e09140808987edc11",
+      "size_bytes": 795232,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_13_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 28.34
+      }
+    },
+    {
+      "relative_path": "photo_11_2026-12-25_14-23-00.jpg",
+      "sha256": "a31b182543ed5773beda18c08f5ccbcc2e5fa80cae26c331fcc7c822de170d45",
+      "size_bytes": 849879,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_37_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.507
+      }
+    },
+    {
+      "relative_path": "photo_12_2026-12-25_14-23-00.jpg",
+      "sha256": "8b3637a1904ac59ef1d44404fb834bebd34a9add95684a2885642e0f5739693b",
+      "size_bytes": 538822,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_38_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 26.684
+      }
+    },
+    {
+      "relative_path": "photo_13_2026-12-25_14-23-00.jpg",
+      "sha256": "ba2ae58faca7ca5230604e8d557e556d15aa23b2a3874676a9b032486830e26b",
+      "size_bytes": 903739,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_10_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 28.34
+      }
+    },
+    {
+      "relative_path": "photo_14_2026-12-25_14-23-00.jpg",
+      "sha256": "67021ce283758f009e7b78f3c53ba723620bc7d5271f6758316d2205a0913ea8",
+      "size_bytes": 872578,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_9_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 31.616
+      }
+    },
+    {
+      "relative_path": "photo_15_2026-12-25_14-23-00.jpg",
+      "sha256": "80113418d5afbbdbf652f10faaf77e6cbd8f599bd15829a81ff844cfb611845a",
+      "size_bytes": 821157,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_49_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 29.587
+      }
+    },
+    {
+      "relative_path": "photo_16_2026-12-25_14-23-00.jpg",
+      "sha256": "3650d3557ca2c668534db8e3f78153e8e9bb0fda55376fb4974de4357ed02d49",
+      "size_bytes": 787538,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_41_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 39.664
+      }
+    },
+    {
+      "relative_path": "photo_17_2026-12-25_14-23-00.jpg",
+      "sha256": "771e1ce70a33f069ce466b1d4c7065d0d93345e2a482cc108a6ad1986dda66ea",
+      "size_bytes": 817119,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_42_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 45.626
+      }
+    },
+    {
+      "relative_path": "photo_18_2026-12-25_14-23-00.jpg",
+      "sha256": "a912229be2f3c1367381a12da6a1620633fcc9d65889fcac104c26e20a8fe7e7",
+      "size_bytes": 484320,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_8_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 41.545
+      }
+    },
+    {
+      "relative_path": "photo_19_2026-12-25_14-23-00.jpg",
+      "sha256": "768eff2fb06fe090a63dfa14a5e3fd587a6a14337ce3f77fc9f6bc097b0090fd",
+      "size_bytes": 796718,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_18_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 42.965
+      }
+    },
+    {
+      "relative_path": "photo_1_2026-12-25_14-23-00.jpg",
+      "sha256": "94a44497a42e958c256a018e21e328dd893c4d90ecddcef722f81c2c8126616e",
+      "size_bytes": 854017,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_3_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 41.134
+      }
+    },
+    {
+      "relative_path": "photo_20_2026-12-25_14-23-00.jpg",
+      "sha256": "d6a8e35ef2bd35eff9bbfd78335b0ca6e97b3ebe90ca1d12124335908dfb9e56",
+      "size_bytes": 532526,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_7_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 48.715
+      }
+    },
+    {
+      "relative_path": "photo_21_2026-12-25_14-23-00.jpg",
+      "sha256": "e5fe9901af7b0381d16af42a2ff0f1ddd647bf8253f25e07bdc63569d5af0576",
+      "size_bytes": 513854,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_12_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 55.912
+      }
+    },
+    {
+      "relative_path": "photo_22_2026-12-25_14-23-00.jpg",
+      "sha256": "c11830d50234febf5527e0e45e38bcd2f8f71eb67e877a1f703a379d496e9b4f",
+      "size_bytes": 593400,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_28_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 35.974
+      }
+    },
+    {
+      "relative_path": "photo_23_2026-12-25_14-23-00.jpg",
+      "sha256": "650c682723ef1845d1ebf9417021a78a4c9ecf2464c6be4263ccaec169a411dd",
+      "size_bytes": 689407,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_39_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 28.951
+      }
+    },
+    {
+      "relative_path": "photo_24_2026-12-25_14-23-00.jpg",
+      "sha256": "9e2b2afca7fff602840f3ee5a96a735ce12311a9695d10733635cd2c412c7130",
+      "size_bytes": 625856,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_29_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 23.015
+      }
+    },
+    {
+      "relative_path": "photo_25_2026-12-25_14-23-00.jpg",
+      "sha256": "96a135b077223858ffea689bf08ea2c7a0fa655a21a97757c0e46dba26ff68fd",
+      "size_bytes": 698905,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_34_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 29.802
+      }
+    },
+    {
+      "relative_path": "photo_26_2026-12-25_14-23-00.jpg",
+      "sha256": "b1feb726a5f1c8086f021426185ddf7a1b3ad5e625f0ffc497d2de8cfc7facfa",
+      "size_bytes": 938780,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_29_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 43.825
+      }
+    },
+    {
+      "relative_path": "photo_27_2026-12-25_14-23-00.jpg",
+      "sha256": "24cfef940418905f007bcb6a409ee4b6b161f802d5f7d842158a903962850d34",
+      "size_bytes": 696829,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_47_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 27.019
+      }
+    },
+    {
+      "relative_path": "photo_28_2026-12-25_14-23-00.jpg",
+      "sha256": "236bb9f41bb7b31535184f79659145db13022079bbe66da2c680ec2bfaf28913",
+      "size_bytes": 700565,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_49_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 26.989
+      }
+    },
+    {
+      "relative_path": "photo_29_2026-12-25_14-23-00.jpg",
+      "sha256": "8495a15a13457cf82312d319dd51ecac756ed8f1c310a6c85eaea93dcbf4f809",
+      "size_bytes": 630230,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_24_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 23.015
+      }
+    },
+    {
+      "relative_path": "photo_2_2026-12-25_14-23-00.jpg",
+      "sha256": "3a5dd7741f862f8b92a19ecc6383694a8da177202fcb2715c9507c9ff724baab",
+      "size_bytes": 818536,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_3_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.934
+      }
+    },
+    {
+      "relative_path": "photo_30_2026-12-25_14-23-00.jpg",
+      "sha256": "46fef1ecaa7301c72c3c5cf348ed4a34aa07dc8301cc40c36fae108d61e99067",
+      "size_bytes": 710992,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_28_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 37.144
+      }
+    },
+    {
+      "relative_path": "photo_31_2026-12-25_14-23-00.jpg",
+      "sha256": "7db20c4b25dc8538505e00fdda944653538665439e6cb1b3c101ad03c80184ba",
+      "size_bytes": 443720,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_49_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 39.174
+      }
+    },
+    {
+      "relative_path": "photo_32_2026-12-25_14-23-00.jpg",
+      "sha256": "0e987647a6fa4dfe5f54b3b8554dea8ea2856170afbb8269c556ff41f0c76d8f",
+      "size_bytes": 348614,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_33_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 38.277
+      }
+    },
+    {
+      "relative_path": "photo_33_2026-12-25_14-23-00.jpg",
+      "sha256": "e94fb63d93d24e20cfd1f3b566ce0b4ff791cf89c303e3b4343d867687cf8be5",
+      "size_bytes": 663117,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_32_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 38.277
+      }
+    },
+    {
+      "relative_path": "photo_34_2026-12-25_14-23-00.jpg",
+      "sha256": "91c991ec9d31d19748c05aea61530e10ffc57694735630da2ab6bbabff3f09f8",
+      "size_bytes": 685033,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_25_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 29.802
+      }
+    },
+    {
+      "relative_path": "photo_35_2026-12-25_14-23-00.jpg",
+      "sha256": "f654e826c791fdc7173dc935eeb792a03cdc3deb939cb468d652f761bb5b67c4",
+      "size_bytes": 682773,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_4_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 30.389
+      }
+    },
+    {
+      "relative_path": "photo_36_2026-12-25_14-23-00.jpg",
+      "sha256": "ec966af778aa22c68f126f4b58e1d0a1a3884ad3aabc2b4fa34e000bb63b6ed3",
+      "size_bytes": 805461,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_45_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.214
+      }
+    },
+    {
+      "relative_path": "photo_37_2026-12-25_14-23-00.jpg",
+      "sha256": "bc674bb0ed9fa6a40f3b4833f9bf6cda149eb1ccf4ff1430d2be2da877e4effc",
+      "size_bytes": 753622,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_11_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.507
+      }
+    },
+    {
+      "relative_path": "photo_38_2026-12-25_14-23-00.jpg",
+      "sha256": "e50af897b8240a27da478e60168da4d9b98a86331c2b8d8c8b389351ca7d7b8b",
+      "size_bytes": 581102,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_12_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 26.684
+      }
+    },
+    {
+      "relative_path": "photo_39_2026-12-25_14-23-00.jpg",
+      "sha256": "6e656024421bdc5935bc61506aed512d18da481d8c26d6bbc57b48c1ecd5822c",
+      "size_bytes": 662029,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_23_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 28.951
+      }
+    },
+    {
+      "relative_path": "photo_3_2026-12-25_14-23-00.jpg",
+      "sha256": "43b3924d6399a7040c75f880b5b5a9ed7732efe1aa52c880c7ce09137bec9bc4",
+      "size_bytes": 743919,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_6_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 36.36
+      }
+    },
+    {
+      "relative_path": "photo_40_2026-12-25_14-23-00.jpg",
+      "sha256": "bb6fc8247d3458f9057a4f1481f1c209873cf3462adf8f95706bc937581184bf",
+      "size_bytes": 764844,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_49_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 44.498
+      }
+    },
+    {
+      "relative_path": "photo_41_2026-12-25_14-23-00.jpg",
+      "sha256": "55097595d4f407938f5524cdc16926632910f02d8a88349b79ef8703fd13d78d",
+      "size_bytes": 747048,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_16_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 39.664
+      }
+    },
+    {
+      "relative_path": "photo_42_2026-12-25_14-23-00.jpg",
+      "sha256": "ed771fd3627b3e577ad45cedb826932fec65dd79387aa4290cedd085c9e81ac4",
+      "size_bytes": 521707,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_17_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 45.626
+      }
+    },
+    {
+      "relative_path": "photo_43_2026-12-25_14-23-00.jpg",
+      "sha256": "61258b964c8704787bafff178872b71f8553cb07bf58900d1c222dd667d02107",
+      "size_bytes": 803108,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_28_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 36.339
+      }
+    },
+    {
+      "relative_path": "photo_44_2026-12-25_14-23-00.jpg",
+      "sha256": "05cf02bac2eac6f93176def6958d6c69fc1e877ce97d9ab1d1b1b5eca3d5ee4c",
+      "size_bytes": 633860,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_8_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 33.646
+      }
+    },
+    {
+      "relative_path": "photo_45_2026-12-25_14-23-00.jpg",
+      "sha256": "b0f4bc2777782acb1df4d15cd7f777c67e9bc51e170e6f145fff0b63449e34ef",
+      "size_bytes": 680923,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_29_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 37.179
+      }
+    },
+    {
+      "relative_path": "photo_46_2026-12-25_14-23-00.jpg",
+      "sha256": "03d6d26ddc8b89b38b6f6c60f40af6af463de92fd63e25eb38822e1e7a540816",
+      "size_bytes": 493692,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_25_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 39.549
+      }
+    },
+    {
+      "relative_path": "photo_47_2026-12-25_14-23-00.jpg",
+      "sha256": "5f293d3e063232f8bcb0958fe511c45989718cc79125cf62d384b5efc4959069",
+      "size_bytes": 772921,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_27_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 27.019
+      }
+    },
+    {
+      "relative_path": "photo_48_2026-12-25_14-23-00.jpg",
+      "sha256": "bdf92233f925caaa59e4dbd7d294b10aa02e79cf3a6bc6ccc36077f9b1771e51",
+      "size_bytes": 950027,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_27_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.631
+      }
+    },
+    {
+      "relative_path": "photo_49_2026-12-25_14-23-00.jpg",
+      "sha256": "113d71844aa0080b31a1e370e2b463fd415a7f35f857a6229236cd7dfa493959",
+      "size_bytes": 814087,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_28_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 26.989
+      }
+    },
+    {
+      "relative_path": "photo_4_2026-12-25_14-23-00.jpg",
+      "sha256": "c3c2b2800b9517d3ce7f8245ae4a573545fbd67434422bddda2f0e5fc7ad6178",
+      "size_bytes": 695641,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_35_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 30.389
+      }
+    },
+    {
+      "relative_path": "photo_50_2026-12-25_14-23-00.jpg",
+      "sha256": "ad2f20feb2b7dad7397707b8b1be756d96e1dbe311b3b0b7037aef669c4ff10d",
+      "size_bytes": 800659,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_9_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 40.764
+      }
+    },
+    {
+      "relative_path": "photo_51_2026-12-25_14-23-00.jpg",
+      "sha256": "04bdddb649f58fd1056baf15b06579312223cd8b4ae39af2bf0caa3720d97a60",
+      "size_bytes": 760594,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_28_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 29.222
+      }
+    },
+    {
+      "relative_path": "photo_5_2026-12-25_14-23-00.jpg",
+      "sha256": "e326452967ed87f5e8849a7e3eb04abde0ec47938fac7d5147f3da93e96c118d",
+      "size_bytes": 612174,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_7_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 52.148
+      }
+    },
+    {
+      "relative_path": "photo_6_2026-12-25_14-23-00.jpg",
+      "sha256": "d9fe4cb4837846f0cc1f73e40da9fe63c7aa9586029a40c7ea081e1950def1b4",
+      "size_bytes": 766984,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_3_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 36.36
+      }
+    },
+    {
+      "relative_path": "photo_7_2026-12-25_14-23-00.jpg",
+      "sha256": "c0952ed5b6f8a112554099d9b516d38a4ad9c7831e63ee319c560c236bebbb4e",
+      "size_bytes": 851198,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_45_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 42.406
+      }
+    },
+    {
+      "relative_path": "photo_8_2026-12-25_14-23-00.jpg",
+      "sha256": "355d968c85a250ecb0de095066bbddd71ff90be5d9410e2379bba25a787983d4",
+      "size_bytes": 620461,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_44_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 33.646
+      }
+    },
+    {
+      "relative_path": "photo_9_2026-12-25_14-23-00.jpg",
+      "sha256": "7efd94ac3a4802ab18a5b24b7bc4333e2be3378d2e90b461e7dd874623106e7e",
+      "size_bytes": 836736,
+      "format": "JPEG",
+      "width": 1928,
+      "height": 2560,
+      "mode": "RGB",
+      "exif": {},
+      "jpeg_quantization_tables": 2,
+      "capture_group": "capture_2026-12-25_14-23-00",
+      "classification": "image_decoded",
+      "classification_confidence": null,
+      "classification_basis": null,
+      "missing_or_unreliable_metadata": [
+        "exif_stripped",
+        "camera_make_model_unknown",
+        "focal_length_unknown",
+        "gps_unknown",
+        "metre_scale_unknown"
+      ],
+      "camera_info": null,
+      "capture_timestamp": "2026-12-25_14-23-00",
+      "timestamp_source": "filename",
+      "visual_similarity": {
+        "nearest_neighbour": "photo_14_2026-12-25_14-23-00.jpg",
+        "mean_abs_rgb_32px": 31.616
+      }
+    }
+  ]
+}

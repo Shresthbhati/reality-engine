@@ -1,0 +1,102 @@
+{
+  "status": "COMPLETED",
+  "folder": "C:\\Users\\shres\\OneDrive\\Desktop\\codes\\reality-engine\\test images",
+  "engines": {
+    "colmap": {
+      "state": "INFERENCE_VERIFIED",
+      "usage": {
+        "wall_s": 296.913,
+        "peak_gpu_used_mb": 0.0,
+        "peak_torch_allocated_mb": 0.0,
+        "available_ram_mb": 7054.5
+      },
+      "registration_status": "partial",
+      "n_cameras": 4,
+      "n_points": 467,
+      "registration_stats": {
+        "n_input": 12,
+        "registered_images": 4,
+        "points": 467,
+        "mean_reprojection_error_px": 1.033009854638417,
+        "mean_track_length": null,
+        "components": [
+          {
+            "name": "0",
+            "n_input": 12,
+            "registered_images": 3,
+            "points": 0,
+            "mean_reprojection_error_px": null,
+            "mean_track_length": null
+          },
+          {
+            "name": "1",
+            "n_input": 12,
+            "registered_images": 4,
+            "points": 467,
+            "mean_reprojection_error_px": 1.033009854638417,
+            "mean_track_length": 2.9400428265524625
+          }
+        ]
+      },
+      "camera_ids": [
+        "43b3924d6399a704",
+        "d9fe4cb4837846f0",
+        "3a5dd7741f862f8b",
+        "e326452967ed87f5"
+      ]
+    },
+    "efficientloftr": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    },
+    "lightglue_disk": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    },
+    "depth_anything_v2_small": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    },
+    "depth_pro": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    },
+    "grounding_dino_tiny": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    },
+    "sam2_small": {
+      "state": "FAILED",
+      "error": "AcceleratorError: CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nThe CUDA driver logged these messages, which may provide useful details:\nReturning 2 (CUDA_ERROR_OUT_OF_MEMORY) from cuDevicePrimaryCtxRetain\n\n"
+    }
+  },
+  "photos": [
+    "photo_1_2026-12-25_14-23-00.jpg",
+    "photo_2_2026-12-25_14-23-00.jpg",
+    "photo_3_2026-12-25_14-23-00.jpg",
+    "photo_4_2026-12-25_14-23-00.jpg",
+    "photo_5_2026-12-25_14-23-00.jpg",
+    "photo_6_2026-12-25_14-23-00.jpg",
+    "photo_7_2026-12-25_14-23-00.jpg",
+    "photo_8_2026-12-25_14-23-00.jpg",
+    "photo_9_2026-12-25_14-23-00.jpg",
+    "photo_10_2026-12-25_14-23-00.jpg",
+    "photo_11_2026-12-25_14-23-00.jpg",
+    "photo_12_2026-12-25_14-23-00.jpg"
+  ],
+  "photos_sha256": {
+    "photo_1_2026-12-25_14-23-00.jpg": "94a44497a42e958c256a018e21e328dd893c4d90ecddcef722f81c2c8126616e",
+    "photo_2_2026-12-25_14-23-00.jpg": "3a5dd7741f862f8b92a19ecc6383694a8da177202fcb2715c9507c9ff724baab",
+    "photo_3_2026-12-25_14-23-00.jpg": "43b3924d6399a7040c75f880b5b5a9ed7732efe1aa52c880c7ce09137bec9bc4",
+    "photo_4_2026-12-25_14-23-00.jpg": "c3c2b2800b9517d3ce7f8245ae4a573545fbd67434422bddda2f0e5fc7ad6178",
+    "photo_5_2026-12-25_14-23-00.jpg": "e326452967ed87f5e8849a7e3eb04abde0ec47938fac7d5147f3da93e96c118d",
+    "photo_6_2026-12-25_14-23-00.jpg": "d9fe4cb4837846f0cc1f73e40da9fe63c7aa9586029a40c7ea081e1950def1b4",
+    "photo_7_2026-12-25_14-23-00.jpg": "c0952ed5b6f8a112554099d9b516d38a4ad9c7831e63ee319c560c236bebbb4e",
+    "photo_8_2026-12-25_14-23-00.jpg": "355d968c85a250ecb0de095066bbddd71ff90be5d9410e2379bba25a787983d4",
+    "photo_9_2026-12-25_14-23-00.jpg": "7efd94ac3a4802ab18a5b24b7bc4333e2be3378d2e90b461e7dd874623106e7e",
+    "photo_10_2026-12-25_14-23-00.jpg": "d5418db104463238eab8d794780d40c04bf1de38abf9c07e09140808987edc11",
+    "photo_11_2026-12-25_14-23-00.jpg": "a31b182543ed5773beda18c08f5ccbcc2e5fa80cae26c331fcc7c822de170d45",
+    "photo_12_2026-12-25_14-23-00.jpg": "8b3637a1904ac59ef1d44404fb834bebd34a9add95684a2885642e0f5739693b"
+  },
+  "reference_cameras_recovered": 0
+}

@@ -1,5 +1,12 @@
 """Independent capability toggle system (BUILD_SPEC sec 28.6)."""
 
+from engine.capability.pipeline_integration import (
+    StageCapability,
+    StageToggleVerdict,
+    build_skipped_result,
+    capability_metadata,
+    stage_toggle_verdict,
+)
 from engine.capability.toggle import (
     CapabilityToggleSystem,
     CircularDependency,
@@ -16,4 +23,9 @@ __all__ = [
     "ToggleRecord",
     "ToggleState",
     "UnknownCapability",
+    "StageCapability",
+    "StageToggleVerdict",
+    "build_skipped_result",
+    "capability_metadata",
+    "stage_toggle_verdict",
 ]

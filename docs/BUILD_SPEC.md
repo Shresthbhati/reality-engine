@@ -9794,7 +9794,8 @@ Each requirement links to: implementation package, existing reusable technology,
 | REQ-LGT-01 | Lighting record (VS13-adjacent) | B | L10 | sun_from_photo + SH fit | `perception/materials/lighting_estimator.py`, `world_ir/lighting_record.py` | `tests/test_lighting_estimator.py`, `test_lighting_record.py` | Sun vs NREL SPA ±0.1°; captured/estimated/relighting separate | Photo EXIF+GPS |
 | REQ-WTR-01 | Water W1 (section 25 Part 29) | B | L8 | water.py, record_water_body | `perception/water.py`, `world_ir/water.py`, `photo_records.py` | `tests/test_water_body.py` | Depth/volume/area always null with reason | No real-water photos (G) |
 | REQ-WIR-01 | WorldIR representation (section 25 Part 25) | A | B01–B02, L4 | schema_v1, ObservationTable | `world_ir/schema_v1.py`, `observation_table.py` | `tests/test_observation_table.py` | Provenance on every entity; confidence null when unmeasured | None |
-| REQ-TOG-01 | Independent toggle system (NEW in 28.6) | A | P0-01 implemented | engine/capability/toggle.py | tests/test_capability_toggle.py | Disabled capability does not execute; no silent substitution | None |
+| REQ-TOG-01 | Independent toggle system (NEW in 28.6) | A | P0-01 implemented | engine/capability/toggle.py, engine/capability/pipeline_integration.py | tests/test_capability_toggle.py, tests/test_capability_pipeline_integration.py | Disabled capability does not execute; no silent substitution; dependency-disabled propagation; job-scoped override | None |
+| REQ-TOG-02 | Toggle-aware pipeline stage integration (NEW in 28.6) | A | P0-01 implemented | engine/capability/pipeline_integration.py | tests/test_capability_pipeline_integration.py | `stage_toggle_verdict` returns run=False with skip_reason; `build_skipped_result` yields a `skipped` StageResult; `capability_metadata` is auditable | None |
 | REQ-VAL-01 | Validation per capability (25 Part 39) | B | QA01–QA04 | benchmarks/ | `benchmarks/`, `scripts/engine_ablation.py` | `tests/test_engine_ablation.py` | Ablation: engine off → reported `failed`, never "no effect" | Measured rooms (0/6 verified) |
 
 ### 28.8 Implementation package map (P0–P3)
@@ -9803,7 +9804,7 @@ Priorities align with section 25 Part 44 (P0–P7) and section 9.5 wave order. P
 
 **P0 — Capability contract, toggle semantics, dependency management, WorldIR compatibility, engine reuse**
 | Package | Description | Owner files | Status |
-| P0-01 | Capability toggle system (engine/capability/toggle.py) + resolution + persistence | engine/capability/toggle.py + tests/test_capability_toggle.py | A — implemented, 14 tests pass |
+| P0-01 | Capability toggle system + pipeline integration (engine/capability/toggle.py, engine/capability/pipeline_integration.py) + resolution + persistence | engine/capability/toggle.py, engine/capability/pipeline_integration.py + tests/test_capability_toggle.py, tests/test_capability_pipeline_integration.py | A — implemented, 21 tests pass; not yet wired into production stages (P0-02–P0-04 pending owner integration) |
 | P0-02 | Wire depth ensemble (`ensemble.py`) into production pipeline (not CLI-only) | `engine/multiengine/ensemble.py` → pipeline stage | B → A |
 | P0-03 | Wire OWLv2 / ALIKED / mask2former / oneformer into production adapters | `engine/multiengine/adapters/` | B → A |
 | P0-04 | WorldIR capability_toggles metadata + validation | `world_ir/schema_v1.py`, `validation.py` | E — not started |
@@ -9831,7 +9832,8 @@ Priorities align with section 25 Part 44 (P0–P7) and section 9.5 wave order. P
 ### 28.9 Acceptance test matrix
 
 | Test | Command | What it proves | Status |
-| Toggle disabled capability does not execute | `pytest tests/test_capability_toggle.py` (new) | Disabled ≠ silent substitution | E — test to write |
+| Toggle disabled capability does not execute | `pytest tests/test_capability_toggle.py` | Disabled ≠ silent substitution | A — written, 14 tests pass |
+| Toggle-aware pipeline stage integration | `pytest tests/test_capability_pipeline_integration.py` | Skipped stage with dependency reason; job-scoped override; auditable metadata | A — written, 7 tests pass |
 | Depth ensemble beats best single (or reports it did not) | `python -m engine.multiengine.ensemble` + compare | Fusion honesty (not met yet: 1.13% vs 1.07%) | B — CLI, honest result |
 | glTF exports PBR `extras` with basis unknown | `pytest tests -k gltf` | Unknown never becomes default | A |
 | Water depth/volume/area always null with reason | `pytest tests/test_water_body.py` | Honest unknown preserved | A |

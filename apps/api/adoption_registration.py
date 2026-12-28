@@ -58,6 +58,7 @@ from world_ir.similarity import (
     Similarity,
     SimilarityError,
     TransformReport,
+    plan_basis_of,
     rebase_up_coordinates,
     refuse_if_metric_scale_contradicted,
     transform_entity_evidence,
@@ -451,6 +452,13 @@ def reframe_candidate_reported(cand: WorldIR, m: np.ndarray, artifacts: Any) -> 
     yaw = _pure_yaw(m_rigid)
     ftf = _FrameTf(sim.rotation, sim.translation, "")
     sm = sim.matrix()
+    # A room's recorded plan basis re-expresses its 2D plan fields (and those of the objects that name its room_id).
+    rooms = {}
+    for e in cand.entities.values():
+        cp0 = e.custom_properties if isinstance(e.custom_properties, dict) else {}
+        b0 = plan_basis_of(cp0.get("footprint_basis"))
+        if b0 is not None:
+            rooms[e.id] = b0
     try:
         for e in cand.entities.values():
             tf = getattr(e, "transform", None)
@@ -460,22 +468,22 @@ def reframe_candidate_reported(cand: WorldIR, m: np.ndarray, artifacts: Any) -> 
                 tf["position"] = _move(tf["position"], sm)
                 report.note(Kind.POINT)
             cp = e.custom_properties
+            basis = plan_basis_of(cp.get("footprint_basis")) if isinstance(cp, dict) else None
+            if basis is None and isinstance(cp, dict):
+                basis = rooms.get(cp.get("room_id"))
             if cp and not ident:
                 transform_entity_evidence(cp, sim, where=f"entity '{e.id}'", report=report)
                 if sim.is_rigid:
                     warn: list = []
-                    _props(cp, ftf, None, warn)
+                    _props(cp, ftf, basis, warn)
                     if warn:
                         raise _unsupported(f"entity '{e.id}': {'; '.join(warn)}")
                     rebase_up_coordinates(cp, sim, up, where=f"entity '{e.id}'", report=report)
                 else:
-                    plan = [k for k in cp if k in ("footprint_polygon_m", "polygon_m", "plan_obb_centre_m")]
-                    if plan:
-                        raise _unsupported(f"entity '{e.id}': 2D plan field '{plan[0]}' needs the footprint basis")
-                    transform_properties(cp, sim, up, where=f"entity '{e.id}'", report=report)
+                    transform_properties(cp, sim, up, where=f"entity '{e.id}'", report=report, plan_basis=basis)
             if not sim.is_rigid and isinstance(tf, dict):
                 extra = {k: v for k, v in tf.items() if k not in ("position", *_ORIENTATION_KEYS)}
-                transform_properties(extra, sim, up, where=f"entity '{e.id}'.transform", report=report)
+                transform_properties(extra, sim, up, where=f"entity '{e.id}'.transform", report=report, plan_basis=basis)
                 tf.update(extra)
             if not sim.is_rigid:
                 for r in e.relationships:

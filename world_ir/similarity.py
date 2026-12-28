@@ -53,6 +53,7 @@ class SimilarityError(ValueError):
 class Kind(str, Enum):
     POINT = "point"
     POINTS = "points"
+    VECTOR = "vector"  # a relative 3-vector: s R v (no translation)
     DIRECTION = "direction"
     LENGTH = "length"
     LENGTHS = "lengths"  # a list/tuple of lengths
@@ -71,21 +72,23 @@ class Kind(str, Enum):
 
 _LENGTH_KEYS = frozenset("""
 length_m width_m height_m thickness_m depth_m radius_m rise_m going_m span_m offset_m distance_m
-sill_m sill_height_m height_above_floor_m ceiling_height_max_m total_run_m total_rise_m projection_depth_m
-overlap_m cell_m measured_m extent_u_m extent_v_m floor_dimension_u_m floor_dimension_v_m separation_lower_bound_m
-rms_residual_m max_residual_m max_diff_m max_gap_m plane_distance_m touch_tol_m tolerance_m accuracy_m sigma_m uncertainty_m
+sill_m sill_height_m height_above_floor_m base_height_above_floor_m ceiling_height_min_m ceiling_height_max_m
+total_run_m total_rise_m projection_depth_m overlap_m cell_m measured_m extent_u_m extent_v_m floor_dimension_u_m floor_dimension_v_m
+separation_lower_bound_m rms_residual_m rms_m max_residual_m max_diff_m max_gap_m plane_distance_m touch_tol_m tolerance_m accuracy_m
+sigma_m uncertainty_m distance_to_wall_m bottom_m top_m effective_pitch_mm effective_gsd_mm rms_surface_residual_mm head_diameter_mm
 """.split())
 _LENGTH_LIST_KEYS = frozenset("""
-wall_lengths_m opening_widths_m height_layers_m footprint_edge_heights_m dimensions_m plan_obb_size_m
+wall_lengths_m opening_widths_m height_layers_m footprint_edge_heights_m dimensions_m plan_obb_size_m unobserved_spans_m
 """.split())
 _AREA_KEYS = frozenset({"area", "area_m2", "floor_area_m2", "bbox_floor_area_m2"})
 _VOLUME_KEYS = frozenset({"volume_m3"})
 #: a point on the up axis in the reconstruction frame (storey elevation): scales AND is translated along up.
 _UP_COORDINATE_KEYS = frozenset({"floor_height_m", "elevation_m", "floor_elevation_m"})
-_POINT_KEYS = frozenset({"position", "position_m", "center_m", "start_xyz_m", "end_xyz_m"})
+_POINT_KEYS = frozenset({"position", "position_m", "center_m", "start_xyz_m", "end_xyz_m", "center_xyz_m"})
 _POINT_LIST_KEYS = frozenset({"footprint_polygon_xyz_m", "polygon_xyz_m"})
+_VECTOR_KEYS = frozenset({"display_offset"})  # a relative offset: scales and rotates, never translates
 _DIRECTION_KEYS = frozenset({"up", "direction", "outward", "e1", "e2", "normal"})
-_PLAN2D_KEYS = frozenset({"footprint_polygon_m", "polygon_m", "plan_obb_centre_m"})
+_PLAN2D_KEYS = frozenset({"footprint_polygon_m", "polygon_m", "plan_obb_centre_m", "footprint"})
 _GEO_KEYS = frozenset({"latitude_deg", "longitude_deg", "lat_deg", "lon_deg", "altitude_m", "alt_m"})
 #: names whose frame/convention is not recorded (elevation vs offset depends on the producer): refused rather than assumed.
 _AMBIGUOUS_KEYS = frozenset({"head_height_m"})
@@ -112,6 +115,8 @@ def classify(key: str) -> Kind | None:
         return Kind.POINT
     if key in _POINT_LIST_KEYS:
         return Kind.POINTS
+    if key in _VECTOR_KEYS:
+        return Kind.VECTOR
     if key in _DIRECTION_KEYS:
         return Kind.DIRECTION
     if key in _LENGTH_KEYS:
@@ -314,14 +319,86 @@ def _scale_dimension_dict(d: dict, sim: Similarity, where: str, report: Transfor
     return True
 
 
-def _scale_value(key: str, kind: Kind, v: Any, sim: Similarity, up: str, where: str, report: TransformReport) -> Any:
+def plan_basis_of(basis: Any) -> tuple[np.ndarray, np.ndarray] | None:
+    """Normalised ``(e1, e2)`` plan basis from a recorded ``footprint_basis``, or None when absent/invalid.
+
+    A 2D plan coordinate ``(a, b)`` means the world point ``a e1 + b e2`` (origin at the world origin). Under a similarity
+    ``p' = s R p + t`` and the basis rotates with the world (``e1' = R e1``, ``e2' = R e2``), so the plan coordinates become
+    ``(s a + t . e1', s b + t . e2')``. That is exact only for an orthonormal basis, so a malformed basis is refused.
+    """
+    if basis is None:
+        return None
+    try:
+        e1 = np.asarray(basis.get("e1"), dtype=np.float64) if isinstance(basis, dict) else np.asarray(basis[0], dtype=np.float64)
+        e2 = np.asarray(basis.get("e2"), dtype=np.float64) if isinstance(basis, dict) else np.asarray(basis[1], dtype=np.float64)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+    if e1.shape != (3,) or e2.shape != (3,) or not (np.isfinite(e1).all() and np.isfinite(e2).all()):
+        return None
+    if abs(float(np.linalg.norm(e1)) - 1.0) > 1e-6 or abs(float(np.linalg.norm(e2)) - 1.0) > 1e-6 or abs(float(e1 @ e2)) > 1e-6:
+        return None
+    if isinstance(basis, dict) and basis.get("up") is not None:
+        up = np.asarray(basis["up"], dtype=np.float64)
+        if up.shape != (3,) or not np.isfinite(up).all() or abs(float(e1 @ up)) > 1e-6 or abs(float(e2 @ up)) > 1e-6:
+            return None
+    return e1, e2
+
+
+def _scale_dimension_fusion(record: dict, sim: Similarity, up: str, where: str, report: TransformReport,
+                            plan_basis_vectors: tuple[np.ndarray, np.ndarray] | None = None) -> None:
+    """B14's ``custom_properties['dimension_fusion']``: per-axis fused width/height/depth records.
+
+    Each axis is a declared length: its ``value`` is a length (x s), its ``sigma`` is a length (scale-error propagated
+    when the similarity carries one; an unknown sigma stays None), and the ``used`` / ``rejected`` observation ids are
+    identifiers (invariant). Any other field follows the strict property rules. Fail closed on an unexpected shape.
+    """
+    for axis, entry in record.items():
+        here = f"{where}.{axis}"
+        if classify(axis) is not Kind.LENGTH:
+            raise _refuse(here, f"dimension_fusion axis {axis!r} is not a declared length")
+        if not isinstance(entry, dict):
+            raise _refuse(here, "a dimension_fusion entry is not a record")
+        value = entry.get("value")
+        if not _is_num(value):
+            raise _refuse(here, f"dimension_fusion value must be a number, got {value!r}")
+        sigma = entry.get("sigma")
+        if sigma is not None and not _is_num(sigma):
+            raise _refuse(here, f"dimension_fusion sigma must be a number or null, got {sigma!r}")
+        for id_key in ("used", "rejected"):
+            if id_key in entry and not isinstance(entry[id_key], (list, tuple)):
+                raise _refuse(here, f"dimension_fusion {id_key} must be a list of observation ids")
+        if sigma is not None:
+            entry["sigma"] = sim.propagate_sigma(float(value), float(sigma), 1)
+        entry["value"] = sim.length(float(value))
+        report.note(Kind.LENGTH)
+        extra = {k: x for k, x in entry.items() if k not in ("value", "sigma", "used", "rejected")}
+        if extra:
+            transform_properties(extra, sim, up, where=here, report=report, plan_basis=plan_basis_vectors)
+            entry.update(extra)
+
+
+def _scale_value(key: str, kind: Kind, v: Any, sim: Similarity, up: str, where: str, report: TransformReport,
+                 plan_basis_vectors: tuple[np.ndarray, np.ndarray] | None = None) -> Any:
     if kind is Kind.INVARIANT:
         report.invariant += 1
         return v
     if kind is Kind.GEO_ABSOLUTE:
         raise _refuse(where, f"{key} is a georeferenced absolute position; a gauge change would detach it from its anchor")
     if kind is Kind.PLAN_2D:
-        raise _refuse(where, f"2D plan field {key} needs the footprint basis, which is not recorded")
+        if plan_basis_vectors is None:
+            raise _refuse(where, f"2D plan field {key} needs the footprint basis, which is not recorded")
+        e1, e2 = plan_basis_vectors
+        t = np.asarray(sim.translation, dtype=np.float64)
+        shift = [float(t @ (sim.rotation @ e1)), float(t @ (sim.rotation @ e2))]
+        if isinstance(v, (list, tuple)) and len(v) == 2 and all(_is_num(x) for x in v):
+            report.note(kind)
+            return [sim.scale * float(v[0]) + shift[0], sim.scale * float(v[1]) + shift[1]]
+        if isinstance(v, (list, tuple)) and all(
+            isinstance(p, (list, tuple)) and len(p) == 2 and all(_is_num(x) for x in p) for p in v
+        ):
+            report.note(kind)
+            return [[sim.scale * float(p[0]) + shift[0], sim.scale * float(p[1]) + shift[1]] for p in v]
+        raise _refuse(where, f"{key} is a declared 2D plan field but is not a 2-point or a list of 2-points")
     if kind in (Kind.LENGTH, Kind.AREA, Kind.VOLUME, Kind.UP_COORDINATE):
         if not _is_num(v):
             raise _refuse(where, f"{key} is a declared {kind.value} but holds {type(v).__name__}")
@@ -333,15 +410,25 @@ def _scale_value(key: str, kind: Kind, v: Any, sim: Similarity, up: str, where: 
         report.note(kind)
         return float(v) * sim.power({Kind.LENGTH: 1, Kind.AREA: 2, Kind.VOLUME: 3}[kind])
     if kind is Kind.LENGTHS:
-        if not (isinstance(v, (list, tuple)) and all(_is_num(i) for i in v)):
-            raise _refuse(where, f"{key} is a declared list of lengths but holds something else")
-        report.note(kind)
-        return [sim.length(i) for i in v]
+        if isinstance(v, (list, tuple)) and all(_is_num(i) for i in v):
+            report.note(kind)
+            return [sim.length(i) for i in v]
+        if isinstance(v, (list, tuple)) and all(
+            isinstance(p, (list, tuple)) and len(p) == 2 and all(_is_num(i) for i in p) for p in v
+        ):
+            report.note(kind)  # spans: a list of [start, end] pairs of lengths
+            return [[sim.length(i) for i in p] for p in v]
+        raise _refuse(where, f"{key} is a declared list of lengths but holds something else")
     if kind is Kind.DIRECTION:
         if not _num3(v):
             raise _refuse(where, f"{key} is a declared direction but is not a 3-vector")
         report.note(kind)
         return sim.direction(v)
+    if kind is Kind.VECTOR:
+        if not _num3(v):
+            raise _refuse(where, f"{key} is a declared vector but is not a 3-vector")
+        report.note(kind)
+        return [float(x) for x in sim.scale * sim.rotation @ np.asarray(v, dtype=np.float64)]
     if kind is Kind.POINT:
         if not _num3(v):
             raise _refuse(where, f"{key} is a declared point but is not a 3-vector")
@@ -355,14 +442,32 @@ def _scale_value(key: str, kind: Kind, v: Any, sim: Similarity, up: str, where: 
     raise _refuse(where, f"{key} has no transformation rule")  # pragma: no cover - all Kinds handled above
 
 
-def transform_properties(props: dict, sim: Similarity, up: str, *, where: str, report: TransformReport) -> None:
+def _numericish(v: Any) -> bool:
+    """True for a number, a list of numbers (or 2-point/nested numeric lists), or a dimension dict with a numeric value."""
+    if _is_num(v):
+        return True
+    if isinstance(v, dict) and _is_num(v.get("value")):
+        return True
+    if isinstance(v, (list, tuple)) and v:
+        if all(_is_num(i) for i in v):
+            return True
+        if all(isinstance(i, (list, tuple)) and i and all(_is_num(x) for x in i) for i in v):
+            return True
+    return False
+
+
+def transform_properties(props: dict, sim: Similarity, up: str, *, where: str, report: TransformReport,
+                         plan_basis: Any = None) -> None:
     """Re-express one ``custom_properties``-like dict (recursively) under ``sim``, in place.
 
     Refuses (SimilarityError) on a metric-looking field the schema does not declare, a declared field whose value has the
-    wrong shape, and anything whose transformation needs information the data does not carry. The identity transforms nothing.
+    wrong shape, and anything whose transformation needs information the data does not carry. ``plan_basis`` is a recorded
+    ``footprint_basis`` (``e1``/``e2``/``up``) that lets 2D plan coordinates be re-expressed exactly; without it a plan field
+    is refused. The identity transforms nothing.
     """
     if sim.is_identity:
         return
+    basis = plan_basis if (isinstance(plan_basis, tuple) and len(plan_basis) == 2 and all(isinstance(x, np.ndarray) for x in plan_basis)) else plan_basis_of(plan_basis)
     for key in list(props):
         v = props[key]
         here = f"{where}.{key}"
@@ -371,25 +476,40 @@ def transform_properties(props: dict, sim: Similarity, up: str, *, where: str, r
         if key == "evidence" and isinstance(v, dict):
             # ``determinations`` is re-expressed by transform_entity_evidence; every other field follows the same strict rules
             rest = {k: x for k, x in v.items() if k != "determinations"}
-            transform_properties(rest, sim, up, where=here, report=report)
+            transform_properties(rest, sim, up, where=here, report=report, plan_basis=basis)
             v.update(rest)
             continue
-        if isinstance(v, dict) and isinstance(v.get("x"), (int, float)) and {"x", "y", "z"} <= set(v) and classify(key) in (Kind.POINT, Kind.DIRECTION):
+        if isinstance(v, dict) and isinstance(v.get("x"), (int, float)) and {"x", "y", "z"} <= set(v) and classify(key) in (Kind.POINT, Kind.DIRECTION, Kind.VECTOR):
             xyz = [v["x"], v["y"], v["z"]]
             if not _num3(xyz):
-                raise _refuse(here, f"{key} is a declared point/direction with non-numeric components")
-            out = sim.point(xyz) if classify(key) is Kind.POINT else sim.direction(xyz)
+                raise _refuse(here, f"{key} is a declared point/direction/vector with non-numeric components")
+            ck = classify(key)
+            if ck is Kind.POINT:
+                out = sim.point(xyz)
+            elif ck is Kind.DIRECTION:
+                out = sim.direction(xyz)
+            else:
+                out = [float(x) for x in sim.scale * sim.rotation @ np.asarray(xyz, dtype=np.float64)]
             props[key] = {**v, "x": out[0], "y": out[1], "z": out[2]}
-            report.note(classify(key))
+            report.note(ck)
             continue
+        if key == "dimension_fusion" and isinstance(v, dict):
+            _scale_dimension_fusion(v, sim, up, here, report, basis)
+            continue
+        if key in _AMBIGUOUS_KEYS and (_is_num(v) or _num3(v)):
+            raise _refuse(here, f"{key} is an elevation or an offset depending on the producer; its frame is not recorded")
+        dimension_dict = isinstance(v, dict) and "value" in v and "unit" in v
+        if not dimension_dict and classify(key) is None and looks_metric(key) and _numericish(v):
+            raise _refuse(here, f"{key} looks like a metric quantity but is not a schema-declared length, area, volume or "
+                                "coordinate (declare it in world_ir.similarity before adopting across gauges)")
         if isinstance(v, dict):
             if _scale_dimension_dict(v, sim, here, report):
                 continue
-            transform_properties(v, sim, up, where=here, report=report)
+            transform_properties(v, sim, up, where=here, report=report, plan_basis=basis)
             continue
         if isinstance(v, list) and v and all(isinstance(i, dict) for i in v):
             for n, item in enumerate(v):
-                transform_properties(item, sim, up, where=f"{here}[{n}]", report=report)
+                transform_properties(item, sim, up, where=f"{here}[{n}]", report=report, plan_basis=basis)
             continue
         if key in _AMBIGUOUS_KEYS and (_is_num(v) or _num3(v)):
             raise _refuse(here, f"{key} is an elevation or an offset depending on the producer; its frame is not recorded")
@@ -397,12 +517,9 @@ def transform_properties(props: dict, sim: Similarity, up: str, *, where: str, r
         numeric = _is_num(v) or (isinstance(v, (list, tuple)) and len(v) > 0 and all(_is_num(i) for i in v))
         if kind is None:
             if numeric:
-                if looks_metric(key):
-                    raise _refuse(here, f"{key} looks like a metric quantity but is not a schema-declared length, area, volume or "
-                                        "coordinate (declare it in world_ir.similarity before adopting across gauges)")
                 report.unclassified.append(here)
             continue
-        props[key] = _scale_value(key, kind, v, sim, up, here, report)
+        props[key] = _scale_value(key, kind, v, sim, up, here, report, basis)
     if _num3(props.get("bounds_min")) and _num3(props.get("bounds_max")):
         props["bounds_min"], props["bounds_max"] = aabb(props["bounds_min"], props["bounds_max"], sim)
         report.note(Kind.POINTS)

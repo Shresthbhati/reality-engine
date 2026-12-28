@@ -1,14 +1,15 @@
-"""SuperGlue Engine Adapter.
+"""LightGlue-backed matcher registered under the legacy ``superglue`` engine id.
 
-Implements the BaseModelEngineAdapter contract for SuperGlue feature matching.
-Loads SuperPoint for keypoint detection/description and LightGlue for differentiable
-matching, both from the lightglue library. Runs real inference on image pairs.
+This adapter is NOT the SuperGlue network (magicleap/SuperGluePretrainedNetwork).
+It runs SuperPoint keypoints/descriptors with the LightGlue matcher from the
+``lightglue`` package. The genuine SuperGlue weights are recorded separately in
+``engine.multiengine.hub_models`` (magic-leap-community/superglue_indoor, Magic
+Leap non-commercial licence, not a default-path model).
 
-Note: the genuine SuperGlue neural matcher (magicleap/SuperGluePretrainedNetwork)
-is not distributed through the lightglue package; this adapter uses LightGlue
-differentiable matching with SuperPoint features, which is the nearest available
-equivalent. The engine_id is retained as "superglue" for registry compatibility.
-Licenced under Apache-2.0.
+The engine id stays ``superglue`` for registry compatibility, but the spec name,
+family, output model id and correlation family all say LightGlue, so fusion and
+consensus never count this matcher as independent SuperGlue evidence.
+Licenced under Apache-2.0 (the LightGlue/SuperPoint models this adapter actually uses).
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from engine.multiengine.observation import ObservationDraft
 
 
 def probe_superglue() -> Availability:
-    """Honest availability probe for SuperGlue (LightGlue-backed)."""
+    """Honest availability probe for the legacy ``superglue`` id (LightGlue-backed, not genuine SuperGlue)."""
     if importlib.util.find_spec("torch") is None:
         return Availability(
             AvailabilityStatus.BLOCKED,
@@ -75,11 +76,12 @@ def probe_superglue() -> Availability:
 
 
 class SuperglueEngineAdapter(BaseModelEngineAdapter):
-    """Adapter for SuperGlue feature matching (LightGlue-backed).
+    """LightGlue matcher (SuperPoint features) under the legacy ``superglue`` id.
 
     Uses SuperPoint (from lightglue library) to extract keypoints and descriptors
     from both images, then LightGlue differentiable matching to produce
-    correspondences with confidence scores.
+    correspondences with confidence scores. The outputs declare the real model
+    (``engine_id: "lightglue"``, ``is_genuine_superglue: False``).
     """
 
     def __init__(self, spec: EngineSpec) -> None:
@@ -124,7 +126,7 @@ class SuperglueEngineAdapter(BaseModelEngineAdapter):
         if len(request.sources) < 2:
             raise EngineError(
                 EngineErrorKind.INVALID_INPUT,
-                f"SuperGlue requires at least 2 input view(s), got {len(request.sources)}.",
+                f"The superglue-id LightGlue matcher requires at least 2 input view(s), got {len(request.sources)}.",
             )
 
     def _extract_features(self, image_path: str) -> dict[str, Any]:
@@ -167,8 +169,11 @@ class SuperglueEngineAdapter(BaseModelEngineAdapter):
                         source_id=str(src),
                         coordinate_system=f"cam:{Path(src).stem}",
                         predicted={
-                            "engine_id": "superglue",
+                            "engine_id": "lightglue",
                             "model_version": "v1",
+                            "registry_engine_id": "superglue",
+                            "standin_for": "superglue",
+                            "is_genuine_superglue": False,
                             "is_test_double": True,
                         },
                         original_coordinates={"virtual_index": i},
@@ -233,8 +238,13 @@ class SuperglueEngineAdapter(BaseModelEngineAdapter):
                 source_id=str(sources[0]),
                 coordinate_system=f"cam:{Path(sources[0]).stem}",
                 predicted={
-                    "engine_id": "superglue",
+                    "engine_id": "lightglue",
                     "model_version": "v1",
+                    "registry_engine_id": "superglue",
+                    "standin_for": "superglue",
+                    "is_genuine_superglue": False,
+                    "matcher": "lightglue",
+                    "features": "superpoint",
                     "paired_image": str(sources[1]),
                     "keypoints_image1": kpts0_matched.tolist(),
                     "keypoints_image2": kpts1_matched.tolist(),
@@ -262,22 +272,22 @@ class SuperglueEngineAdapter(BaseModelEngineAdapter):
 
 
 ENGINE_SPEC = EngineSpec(
-    engine_id="superglue",
-    name="SuperGlue Feature Matcher",
+    engine_id="superglue",  # legacy id; the model that runs is LightGlue, not SuperGlue
+    name="LightGlue (SuperPoint) — stand-in under the superglue id; NOT genuine SuperGlue",
     version="v1",
     tasks=frozenset({Task.FEATURE_MATCHING}),
     input_schema="RGB image pair",
     output_schema="keypoint matches",
     probe=probe_superglue,
-    family="superglue",
+    family="lightglue",  # same base model as the lightglue adapter: correlated evidence, never independent
     dependencies=("torch", "lightglue", "torchvision", "Pillow"),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="Apache-2.0",
     commercial_ok=True,
     limitations=(
-        "Feature matching between image pairs; uses SuperPoint + LightGlue "
-        "differentiable matching (genuine SuperGlue neural matcher not available "
-        "in the lightglue package).",
+        "NOT the SuperGlue neural matcher: runs SuperPoint + LightGlue (lightglue package).",
+        "Genuine SuperGlue (magic-leap-community/superglue_indoor) is non-commercial and only in hub_models.",
+        "Outputs declare engine_id=lightglue and is_genuine_superglue=False.",
     ),
     priority=10,
     integration="adapter",

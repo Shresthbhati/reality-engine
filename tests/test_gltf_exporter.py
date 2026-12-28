@@ -342,3 +342,50 @@ def test_glb_export_binary_container():
     bin_len, chunk1_type = struct.unpack("<II", glb_bytes[chunk1_offset:chunk1_offset + 8])
     assert chunk1_type == 0x004E4942
     assert chunk1_offset + 8 + bin_len == total_len
+
+
+def test_gltf_lighting_extension_exported():
+    """Captured/estimated lighting from world.environment.lighting is exported as KHR_lights_punctual."""
+    world = WorldIR()
+    geom = Geometry(id="g_box", type=GeometryType.BOX)
+    world.geometries["g_box"] = geom
+    entity = Entity(
+        id="e_box",
+        name="Box",
+        type=EntityType.STRUCTURE,
+        transform={"position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+        geometry_ids=["g_box"],
+    )
+    world.entities["e_box"] = entity
+
+    world.environment = {
+        "lighting": {
+            "ambient_irradiance_rgb": [0.2, 0.3, 0.4],
+            "dominant_light_direction": [1.0, 0.0, 0.0],
+            "directional_intensity_rgb": [0.8, 0.6, 0.4],
+        }
+    }
+
+    gltf = export_to_gltf(world)
+    assert "extensions_used" in gltf
+    assert "KHR_lights_punctual" in gltf["extensions_used"]
+    assert "extensions_required" in gltf
+    assert "KHR_lights_punctual" in gltf["extensions_required"]
+
+    ext = gltf["extensions"]["KHR_lights_punctual"]
+    assert "lights" in ext
+    lights = ext["lights"]
+    assert len(lights) == 2
+
+    # Directional light from dominant_light_direction + directional_intensity_rgb
+    dl = next(l for l in lights if l["name"] == "captured_dominant_light")
+    assert dl["type"] == "directional"
+    assert dl["directional"]["color"] == [0.8, 0.6, 0.4]
+    assert abs(dl["directional"]["intensity"] - 0.6) < 1e-6
+    assert dl["direction"] == [1.0, 0.0, 0.0]
+
+    # Ambient light (carried as directional with extras noting it is ambient)
+    al = next(l for l in lights if l["name"] == "captured_ambient_light")
+    assert al["type"] == "directional"
+    assert al["directional"]["color"] == [0.2, 0.3, 0.4]
+    assert al["extras"]["kind"] == "ambient_irradiance"

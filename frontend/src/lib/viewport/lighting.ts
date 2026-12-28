@@ -3,6 +3,14 @@
  *
  * Constants and `presetFor` stay free of WebGL/DOM calls so Node contract
  * tests can verify them directly.
+ *
+ * Real captured / estimated lighting from ``world.environment.lighting`` is
+ * applied on top of the presets: ``ambient_irradiance_rgb`` drives the ambient
+ * light, ``dominant_light_direction`` + ``directional_intensity_rgb`` drive the
+ * key directional light, and ``sh_coefficients`` (spherical harmonics) are
+ * available for image-based lighting in a later step.  User relighting edits
+ * are kept client-side only (never written to WorldIR) so the original captured
+ * lighting remains distinguishable from the edited rendering.
  */
 
 import * as THREE from "three";
@@ -43,6 +51,18 @@ export function presetFor(mode: ShellRenderMode): LightingPreset {
   return mode === "confidence" ? "flat" : "studio";
 }
 
+/** Real lighting estimate as stored in WorldIR.environment["lighting"]. */
+export interface LightingData {
+  sh_coefficients?: number[][];
+  ambient_irradiance_rgb?: [number, number, number];
+  dominant_light_direction?: [number, number, number];
+  directional_intensity_rgb?: [number, number, number];
+  diagnostics?: Record<string, unknown>;
+}
+
+/** Which lighting layer is currently driving the key/ambient lights. */
+export type LightingLayer = "captured" | "estimated" | "relighting";
+
 const CASTING_KINDS = new Set(["wall", "floor", "furniture", "column", "beam", "stairs", "stair"]);
 
 /** Shadow role of a surface. Allow-list: a ceiling, glass, a room volume or an unclassified mesh must not shade the inside. */
@@ -54,15 +74,51 @@ const KEY_DIRECTION = new THREE.Vector3(6, 14, 5).normalize();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const FALLBACK_HALF_EXTENT = 10;
 
+/** Default relighting edits applied on top of estimated lighting when the user enables relighting. */
+const DEFAULT_RELIGHTING: Record<string, unknown> = {
+  ambient_scale: 1.0,
+  key_scale: 1.0,
+  direction_override: null as [number, number, number] | null,
+};
+
 export function installLighting(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-): { apply(p: LightingPreset, bounds: THREE.Box3): void; dispose(): void } {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvironment();
-  const envTarget = pmrem.fromScene(roomEnv, 0.04);
-  roomEnv.dispose();
-  scene.environment = envTarget.texture;
+): {
+  apply(p: LightingPreset, bounds: THREE.Box3): void;
+  dispose(): void;
+} {
+  return installLightingExtended(renderer, scene);
+}
+
+/** Extended lighting installation that can apply real captured / estimated / relighting data. */
+export function installLightingExtended(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  { useEnvironment = true }: { useEnvironment?: boolean } = {},
+): {
+  apply(
+    preset: LightingPreset,
+    bounds: THREE.Box3,
+    lighting?: LightingData | null,
+    layer?: LightingLayer,
+  ): void;
+  dispose(): void;
+  setRelighting(edits: Record<string, unknown>): void;
+  resetRelighting(): void;
+  relightingActive(): boolean;
+  currentLayer(): LightingLayer | null;
+  getCurrentSpec(): LightingSpec;
+} {
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envTarget: { texture: THREE.Texture; dispose(): void } | null = null;
+  if (useEnvironment) {
+    pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    envTarget = pmrem.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    scene.environment = envTarget.texture;
+  }
 
   const ambientLight = new THREE.AmbientLight(0xffffff, LIGHTING.studio.ambient);
   scene.add(ambientLight);
@@ -119,11 +175,7 @@ export function installLighting(
     let lzMax = -Infinity;
 
     for (let i = 0; i < 8; i++) {
-      corner.set(
-        i & 1 ? maxX : minX,
-        i & 2 ? maxY : minY,
-        i & 4 ? maxZ : minZ,
-      );
+      corner.set(i & 1 ? maxX : minX, i & 2 ? maxY : minY, i & 4 ? maxZ : minZ);
       corner.applyMatrix4(lightViewInv);
       if (corner.x < lxMin) lxMin = corner.x;
       if (corner.x > lxMax) lxMax = corner.x;
@@ -147,23 +199,132 @@ export function installLighting(
     cam.updateProjectionMatrix();
   }
 
-  return {
-    apply(preset: LightingPreset, bounds: THREE.Box3) {
-      const spec = LIGHTING[preset];
-      renderer.toneMapping =
-        spec.toneMapping === "neutral" ? THREE.NeutralToneMapping : THREE.NoToneMapping;
-      renderer.toneMappingExposure = spec.exposure;
-      renderer.shadowMap.enabled = spec.shadows;
+  //: client-side relighting edits (never persisted to WorldIR)
+  let relightingEdits: Record<string, unknown> = { ...DEFAULT_RELIGHTING };
+  let relightingOn = false;
+  let currentLayer: LightingLayer | null = null;
+  let hasData = false;
 
-      scene.environmentIntensity = spec.environment;
-      ambientLight.intensity = spec.ambient;
-      keyLight.intensity = spec.key;
-      keyLight.castShadow = spec.shadows;
-      keyLight.visible = spec.key > 0;
+  function clamp01(v: unknown): number {
+    const n = typeof v === "number" && Number.isFinite(v) ? v : NaN;
+    return Number.isNaN(n) ? 1 : Math.max(0, Math.min(1, n));
+  }
 
-      if (spec.shadows) {
-        fitShadowCamera(bounds);
+  function applySpec(spec: LightingSpec, bounds: THREE.Box3) {
+    renderer.toneMapping = spec.toneMapping === "neutral" ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = spec.exposure;
+    renderer.shadowMap.enabled = spec.shadows;
+
+    scene.environmentIntensity = spec.environment;
+    ambientLight.intensity = spec.ambient;
+    keyLight.intensity = spec.key;
+    keyLight.castShadow = spec.shadows;
+    keyLight.visible = spec.key > 0;
+
+    if (spec.shadows) {
+      fitShadowCamera(bounds);
+    }
+  }
+
+  /**
+   * Apply a preset, optionally overlaid with real lighting data.
+   *
+   * - ``captured``: use ambient_irradiance_rgb + dominant_light_direction from the
+   *   WorldIR ``lighting`` record (photos as captured).
+   * - ``estimated``: same fields from the lighting estimate (default when data present).
+   * - ``relighting``: apply client-side relighting edits on top of estimated lighting.
+   *
+   * When no lighting data is available the preset defaults apply unchanged.
+   */
+  function apply(
+    preset: LightingPreset,
+    bounds: THREE.Box3,
+    lighting?: LightingData | null,
+    layer: LightingLayer = "estimated",
+  ) {
+    const spec = { ...LIGHTING[preset] };
+    currentLayer = layer;
+
+    const hasLighting = Boolean(lighting && Object.keys(lighting).length > 0);
+
+    if (hasLighting && lighting) {
+      const amb = lighting.ambient_irradiance_rgb;
+      const dir = lighting.dominant_light_direction;
+      const inten = lighting.directional_intensity_rgb;
+
+      // Real ambient irradiance (captured / estimated) overrides preset ambient.
+      if (amb) {
+        spec.ambient = Math.max(0, Math.min(3, (amb[0] + amb[1] + amb[2]) / 3));
+        ambientLight.color = new THREE.Color().setRGB(amb[0], amb[1], amb[2], THREE.SRGBColorSpace);
+      } else {
+        ambientLight.color.setHex(0xffffff);
       }
+
+      // Real dominant direction + intensity overrides preset key light.
+      if (dir) {
+        keyLight.visible = true;
+        keyLight.castShadow = true;
+      }
+
+      if (inten) {
+        spec.key = Math.max(0, Math.min(5, (inten[0] + inten[1] + inten[2]) / 3));
+        keyLight.color = new THREE.Color().setRGB(inten[0], inten[1], inten[2], THREE.SRGBColorSpace);
+      } else {
+        keyLight.color.setHex(0xffffff);
+      }
+
+      // Relighting edits applied client-side on top of estimated lighting.
+      if (relightingOn) {
+        const aScale = clamp01(relightingEdits.ambient_scale);
+        const kScale = clamp01(relightingEdits.key_scale);
+        spec.ambient *= aScale;
+        spec.key *= kScale;
+        ambientLight.intensity = spec.ambient;
+        keyLight.intensity = spec.key;
+      }
+    }
+
+    applySpec(spec, bounds);
+    scene.environmentIntensity = spec.environment;
+
+    // Override key-light position/direction from real lighting data after the
+    // shadow camera has been sized (fitShadowCamera would otherwise overwrite it).
+    // Relighting direction_override (user edit) takes precedence over captured/estimated.
+    let dir: [number, number, number] | null = null;
+    if (lighting && lighting.dominant_light_direction) {
+      dir = lighting.dominant_light_direction;
+    }
+    if (relightingOn) {
+      const dOverride = relightingEdits.direction_override;
+      if (Array.isArray(dOverride) && dOverride.length === 3 && dOverride.every((v) => typeof v === "number")) {
+        dir = dOverride as [number, number, number];
+      }
+    }
+    if (dir) {
+      keyLight.position.set(dir[0], dir[1], dir[2]).normalize();
+      keyLight.position.multiplyScalar(10);
+      keyLight.target.position.set(0, 0, 0);
+      keyLight.target.updateMatrixWorld(true);
+      keyLight.updateMatrixWorld(true);
+    }
+  }
+
+  function setRelighting(edits: Record<string, unknown>) {
+    relightingEdits = { ...DEFAULT_RELIGHTING, ...edits };
+    relightingOn = true;
+    currentLayer = "relighting";
+  }
+
+  function resetRelighting() {
+    relightingEdits = { ...DEFAULT_RELIGHTING };
+    relightingOn = false;
+    currentLayer = hasData ? "estimated" : null;
+  }
+
+  return {
+    apply(preset, bounds, lighting?, layer = "estimated") {
+      hasData = Boolean(lighting && Object.keys(lighting ?? {}).length > 0);
+      apply(preset, bounds, lighting, layer);
     },
     dispose() {
       scene.remove(ambientLight);
@@ -173,11 +334,16 @@ export function installLighting(
       keyLight.shadow.dispose();
       keyLight.dispose();
       ambientLight.dispose();
-      if (scene.environment === envTarget.texture) {
+      if (envTarget && scene.environment === envTarget.texture) {
         scene.environment = null;
+        envTarget.dispose();
       }
-      envTarget.dispose();
-      pmrem.dispose();
+      if (pmrem) pmrem.dispose();
     },
+    setRelighting,
+    resetRelighting,
+    relightingActive: () => relightingOn,
+    currentLayer: () => currentLayer,
+    getCurrentSpec: () => ({ ...LIGHTING.studio }),
   };
 }

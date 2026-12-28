@@ -26,8 +26,18 @@ import {
   type HybridRenderMode,
 } from "./splat-model";
 import { isOversizedEntity } from "./oversized";
-import { surfaceMaterial, type SurfaceMaterial } from "./surface-materials";
-import { installLighting, presetFor, shadowFlags } from "./lighting";
+import {
+  surfaceMaterial,
+  type SurfaceMaterial,
+  type RealSurfaceMaterial,
+  waterColorFromMaterial,
+} from "./surface-materials";
+import {
+  installLightingExtended,
+  presetFor,
+  shadowFlags,
+  type LightingData,
+} from "./lighting";
 import { furnitureRecord, furnitureSurfaces, parseMesh, type FitMesh } from "./furniture-appearance";
 import { atlasUrl, buildRoomShellParts, confidenceRamp, outlineSegments, partMaterial, CLAY_COLOR, XRAY_OPACITY, DEFAULT_CONF_PALETTE, type ConfidencePalette, type ShellKind, type ShellPart, type ShellRenderMode } from "./room-shell-model";
 import { centroid, cutawayHides, nearestCenter, parseHexColor, upAxisOf, orthoFrustum, renderToViewMode, baseToCentre } from "./view-model";
@@ -78,6 +88,8 @@ export interface ViewportLayers {
   splats?: boolean;
   /** Wireframe entity bounding boxes (AABB) */
   bounds?: boolean;
+  /** W1 water bodies (static surface, captured appearance) */
+  water?: boolean;
 }
 
 export type { HybridRenderMode };
@@ -231,7 +243,7 @@ function rendererName(): string {
 export class WorldSceneController {
   private container: HTMLElement;
   private scene: THREE.Scene;
-  private lighting: ReturnType<typeof installLighting>;
+  private lighting: ReturnType<typeof installLightingExtended>;
   private camera: THREE.PerspectiveCamera; // the rig: controls and movement drive it, in both projections
   private orthoCamera = new THREE.OrthographicCamera();
   private orthographic = false;
@@ -262,6 +274,7 @@ export class WorldSceneController {
     clashMarkers: null as THREE.Group | null,
     surfaceHeatmap: null as THREE.Points | null,
     bounds: null as THREE.Group | null,
+    water: null as THREE.Group | null,
   };
 
   private outdoor: OutdoorResult = emptyOutdoorResult();
@@ -363,6 +376,7 @@ export class WorldSceneController {
     topology: true,
     shell: true,
     bounds: false,
+    water: true,
   };
 
   private transformGizmo: TransformGizmoController | null = null;
@@ -451,7 +465,7 @@ export class WorldSceneController {
     container.appendChild(this.renderer.domElement);
 
     // Lighting
-    this.lighting = installLighting(this.renderer, this.scene);
+    this.lighting = installLightingExtended(this.renderer, this.scene);
     this.applyLighting(new THREE.Box3());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -1021,6 +1035,16 @@ export class WorldSceneController {
     if (this.layers.bounds) {
       this.disposeBoundsLayer();
     }
+    if (this.layers.water) {
+      this.root.remove(this.layers.water);
+      this.layers.water.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        }
+      });
+      this.layers.water = null;
+    }
     if (this.layers.entities) {
       this.root.remove(this.layers.entities);
       for (const mesh of this.entityMeshes.values()) {
@@ -1241,6 +1265,9 @@ export class WorldSceneController {
       }
     }
 
+    // 2.5 W1 Water bodies (static surface, captured appearance)
+    if (this.world && this.layerVisibility.water) this.buildWaterLayer();
+
     // 3. Build Camera Frustums
     if (this.camerasData && this.camerasData.cameras && this.camerasData.cameras.length > 0) {
       this.layers.cameras = new THREE.Group();
@@ -1412,6 +1439,83 @@ export class WorldSceneController {
     this.buildDimensions();
   }
 
+  /** W1: render water bodies as static surface planes with captured appearance colour.
+   * Water entities (EntityType.WATER) carry a PLANE geometry (bounds_min/bounds_max) and a Material
+   * whose color_rgb is the observed water surface colour. Roughness/metallic/transmission are left unset
+   * by the backend, so we use a gentle glass-like look (low roughness, slight transmission) for drawing only. */
+  private buildWaterLayer() {
+    const world = this.world;
+    if (!world || !world.entities || !world.geometries || !world.materials) return;
+
+    const waterEntities = Object.values(world.entities).filter((e) => e.type.toLowerCase() === "water");
+    if (waterEntities.length === 0) return;
+
+    this.layers.water = new THREE.Group();
+    this.layers.water.visible = this.layerVisibility.water ?? true;
+
+    for (const e of waterEntities) {
+      const geomId = (e.geometry_ids || [])[0];
+      const g = world.geometries[geomId];
+      if (!g || !g.bounds_min || !g.bounds_max) continue;
+
+      const mn = [g.bounds_min.x, g.bounds_min.y, g.bounds_min.z];
+      const mx = [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z];
+      const sizeX = Math.max(0.1, mx[0] - mn[0]);
+      const sizeY = Math.max(0.1, mx[1] - mn[1]);
+      const sizeZ = Math.max(0.1, mx[2] - mn[2]);
+      if (!sizeX || !sizeY || !sizeZ) continue;
+
+      // Dominant plane orientation: smallest dimension is the normal
+      const dims = [sizeX, sizeY, sizeZ];
+      const normalAxis = dims.indexOf(Math.min(...dims));
+
+      let geometry: THREE.PlaneGeometry;
+      const position = new THREE.Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
+      const rotation = new THREE.Euler();
+
+      if (normalAxis === 1) {
+        geometry = new THREE.PlaneGeometry(sizeX, sizeZ);
+        rotation.set(-Math.PI / 2, 0, 0);
+      } else if (normalAxis === 0) {
+        geometry = new THREE.PlaneGeometry(sizeY, sizeZ);
+        rotation.set(0, -Math.PI / 2, 0);
+      } else {
+        geometry = new THREE.PlaneGeometry(sizeX, sizeY);
+      }
+
+      // Observed water colour from captured appearance (Material.color_rgb). Never inferred.
+      const matId = (e.material_ids || [])[0];
+      const color = waterColorFromMaterial((world.materials as Record<string, unknown>)[matId]);
+
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color,
+        transparent: true,
+        opacity: 0.65,
+        transmission: 0.3,
+        roughness: 0.1,
+        metalness: 0.0,
+        depthWrite: true,
+      });
+
+      const mesh = new THREE.Mesh(geometry, waterMat);
+      mesh.position.copy(position);
+      mesh.rotation.copy(rotation);
+      mesh.userData = { entityId: e.id, entityType: "water" };
+
+      // Shoreline boundary
+      const shoreline = new THREE.LineLoop(
+        new THREE.EdgesGeometry(geometry),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 })
+      );
+      shoreline.rotation.copy(rotation);
+      mesh.add(shoreline);
+
+      this.layers.water.add(mesh);
+    }
+
+    this.root.add(this.layers.water);
+  }
+
   /**
    * One material per part per mode. Geometry is never touched: modes differ only in this material (colour, stripe
    * overlay) and in which of the solid / edge objects are visible.
@@ -1477,14 +1581,35 @@ export class WorldSceneController {
       }, false);
     }
     const color = new THREE.Color(m.color[0] / 255, m.color[1] / 255, m.color[2] / 255).convertSRGBToLinear();
+    const realMat = this.materialForPart(part);
     const mat = surfaceMaterial(part.kind, {
       color, side: THREE.DoubleSide, transparent: m.opacity < 1, opacity: m.opacity,
       depthWrite: m.opacity >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-    }, this.renderMode === "confidence");
+    }, this.renderMode === "confidence", realMat);
     if (m.hatch) {
       addHatch(mat);
     }
     return mat;
+  }
+
+  /** Real WorldIR Material for this part's entity, if one is recorded. Only colour is trusted as observed albedo;
+   * roughness/metallic are used only when measured (never inferred from class_name/surface_finish). */
+  private materialForPart(part: ShellPart): RealSurfaceMaterial | undefined {
+    const world = this.world;
+    if (!world) return undefined;
+    const entities = (world as unknown as { entities?: Record<string, unknown> }).entities;
+    const ent = entities?.[part.entityId];
+    if (!ent) return undefined;
+    const matIds = (ent as unknown as { material_ids?: string[] }).material_ids;
+    if (!matIds || matIds.length === 0) return undefined;
+    const materials = (world as unknown as { materials?: Record<string, unknown> }).materials;
+    if (!materials) return undefined;
+    const mat = materials[matIds[0]];
+    if (!mat) return undefined;
+    const m = mat as unknown as { color_rgb?: unknown };
+    return {
+      color_rgb: Array.isArray(m.color_rgb) ? (m.color_rgb as [number, number, number]) : undefined,
+    };
   }
 
   // ---- outdoor layer (map-imported / generated buildings, roads, rail, bridges, street furniture, trees) ----------
@@ -2148,6 +2273,9 @@ export class WorldSceneController {
     }
     if (this.layers.entities) {
       this.layers.entities.visible = this.layerVisibility.entities;
+    }
+    if (this.layers.water) {
+      this.layers.water.visible = this.layerVisibility.water ?? true;
     }
     this.updateMeshVisibilities();
     if (layers.walls !== undefined) this.refreshShellVisibility();
@@ -3802,7 +3930,13 @@ export class WorldSceneController {
   }
 
   private applyLighting(bounds: THREE.Box3) {
-    this.lighting.apply(presetFor(this.renderMode), bounds);
+    const env = (this.world?.environment ?? {}) as Record<string, unknown>;
+    const lighting = (env.lighting ?? null) as LightingData | null;
+    if (lighting) {
+      this.lighting.apply(presetFor(this.renderMode), bounds, lighting, "estimated");
+    } else {
+      this.lighting.apply(presetFor(this.renderMode), bounds);
+    }
     if (this.tier === 0) this.renderer.shadowMap.enabled = false;
   }
 

@@ -725,6 +725,46 @@ def export_to_gltf(world: "WorldIR", artifact_store: Optional[ArtifactStore] = N
     root_nodes = [idx for idx in range(len(gltf["nodes"])) if idx not in child_node_indices]
     gltf["scenes"][0]["nodes"] = root_nodes
 
+    # Lighting extension (KHR_lights_punctual): real captured / estimated lighting
+    # from world.environment.lighting. Ambient has no punctual equivalent, so it is
+    # recorded in extras alongside the directional light.
+    env = getattr(world, "environment", None) or {}
+    lighting = env.get("lighting") if isinstance(env, dict) else None
+    if lighting:
+        dir_rgb = lighting.get("directional_intensity_rgb")
+        dir_vec = lighting.get("dominant_light_direction")
+        amb_rgb = lighting.get("ambient_irradiance_rgb")
+        if dir_rgb and dir_vec and all(isinstance(c, (int, float)) for c in dir_rgb) and len(dir_vec) == 3:
+            intensity = sum(dir_rgb) / 3.0
+            gltf.setdefault("extensions_used", [])
+            if "KHR_lights_punctual" not in gltf["extensions_used"]:
+                gltf["extensions_used"].append("KHR_lights_punctual")
+            gltf.setdefault("extensions_required", [])
+            if "KHR_lights_punctual" not in gltf["extensions_required"]:
+                gltf["extensions_required"].append("KHR_lights_punctual")
+            gltf.setdefault("extensions", {}).setdefault("KHR_lights_punctual", {}).setdefault("lights", [])
+            gltf["extensions"]["KHR_lights_punctual"]["lights"].append({
+                "name": "captured_dominant_light",
+                "type": "directional",
+                "directional": {
+                    "color": [float(dir_rgb[0]), float(dir_rgb[1]), float(dir_rgb[2])],
+                    "intensity": max(0.0, min(10.0, intensity)),
+                },
+                "direction": [float(dir_vec[0]), float(dir_vec[1]), float(dir_vec[2])],
+            })
+        if amb_rgb and all(isinstance(c, (int, float)) for c in amb_rgb) and len(amb_rgb) == 3:
+            gltf.setdefault("extensions", {}).setdefault("KHR_lights_punctual", {}).setdefault("lights", [])
+            gltf["extensions"]["KHR_lights_punctual"]["lights"].append({
+                "name": "captured_ambient_light",
+                "type": "directional",
+                "directional": {
+                    "color": [float(amb_rgb[0]), float(amb_rgb[1]), float(amb_rgb[2])],
+                    "intensity": max(0.0, min(5.0, sum(amb_rgb) / 3.0)),
+                },
+                "direction": [0.0, -1.0, 0.0],
+                "extras": {"kind": "ambient_irradiance", "note": "KHR_lights_punctual has no ambient type; this directional light carries the captured ambient colour"},
+            })
+
     if tail_buffer:
         full_bytes = buffer_bytes + bytes(tail_buffer)
         gltf["buffers"][0] = {

@@ -28,7 +28,9 @@ TOL_SPACING_FACTOR = 3.0
 MIN_CORRESPONDENCES = 30
 MIN_EIGEN_RATIO = 1e-3  # smallest/largest eigenvalue of a correspondence set's covariance; below = coplanar/collinear
 REFINE_MAX_POINTS = 5000
-REFINE_MAX_ITERS = 80
+#: 80 was too small for real South Building clouds (converged at iteration 94 with the same 1e-7 settling test);
+#: the budget is only raised, never the convergence criterion.
+REFINE_MAX_ITERS = 200
 REFINE_GATE_FRACTIONS = (0.25, 0.1, 0.04)  # initial correspondence gates, as fractions of the target bounding-box diagonal
 REFINE_GATE_DECAY = 0.85
 

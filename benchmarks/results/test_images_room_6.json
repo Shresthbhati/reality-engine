@@ -1,0 +1,423 @@
+{
+  "status": "EXECUTED",
+  "dataset": {
+    "folder": "C:\\Users\\shres\\OneDrive\\Desktop\\codes\\reality-engine\\test images",
+    "selected": [
+      "photo_1_2026-12-25_14-23-00.jpg",
+      "photo_2_2026-12-25_14-23-00.jpg",
+      "photo_3_2026-12-25_14-23-00.jpg",
+      "photo_4_2026-12-25_14-23-00.jpg",
+      "photo_5_2026-12-25_14-23-00.jpg",
+      "photo_6_2026-12-25_14-23-00.jpg"
+    ],
+    "count": 6,
+    "sha256": {
+      "photo_1_2026-12-25_14-23-00.jpg": "94a44497a42e958c256a018e21e328dd893c4d90ecddcef722f81c2c8126616e",
+      "photo_2_2026-12-25_14-23-00.jpg": "3a5dd7741f862f8b92a19ecc6383694a8da177202fcb2715c9507c9ff724baab",
+      "photo_3_2026-12-25_14-23-00.jpg": "43b3924d6399a7040c75f880b5b5a9ed7732efe1aa52c880c7ce09137bec9bc4",
+      "photo_4_2026-12-25_14-23-00.jpg": "c3c2b2800b9517d3ce7f8245ae4a573545fbd67434422bddda2f0e5fc7ad6178",
+      "photo_5_2026-12-25_14-23-00.jpg": "e326452967ed87f5e8849a7e3eb04abde0ec47938fac7d5147f3da93e96c118d",
+      "photo_6_2026-12-25_14-23-00.jpg": "d9fe4cb4837846f0cc1f73e40da9fe63c7aa9586029a40c7ea081e1950def1b4"
+    }
+  },
+  "storage_root": "C:\\Users\\shres\\AppData\\Local\\Temp\\opencode\\real_room_6",
+  "wall_s": 166.34,
+  "upload": {
+    "world_id": "wld_b2cae9d16c3a",
+    "session_id": "ses_451be7b58ae9",
+    "job_id": "job_cfe2cb5f483e",
+    "evidence": [
+      {
+        "id": "ev_8eaa0e8e234e",
+        "name": "photo_1_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      },
+      {
+        "id": "ev_cb9546b719dc",
+        "name": "photo_2_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      },
+      {
+        "id": "ev_81feb8dcb9ce",
+        "name": "photo_3_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      },
+      {
+        "id": "ev_fd6fbbded120",
+        "name": "photo_4_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      },
+      {
+        "id": "ev_fcaa86ab4c62",
+        "name": "photo_5_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      },
+      {
+        "id": "ev_1e90f6e78cfa",
+        "name": "photo_6_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "evidence_class": "photograph_unverified"
+      }
+    ],
+    "rejected": [],
+    "coalesced": false,
+    "created_world": true,
+    "capture_quality": {
+      "summary": {
+        "total": 6,
+        "ok": 4,
+        "warn": 0,
+        "will_be_dropped": 2,
+        "pair_check": true,
+        "headline": "2 will probably be dropped out of 6 photos."
+      },
+      "provisional_note": "Thresholds are provisional (rules of thumb tested on synthetic images only, not validated on real photos). Verdicts are predictions about registration, not measurements.",
+      "photos": {
+        "photo_1_2026-12-25_14-23-00.jpg": {
+          "verdict": "will_be_dropped",
+          "reasons": [
+            "Shares almost nothing with the other photos, so it probably cannot be placed. Take photos that overlap about half with a neighbour."
+          ]
+        },
+        "photo_2_2026-12-25_14-23-00.jpg": {
+          "verdict": "ok",
+          "reasons": []
+        },
+        "photo_3_2026-12-25_14-23-00.jpg": {
+          "verdict": "ok",
+          "reasons": []
+        },
+        "photo_4_2026-12-25_14-23-00.jpg": {
+          "verdict": "will_be_dropped",
+          "reasons": [
+            "Shares almost nothing with the other photos, so it probably cannot be placed. Take photos that overlap about half with a neighbour."
+          ]
+        },
+        "photo_5_2026-12-25_14-23-00.jpg": {
+          "verdict": "ok",
+          "reasons": []
+        },
+        "photo_6_2026-12-25_14-23-00.jpg": {
+          "verdict": "ok",
+          "reasons": []
+        }
+      }
+    }
+  },
+  "job_timeline": [
+    {
+      "t_s": 31.09,
+      "status": "running",
+      "stage": null
+    },
+    {
+      "t_s": 31.51,
+      "status": "running",
+      "stage": "analyzing_evidence"
+    },
+    {
+      "t_s": 39.97,
+      "status": "running",
+      "stage": "deferred_memory:reconstruct"
+    },
+    {
+      "t_s": 75.56,
+      "status": "running",
+      "stage": null
+    },
+    {
+      "t_s": 75.99,
+      "status": "running",
+      "stage": "analyzing_evidence"
+    },
+    {
+      "t_s": 84.67,
+      "status": "running",
+      "stage": "deferred_memory:reconstruct"
+    },
+    {
+      "t_s": 120.59,
+      "status": "running",
+      "stage": null
+    },
+    {
+      "t_s": 121.01,
+      "status": "running",
+      "stage": "analyzing_evidence"
+    },
+    {
+      "t_s": 129.56,
+      "status": "running",
+      "stage": "deferred_memory:reconstruct"
+    },
+    {
+      "t_s": 165.43,
+      "status": "failed",
+      "stage": "failed"
+    }
+  ],
+  "settled_status": {
+    "world_id": "wld_b2cae9d16c3a",
+    "name": "Reconstruction 2026-12-28 07:46",
+    "state": "FAILED",
+    "state_label": "Failed",
+    "in_progress": false,
+    "job": {
+      "id": "job_cfe2cb5f483e",
+      "status": "failed",
+      "stage": "failed",
+      "session_id": "ses_451be7b58ae9",
+      "admission": {
+        "state": "refused",
+        "stage": "reconstruct",
+        "reason": "insufficient memory after waiting 30s: RAM: need 2500 MB + 768 MB reserve, 2673 MB available",
+        "waited_s": 30.0,
+        "need_ram_mb": 2500.0,
+        "need_vram_mb": 1700.0,
+        "avail_ram_mb": 2673.2,
+        "free_vram_mb": null,
+        "vram_source": "not probed",
+        "vram_scope": "unavailable",
+        "basis": "base 2500 MB RAM; VRAM 1700 MB from MEASURED_VRAM_MB sequential peak (whole-device estimate)"
+      },
+      "created_at": "2026-12-28T07:46:47.799526+00:00"
+    },
+    "has_model": false,
+    "model": null,
+    "last_run": null,
+    "evidence": [
+      {
+        "id": "ev_8eaa0e8e234e",
+        "name": "photo_1_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 854017,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "will_be_dropped",
+          "reasons": [
+            "Shares almost nothing with the other photos, so it probably cannot be placed. Take photos that overlap about half with a neighbour."
+          ],
+          "metrics": {
+            "blur_laplacian_var": 727.39,
+            "mean_luma": 110.0,
+            "clipped_high": 0.0198,
+            "clipped_low": 0.0
+          },
+          "overlap": {
+            "good_matches": 5,
+            "median_shift_fraction": 0.2166,
+            "best_partner": "photo_6_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      },
+      {
+        "id": "ev_cb9546b719dc",
+        "name": "photo_2_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 818536,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "ok",
+          "reasons": [],
+          "metrics": {
+            "blur_laplacian_var": 596.47,
+            "mean_luma": 100.2,
+            "clipped_high": 0.0151,
+            "clipped_low": 0.0003
+          },
+          "overlap": {
+            "good_matches": 282,
+            "median_shift_fraction": 0.0944,
+            "best_partner": "photo_3_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      },
+      {
+        "id": "ev_81feb8dcb9ce",
+        "name": "photo_3_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 743919,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "ok",
+          "reasons": [],
+          "metrics": {
+            "blur_laplacian_var": 284.75,
+            "mean_luma": 96.2,
+            "clipped_high": 0.0187,
+            "clipped_low": 0.0
+          },
+          "overlap": {
+            "good_matches": 311,
+            "median_shift_fraction": 0.0743,
+            "best_partner": "photo_6_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      },
+      {
+        "id": "ev_fd6fbbded120",
+        "name": "photo_4_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 695641,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "will_be_dropped",
+          "reasons": [
+            "Shares almost nothing with the other photos, so it probably cannot be placed. Take photos that overlap about half with a neighbour."
+          ],
+          "metrics": {
+            "blur_laplacian_var": 379.41,
+            "mean_luma": 115.6,
+            "clipped_high": 0.0,
+            "clipped_low": 0.0
+          },
+          "overlap": {
+            "good_matches": 6,
+            "median_shift_fraction": 0.3055,
+            "best_partner": "photo_2_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      },
+      {
+        "id": "ev_fcaa86ab4c62",
+        "name": "photo_5_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 612174,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "ok",
+          "reasons": [],
+          "metrics": {
+            "blur_laplacian_var": 622.25,
+            "mean_luma": 106.8,
+            "clipped_high": 0.0053,
+            "clipped_low": 0.0121
+          },
+          "overlap": {
+            "good_matches": 33,
+            "median_shift_fraction": 0.3103,
+            "best_partner": "photo_2_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      },
+      {
+        "id": "ev_1e90f6e78cfa",
+        "name": "photo_6_2026-12-25_14-23-00.jpg",
+        "type": "photo",
+        "size": 766984,
+        "session_id": "ses_451be7b58ae9",
+        "evidence_class": "photograph_unverified",
+        "class_basis": "decodes with natural colour statistics; no camera EXIF (not verified)",
+        "used_for_geometry": true,
+        "registered": null,
+        "contribution": null,
+        "in_current_model": false,
+        "registration": null,
+        "capture_quality": {
+          "verdict": "ok",
+          "reasons": [],
+          "metrics": {
+            "blur_laplacian_var": 306.58,
+            "mean_luma": 102.7,
+            "clipped_high": 0.016,
+            "clipped_low": 0.002
+          },
+          "overlap": {
+            "good_matches": 311,
+            "median_shift_fraction": 0.0743,
+            "best_partner": "photo_3_2026-12-25_14-23-00.jpg",
+            "method": "ORB proxy (not the SfM matcher)"
+          }
+        }
+      }
+    ],
+    "evidence_summary": {
+      "count": 6,
+      "headline": null,
+      "quality": [],
+      "excluded": []
+    },
+    "guidance": [],
+    "capture_quality": {
+      "total": 6,
+      "ok": 4,
+      "warn": 0,
+      "will_be_dropped": 2,
+      "headline": "2 will probably be dropped out of 6 photos."
+    },
+    "versions": [],
+    "failure": {
+      "kind": "error",
+      "message": "admission refused: insufficient memory after waiting 30s: RAM: need 2500 MB + 768 MB reserve, 2673 MB available",
+      "job_id": "job_cfe2cb5f483e"
+    }
+  },
+  "http": {
+    "worldir": 404,
+    "cameras": 404,
+    "points": 404,
+    "versions": 200,
+    "reload_worldir": 404
+  },
+  "first_run": {
+    "worldir": null,
+    "worldir_sha256": null,
+    "cameras": null,
+    "points_content_type": "application/json",
+    "points_size_bytes": 147,
+    "points_vertices": null,
+    "versions": {
+      "items": []
+    }
+  },
+  "restart_reload": {
+    "worldir_sha256": null,
+    "survives_restart": false
+  },
+  "exports": {}
+}

@@ -1,5 +1,23 @@
 # Execution State — Reality Engine
 
+## Session 2026-12-28 — KiloCode: PR #621 merged + lint fix
+
+PR #621 (Studio: real lighting, water W1, materials, glTF lighting export) is MERGED into origin/main. Local main fast-forwarded to origin/main (`747342b8`).
+
+### Completed and committed
+1. `bbd6ae44` fix(multiengine): removed duplicate `LIGHTGLUE_DISK_SPEC` registration from `maximum_fidelity_registry()` in `engine/multiengine/registry.py`; replaced deprecated `typing.Dict/List/Tuple` with built-in `dict/list/tuple` (3 UP035 violations fixed). File is now ruff-clean.
+
+### Verification (actual runs, reproduced)
+- `tests/test_multiengine_foundation.py`: 31 passed, 1 deselected (pre-existing `test_default_registry_availability` — extra auto-discovered adapters, predates this work)
+- `tests/test_stage_runner.py`, `tests/test_job_stage_runs_pipeline.py` (incl. `test_successful_reconstruct_records_the_fine_stages_in_order`): all passed
+- `tests/test_stage_ladder.py`: 3 failed — all due to scene gate classifying test capture as outdoor → stages `degraded`/`partial` per BUILD_SPEC S.1 owner-decision rules. Do NOT edit rules/tests/thresholds.
+- `tests/test_stage_layout.py`: 1 failed — same root cause (outdoor rule)
+- Static analysis gate: pre-existing per-file violations in 7 unrelated files (not caused by this change). `registry.py` was one of them; now fixed.
+
+### Blockers (owner decision required — BUILD_SPEC S.3)
+- Release gate failures: `test_release_gate_real_photos_to_corrected_v2`, `test_release_gate_same_input_reproduces`, `test_B` — caused by two owner rules (outdoor scene skips room layout → partial; estimated focal length → partial). No rule/test/threshold may be edited.
+- Same root cause for `test_stage_ladder.py` ×3 and `test_stage_layout.py` ×1 failures.
+
 ## Session 2026-12-28 — Real-photo reconstruction pipeline reliability (Agent 1 lane)
 
 Work started on `feat/models-and-one-folder`, local only, never pushed by this lane; it is now merged into the shared

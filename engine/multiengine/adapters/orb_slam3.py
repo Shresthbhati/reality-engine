@@ -136,7 +136,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("opencv-python", "torch",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("real-time visual SLAM",),
     priority=12,
     integration="adapter",

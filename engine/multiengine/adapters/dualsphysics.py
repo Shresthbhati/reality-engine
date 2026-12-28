@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("python",),
     hardware=HardwareRequirement(gpu_required=True, cpu_supported=True),
     licence="GPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("Smoothed Particle Hydrodynamics",),
     priority=9,
     integration="adapter",

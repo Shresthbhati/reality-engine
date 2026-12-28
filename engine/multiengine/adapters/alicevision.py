@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("python",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="MPL-2.0",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("photogrammetric computer vision framework",),
     priority=14,
     integration="adapter",

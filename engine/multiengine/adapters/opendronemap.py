@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("python",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="AGPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("drone photogrammetry processing",),
     priority=15,
     integration="adapter",

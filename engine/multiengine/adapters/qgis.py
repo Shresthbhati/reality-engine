@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("qgis",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="GPL-2.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("desktop geographic information system",),
     priority=8,
     integration="adapter",

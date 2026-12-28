@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("ifcopenshell",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="MPL-2.0",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("IFC building model library",),
     priority=7,
     integration="adapter",

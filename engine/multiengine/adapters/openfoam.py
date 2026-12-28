@@ -125,7 +125,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("openfoam",),
     hardware=HardwareRequirement(gpu_required=True, cpu_supported=True),
     licence="GPL-3.0",
-    commercial_ok=True,
+    commercial_ok=False,
     limitations=("open source CFD toolbox",),
     priority=8,
     integration="adapter",

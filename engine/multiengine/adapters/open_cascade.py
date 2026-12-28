@@ -121,7 +121,7 @@ ENGINE_SPEC = EngineSpec(
     dependencies=("pythonocc",),
     hardware=HardwareRequirement(gpu_required=False, cpu_supported=True),
     licence="LGPL-2.1",
-    commercial_ok=True,
+    commercial_ok=None,
     limitations=("3D CAD kernel",),
     priority=8,
     integration="adapter",

@@ -270,13 +270,21 @@ def test_real_second_session_is_registered_proposed_and_adopted_across_a_restart
             assert prop["alignment_tier"] == "UNKNOWN" and prop["alignment_confidence"] is None and prop["automatic"] is False
             assert prop["parent_version_id"] == head and prop["source_world_id"] == b["world_id"]
             reg = prop["registration"]
+            rec = evidence_store().get(wid, prop["source_version_id"], head, prop["registration_record_id"])
+            summary["registration"] = {k: reg.get(k) for k in ("overlap_ratio", "scale_factor", "geometric_inlier_fraction",
+                                                                  "solver_method", "method", "transform", "source", "target")}
+            summary["registration"]["record_id"] = prop["registration_record_id"]
+            if rec is not None:
+                summary["registration"]["measurement"] = rec.measurement
+            try:
+                summary["solver_inputs"] = _solver_inputs(wid, sid)
+            except Exception as exc:  # noqa: BLE001
+                summary["solver_inputs"] = {"error": repr(exc)}
             assert reg["status"] == "measured" and reg["feature_inlier_ratio"] is None
             assert reg["overlap_ratio"] is not None and reg["scale_factor"] is not None
-            rec = evidence_store().get(wid, prop["source_version_id"], head, prop["registration_record_id"])
             assert rec is not None and rec.measurement["source"]["session_id"] == sid
             M_rigid = np.asarray(rec.measurement["transform"], dtype=float)
             summary["solver_inputs"] = _solver_inputs(wid, sid)
-            summary["registration"] = {k: reg[k] for k in ("overlap_ratio", "scale_factor", "geometric_inlier_fraction", "solver_method", "method")}
             summary["registration"].update({"transform": M_rigid.tolist(), "record_id": prop["registration_record_id"],
                                             "alignment_tier": prop["alignment_tier"], "automatic": prop["automatic"]})
 

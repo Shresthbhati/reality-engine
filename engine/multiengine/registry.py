@@ -11,7 +11,6 @@ present AND checkpoint cached AND binary on PATH). A probe that raises is report
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Dict, List, Tuple
 
 from engine.multiengine.contract import (
     Availability,
@@ -29,7 +28,7 @@ class RegistryError(ValueError):
 
 class EngineRegistry:
     def __init__(self) -> None:
-        self._specs: Dict[str, EngineSpec] = {}
+        self._specs: dict[str, EngineSpec] = {}
 
     # ------------------------------------------------------------ registration
     def register(self, spec: EngineSpec) -> None:
@@ -43,7 +42,7 @@ class EngineRegistry:
         except KeyError:
             raise RegistryError(f"unknown engine {engine_id!r}") from None
 
-    def all(self) -> List[EngineSpec]:
+    def all(self) -> list[EngineSpec]:
         return sorted(self._specs.values(), key=lambda s: (s.priority, s.engine_id))
 
     # ------------------------------------------------------------ availability
@@ -63,23 +62,23 @@ class EngineRegistry:
             )
         return a
 
-    def candidates(self, task: Task) -> List[Tuple[EngineSpec, Availability]]:
+    def candidates(self, task: Task) -> list[tuple[EngineSpec, Availability]]:
         """Every engine that declares ``task``, with its REAL availability, in priority order."""
         return [(s, self.availability(s.engine_id)) for s in self.all() if task in s.tasks]
 
-    def available(self, task: Task) -> List[EngineSpec]:
+    def available(self, task: Task) -> list[EngineSpec]:
         return [s for s, a in self.candidates(task) if a.ok]
 
-    def unavailable(self, task: Task) -> List[Tuple[EngineSpec, Availability]]:
+    def unavailable(self, task: Task) -> list[tuple[EngineSpec, Availability]]:
         return [(s, a) for s, a in self.candidates(task) if not a.ok]
 
-    def report(self) -> List[dict]:
+    def report(self) -> list[dict]:
         return [s.to_dict(self.availability(s.engine_id)) for s in self.all()]
 
-    def families(self, engine_ids: Iterable[str]) -> Dict[str, List[str]]:
+    def families(self, engine_ids: Iterable[str]) -> dict[str, list[str]]:
         """Group engines by correlation family. Engines in one family share a base model / training lineage and must not be
         counted as independent evidence by consensus. An engine with no declared family is its own family."""
-        out: Dict[str, List[str]] = {}
+        out: dict[str, list[str]] = {}
         for eid in engine_ids:
             spec = self.get(eid)
             out.setdefault(spec.family or spec.engine_id, []).append(eid)
@@ -101,7 +100,7 @@ def _probe_from_perception(name: str):
     return probe
 
 
-def _licence(model_key: str) -> Tuple[str, bool | None]:
+def _licence(model_key: str) -> tuple[str, bool | None]:
     from perception import model_registry as mr
 
     spec = mr.all_specs().get(model_key)
@@ -262,11 +261,9 @@ def maximum_fidelity_registry() -> EngineRegistry:
         probe_vggt_omega,
     )
     from engine.multiengine.adapters.calibration_opencv import SPEC as CALIBRATION_SPEC
-    from engine.multiengine.adapters.matcher_lightglue_disk import SPEC as LIGHTGLUE_DISK_SPEC
 
     reg = EngineRegistry()
     reg.register(CALIBRATION_SPEC)
-    reg.register(LIGHTGLUE_DISK_SPEC)
 
     # 1. Structure from Motion & Dense Multi-View Reconstruction
     reg.register(

@@ -30,8 +30,8 @@ import {
   surfaceMaterial,
   type SurfaceMaterial,
   type RealSurfaceMaterial,
-  waterColorFromMaterial,
 } from "./surface-materials";
+import { buildWaterLayer } from "./water";
 import {
   installLightingExtended,
   presetFor,
@@ -1267,7 +1267,13 @@ export class WorldSceneController {
     }
 
     // 2.5 W1 Water bodies (static surface, captured appearance)
-    if (this.world && this.layerVisibility.water) this.buildWaterLayer();
+    if (this.world && this.layerVisibility.water) {
+      this.layers.water = buildWaterLayer({
+        world: this.world,
+        root: this.root,
+        waterVisible: this.layerVisibility.water ?? true,
+      });
+    }
 
     // 3. Build Camera Frustums
     if (this.camerasData && this.camerasData.cameras && this.camerasData.cameras.length > 0) {
@@ -1438,83 +1444,6 @@ export class WorldSceneController {
     this.root.add(group);
     this.applyRenderMode();
     this.buildDimensions();
-  }
-
-  /** W1: render water bodies as static surface planes with captured appearance colour.
-   * Water entities (EntityType.WATER) carry a PLANE geometry (bounds_min/bounds_max) and a Material
-   * whose color_rgb is the observed water surface colour. Roughness/metallic/transmission are left unset
-   * by the backend, so we use a gentle glass-like look (low roughness, slight transmission) for drawing only. */
-  private buildWaterLayer() {
-    const world = this.world;
-    if (!world || !world.entities || !world.geometries || !world.materials) return;
-
-    const waterEntities = Object.values(world.entities).filter((e) => e.type.toLowerCase() === "water");
-    if (waterEntities.length === 0) return;
-
-    this.layers.water = new THREE.Group();
-    this.layers.water.visible = this.layerVisibility.water ?? true;
-
-    for (const e of waterEntities) {
-      const geomId = (e.geometry_ids || [])[0];
-      const g = world.geometries[geomId];
-      if (!g || !g.bounds_min || !g.bounds_max) continue;
-
-      const mn = [g.bounds_min.x, g.bounds_min.y, g.bounds_min.z];
-      const mx = [g.bounds_max.x, g.bounds_max.y, g.bounds_max.z];
-      const sizeX = Math.max(0.1, mx[0] - mn[0]);
-      const sizeY = Math.max(0.1, mx[1] - mn[1]);
-      const sizeZ = Math.max(0.1, mx[2] - mn[2]);
-      if (!sizeX || !sizeY || !sizeZ) continue;
-
-      // Dominant plane orientation: smallest dimension is the normal
-      const dims = [sizeX, sizeY, sizeZ];
-      const normalAxis = dims.indexOf(Math.min(...dims));
-
-      let geometry: THREE.PlaneGeometry;
-      const position = new THREE.Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
-      const rotation = new THREE.Euler();
-
-      if (normalAxis === 1) {
-        geometry = new THREE.PlaneGeometry(sizeX, sizeZ);
-        rotation.set(-Math.PI / 2, 0, 0);
-      } else if (normalAxis === 0) {
-        geometry = new THREE.PlaneGeometry(sizeY, sizeZ);
-        rotation.set(0, -Math.PI / 2, 0);
-      } else {
-        geometry = new THREE.PlaneGeometry(sizeX, sizeY);
-      }
-
-      // Observed water colour from captured appearance (Material.color_rgb). Never inferred.
-      const matId = (e.material_ids || [])[0];
-      const color = waterColorFromMaterial((world.materials as Record<string, unknown>)[matId]);
-
-      const waterMat = new THREE.MeshPhysicalMaterial({
-        color,
-        transparent: true,
-        opacity: 0.65,
-        transmission: 0.3,
-        roughness: 0.1,
-        metalness: 0.0,
-        depthWrite: true,
-      });
-
-      const mesh = new THREE.Mesh(geometry, waterMat);
-      mesh.position.copy(position);
-      mesh.rotation.copy(rotation);
-      mesh.userData = { entityId: e.id, entityType: "water" };
-
-      // Shoreline boundary
-      const shoreline = new THREE.LineLoop(
-        new THREE.EdgesGeometry(geometry),
-        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 })
-      );
-      shoreline.rotation.copy(rotation);
-      mesh.add(shoreline);
-
-      this.layers.water.add(mesh);
-    }
-
-    this.root.add(this.layers.water);
   }
 
   /**

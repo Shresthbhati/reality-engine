@@ -219,3 +219,80 @@ inference + validated observation on this machine.
 3. Create formal detection/segmentation/MVS engine groups following the `depth_intelligence` pattern and wire the verified adapters into them.
 4. Only after multiple models are wired and producing validated observations should ensemble fusion / WorldIR writes be attempted (fusion of zero validated outputs is not a result).
 5. Benchmark individual model outputs against ensemble results (RECE ensemble validation).
+
+---
+
+## 11. Session 2026-12-28 — real-photo reconstruction reliability (Agent 1 lane)
+
+Work started on `feat/models-and-one-folder` (local only, never pushed by this lane); that branch is now merged into the
+shared branch (`21ccd2b4`, PR #619). Scope: Phases 1-7 audit of the real-photo reconstruction-to-world pipeline,
+adoption blocker #507, WorldIR/persistence, the Agent 2 contract and the real-session acceptance journey.
+
+### 11.1 Commits (local only)
+
+| Commit | Change |
+|---|---|
+| `372fa304` | Sim(3) adoption transforms `dimension_fusion`, declared producer metric fields and recorded-basis 2D plan fields; a missing or malformed plan basis and unknown metric-looking dict values fail closed with 409. Files: `world_ir/similarity.py`, `apps/api/adoption_registration.py`, `world_ir/compose.py`, `tests/test_world_ir_similarity.py` |
+| `764b23bf` | Legacy `superglue` adapter no longer claims to be genuine SuperGlue. It keeps `engine_id="superglue"` for compatibility and declares `family="lightglue"`, output `engine_id="lightglue"`, `registry_engine_id="superglue"`, `is_genuine_superglue=False`. New `tests/test_superglue_honesty.py`; CI test registry regenerated |
+| `dabb9657` | Journey peak-RSS measurement is portable (`resource` on POSIX, psutil `peak_wset` on Windows) |
+| `135c8986` | Sim(3) ICP refinement budget 80 -> 200 iterations. Real canonical clouds converge at iteration 94 under the unchanged `1e-7` settling criterion. No validation threshold changed |
+| `8daf5091` | Journey artifact report records registration, measurement, record id and solver-input diagnostics before the assertions; the assertions are unchanged |
+
+### 11.2 Checks run (observed)
+
+| Command | Result |
+|---|---|
+| `pytest tests/test_superglue_honesty.py tests/test_world_ir_similarity.py` | 73 passed |
+| `pytest tests/test_adoption_registration_measure.py tests/test_adoption_safety.py tests/test_adoption_reframe.py tests/test_adoption_sim3_scale.py` | 64 passed in 287.60 s |
+| `pytest tests/test_adoption_reframe.py tests/test_adoption_sim3_scale.py tests/test_adoption_safety.py tests/test_object_points_kept.py tests/test_compose_worlds.py` | 56 passed (before the iteration-budget change) |
+| `ruff check` on changed files | clean except two findings in `world_ir/compose.py` (`Geometry` unused F401, typing import UP035); both exist at base `09c7bdac` |
+| `python scripts/ci_test_registry.py --check` | 0 |
+| `python scripts/ci_shard_tests.py --of 8 --check` | OK (954 test files) |
+
+### 11.3 Real evidence
+
+Real journey run `P5arcJ` (retained artifacts): target reconstructed 6/6 cameras with 48,843 dense points at level 3;
+source registered 4/6 cameras (67%, below the 80% rule) so dense skipped and level 2 was reached; the adoption proposal
+returned 200 with `overlap_ratio=0.81092`, `geometric_inlier_fraction=0.60299`, `solver_method=icp` and
+`scale_factor=None`; the measurement reason was "Sim(3) refinement did not converge from the solver pose".
+
+Offline reproduction on the saved source (6,962 points) and canonical target (50,000 of 59,978 points): with budget 80
+refinement failed; with budget 200 it converged at iteration 94 with scale `0.987158` (`estimate_scale` value
+`0.987267`, std error `0.0002059`, 3,811 correspondences, conditioning `0.008394`, overlap `0.81468`). An offline
+`reframe_candidate_reported` on the saved source world `v-4086275b9df4` with that scale succeeded: 4 entities, 4
+geometries, history kind `session_adoption_similarity`.
+
+### 11.4 Known failures and blockers (not changed)
+
+- Owner-decision release-gate failures remain: `tests/integration/test_release_gate.py::test_release_gate_real_photos_to_corrected_v2_and_honest_failure`, `::test_release_gate_same_input_reproduces` and `test_B` in `tests/integration/test_progressive_product_journey.py`. The causes are the two owner rules (an outdoor scene skips room layout; an estimated focal length marks the job `partial`). No rule, test or threshold was edited.
+- The full real journey needs 3,300 MB free RAM for its guard and 2,500 MB plus a 768 MB reserve for the production admission. Under shared desktop and other-agent load the guard skipped runs. Admission and thresholds were not lowered.
+- `tests/test_multiengine_foundation.py::test_default_registry_availability_matches_the_real_probes_and_never_claims_an_unverified_engine` fails on the shared branch because extra model adapters are auto-discovered. This predates this work.
+- A duplicate `lightglue_disk` registration appeared on the shared branch (explicit spec plus a new drop-in) and blocked every app import. The other agent removed the duplicate in a later commit; this lane did not change it.
+- No measured room ground truth exists, so no dimensional accuracy claim is made. HAWK scan and mypy gate were not run.
+
+### 11.5 Real-session journey rerun
+
+Rerun command (no threshold changed):
+
+```
+RE_MEMORY_ADMISSION=enforce JOURNEY_ARTIFACT_DIR=<tmp>/artifacts \
+  .venv/Scripts/python.exe -m pytest tests/integration/test_real_session_adoption_journey.py \
+  -q --no-header -p no:warnings -rs --basetemp=<tmp>/base
+```
+
+Result: **1 passed in 410.89 s**, under `RE_MEMORY_ADMISSION=enforce` (free RAM above 4 GB, GPU lock held).
+The artifact report (`summary.json`) says `result=ADOPTED`, `stage_reached=done`, peak RSS 2,388 MB:
+
+- Target session: level 3, 6/6 cameras registered, 48,842 dense points, model `v-737dac2c45fb`.
+- Source session: level 2, 4/6 cameras registered (67%, below the 80% rule), dense skipped, model `v-0e34b35452dc`.
+- Registration: `solver_method=icp`, overlap `0.815`, geometric inlier fraction `0.61438`, scale `0.9874725068662472`
+  (so the Sim(3) refinement now converges on the real clouds with the 200-iteration budget).
+- Candidate: 4 entities, 4 geometries, 1 geometry reframed; change set matched 1 and added 3.
+- Commit: `v-03cfccd5768b` with parent `v-737dac2c45fb`, 7 entities in the world.
+- After a real process restart: HEAD `v-03cfccd5768b`, 3 adopted entities, audit events `proposed` and `committed`,
+  evidence record readable.
+
+A separate app-import blocker appeared during this rerun: a duplicate `lightglue_disk` registry entry raised
+`RegistryError` on every import. This lane removed the duplicate explicit registration (`01511826`) and the drop-in
+suite passed (6 passed). One passing run does not prove repeatability: `same_input_reproduces` and the two owner-rule
+gate tests still fail, so S5-13 stays IMPL-UNVERIFIED.

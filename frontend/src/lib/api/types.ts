@@ -78,6 +78,33 @@ export interface WorldCoverageDto {
   session_points?: { lat: number; lon: number; accuracy: number | null }[];
 }
 
+export interface CompiledWorldPackageDto {
+  package_id: string;
+  source_world_id: string;
+  source_world_version: number;
+  tile_size: number;
+  cells: Array<{
+    key: [number, number, number];
+    entity_ids: string[];
+    lod0_vertices: number[];
+    lod0_faces: number[];
+    lod1?: number[];
+    bounds_min: [number, number, number];
+    bounds_max: [number, number, number];
+  }>;
+  traceability: Record<string, unknown>;
+  unlocalized_entity_ids: string[];
+  stages: Array<{
+    name: string;
+    ok: boolean;
+    detail: string | null;
+    dropped: number;
+  }>;
+  total_entities: number;
+  total_vertices: number;
+  total_faces: number;
+}
+
 export interface WorldVersionDto {
   id: string;
   world_id: string;

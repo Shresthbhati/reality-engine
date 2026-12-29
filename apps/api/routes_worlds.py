@@ -634,8 +634,50 @@ async def world_worldir(
     """The world's compiled WorldIR (current version unless ?version=)."""
     row = await _version_row(db, world_id, version, auth=auth)
     world = _load_world_or_409(row)
-    return world.to_dict()
-
+    return world.to_dict()
+
+
+@worlds.get("/{world_id}/compiled-package")
+async def world_compiled_package(
+    world_id: str,
+    db: AsyncSession = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+) -> dict:
+    """Return the compiled world package (WorldIR -> compiled runtime package) for the latest
+    completed reconstruction job. The compiled package is stored in the content-addressed
+    artifact store; this endpoint resolves and serves it."""
+    w = await _world_or_404(db, world_id, auth)
+
+    # Find the latest completed job for this world that has a compiled package artifact
+    row = (
+        await db.execute(
+            select(Job)
+            .where(
+                Job.entity_type == "world",
+                Job.entity_id == world_id,
+                Job.status == "complete",
+            )
+            .order_by(Job.completed_at.desc().nullslast())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if row is None:
+        raise HTTPException(404, "No completed reconstruction job for this world")
+
+    payload = row.payload or {}
+    artifact_uri = payload.get("compiled_package_artifact_uri")
+    if not artifact_uri:
+        raise HTTPException(404, "No compiled package available for this world")
+
+    from apps.api.storage import resolve_artifact
+
+    path = resolve_artifact(artifact_uri)
+    import json
+
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 
 @worlds.get("/{world_id}/entities/{entity_id}/provenance")
 async def entity_provenance(

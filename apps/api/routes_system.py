@@ -10,6 +10,7 @@ from apps.api.auth import AuthContext, Role, get_auth_context
 from apps.api.db import get_db
 from apps.api.queue_diagnostics import queue_diagnostics
 from engine.core import verification
+from engine.multiengine.admission_audit import admission_report
 
 system = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -19,6 +20,12 @@ async def get_verification() -> dict:
     """The verification registry (IMPLEMENTED / SYNTHETICALLY VERIFIED / REAL-WORLD VERIFIED, with EXTERNAL
     VERIFICATION PENDING items listed beside each capability) plus a probe-only runtime availability report."""
     return {**verification.report(), "runtime": [a.to_dict() for a in verification.runtime_availability()]}
+
+
+@system.get("/admission")
+async def get_admission_audit() -> dict:
+    """Registry admission audit: classifies each engine by its honest implementation state."""
+    return admission_report()
 
 
 @system.get("/workers")

@@ -6,7 +6,7 @@ import type { WorldIR, CamerasPayload } from "@/types/worldir";
 import { listWorlds, listWorldVersions } from "./worlds";
 import { listSessions } from "./sessions";
 import { listEvidence } from "./evidence";
-import { fetchWorldIR, fetchWorldPoints, fetchWorldCameras, fetchWorldReport } from "./worldir";
+import { fetchWorldIR, fetchWorldPoints, fetchWorldCameras, fetchWorldReport, fetchCompiledPackage } from "./worldir";
 import { useWorldStatus } from "./reconstructions";
 import { buildInteriorModel } from "@/lib/interior/model";
 import { classifyReconstruction } from "@/lib/interior/status";
@@ -112,6 +112,15 @@ export function useWorldCameras(worldId: string | null, version?: string | null,
 export function useWorldReport(worldId: string | null) {
   return useApi(
     () => (worldId ? fetchWorldReport(worldId) : Promise.resolve(null)),
+    [worldId],
+  );
+}
+
+/** Compiled world package (WorldIR -> compiled runtime package) for the latest
+ * completed reconstruction job. Null when no compiled package exists yet. */
+export function useCompiledPackage(worldId: string | null) {
+  return useApi(
+    () => (worldId ? fetchCompiledPackage(worldId) : Promise.resolve(null)),
     [worldId],
   );
 }

@@ -82,3 +82,6 @@ security_audit_report.json
 
 # per-machine VRAM measurements (engine/hardware/model_pool.py)
 engine/hardware/vram_measured.json
+
+# Rust build artifacts
+rust/*/target/

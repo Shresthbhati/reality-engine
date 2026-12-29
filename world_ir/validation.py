@@ -915,6 +915,19 @@ def validate_world_ir(world: WorldIR, artifact_store=None) -> WorldValidationRep
         ))
 
     _check_geometry(world, issues)
+    try:
+        from world_ir.frame_validator import validate_geometry_frame
+        for geometry_id in sorted(world.geometries):
+            geometry = world.geometries[geometry_id]
+            result = validate_geometry_frame(geometry)
+            if not result.valid:
+                issues.append(ValidationIssue(
+                    severity=ValidationSeverity.ERROR,
+                    code="frame_invalid_geometry",
+                    message=result.reason or f"geometry {geometry_id} failed frame validation",
+                ))
+    except ImportError:
+        pass
     _check_transforms(world, issues)
     _check_duplicate_identity(world, issues)
     _check_measurements(world, issues)

@@ -597,6 +597,24 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
                     "entities": 0, "geometries": 0}
         world = WorldIR(id=f"evw-{job_id}", name=f"evidence world {job_id}")
         bridge.apply_to(world)
+        # Promote detected planes into WorldIR before validation/persistence.
+        try:
+            mesh_geom = next((g for g in world.geometries.values()
+                              if getattr(getattr(g, "type", None), "value", None) == "mesh" and getattr(g, "data_uri", None)), None)
+            if mesh_geom is not None:
+                from world_ir.geometry_data import MeshData
+                from reconstruction.plane_detection import fit_planes_on_mesh
+                from world_ir.plane_integration import promote_planes_to_worldir
+                from apps.api.evidence_world_stage import run_artifact_store
+
+                artifact_store = run_artifact_store(root)
+                mesh = MeshData.from_bytes(artifact_store.get(mesh_geom.data_uri))
+                verts = np.asarray(mesh.vertices, dtype=float)
+                faces = np.asarray(mesh.faces, dtype=np.int64)
+                plane_result = fit_planes_on_mesh(verts, faces, seed=0)
+                promote_planes_to_worldir(world, plane_result, verts, faces)
+        except Exception:  # noqa: BLE001 -- plane promotion must not block persistence
+            pass
         lineage = read_multi_engine_evidence(root)
         if lineage:
             # Lineage of the evidence behind this world (which engines contributed which
@@ -619,12 +637,23 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
         digest = hashlib.sha256(payload).hexdigest()
         vid = f"v-{digest[:16]}"
         try:
-            store.save_version(world, parent=None, version_id=vid)
+            from worldstore.persistence_integration import save_world_with_provenance
+
+            persisted = save_world_with_provenance(
+                store,
+                world,
+                parent=None,
+                version_id=vid,
+                source_session_ids=None,
+                enforce_validation=False,
+            )
             reused = False
+            stored_version = persisted.version
         except Exception as exc:  # noqa: BLE001 -- an identical, already-saved version is fine; anything else is a real failure
             if "already exists" not in str(exc):
                 raise
             reused = True
+            stored_version = None
         problems = store.verify_version(vid)
         if problems:
             return {"status": "failed", "reason": "the saved version failed integrity verification", "verification": problems[:10],

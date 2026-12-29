@@ -31,8 +31,11 @@ _DEFAULT_TOGGLE = CapabilityToggleSystem()
 # cleanly (all default-enabled); a host or test supplying its own toggle via
 # ``ctx.state["capability_toggle"]`` takes precedence.
 _DEFAULT_TOGGLE.declare_capability("CAP-GEO-01", domain="geometry")
+_DEFAULT_TOGGLE.declare_capability("CAP-GEO-02", domain="geometry")
 _DEFAULT_TOGGLE.declare_capability("CAP-GEO-06", domain="depth", depends_on=("CAP-GEO-01",))
+_DEFAULT_TOGGLE.declare_capability("CAP-GEO-07", domain="depth_eval", depends_on=("CAP-GEO-06",))
 _DEFAULT_TOGGLE.declare_capability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
+_DEFAULT_TOGGLE.declare_capability("CAP-OBJ-02", domain="objects", depends_on=("CAP-OBJ-01",))
 _DEFAULT_TOGGLE.declare_capability("CAP-OBJ-03", domain="semantics", depends_on=("CAP-OBJ-01",))
 
 

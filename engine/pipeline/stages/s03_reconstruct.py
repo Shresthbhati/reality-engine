@@ -9,11 +9,14 @@ the finished multi-view world, and a multi-view failure must fall back to a lowe
 from __future__ import annotations
 
 from engine.capability.pipeline_integration import StageCapability
+from engine.capability.toggle import UnknownCapability
+from engine.multiengine.camera_degeneracy import detect_degenerate_cameras
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.registry import SegmentStage
-from engine.pipeline.stages.toggle_wrapper import gate_stage
+from engine.pipeline.stages.toggle_wrapper import _resolve_toggle, gate_stage
 
 _CAPABILITY = StageCapability("CAP-GEO-01", domain="geometry", depends_on=())
+_DEGENERACY_CAPABILITY_ID = "CAP-GEO-02"
 
 
 class Reconstruct(SegmentStage):
@@ -23,4 +26,26 @@ class Reconstruct(SegmentStage):
         skipped = gate_stage(_CAPABILITY, ctx, self.spec)
         if skipped is not None:
             return skipped
-        return super().run(ctx)
+        result = super().run(ctx)
+        # ---- optional camera-degeneracy diagnostic (CAP-GEO-02) ----
+        toggle = _resolve_toggle(ctx)
+        try:
+            run_check = toggle.is_enabled(_DEGENERACY_CAPABILITY_ID)
+        except UnknownCapability:
+            run_check = False
+        if run_check:
+            images = ctx.state.get("camera_images")
+            if images is None:
+                images = ctx.params.get("images")
+            poses = ctx.state.get("camera_poses")
+            if poses is None:
+                poses = ctx.params.get("camera_poses")
+            if images is not None and poses is not None:
+                degeneracy = detect_degenerate_cameras(images, poses)
+                ctx.state["camera_degeneracy"] = degeneracy
+                if degeneracy.degeneracy_type != "none":
+                    result.warnings = list(result.warnings) + [
+                        f"camera degeneracy ({degeneracy.degeneracy_type}): {degeneracy.reason} "
+                        f"(score={degeneracy.degeneracy_score:.3f})"
+                    ]
+        return result

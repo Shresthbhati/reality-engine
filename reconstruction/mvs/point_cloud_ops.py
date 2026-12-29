@@ -48,6 +48,8 @@ def voxel_downsample(
         (downsampled_points, downsampled_colors, downsampled_normals)
     """
     pts = np.asarray(points, dtype=np.float64)
+    # Pure-Python implementation (averages positions, colors, normals per voxel)
+    # Rust kernel available via reconstruction.native.pointcloud_kernel for simple position-only downsampling
     if len(pts) == 0:
         return pts, colors, normals
     if voxel_size_m <= 0.0:

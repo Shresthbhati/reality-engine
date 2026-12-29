@@ -209,3 +209,42 @@ def test_classify_thresholds_are_stated_in_the_record():
         if Path("datasets/south_building/sparse/images.txt").exists() else None
     if rep is not None:
         assert rep["thresholds"]["ransac_px"] == 4.0
+
+
+def test_registered_partners_counts_only_placed_photographs(tmp_path):
+    """A verified-match neighbour that the mapper never placed is not a placed photograph.
+
+    The field is named registered_partners_ge_15 and the report reason says "to a placed
+    photograph". Counting all database neighbours inflated the count with unplaced ones.
+    """
+    import sqlite3
+
+    from reconstruction.registration_diagnostics import _verified_pairs
+
+    db = tmp_path / "database.db"
+    con = sqlite3.connect(db)
+    con.execute("create table images (image_id integer primary key, name text)")
+    con.execute("create table two_view_geometries (pair_id integer primary key, rows integer)")
+    con.executemany(
+        "insert into images values (?, ?)",
+        [(1, "a.jpg"), (2, "b.jpg"), (3, "c.jpg"), (4, "d.jpg")],
+    )
+    p = 2147483647
+    con.executemany(
+        "insert into two_view_geometries values (?, ?)",
+        [
+            (1 * p + 3, 50),  # a(placed) - c(unplaced)
+            (3 * p + 4, 60),  # c(unplaced) - d(unplaced)
+            (2 * p + 4, 40),  # b(placed) - d(unplaced)
+        ],
+    )
+    con.commit()
+    con.close()
+
+    name_of = {1: "a.jpg", 2: "b.jpg"}  # only a and b were placed
+    per = _verified_pairs(db, name_of)
+
+    assert per["c.jpg"]["partners"] == [("d.jpg", 60), ("a.jpg", 50)]
+    assert per["c.jpg"]["registered_partners_ge_15"] == 1  # only a.jpg is placed
+    assert per["d.jpg"]["registered_partners_ge_15"] == 1  # only b.jpg is placed
+    assert per["a.jpg"]["registered_partners_ge_15"] == 0  # c.jpg is unplaced

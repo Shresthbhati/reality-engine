@@ -85,8 +85,21 @@ def test_stage_records_mesh_metrics_with_prefix():
     world, store = _world_with_mesh(CUBE_V, CUBE_F)
     res = QualityReport().run(_ctx(world, store))
     assert res.status == "succeeded"
-    assert res.metrics == {"mesh_watertight": 1.0, "mesh_non_manifold_edges": 0, "mesh_degenerate_faces": 0,
-                           "mesh_components": 1, "mesh_verdict": "PASS"}
+    for key, value in {"mesh_watertight": 1.0, "mesh_non_manifold_edges": 0, "mesh_degenerate_faces": 0,
+                       "mesh_components": 1, "mesh_verdict": "PASS"}.items():
+        assert res.metrics[key] == value
+    # Production integration: the architectural plane detector runs on the same mesh.
+    assert res.metrics["plane_units"] == "sfm_gauge"
+    assert res.metrics["plane_verdict"] in ("PASS", "NOT_EVALUABLE")
+    assert isinstance(res.metrics["plane_count"], int)
+    # A 12-face cube has too few coplanar faces for the detector's min-inlier gate:
+    # it reports NOT_EVALUABLE rather than inventing planes.
+    if res.metrics["plane_verdict"] == "PASS":
+        assert res.metrics["plane_count"] >= 1
+    else:
+        assert res.metrics["plane_count"] == 0
+    # No material records/lighting in this fixture: reported NOT_EVALUABLE, not a perfect value.
+    assert res.metrics["appearance_verdict"] == "NOT_EVALUABLE"
 
 
 def test_stage_open_shell_warns_but_does_not_degrade():

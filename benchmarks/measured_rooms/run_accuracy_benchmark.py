@@ -281,23 +281,26 @@ class AggregateBenchmarkReport:
     physical_count: int
     synthetic_count: int
 
-    mean_wall_error_m: float
-    max_wall_error_m: float
-    walls_within_2cm_pct: float
-    ceiling_height_error_m: float
-    room_area_error_pct: float
-    mean_opening_error_m: float
-    mean_opening_pos_error_m: float
-    mean_electrical_f1: float
-    mean_entity_f1: float
-    idf1: float
-    duplicate_rate: float
-    false_merge_rate: float
+    # None = no room contributed a measurement for this metric; UI/report must show UNAVAILABLE.
+    mean_wall_error_m: float | None
+    max_wall_error_m: float | None
+    walls_within_2cm_pct: float | None
+    ceiling_height_error_m: float | None
+    room_area_error_pct: float | None
+    mean_opening_error_m: float | None
+    mean_opening_pos_error_m: float | None
+    mean_electrical_f1: float | None
+    mean_entity_f1: float | None
+    idf1: float | None
+    duplicate_rate: float | None
+    false_merge_rate: float | None
     same_camera_violations: int
-    uncertainty_calibration_error: float
+    uncertainty_calibration_error: float | None
 
     overall_meets_tolerances: bool
     room_results: list[RoomBenchmarkResult] = field(default_factory=list)
+    unavailable_metrics: list[str] = field(default_factory=list)
+    status: str = "BLOCKED"  # PASS | FAIL | PARTIAL | BLOCKED | UNAVAILABLE
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -321,6 +324,8 @@ class AggregateBenchmarkReport:
             "same_camera_violations": self.same_camera_violations,
             "uncertainty_calibration_error": self.uncertainty_calibration_error,
             "overall_meets_tolerances": self.overall_meets_tolerances,
+            "status": self.status,
+            "unavailable_metrics": list(self.unavailable_metrics),
             "room_results": [r.to_dict() for r in self.room_results],
         }
 
@@ -428,43 +433,83 @@ def run_all_benchmarks(
     evaluated = [r for r in results if r.status in ("EVALUATED", "SYNTHETIC_ONLY") and r.metrics]
     blocked = [r for r in results if r.status == "BLOCKED"]
 
+    def _known(values: list[float | None]) -> list[float]:
+        return [float(v) for v in values if v is not None]
+
+    def _mean(values: list[float | None]) -> float | None:
+        known = _known(values)
+        return float(np.mean(known)) if known else None
+
+    def _max(values: list[float | None]) -> float | None:
+        known = _known(values)
+        return float(np.max(known)) if known else None
+
     if evaluated:
-        mean_wall = float(np.mean([r.metrics.mean_wall_error_m for r in evaluated]))
-        max_wall = float(np.max([r.metrics.max_wall_error_m for r in evaluated]))
-        height_err = float(np.mean([r.metrics.ceiling_height_error_m for r in evaluated]))
-        area_err = float(np.mean([r.metrics.room_area_error_pct for r in evaluated]))
-        open_err = float(np.mean([r.metrics.mean_opening_error_m for r in evaluated]))
-        open_pos_err = float(np.mean([r.metrics.mean_opening_pos_error_m for r in evaluated]))
+        mean_wall = _mean([r.metrics.mean_wall_error_m for r in evaluated])
+        max_wall = _max([r.metrics.max_wall_error_m for r in evaluated])
+        height_err = _mean([r.metrics.ceiling_height_error_m for r in evaluated])
+        area_err = _mean([r.metrics.room_area_error_pct for r in evaluated])
+        open_err = _mean([r.metrics.mean_opening_error_m for r in evaluated])
+        open_pos_err = _mean([r.metrics.mean_opening_pos_error_m for r in evaluated])
 
-        # Electrical fixture F1
-        elec_f1s = []
-        for r in evaluated:
-            if "electrical" in r.metrics.per_class_scores:
-                elec_f1s.append(r.metrics.per_class_scores["electrical"]["f1"])
-            else:
-                elec_f1s.append(1.0)
-        mean_elec_f1 = float(np.mean(elec_f1s)) if elec_f1s else 1.0
+        # Electrical fixture F1: absent class is UNAVAILABLE, never a perfect 1.0.
+        elec_f1s = [
+            r.metrics.per_class_scores["electrical"]["f1"]
+            for r in evaluated
+            if "electrical" in r.metrics.per_class_scores
+        ]
+        mean_elec_f1 = float(np.mean(elec_f1s)) if elec_f1s else None
 
-        mean_ent_f1 = float(np.mean([r.metrics.mean_f1 for r in evaluated]))
-        mean_idf1 = float(np.mean([r.metrics.idf1 for r in evaluated]))
-        mean_dup = float(np.mean([r.metrics.duplicate_rate for r in evaluated]))
-        mean_merge = float(np.mean([r.metrics.false_merge_rate for r in evaluated]))
+        mean_ent_f1 = _mean([r.metrics.mean_f1 for r in evaluated])
+        mean_idf1 = _mean([r.metrics.idf1 for r in evaluated])
+        mean_dup = _mean([r.metrics.duplicate_rate for r in evaluated])
+        mean_merge = _mean([r.metrics.false_merge_rate for r in evaluated])
 
-        # Violations and calibration error
+        # Violations only where the adherence metric exists (always numeric).
         violations = sum(1 for r in evaluated if r.metrics.same_camera_exclusion_adherence < 1.0)
-        calib_err = float(np.mean([abs(1.0 - r.metrics.calibration_score) for r in evaluated]))
+        calib_vals = [
+            abs(1.0 - r.metrics.calibration_score) for r in evaluated if r.metrics.calibration_score is not None
+        ]
+        calib_err = float(np.mean(calib_vals)) if calib_vals else None
 
-        # Fraction of walls within 2cm
         all_passed = all(r.metrics.meets_tolerances for r in evaluated)
     else:
-        mean_wall = max_wall = height_err = area_err = open_err = open_pos_err = 0.0
-        mean_elec_f1 = mean_ent_f1 = mean_idf1 = mean_dup = mean_merge = 0.0
+        mean_wall = max_wall = height_err = area_err = open_err = open_pos_err = None
+        mean_elec_f1 = mean_ent_f1 = mean_idf1 = mean_dup = mean_merge = None
         violations = 0
-        calib_err = 0.0
+        calib_err = None
         all_passed = False
 
     phys_count = sum(1 for r in evaluated if r.data_type == "physical" and r.status == "EVALUATED")
     synth_count = sum(1 for r in evaluated if r.data_type == "synthetic" or r.status == "SYNTHETIC_ONLY")
+
+    walls_within_2cm = (
+        None if max_wall is None
+        else (100.0 if max_wall <= 0.02 else round(max(0.0, 100.0 - (max_wall - 0.02) * 500), 1))
+    )
+    aggregates: dict[str, float | None] = {
+        "mean_wall_error_m": mean_wall,
+        "max_wall_error_m": max_wall,
+        "walls_within_2cm_pct": walls_within_2cm,
+        "ceiling_height_error_m": height_err,
+        "room_area_error_pct": area_err,
+        "mean_opening_error_m": open_err,
+        "mean_opening_pos_error_m": open_pos_err,
+        "mean_electrical_f1": mean_elec_f1,
+        "mean_entity_f1": mean_ent_f1,
+        "idf1": mean_idf1,
+        "duplicate_rate": mean_dup,
+        "false_merge_rate": mean_merge,
+        "uncertainty_calibration_error": calib_err,
+    }
+    unavailable = [k for k, v in aggregates.items() if v is None]
+    overall = bool(all_passed and phys_count > 0 and not unavailable)
+    if not evaluated:
+        status = "BLOCKED" if blocked else "UNAVAILABLE"
+    elif unavailable:
+        status = "PARTIAL" if any(len(_known([r.metrics.mean_wall_error_m])) for r in evaluated) else "UNAVAILABLE"
+    else:
+        status = "PASS" if overall else "FAIL"
 
     return AggregateBenchmarkReport(
         total_rooms=len(results),
@@ -472,27 +517,47 @@ def run_all_benchmarks(
         blocked_rooms=len(blocked),
         physical_count=phys_count,
         synthetic_count=synth_count,
-        mean_wall_error_m=round(mean_wall, 4),
-        max_wall_error_m=round(max_wall, 4),
-        walls_within_2cm_pct=100.0 if max_wall <= 0.02 else round(max(0.0, 100.0 - (max_wall - 0.02) * 500), 1),
-        ceiling_height_error_m=round(height_err, 4),
-        room_area_error_pct=round(area_err, 2),
-        mean_opening_error_m=round(open_err, 4),
-        mean_opening_pos_error_m=round(open_pos_err, 4),
-        mean_electrical_f1=round(mean_elec_f1, 3),
-        mean_entity_f1=round(mean_ent_f1, 3),
-        idf1=round(mean_idf1, 3),
-        duplicate_rate=round(mean_dup, 3),
-        false_merge_rate=round(mean_merge, 3),
+        mean_wall_error_m=None if mean_wall is None else round(mean_wall, 4),
+        max_wall_error_m=None if max_wall is None else round(max_wall, 4),
+        walls_within_2cm_pct=walls_within_2cm,
+        ceiling_height_error_m=None if height_err is None else round(height_err, 4),
+        room_area_error_pct=None if area_err is None else round(area_err, 2),
+        mean_opening_error_m=None if open_err is None else round(open_err, 4),
+        mean_opening_pos_error_m=None if open_pos_err is None else round(open_pos_err, 4),
+        mean_electrical_f1=None if mean_elec_f1 is None else round(mean_elec_f1, 3),
+        mean_entity_f1=None if mean_ent_f1 is None else round(mean_ent_f1, 3),
+        idf1=None if mean_idf1 is None else round(mean_idf1, 3),
+        duplicate_rate=None if mean_dup is None else round(mean_dup, 3),
+        false_merge_rate=None if mean_merge is None else round(mean_merge, 3),
         same_camera_violations=violations,
-        uncertainty_calibration_error=round(calib_err, 3),
-        overall_meets_tolerances=all_passed and phys_count > 0,
+        uncertainty_calibration_error=None if calib_err is None else round(calib_err, 3),
+        overall_meets_tolerances=overall,
         room_results=results,
+        unavailable_metrics=unavailable,
+        status=status,
     )
+
+
+def _metric_row(label: str, tolerance: str, value: float | None, ok: bool | None, unit: str, factor: float = 1.0) -> str:
+    if value is None:
+        return f"| **{label}** | {tolerance} | N/A — UNAVAILABLE | `UNAVAILABLE` |"
+    shown = value * factor
+    fmt = ".2f" if factor == 100.0 else ".3f"
+    verdict = "UNAVAILABLE" if ok is None else ("PASS" if ok else "FAIL")
+    return f"| **{label}** | {tolerance} | {shown:{fmt}} {unit} | `{verdict}` |"
 
 
 def generate_markdown_report(report: AggregateBenchmarkReport) -> str:
     """Format aggregate benchmark metrics into an auditable GitHub markdown report."""
+    def _le(v: float | None, bound: float) -> bool | None:
+        return None if v is None else v <= bound
+
+    def _lt(v: float | None, bound: float) -> bool | None:
+        return None if v is None else v < bound
+
+    def _ge(v: float | None, bound: float) -> bool | None:
+        return None if v is None else v >= bound
+
     md = [
         "# Reality Engine — Measured Room Benchmark Accuracy Report",
         "",
@@ -500,24 +565,24 @@ def generate_markdown_report(report: AggregateBenchmarkReport) -> str:
         f"- **Total Rooms in Suite:** {report.total_rooms}",
         f"- **Evaluated Rooms:** {report.evaluated_rooms} (Physical: {report.physical_count}, Synthetic: {report.synthetic_count})",
         f"- **Blocked Rooms:** {report.blocked_rooms}",
-        f"- **Overall Tolerance Verdict:** `{'PASS' if report.overall_meets_tolerances else 'FAIL / BLOCKED'}`",
+        f"- **Overall Tolerance Verdict:** `{report.status if not report.overall_meets_tolerances else 'PASS'}`",
         "",
         "## Section 1 Metric Tolerances vs. Actual Performance",
         "",
         "| Metric | Mandate Tolerance | Actual Measured | Status |",
         "|---|---|---|---|",
-        f"| **Wall Length Mean Error** | <= 1.5 cm (0.015 m) | {report.mean_wall_error_m * 100:.2f} cm | `{'PASS' if report.mean_wall_error_m <= 0.015 else 'FAIL'}` |",
-        f"| **Wall Length Max Error** | <= 3.0 cm (0.030 m) | {report.max_wall_error_m * 100:.2f} cm | `{'PASS' if report.max_wall_error_m <= 0.030 else 'FAIL'}` |",
-        f"| **Ceiling Height Error** | <= 1.0 cm (0.010 m) | {report.ceiling_height_error_m * 100:.2f} cm | `{'PASS' if report.ceiling_height_error_m <= 0.010 else 'FAIL'}` |",
-        f"| **Room Floor Area Error** | <= 0.5 % | {report.room_area_error_pct:.2f} % | `{'PASS' if report.room_area_error_pct <= 0.50 else 'FAIL'}` |",
-        f"| **Opening Dimensions (W/H)** | <= 2.0 cm (0.020 m) | {report.mean_opening_error_m * 100:.2f} cm | `{'PASS' if report.mean_opening_error_m <= 0.020 else 'FAIL'}` |",
-        f"| **Opening Position Offset** | <= 3.0 cm (0.030 m) | {report.mean_opening_pos_error_m * 100:.2f} cm | `{'PASS' if report.mean_opening_pos_error_m <= 0.030 else 'FAIL'}` |",
-        f"| **Electrical Fixture F1** | >= 0.95 | {report.mean_electrical_f1:.3f} | `{'PASS' if report.mean_electrical_f1 >= 0.95 else 'FAIL'}` |",
-        f"| **Identification F1 (IDF1)** | >= 0.90 | {report.idf1:.3f} | `{'PASS' if report.idf1 >= 0.90 else 'FAIL'}` |",
-        f"| **Duplicate Detection Rate** | < 1.0 % (0.010) | {report.duplicate_rate * 100:.2f} % | `{'PASS' if report.duplicate_rate < 0.010 else 'FAIL'}` |",
-        f"| **False Merge Rate** | < 0.5 % (0.005) | {report.false_merge_rate * 100:.2f} % | `{'PASS' if report.false_merge_rate < 0.005 else 'FAIL'}` |",
+        _metric_row("Wall Length Mean Error", "<= 1.5 cm (0.015 m)", report.mean_wall_error_m, _le(report.mean_wall_error_m, 0.015), "cm", 100.0),
+        _metric_row("Wall Length Max Error", "<= 3.0 cm (0.030 m)", report.max_wall_error_m, _le(report.max_wall_error_m, 0.030), "cm", 100.0),
+        _metric_row("Ceiling Height Error", "<= 1.0 cm (0.010 m)", report.ceiling_height_error_m, _le(report.ceiling_height_error_m, 0.010), "cm", 100.0),
+        _metric_row("Room Floor Area Error", "<= 0.5 %", report.room_area_error_pct, _le(report.room_area_error_pct, 0.50), "%", 1.0),
+        _metric_row("Opening Dimensions (W/H)", "<= 2.0 cm (0.020 m)", report.mean_opening_error_m, _le(report.mean_opening_error_m, 0.020), "cm", 100.0),
+        _metric_row("Opening Position Offset", "<= 3.0 cm (0.030 m)", report.mean_opening_pos_error_m, _le(report.mean_opening_pos_error_m, 0.030), "cm", 100.0),
+        _metric_row("Electrical Fixture F1", ">= 0.95", report.mean_electrical_f1, _ge(report.mean_electrical_f1, 0.95), "", 1.0),
+        _metric_row("Identification F1 (IDF1)", ">= 0.90", report.idf1, _ge(report.idf1, 0.90), "", 1.0),
+        _metric_row("Duplicate Detection Rate", "< 1.0 % (0.010)", report.duplicate_rate, _lt(report.duplicate_rate, 0.010), "%", 100.0),
+        _metric_row("False Merge Rate", "< 0.5 % (0.005)", report.false_merge_rate, _lt(report.false_merge_rate, 0.005), "%", 100.0),
         f"| **Same-Camera Mutual Exclusion** | 0 violations | {report.same_camera_violations} | `{'PASS' if report.same_camera_violations == 0 else 'FAIL'}` |",
-        f"| **Uncertainty Calibration Error**| <= 0.05 | {report.uncertainty_calibration_error:.3f} | `{'PASS' if report.uncertainty_calibration_error <= 0.050 else 'FAIL'}` |",
+        _metric_row("Uncertainty Calibration Error", "<= 0.05", report.uncertainty_calibration_error, _le(report.uncertainty_calibration_error, 0.050), "", 1.0),
         "",
         "## Per-Room Evaluation Breakdown",
         "",
@@ -528,9 +593,11 @@ def generate_markdown_report(report: AggregateBenchmarkReport) -> str:
     for r in report.room_results:
         if r.metrics:
             m = r.metrics
+            wall = "N/A" if m.mean_wall_error_m is None else f"{m.mean_wall_error_m * 100:.2f}"
+            ceil = "N/A" if m.ceiling_height_error_m is None else f"{m.ceiling_height_error_m * 100:.2f}"
             md.append(
                 f"| `{r.room_dir}` | {r.room_name} | `{r.data_type}` | `{r.status}` | "
-                f"{m.mean_wall_error_m * 100:.2f} | {m.ceiling_height_error_m * 100:.2f} | "
+                f"{wall} | {ceil} | "
                 f"`{'YES' if m.meets_tolerances else 'NO'}` |"
             )
         else:

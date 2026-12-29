@@ -85,7 +85,15 @@ class TestMetricScaleFusionEngine:
         assert diag.consensus_reached is True
         assert diag.scale_state == "metric"
         assert diag.fused_meters_per_unit == pytest.approx(true_scale, rel=1e-4)
-        assert diag.estimated_error_pct <= 1.5
+        # A single reference with no declared uncertainty has an unmeasured error,
+        # never a fabricated 1.0%; the acceptance target is recorded separately.
+        assert diag.estimated_error_pct is None
+        assert diag.measured_error_pct is None
+        assert diag.within_target is None
+        assert diag.error_direction == "unknown"
+        assert diag.target_error_max_pct == 1.5
+        assert diag.reference_source == "operator_baseline:cam_0"
+        assert diag.model_distance_units == "RECONSTRUCTION_GAUGE_UNITS"
 
         # Check scaled camera positions
         p0 = next(p.position for p in scaled.camera_poses if p.evidence_id == "cam_0")
@@ -247,3 +255,71 @@ class TestMetricScaleFusionEngine:
         assert diag.consensus_reached is False
         assert diag.scale_state == "relative"
         assert diag.fused_meters_per_unit is None
+
+    def test_error_is_not_clamped_to_target(self):
+        """A genuine 15% ratio spread is reported as ~15%, not capped at the 1.5% target."""
+        engine = MetricScaleFusionEngine(min_inlier_weight=0.8, inlier_tolerance=0.5)
+        c = lambda sid, ratio: ScaleConstraint(
+            constraint_type=ScaleConstraintType.OPERATOR_BASELINE,
+            source_id=sid, target_id=None, real_distance_m=ratio * 10.0,
+            model_distance=10.0, weight=1.0, confidence=0.99,
+        )
+        diag = engine.fuse_constraints([c("a", 1.00), c("b", 1.20), c("c", 1.40)])
+        assert diag.consensus_reached is True
+        assert diag.measured_error_pct == pytest.approx(diag.estimated_error_pct)
+        assert diag.measured_error_pct > 15.0
+        assert diag.within_target is False
+        assert diag.target_error_max_pct == 1.5
+        d = diag.to_dict()
+        assert d["estimated_error_pct"] == d["measured_error_pct"]
+        assert d["within_target"] is False
+        assert d["error_units"] == "relative_ratio_pct"
+
+    def test_single_constraint_with_declared_uncertainty_reports_measured_error(self):
+        c = ScaleConstraint(
+            constraint_type=ScaleConstraintType.OPERATOR_BASELINE,
+            source_id="cam_0", target_id="cam_1", real_distance_m=4.0,
+            model_distance=2.0, weight=1.0, confidence=0.99,
+            relative_uncertainty=0.02,
+        )
+        diag = MetricScaleFusionEngine().fuse_constraints([c])
+        assert diag.estimated_error_pct == pytest.approx(2.0)
+        assert diag.within_target is False
+        assert diag.error_direction == "symmetric"
+
+    def test_invalid_anchors_are_reported_not_dropped(self):
+        invalid = ScaleConstraint(
+            constraint_type=ScaleConstraintType.OPERATOR_BASELINE,
+            source_id="bad", target_id=None, real_distance_m=float("nan"),
+            model_distance=1.0, weight=1.0, confidence=0.99,
+        )
+        diag = MetricScaleFusionEngine().fuse_constraints([invalid])
+        assert diag.consensus_reached is False
+        assert diag.dropped_invalid_count == 1
+        assert diag.total_candidates == 1
+        assert diag.rejection_reasons and diag.rejection_reasons[0].startswith("INVALID_CONSTRAINT:")
+        assert diag.estimated_error_pct is None
+
+    def test_fused_scale_direction_relative_to_governing_reference(self):
+        base = dict(
+            constraint_type=ScaleConstraintType.OPERATOR_BASELINE,
+            target_id=None, real_distance_m=2.0, model_distance=1.0, confidence=0.99,
+        )
+        under = MetricScaleFusionEngine().fuse_constraints([
+            ScaleConstraint(source_id="primary", weight=1.0, **base),
+            ScaleConstraint(source_id="other", weight=0.75, real_distance_m=2.02, model_distance=1.0,
+                            constraint_type=ScaleConstraintType.OPERATOR_BASELINE, target_id=None,
+                            confidence=0.99),
+        ])
+        # fused (2.0086) is above the governing 2.0 reference -> overestimate
+        assert under.error_direction == "overestimate"
+        assert under.error_low_pct is not None and under.error_high_pct is not None
+        assert under.error_low_pct < 0 < under.error_high_pct
+        over = MetricScaleFusionEngine().fuse_constraints([
+            ScaleConstraint(source_id="primary", weight=1.0, real_distance_m=2.02, model_distance=1.0,
+                            constraint_type=ScaleConstraintType.OPERATOR_BASELINE, target_id=None,
+                            confidence=0.99),
+            ScaleConstraint(source_id="other", weight=0.75, **base),
+        ])
+        # fused (2.0114) is below the governing 2.02 reference -> underestimate
+        assert over.error_direction == "underestimate"

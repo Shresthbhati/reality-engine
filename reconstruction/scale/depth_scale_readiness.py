@@ -78,10 +78,16 @@ class DepthScaleReadinessReport:
     measured_baseline_m: Optional[float]
     depth_unit_conventions: Dict[str, str]  # view_id -> declared unit
     vram_ceiling_mb: int  # 5.2 GB usable on RTX 4050
-    scale_drift_estimate: Optional[float]  # relative, if committed multi-view scale data exists
+    scale_drift_estimate: Optional[float]  # relative scale spread across views; None if insufficient evidence
     total_views: int
     alignable_count: int
     refused_count: int
+    #: relative scale consistency only: never a metric error claim
+    scale_drift_state: str = "unavailable_insufficient_views"
+    scale_drift_uncertainty: Optional[float] = None
+    scale_drift_units: str = "relative_ratio_spread"
+    scale_drift_views: List[str] = field(default_factory=list)
+    per_view_relative_scale: Dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -93,6 +99,15 @@ class DepthScaleReadinessReport:
             "depth_unit_conventions": dict(self.depth_unit_conventions),
             "vram_ceiling_mb": self.vram_ceiling_mb,
             "scale_drift_estimate": None if self.scale_drift_estimate is None else round(self.scale_drift_estimate, 6),
+            "scale_drift_state": self.scale_drift_state,
+            "scale_drift_uncertainty": (
+                None if self.scale_drift_uncertainty is None else round(self.scale_drift_uncertainty, 6)
+            ),
+            "scale_drift_units": self.scale_drift_units,
+            "scale_drift_views": list(self.scale_drift_views),
+            "per_view_relative_scale": {
+                k: round(float(v), 6) for k, v in sorted(self.per_view_relative_scale.items())
+            },
             "total_views": self.total_views,
             "alignable_count": self.alignable_count,
             "refused_count": self.refused_count,
@@ -122,21 +137,28 @@ def _sample_depth_at_pixel(
     ui, vi = int(round(u)), int(round(v))
     if not (0 <= ui < w and 0 <= vi < h):
         return None
-    lo = max(0, vi - int(max_distance))
-    hi = min(h, vi + int(max_distance) + 1)
-    lj = max(0, ui - int(max_distance))
-    hj = min(w, ui + int(max_distance) + 1)
+    radius = int(math.floor(max_distance))
+    lo = max(0, vi - radius)
+    hi = min(h, vi + radius + 1)
+    lj = max(0, ui - radius)
+    hj = min(w, ui + radius + 1)
     window = vals[lo:hi, lj:hj]
     finite = np.isfinite(window) & (window > 0.0)
-    if not finite.any():
-        return None
-    idx = int(np.argmax(finite))
-    r, c = np.unravel_index(idx, window.shape)
     if depth_map.valid_mask is not None:
         mask = np.asarray(depth_map.valid_mask)
-        if not mask[lo + r, lj + c]:
-            return None
-    return float(window[r, c])
+        finite = finite & mask[lo:hi, lj:hj].astype(bool)
+    if not finite.any():
+        return None
+    # Pick the finite sample nearest to (u, v) within the pixel tolerance, not the first in scan order.
+    rr, cc = np.nonzero(finite)
+    dy = (lo + rr) - v
+    dx = (lj + cc) - u
+    dist2 = dx * dx + dy * dy
+    keep = dist2 <= (max_distance * max_distance + 1e-9)
+    if not keep.any():
+        return None
+    best = int(np.argmin(np.where(keep, dist2, np.inf)))
+    return float(window[int(rr[best]), int(cc[best])])
 
 
 def check_depth_scale_readiness(
@@ -216,6 +238,11 @@ def check_depth_scale_readiness(
     has_anchor = measured_baseline_m is not None and measured_baseline_m > 0.0
     anchor_view_ids = set(measured_baseline_view_ids or ())
 
+    # Per-view relative scale factors (depth sample / camera-frame z) from co-observed SfM points.
+    # Used only for RELATIVE drift across views; never converted to metres.
+    view_scale_samples: Dict[str, List[float]] = {}
+    view_co_observed: Dict[str, int] = {}
+
     # Build per-view readiness.
     view_entries: List[ViewReadiness] = []
     for m in depth_maps:
@@ -238,18 +265,27 @@ def check_depth_scale_readiness(
             ))
             continue
 
-        # Gate 2: count co-observed SfM points.
+        # Gate 2: count co-observed SfM points, and collect depth / camera-frame-z ratios.
         co_observed = 0
+        scale_samples: List[float] = []
         for pt in points_list:
             if vid not in pt.source_evidence_ids:
                 continue
             p = np.array(pt.position, dtype=float)
-            uv = cam.project(Vec3(float(p[0]), float(p[1]), float(p[2])))
+            pv = Vec3(float(p[0]), float(p[1]), float(p[2]))
+            uv = cam.project(pv)
             if uv is None:
                 continue
             d = _sample_depth_at_pixel(m, uv[0], uv[1], max_pixel_distance)
             if d is not None:
                 co_observed += 1
+                if quantity == "depth" and unit not in ("unknown", ""):
+                    rel = pv - cam.extrinsics.position
+                    z_cam = float(cam.extrinsics.rotation.conjugate().rotate(rel).z)
+                    if math.isfinite(z_cam) and z_cam > 1e-6 and d > 0.0:
+                        scale_samples.append(float(d) / z_cam)
+        view_co_observed[vid] = co_observed
+        view_scale_samples[vid] = scale_samples
 
         # Gate 3: baseline angle.
         angle = best_angle.get(vid)
@@ -300,6 +336,31 @@ def check_depth_scale_readiness(
     alignable_ids = [v.view_id for v in view_entries if v.status == "alignable"]
     refused_ids = [v.view_id for v in view_entries if v.status == "refused"]
 
+    # Relative scale drift across views: requires >= 2 views that pass the alignment
+    # gates and yield a positive median depth/SfM scale. Fewer -> unavailable (None).
+    alignable_set = set(alignable_ids)
+    per_view_scale: Dict[str, float] = {}
+    for vid in sorted(alignable_set):
+        samples = [s for s in view_scale_samples.get(vid, []) if math.isfinite(s) and s > 0.0]
+        if len(samples) < min_co_observed_points:
+            continue
+        per_view_scale[vid] = float(np.median(samples))
+
+    drift: Optional[float] = None
+    drift_uncertainty: Optional[float] = None
+    drift_state = "unavailable_insufficient_views"
+    drift_views: List[str] = []
+    if len(per_view_scale) >= 2:
+        ratios = np.array([per_view_scale[v] for v in sorted(per_view_scale)], dtype=float)
+        med = float(np.median(ratios))
+        if math.isfinite(med) and med > 0.0:
+            drift = float((ratios.max() - ratios.min()) / med)
+            # Uncertainty: dispersion of log-scale factors divided by sqrt(n); relative only.
+            logs = np.log(ratios)
+            drift_uncertainty = float(np.std(logs, ddof=1) / math.sqrt(len(ratios)))
+            drift_state = "estimated_relative"
+            drift_views = sorted(per_view_scale)
+
     return DepthScaleReadinessReport(
         views=view_entries,
         alignable_views=alignable_ids,
@@ -308,10 +369,14 @@ def check_depth_scale_readiness(
         measured_baseline_m=measured_baseline_m if has_anchor else None,
         depth_unit_conventions={v.view_id: v.unit for v in view_entries},
         vram_ceiling_mb=5200,
-        scale_drift_estimate=None,
+        scale_drift_estimate=drift,
         total_views=len(view_entries),
         alignable_count=len(alignable_ids),
         refused_count=len(refused_ids),
+        scale_drift_state=drift_state,
+        scale_drift_uncertainty=drift_uncertainty,
+        scale_drift_views=drift_views,
+        per_view_relative_scale=per_view_scale,
     )
 
 

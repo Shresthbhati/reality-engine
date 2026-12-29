@@ -60,6 +60,57 @@ def _load_mesh(ctx: StageContext) -> tuple[np.ndarray, np.ndarray] | str:
     return np.asarray(mesh.vertices, dtype=float), np.asarray(mesh.faces, dtype=np.int64)
 
 
+def plane_metrics(vertices: np.ndarray, faces: np.ndarray) -> dict[str, float | str]:
+    """Run the B1 architectural plane detector on the production mesh (gauge units only).
+
+    Planes are reported in SfM gauge units; no metric claim is made here.
+    """
+    try:
+        from reconstruction.plane_detection import fit_planes_on_mesh
+
+        result = fit_planes_on_mesh(vertices, faces, seed=0)
+    except Exception as exc:  # noqa: BLE001 -- a detector failure must not fail the job
+        return {"plane_verdict": _NOT_EVALUABLE, "plane_reason": f"{type(exc).__name__}: {exc}"}
+    return {
+        "plane_count": len(result.planes),
+        "plane_unassigned_faces": result.unassigned_face_count,
+        "plane_face_coverage": round(float(result.face_coverage), 4),
+        "plane_units": "sfm_gauge",
+        "plane_verdict": "PASS" if result.planes else _NOT_EVALUABLE,
+    }
+
+
+def appearance_metrics(world) -> dict[str, float | str]:
+    """Run the B1 appearance validator over the world's lighting record and materials.
+
+    Reports whether capture-lit colour was ever recorded as albedo. Absent inputs are
+    recorded as NOT_EVALUABLE, never as a perfect zero.
+    """
+    try:
+        from perception.materials.appearance_validator import validate_appearances
+
+        materials = getattr(world, "materials", None) or {}
+        pbr_materials: dict[str, dict] = {}
+        for mid, mat in materials.items():
+            props = getattr(mat, "properties", None)
+            if isinstance(props, dict) and "albedo_rgb" in props:
+                pbr_materials[mid] = props
+        environment = getattr(world, "environment", None) or {}
+        lighting_record = environment.get("lighting_record")
+        if not pbr_materials and lighting_record is None:
+            return {"appearance_verdict": _NOT_EVALUABLE,
+                    "appearance_reason": "no materials or lighting record in the world"}
+        validation = validate_appearances({}, lighting_record=lighting_record, pbr_materials=pbr_materials)
+        verdict = "FAIL" if validation.n_inferred_albedo > 0 else "PASS"
+        return {
+            "appearance_verdict": verdict,
+            "appearance_n_inferred_albedo": validation.n_inferred_albedo,
+            "appearance_lighting_separated": 1.0 if validation.lighting.separated else 0.0,
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"appearance_verdict": _NOT_EVALUABLE, "appearance_reason": f"{type(exc).__name__}: {exc}"}
+
+
 class QualityReport:
     spec = StageSpec(name="quality_report", version="1", resource_class="cpu", required=True)
 
@@ -68,11 +119,17 @@ class QualityReport:
         loaded = _load_mesh(ctx)
         if isinstance(loaded, str):
             report: dict[str, float | str] = {"verdict": _NOT_EVALUABLE, "reason": loaded}
+            extra: dict = {}
         else:
             report = mesh_validity(*loaded)
+            extra = {
+                **{k: v for k, v in plane_metrics(*loaded).items() if k != "plane_reason"},
+                **appearance_metrics(getattr(getattr(ctx.state.get("ladder"), "prog", None), "world", None)),
+            }
         verdict = report["verdict"]
         # metrics is typed dict[str, float] but is a JSON column; the card puts the verdict string in it
         metrics: dict = {f"mesh_{k}": v for k, v in report.items() if k != "reason"}
+        metrics.update(extra)
         if verdict == _NOT_EVALUABLE:
             status, warnings = "skipped", [f"mesh not evaluable: {report.get('reason')}"]
         elif verdict == "FAIL":

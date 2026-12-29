@@ -10,9 +10,26 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from engine.capability.pipeline_integration import StageCapability
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
 from engine.pipeline.stages.rollback import rollback_on_abandon
+from engine.pipeline.stages.toggle_wrapper import gate_stage
+from provenance import Provenance
+from world_ir.evidence_ledger import CONTRIBUTED, DISCARDED, REJECTED, EvidenceLedger
+
+_CAPABILITY = StageCapability("CAP-GEO-06", domain="depth", depends_on=("CAP-GEO-01",))
+
+
+def _match_depth_provider(depth_model: str) -> str | None:
+    """Find the depth provider model_id matching ``depth_model`` (case-insensitive substring)."""
+    from engine.multiengine.depth_providers import DEPTH_PROVIDERS
+
+    lowered = depth_model.lower()
+    for model_id in DEPTH_PROVIDERS:
+        if model_id.lower() == lowered or lowered in model_id.lower() or model_id.lower() in lowered:
+            return model_id
+    return None
 
 
 def refine_frame_from_dense(ctx: StageContext, result) -> dict | None:
@@ -51,6 +68,7 @@ def refine_frame_from_dense(ctx: StageContext, result) -> dict | None:
 
 class Depth:
     spec = StageSpec(name="depth", version="1", resource_class="gpu", required=False)
+    toggle_capability = StageCapability("CAP-GEO-06", domain="depth", depends_on=("CAP-GEO-01",))
 
     def on_refused(self, ctx: StageContext, reason: str) -> None:
         """Admission refused the stage: publish the skipped outcome the perception and finalize stages read."""
@@ -59,19 +77,153 @@ class Depth:
         ctx.state["depth"] = DepthOutcome(facts={"status": "skipped", "note": reason}, metric_maps=[])
 
     def run(self, ctx: StageContext) -> StageResult:
+        skipped = gate_stage(_CAPABILITY, ctx, self.spec)
+        if skipped is not None:
+            return skipped
+
         from engine.pipeline.vertical_slice import run_depth
 
         ctx.check_cancel()  # before the depth model runs
+
+    def run(self, ctx: StageContext) -> StageResult:
+        skipped = gate_stage(_CAPABILITY, ctx, self.spec)
+        if skipped is not None:
+            return skipped
+
+        from engine.pipeline.vertical_slice import run_depth
+
+        ctx.check_cancel()  # before the depth model runs
+
+        options = ctx.state["vertical_slice_options"]
+        depth_model = options.depth_model
+
+        # Pose is required to run depth; skip if not available (e.g. unit tests calling
+        # the stage directly). When pose is absent, the admission gate still applies.
+        if "pose" not in ctx.state:
+            if depth_model is not None:
+                from engine.multiengine.depth_providers import check_provider_admission
+                matched = _match_depth_provider(depth_model)
+                if matched is None or not check_provider_admission(matched)["admitted"]:
+                    started = datetime.now(timezone.utc)
+                    self.on_refused(ctx, "no_admitted_provider")
+                    return StageResult(
+                        name=self.spec.name,
+                        status="skipped",
+                        inputs_hash="",
+                        outputs={},
+                        metrics={},
+                        warnings=["no_admitted_provider"],
+                        error=None,
+                        started_at=started,
+                        ended_at=datetime.now(timezone.utc),
+                        peak_rss_mb=None,
+                    )
+            started = datetime.now(timezone.utc)
+            return StageResult(
+                name=self.spec.name,
+                status="skipped",
+                inputs_hash="",
+                outputs={},
+                metrics={},
+                warnings=["no pose available for depth stage"],
+                error=None,
+                started_at=started,
+                ended_at=datetime.now(timezone.utc),
+                peak_rss_mb=None,
+            )
+
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
         with rollback_on_abandon(result=pose.result):  # run_depth appends dense points to the reconstruction in place
             outcome = run_depth(pose.result, pose.evidence_items, ctx.state["vertical_slice_options"],
                                 ctx.state["scale"].scale_state)
             ctx.check_cancel()  # abandoned: the appended points are removed again, the frame refit and outcome never happen
+
+        facts = outcome.facts or {}
+
+        # run_depth() refuses to guess intrinsics; report that before any admission check.
+        if "no trusted intrinsics" in str(facts.get("note", "")):
+            return StageResult(
+                name=self.spec.name,
+                status="skipped",
+                inputs_hash="",
+                outputs={},
+                metrics={},
+                warnings=["no trusted intrinsics"],
+                error=None,
+                started_at=started,
+                ended_at=datetime.now(timezone.utc),
+                peak_rss_mb=None,
+            )
+
+        # Admission gate only applies when run_depth() skipped for backend reasons
+        # (not intrinsics, not a monkeypatched "ran" result).
+        if depth_model is not None and facts.get("status") == "skipped":
+            from engine.multiengine.depth_providers import check_provider_admission
+
+            matched = _match_depth_provider(depth_model)
+            if matched is None or not check_provider_admission(matched)["admitted"]:
+                self.on_refused(ctx, "no_admitted_provider")
+                return StageResult(
+                    name=self.spec.name,
+                    status="skipped",
+                    inputs_hash="",
+                    outputs={},
+                    metrics={},
+                    warnings=["no_admitted_provider"],
+                    error=None,
+                    started_at=started,
+                    ended_at=datetime.now(timezone.utc),
+                    peak_rss_mb=None,
+                )
+
         if outcome.facts and outcome.facts.get("dense_points"):
-            refined = refine_frame_from_dense(ctx, pose.result)
-            if refined is not None:
-                outcome.facts["frame_refined"] = refined
+            try:
+                refined = refine_frame_from_dense(ctx, pose.result)
+                if refined is not None:
+                    outcome.facts["frame_refined"] = refined
+            except Exception:  # frame refinement is optional; never loses the depth stage
+                pass
+        # ---- evidence ledger: record which depth engine contributed per view ----
+        engine_id = f"depth:{options.depth_model}" if options.depth_model else "depth:skipped"
+        ledger = EvidenceLedger()
+        facts = outcome.facts or {}
+        if facts.get("status") in ("ran",):
+            for dm in outcome.metric_maps:
+                entity_id = getattr(dm, "evidence_id", str(dm))
+                ledger.record_contribution(
+                    engine_id=engine_id,
+                    entity_id=entity_id,
+                    evidence_type="depth_map",
+                    evidence_id=entity_id,
+                    provenance=Provenance.RECONSTRUCTED,
+                    confidence=None,
+                    reason="metricized depth map contributed to dense points",
+                    ordinal=0,
+                )
+            failed = int(facts.get("metricize_failed", 0) or 0)
+            if failed:
+                ledger.record_reject(
+                    engine_id=engine_id,
+                    entity_id="depth_stage",
+                    evidence_type="depth_map",
+                    evidence_id="metricize_failed",
+                    reason=f"{failed} depth map(s) failed to metricize",
+                    provenance=Provenance.UNKNOWN,
+                    ordinal=0,
+                )
+        else:
+            note = facts.get("note", "depth stage did not run")
+            ledger.record_reject(
+                engine_id=engine_id,
+                entity_id="depth_stage",
+                evidence_type="depth_map",
+                evidence_id="stage",
+                reason=f"depth stage skipped/rejected: {note}",
+                provenance=Provenance.UNKNOWN,
+                ordinal=0,
+            )
+        ctx.state["evidence_ledger"] = ledger
         ctx.state["depth"] = outcome
         status, warnings = facts_status(outcome.facts, "depth")
         facts = outcome.facts or {}

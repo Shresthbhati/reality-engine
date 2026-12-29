@@ -18,9 +18,15 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
+from engine.capability.pipeline_integration import StageCapability
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
 from engine.pipeline.stages.rollback import rollback_on_abandon
+from engine.pipeline.stages.toggle_wrapper import gate_stage
+from provenance import Provenance
+from world_ir.evidence_ledger import CONTRIBUTED, DISCARDED, REJECTED, EvidenceLedger
+
+_CAPABILITY = StageCapability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
 
 
 def persist_observation_table(artifact) -> tuple[str, str]:
@@ -110,7 +116,8 @@ def _attribute_pass(table, evidence_items) -> dict:
 
 
 class Perception:
-    spec =StageSpec(name="perception", version="1", resource_class="gpu", required=False)
+    spec = StageSpec(name="perception", version="1", resource_class="gpu", required=False)
+    toggle_capability = StageCapability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
 
     def on_refused(self, ctx: StageContext, reason: str) -> None:
         """Admission refused the stage: publish the skipped outcome the dense and finalize stages read."""
@@ -119,16 +126,57 @@ class Perception:
         ctx.state["perception"] = PerceptionOutcome(facts={"status": "skipped", "note": reason})
 
     def run(self, ctx: StageContext) -> StageResult:
+        skipped = gate_stage(_CAPABILITY, ctx, self.spec)
+        if skipped is not None:
+            return skipped
+
         from engine.pipeline.vertical_slice import run_perception
 
         ctx.check_cancel()  # before the detector loads
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
         world = ctx.state["layout"].world
+        options = ctx.state["vertical_slice_options"]
+        before_entities = set(world.entities)
+        engine_id = f"perception:{options.perception_model}" if options.perception_model else "perception:skipped"
         with rollback_on_abandon(world=world):  # promoted objects are added to the world in place
             outcome = run_perception(pose.result, world, pose.evidence_items,
                                      ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
             ctx.check_cancel()  # abandoned: promoted objects are removed; no outcome, attribute/OCR pass or artifact
+        # ---- evidence ledger: record which perception engine contributed per promoted entity ----
+        ledger = ctx.state.get("evidence_ledger") or EvidenceLedger()
+        facts = outcome.facts or {}
+        if facts.get("status") == "ran":
+            for eid in sorted(set(world.entities) - before_entities):
+                ledger.record_contribution(
+                    engine_id=engine_id,
+                    entity_id=eid,
+                    evidence_type="detection",
+                    evidence_id=eid,
+                    provenance=Provenance.RECONSTRUCTED,
+                    confidence=None,
+                    reason="perception detection lifted to 3D entity",
+                    ordinal=0,
+                )
+        else:
+            note = facts.get("note", "perception stage did not run")
+            ledger.record_reject(
+                engine_id=engine_id,
+                entity_id="perception_stage",
+                evidence_type="detection",
+                evidence_id="stage",
+                reason=f"perception stage skipped/rejected: {note}",
+                provenance=Provenance.UNKNOWN,
+                ordinal=0,
+            )
+        ctx.state["evidence_ledger"] = ledger
+        # Aggregate evidence from all engines deterministically
+        from engine.multiengine.evidence_aggregator import EvidenceAggregator
+        _aggregator = EvidenceAggregator(ledger)
+        _agg_all = _aggregator.aggregate_all()
+        ctx.state["evidence_aggregation"] = {
+            eid: agg.to_dict() for eid, agg in _agg_all.items()
+        }
         ctx.state["perception"] = outcome
         status, warnings = facts_status(outcome.facts, "perception")
         metrics = {k: float(v) for k, v in outcome.facts.items()

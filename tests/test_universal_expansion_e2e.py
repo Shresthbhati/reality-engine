@@ -160,7 +160,9 @@ def test_e2e_universal_reconstruction_and_scale_fusion():
     assert diag.consensus_reached is True
     assert diag.scale_state == "metric"
     assert diag.fused_meters_per_unit == pytest.approx(true_scale, rel=1e-3)
-    assert diag.estimated_error_pct <= 1.5
+    # Single reference without declared uncertainty: error unmeasured, target recorded separately.
+    assert diag.estimated_error_pct is None
+    assert diag.target_error_max_pct == 1.5
 
 
 def test_e2e_watertight_mesh_repair_and_planar_simplification():

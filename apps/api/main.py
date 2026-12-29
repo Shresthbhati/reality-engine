@@ -37,6 +37,7 @@ from apps.api.routes_evidence_quality import quality
 from apps.api.routes_export import export
 from apps.api.routes_furniture import furniture_router
 from apps.api.routes_geo import geo
+from apps.api.multiscale_world import multiscale_world
 from apps.api.routes_intent import estimate_router as intent_estimate
 from apps.api.routes_intent import intent_router
 from apps.api.routes_jobs import activity, jobs, notifications
@@ -57,6 +58,9 @@ from apps.api.routes_temporal import temporal_router
 from apps.api.routes_bcf import bcf_router
 from apps.api.routes_surface_quality import surface_quality_router
 from apps.api.routes_drawings import drawings_router
+from apps.api.studio_inspection import studio_inspection
+from apps.api.studio_correction import studio_correction
+from apps.api.studio_quality_summary import studio_quality_summary
 from apps.api.routes_mep import mep_router
 from apps.api.routes_collab import collab_router
 from apps.api.routes_takeoff import takeoff_router
@@ -153,7 +157,7 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 # `quality` before `evidence`: /api/evidence/quality must not be captured by /api/evidence/{evidence_id}
-for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router, thermal_envelope_router, crops):
+for router in (health, sessions, uploads, quality, evidence, reconstructions, world_status, registration, worlds, adoptions_router, proposals, pipeline_router, artifacts, geo, sites, places, procedural, templates_router, measurements, query, export, jobs, notifications, activity, system, intent_router, intent_estimate, completion, assistant_tools, assistant, technologies_router, engines_router, evidence_world_router, spatial_global_router, assets_router, usage_router, furniture_router, construction, navigation, splats_router, temporal_router, bcf_router, surface_quality_router, drawings_router, mep_router, collab_router, takeoff_router, life_safety_router,     thermal_envelope_router, crops, multiscale_world, studio_inspection, studio_correction, studio_quality_summary):
     app.include_router(router)
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])

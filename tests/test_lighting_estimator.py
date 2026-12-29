@@ -3,6 +3,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from perception.materials.lighting_estimator import (
     C0,
@@ -116,3 +117,33 @@ def test_estimate_and_attach_world_lighting():
     assert "dominant_light_direction" in light_env
     assert len(light_env["sh_coefficients"]) == 9
     assert estimate.diagnostics.sample_count == 12
+    # Explicit provenance: the SH fit is estimated/inferred, never measured.
+    assert light_env["basis"] == "inferred"
+    assert light_env["estimated"] is True
+    assert light_env["schema_version"] == "lighting_estimate.v1"
+
+
+def test_lighting_serialisation_roundtrip_and_validation():
+    rng = np.random.RandomState(7)
+    raw = rng.randn(20, 3)
+    normals = raw / np.linalg.norm(raw, axis=1, keepdims=True)
+    obs = rng.uniform(0.1, 0.9, (20, 3))
+    est = fit_spherical_harmonics_lighting(normals, obs)
+    assert est.basis == "inferred"
+    payload = est.to_dict()
+    from perception.materials.lighting_estimator import (
+        LightingEstimate,
+        validate_lighting_dict,
+    )
+    assert validate_lighting_dict(payload) == []
+    back = LightingEstimate.from_dict(payload)
+    assert np.allclose(back.sh_coefficients, est.sh_coefficients)
+    assert back.ambient_irradiance_rgb == pytest.approx(est.ambient_irradiance_rgb, abs=1e-3)
+    assert back.basis == "inferred"
+
+    bad = dict(payload)
+    bad["basis"] = "guessed"
+    assert any("basis" in e for e in validate_lighting_dict(bad))
+    bad_sh = dict(payload)
+    bad_sh["sh_coefficients"] = [[1.0, 2.0, 3.0]]
+    assert any("sh_coefficients" in e for e in validate_lighting_dict(bad_sh))

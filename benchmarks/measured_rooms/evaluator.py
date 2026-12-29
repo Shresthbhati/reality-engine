@@ -50,28 +50,29 @@ class RoomBenchmarkMetrics:
     is_holdout: bool
     meets_tolerances: bool
 
-    # Architectural accuracy metrics
-    mean_wall_error_m: float
-    max_wall_error_m: float
-    wall_error_pct: float
-    ceiling_height_error_m: float
-    room_area_error_pct: float
-    mean_opening_error_m: float
-    mean_opening_pos_error_m: float
-    topology_precision: float
-    topology_recall: float
+    # Architectural accuracy metrics. None = no matching observation/check existed;
+    # an unavailable measurement is never reported as 0.0 error.
+    mean_wall_error_m: float | None
+    max_wall_error_m: float | None
+    wall_error_pct: float | None
+    ceiling_height_error_m: float | None
+    room_area_error_pct: float | None
+    mean_opening_error_m: float | None
+    mean_opening_pos_error_m: float | None
+    topology_precision: float | None
+    topology_recall: float | None
 
     # Detection & identity metrics
     per_class_scores: dict[str, dict[str, float]]
-    mean_f1: float
-    idf1: float
-    duplicate_rate: float
-    false_merge_rate: float
+    mean_f1: float | None
+    idf1: float | None
+    duplicate_rate: float | None
+    false_merge_rate: float | None
     same_camera_exclusion_adherence: float
 
     # Uncertainty metrics
-    uncertainty_coverage_pct: float
-    calibration_score: float
+    uncertainty_coverage_pct: float | None
+    calibration_score: float | None
 
     # Raw counts
     total_checks: int
@@ -79,6 +80,9 @@ class RoomBenchmarkMetrics:
     failed_checks: int
     missing_elements: list[dict[str, Any]] = field(default_factory=list)
     extra_elements: list[dict[str, Any]] = field(default_factory=list)
+    #: per-metric availability: "measured" | "unavailable_no_checks"
+    metric_status: dict[str, str] = field(default_factory=dict)
+    unavailable_metrics: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -96,35 +100,36 @@ def evaluate_room_benchmark(
     report: RoomAccuracyReport = evaluate_measured_room_accuracy(world, ground_truth, tol)
     report.compute_summary()
 
-    # 1. Architectural accuracy breakdown
+    # 1. Architectural accuracy breakdown. No checks for a dimension => None (unavailable),
+    # never 0.0; a present-but-invalid measurement produces a real numeric error.
     wall_checks = [c for c in report.checks if c.element_type == "wall" and c.dimension_name == "length"]
     wall_errors = [c.error_abs for c in wall_checks]
-    mean_wall_err = float(np.mean(wall_errors)) if wall_errors else 0.0
-    max_wall_err = float(np.max(wall_errors)) if wall_errors else 0.0
-    wall_err_pct = float(np.mean([c.error_pct for c in wall_checks])) if wall_checks else 0.0
+    mean_wall_err = float(np.mean(wall_errors)) if wall_errors else None
+    max_wall_err = float(np.max(wall_errors)) if wall_errors else None
+    wall_err_pct = float(np.mean([c.error_pct for c in wall_checks])) if wall_checks else None
 
     height_checks = [c for c in report.checks if c.element_type == "room" and c.dimension_name in ("ceiling_height", "height")]
-    height_err = float(height_checks[0].error_abs) if height_checks else 0.0
+    height_err = float(height_checks[0].error_abs) if height_checks else None
 
     area_checks = [c for c in report.checks if c.element_type == "room" and c.dimension_name in ("floor_area", "area")]
-    area_err_pct = float(area_checks[0].error_pct) if area_checks else 0.0
+    area_err_pct = float(area_checks[0].error_pct) if area_checks else None
 
     opening_checks = [
         c for c in report.checks if c.element_type in ("door", "window", "opening") and c.dimension_name in ("width", "height")
     ]
-    mean_opening_err = float(np.mean([c.error_abs for c in opening_checks])) if opening_checks else 0.0
+    mean_opening_err = float(np.mean([c.error_abs for c in opening_checks])) if opening_checks else None
 
     opening_pos_checks = [
         c for c in report.checks if c.element_type in ("door", "window", "opening") and "position" in c.dimension_name
     ]
-    mean_opening_pos_err = float(np.mean([c.error_abs for c in opening_pos_checks])) if opening_pos_checks else 0.0
+    mean_opening_pos_err = float(np.mean([c.error_abs for c in opening_pos_checks])) if opening_pos_checks else None
 
-    # Topology precision & recall (walls boundary closure)
+    # Topology precision & recall (wall boundary closure); undefined with a zero denominator => None
     gt_walls = ground_truth.get("walls", [])
     det_walls = [e for e in world.entities.values() if e.type == EntityType.WALL]
     wall_matched_count = next((c.n_matched for c in report.class_scores if c.element_type == "wall"), 0)
-    topo_prec = wall_matched_count / len(det_walls) if det_walls else 0.0
-    topo_rec = wall_matched_count / len(gt_walls) if gt_walls else 0.0
+    topo_prec = wall_matched_count / len(det_walls) if det_walls else None
+    topo_rec = wall_matched_count / len(gt_walls) if gt_walls else None
 
     # 2. Detection & Identity breakdown
     per_class: dict[str, dict[str, float]] = {}
@@ -139,19 +144,19 @@ def evaluate_room_benchmark(
             "n_matched": cs.n_matched,
         }
         f1_list.append(cs.f1)
-    mean_f1 = float(np.mean(f1_list)) if f1_list else 0.0
+    mean_f1 = float(np.mean(f1_list)) if f1_list else None
 
     # IDF1 (Identification F1) calculation across all elements
     total_gt = sum(c.n_ground_truth for c in report.class_scores)
     total_det = sum(c.n_detected for c in report.class_scores)
     total_matched = sum(c.n_matched for c in report.class_scores)
-    idf1 = (2.0 * total_matched / (total_gt + total_det)) if (total_gt + total_det) > 0 else 0.0
+    idf1 = (2.0 * total_matched / (total_gt + total_det)) if (total_gt + total_det) > 0 else None
 
     # Duplicate & False merge rates
     n_extra = len(report.extra)
     n_missing = len(report.missing)
-    dup_rate = n_extra / total_det if total_det > 0 else 0.0
-    false_merge_rate = n_missing / total_gt if total_gt > 0 else 0.0
+    dup_rate = n_extra / total_det if total_det > 0 else None
+    false_merge_rate = n_missing / total_gt if total_gt > 0 else None
 
     # Same-camera mutual exclusion adherence
     same_cam_adherence = 1.0
@@ -162,37 +167,64 @@ def evaluate_room_benchmark(
             if len(stations) != len(set(stations)):
                 same_cam_adherence = max(0.0, same_cam_adherence - 0.1)
 
-    # 3. Uncertainty coverage: checks that passed vs total
-    unc_coverage = (report.passed_checks / report.total_checks * 100.0) if report.total_checks > 0 else 0.0
-    calib_score = round(min(1.0, 1.0 - abs(0.95 - (unc_coverage / 100.0))), 3)
+    # 3. Uncertainty coverage: checks that passed vs total (None when no checks existed)
+    unc_coverage = (report.passed_checks / report.total_checks * 100.0) if report.total_checks > 0 else None
+    calib_score = (
+        round(min(1.0, 1.0 - abs(0.95 - (unc_coverage / 100.0))), 3) if unc_coverage is not None else None
+    )
+
+    def _r(value: float | None, ndigits: int) -> float | None:
+        return None if value is None else round(float(value), ndigits)
+
+    metrics: dict[str, float | None] = {
+        "mean_wall_error_m": mean_wall_err,
+        "max_wall_error_m": max_wall_err,
+        "wall_error_pct": wall_err_pct,
+        "ceiling_height_error_m": height_err,
+        "room_area_error_pct": area_err_pct,
+        "mean_opening_error_m": mean_opening_err,
+        "mean_opening_pos_error_m": mean_opening_pos_err,
+        "topology_precision": topo_prec,
+        "topology_recall": topo_rec,
+        "mean_f1": mean_f1,
+        "idf1": idf1,
+        "duplicate_rate": dup_rate,
+        "false_merge_rate": false_merge_rate,
+        "uncertainty_coverage_pct": unc_coverage,
+        "calibration_score": calib_score,
+    }
+    metric_status = {k: ("measured" if v is not None else "unavailable_no_checks") for k, v in metrics.items()}
+    unavailable_metrics = [k for k, v in metrics.items() if v is None]
 
     return RoomBenchmarkMetrics(
         room_id=report.room_id,
         room_name=report.room_name,
         is_holdout=is_holdout,
         meets_tolerances=report.meets_tolerances,
-        mean_wall_error_m=round(mean_wall_err, 4),
-        max_wall_error_m=round(max_wall_err, 4),
-        wall_error_pct=round(wall_err_pct, 2),
-        ceiling_height_error_m=round(height_err, 4),
-        room_area_error_pct=round(area_err_pct, 2),
-        mean_opening_error_m=round(mean_opening_err, 4),
-        mean_opening_pos_error_m=round(mean_opening_pos_err, 4),
-        topology_precision=round(topo_prec, 3),
-        topology_recall=round(topo_rec, 3),
+        mean_wall_error_m=_r(mean_wall_err, 4),
+        max_wall_error_m=_r(max_wall_err, 4),
+        wall_error_pct=_r(wall_err_pct, 2),
+        ceiling_height_error_m=_r(height_err, 4),
+        room_area_error_pct=_r(area_err_pct, 2),
+        mean_opening_error_m=_r(mean_opening_err, 4),
+        mean_opening_pos_error_m=_r(mean_opening_pos_err, 4),
+        topology_precision=_r(topo_prec, 3),
+        topology_recall=_r(topo_rec, 3),
         per_class_scores=per_class,
-        mean_f1=round(mean_f1, 3),
-        idf1=round(idf1, 3),
-        duplicate_rate=round(dup_rate, 3),
-        false_merge_rate=round(false_merge_rate, 3),
+        mean_f1=_r(mean_f1, 3),
+        idf1=_r(idf1, 3),
+        duplicate_rate=_r(dup_rate, 3),
+        false_merge_rate=_r(false_merge_rate, 3),
         same_camera_exclusion_adherence=round(same_cam_adherence, 3),
-        uncertainty_coverage_pct=round(unc_coverage, 1),
+        uncertainty_coverage_pct=_r(unc_coverage, 1),
         calibration_score=calib_score,
         total_checks=report.total_checks,
         passed_checks=report.passed_checks,
         failed_checks=report.failed_checks,
         missing_elements=report.missing,
         extra_elements=report.extra,
+        metric_status=metric_status,
+        unavailable_metrics=unavailable_metrics,
     )
 
 

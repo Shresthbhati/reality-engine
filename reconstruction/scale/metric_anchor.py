@@ -85,6 +85,10 @@ class ScaleConstraint:
     weight: float
     confidence: float
     metadata: Dict[str, Any] = field(default_factory=dict)
+    #: sigma(real distance) / real distance, or None when no uncertainty was declared
+    relative_uncertainty: Optional[float] = None
+    #: units of model_distance (never assume metres)
+    model_distance_units: str = "RECONSTRUCTION_GAUGE_UNITS"
 
     @property
     def ratio(self) -> float:
@@ -94,6 +98,10 @@ class ScaleConstraint:
         return self.real_distance_m / self.model_distance
 
     def is_valid(self) -> bool:
+        if self.relative_uncertainty is not None and not (
+            math.isfinite(self.relative_uncertainty) and 0.0 <= self.relative_uncertainty < 1.0
+        ):
+            return False
         return (
             math.isfinite(self.real_distance_m)
             and self.real_distance_m > 0.0
@@ -111,20 +119,44 @@ class MetricFusionDiagnostics:
     consensus_reached: bool
     scale_state: str
     fused_meters_per_unit: Optional[float]
-    estimated_error_pct: float
+    #: RAW observed error. Never clamped to the acceptance target. None = unmeasured.
+    estimated_error_pct: Optional[float]
     total_candidates: int
     inlier_count: int
     inlier_sources: List[str]
     ratio_spread: float
     primary_basis: str
     notes: List[str]
+    #: acceptance threshold, recorded separately from the observed error
+    measured_error_pct: Optional[float] = None
+    target_error_max_pct: float = 1.5
+    within_target: Optional[bool] = None
+    error_units: str = "relative_ratio_pct"
+    error_direction: str = "unknown"  # unknown | symmetric | underestimate | overestimate
+    error_low_pct: Optional[float] = None
+    error_high_pct: Optional[float] = None
+    reference_source: str = "none"
+    model_distance_units: str = "RECONSTRUCTION_GAUGE_UNITS"
+    dropped_invalid_count: int = 0
+    rejection_reasons: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "consensus_reached": self.consensus_reached,
             "scale_state": self.scale_state,
             "fused_meters_per_unit": self.fused_meters_per_unit,
-            "estimated_error_pct": round(self.estimated_error_pct, 3),
+            "estimated_error_pct": None if self.estimated_error_pct is None else round(self.estimated_error_pct, 3),
+            "measured_error_pct": None if self.measured_error_pct is None else round(self.measured_error_pct, 3),
+            "target_error_max_pct": self.target_error_max_pct,
+            "within_target": self.within_target,
+            "error_units": self.error_units,
+            "error_direction": self.error_direction,
+            "error_low_pct": None if self.error_low_pct is None else round(self.error_low_pct, 3),
+            "error_high_pct": None if self.error_high_pct is None else round(self.error_high_pct, 3),
+            "reference_source": self.reference_source,
+            "model_distance_units": self.model_distance_units,
+            "dropped_invalid_count": self.dropped_invalid_count,
+            "rejection_reasons": list(self.rejection_reasons),
             "total_candidates": self.total_candidates,
             "inlier_count": self.inlier_count,
             "inlier_sources": self.inlier_sources,
@@ -328,19 +360,43 @@ class MetricScaleFusionEngine:
 
         return constraints
 
+    def _single_constraint_error(self, c: ScaleConstraint) -> tuple[Optional[float], Optional[bool], str, str]:
+        """Observed error for one accepted constraint, from declared uncertainty only."""
+        if c.relative_uncertainty is None:
+            return None, None, "unknown", f"Single reference {c.source_id} accepted; error UNMEASURED (no corroboration, no declared uncertainty)"
+        measured = float(c.relative_uncertainty) * 100.0
+        return measured, measured <= self.target_error_max_pct, "symmetric", (
+            f"Single reference {c.source_id}: error {measured:.3f}% from declared relative uncertainty"
+        )
+
     def fuse_constraints(
         self,
         constraints: Sequence[ScaleConstraint],
     ) -> MetricFusionDiagnostics:
         """Run 1D RANSAC weighted consensus to find the authoritative scale factor."""
-        valid_cands = [c for c in constraints if c.is_valid()]
+        all_cands = list(constraints)
+        valid_cands = [c for c in all_cands if c.is_valid()]
+        rejected = [c for c in all_cands if not c.is_valid()]
+        rejection_reasons = [
+            f"INVALID_CONSTRAINT: {c.constraint_type.value}:{c.source_id} "
+            f"real_m={c.real_distance_m!r} model={c.model_distance!r} "
+            f"units={c.model_distance_units}"
+            for c in rejected
+        ]
         if not valid_cands:
             return MetricFusionDiagnostics(
                 consensus_reached=False,
                 scale_state="relative",
                 fused_meters_per_unit=None,
-                estimated_error_pct=100.0,
-                total_candidates=0,
+                estimated_error_pct=None,
+                measured_error_pct=None,
+                target_error_max_pct=self.target_error_max_pct,
+                within_target=None,
+                error_direction="unknown",
+                reference_source="none",
+                dropped_invalid_count=len(rejected),
+                rejection_reasons=rejection_reasons or ["NO_CONSTRAINTS_SUPPLIED"],
+                total_candidates=len(all_cands),
                 inlier_count=0,
                 inlier_sources=[],
                 ratio_spread=0.0,
@@ -352,25 +408,43 @@ class MetricScaleFusionEngine:
         if len(valid_cands) == 1:
             c = valid_cands[0]
             if c.weight >= self.min_inlier_weight:
+                measured, within, direction, note = self._single_constraint_error(c)
                 return MetricFusionDiagnostics(
                     consensus_reached=True,
                     scale_state="metric",
                     fused_meters_per_unit=c.ratio,
-                    estimated_error_pct=1.0,
-                    total_candidates=1,
+                    estimated_error_pct=measured,
+                    measured_error_pct=measured,
+                    target_error_max_pct=self.target_error_max_pct,
+                    within_target=within,
+                    error_units="relative_ratio_pct",
+                    error_direction=direction,
+                    reference_source=f"{c.constraint_type.value}:{c.source_id}",
+                    model_distance_units=c.model_distance_units,
+                    dropped_invalid_count=len(rejected),
+                    rejection_reasons=rejection_reasons,
+                    total_candidates=len(all_cands),
                     inlier_count=1,
                     inlier_sources=[f"{c.constraint_type.value}:{c.source_id}"],
                     ratio_spread=0.0,
                     primary_basis=c.constraint_type.value,
-                    notes=[f"Single authoritative reference {c.source_id} accepted"],
+                    notes=[note],
                 )
             else:
                 return MetricFusionDiagnostics(
                     consensus_reached=False,
                     scale_state="relative",
                     fused_meters_per_unit=None,
-                    estimated_error_pct=15.0,
-                    total_candidates=1,
+                    estimated_error_pct=None,
+                    measured_error_pct=None,
+                    target_error_max_pct=self.target_error_max_pct,
+                    within_target=None,
+                    error_direction="unknown",
+                    reference_source=f"{c.constraint_type.value}:{c.source_id}",
+                    model_distance_units=c.model_distance_units,
+                    dropped_invalid_count=len(rejected),
+                    rejection_reasons=rejection_reasons,
+                    total_candidates=len(all_cands),
                     inlier_count=1,
                     inlier_sources=[f"{c.constraint_type.value}:{c.source_id}"],
                     ratio_spread=0.0,
@@ -406,30 +480,47 @@ class MetricScaleFusionEngine:
             op_cands = [c for c in valid_cands if c.constraint_type == ScaleConstraintType.OPERATOR_BASELINE]
             if op_cands:
                 c = op_cands[0]
+                measured, within, direction, note = self._single_constraint_error(c)
                 return MetricFusionDiagnostics(
                     consensus_reached=True,
                     scale_state="metric",
                     fused_meters_per_unit=c.ratio,
-                    estimated_error_pct=1.0,
-                    total_candidates=len(valid_cands),
+                    estimated_error_pct=measured,
+                    measured_error_pct=measured,
+                    target_error_max_pct=self.target_error_max_pct,
+                    within_target=within,
+                    error_direction=direction,
+                    reference_source=f"{c.constraint_type.value}:{c.source_id}",
+                    model_distance_units=c.model_distance_units,
+                    dropped_invalid_count=len(rejected),
+                    rejection_reasons=rejection_reasons,
+                    total_candidates=len(all_cands),
                     inlier_count=1,
                     inlier_sources=[f"operator:{c.source_id}"],
                     ratio_spread=0.0,
                     primary_basis="operator_baseline_fallback",
-                    notes=["Consensus failed across noisy priors; trusted operator baseline retained"],
+                    notes=["Consensus failed across noisy priors; trusted operator baseline retained", note],
                 )
 
+            raw_spread = float((ratios.max() - ratios.min()) / (np.median(ratios) + 1e-9))
             return MetricFusionDiagnostics(
                 consensus_reached=False,
                 scale_state="relative",
                 fused_meters_per_unit=None,
-                estimated_error_pct=10.0,
-                total_candidates=len(valid_cands),
+                estimated_error_pct=raw_spread * 100.0,
+                measured_error_pct=raw_spread * 100.0,
+                target_error_max_pct=self.target_error_max_pct,
+                within_target=False,
+                error_direction="unknown",
+                reference_source="none",
+                dropped_invalid_count=len(rejected),
+                rejection_reasons=rejection_reasons,
+                total_candidates=len(all_cands),
                 inlier_count=0,
                 inlier_sources=[],
-                ratio_spread=float((ratios.max() - ratios.min()) / (np.median(ratios) + 1e-9)),
+                ratio_spread=raw_spread,
                 primary_basis="none",
-                notes=[f"Contradictory scale ratios: spread exceeds {self.inlier_tolerance:.1%}"],
+                notes=[f"Contradictory scale ratios: spread {raw_spread:.2%} exceeds {self.inlier_tolerance:.1%}"],
             )
 
         # Weighted median / mean of inliers
@@ -445,21 +536,44 @@ class MetricScaleFusionEngine:
 
         inlier_cands = [valid_cands[idx] for idx in np.flatnonzero(best_inlier_mask)]
         sources = [f"{c.constraint_type.value}:{c.source_id}" for c in inlier_cands]
-        primary = inlier_cands[int(np.argmax(inlier_weights))].constraint_type.value
+        primary_cand = inlier_cands[int(np.argmax(inlier_weights))]
+        primary = primary_cand.constraint_type.value
+
+        # Signed residuals relative to the fused scale; direction is relative to the governing reference.
+        residuals_pct = (inlier_ratios - fused_ratio) / (fused_ratio + 1e-12) * 100.0
+        rel_primary = (fused_ratio - primary_cand.ratio) / (primary_cand.ratio + 1e-12)
+        if abs(rel_primary) <= 1e-9:
+            direction = "symmetric"
+        elif rel_primary < 0.0:
+            direction = "underestimate"
+        else:
+            direction = "overestimate"
 
         return MetricFusionDiagnostics(
             consensus_reached=True,
             scale_state="metric",
             fused_meters_per_unit=fused_ratio,
-            estimated_error_pct=min(est_err_pct, self.target_error_max_pct),
-            total_candidates=len(valid_cands),
+            estimated_error_pct=est_err_pct,  # RAW observed error; never clamped to the target
+            measured_error_pct=est_err_pct,
+            target_error_max_pct=self.target_error_max_pct,
+            within_target=est_err_pct <= self.target_error_max_pct,
+            error_units="relative_ratio_pct",
+            error_direction=direction,
+            error_low_pct=float(residuals_pct.min()),
+            error_high_pct=float(residuals_pct.max()),
+            reference_source=f"{primary_cand.constraint_type.value}:{primary_cand.source_id}",
+            model_distance_units=primary_cand.model_distance_units,
+            dropped_invalid_count=len(rejected),
+            rejection_reasons=rejection_reasons,
+            total_candidates=len(all_cands),
             inlier_count=int(best_inlier_mask.sum()),
             inlier_sources=sources,
             ratio_spread=spread,
             primary_basis=primary,
             notes=[
                 f"Consensus reached across {int(best_inlier_mask.sum())} inliers with {spread:.2%} spread; "
-                f"fused scale: {fused_ratio:.6f} m/unit"
+                f"fused scale: {fused_ratio:.6f} m/unit; target {self.target_error_max_pct:.3f}% "
+                f"({'met' if est_err_pct <= self.target_error_max_pct else 'NOT met'})"
             ],
         )
 

@@ -12,7 +12,7 @@ does that explicitly, and the caller records ``DEVICE_DEPTH`` as the scale basis
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterable, Optional, Sequence, Tuple
 
 import numpy as np
@@ -126,15 +126,11 @@ def scale_from_depth(result, estimate: DepthScaleEstimate) -> ScaledReconstructi
     if not estimate.accepted or not estimate.meters_per_unit or estimate.meters_per_unit <= 0:
         raise ValueError(f"scale cannot be applied: {estimate.reason}")
     mpu = float(estimate.meters_per_unit)
-    from reconstruction.backend.interface import ReconstructedCameraPose, ReconstructedPoint, ReconstructionResult
+    from reconstruction.backend.interface import ReconstructionResult
 
-    scaled_poses = [ReconstructedCameraPose(evidence_id=p.evidence_id,
-                                            position=tuple(float(c) * mpu for c in p.position),
-                                            rotation=p.rotation, uncertainty=p.uncertainty)
+    scaled_poses = [replace(p, position=tuple(float(c) * mpu for c in p.position))
                     for p in sorted(result.camera_poses, key=lambda p: p.evidence_id)]
-    scaled_points = [ReconstructedPoint(position=tuple(float(c) * mpu for c in p.position), track_id=p.track_id,
-                                        source_evidence_ids=p.source_evidence_ids, uncertainty=p.uncertainty,
-                                        color=p.color)
+    scaled_points = [replace(p, position=tuple(float(c) * mpu for c in p.position))
                      for p in sorted(result.points, key=lambda p: p.track_id)]
     scaled = ReconstructionResult(points=scaled_points, camera_poses=scaled_poses,
                                   registration_status=result.registration_status,

@@ -59,6 +59,7 @@ from world_ir.geometry_data import PointCloudData
 
 from perception.geometry.orientation import OrientedPlane
 from reconstruction.backend.interface import ReconstructionResult
+from reconstruction.quality_metrics import measured_point_quality
 
 #: Maximum perpendicular gap between two opposite-facing parallel planes
 #: for them to count as the two faces of one wall (and yield a thickness
@@ -279,6 +280,10 @@ def promote_plane_to_entity(
         payload = PointCloudData.from_positions(positions).to_bytes()
         data_uri, data_hash = artifact_store.put(payload)
 
+    inlier_ids = set(oriented.plane.inlier_ids)
+    inlier_points = [p for p in result.points if p.track_id in inlier_ids]
+    point_quality = measured_point_quality(inlier_points, result.camera_poses)
+
     geometry = Geometry(
         id=f"geom-{entity_id}",
         type=GeometryType.PLANE,
@@ -289,6 +294,7 @@ def promote_plane_to_entity(
         bounds_max=bounds_max,
         provenance=Provenance.RECONSTRUCTED,
         confidence=oriented.plane.uncertainty.confidence,
+        quality_metrics={"reconstruction_quality": point_quality} if point_quality else None,
         observations=[Observation(
             id=f"obs-plane-{entity_id}",
             sensor_type="geometric_reasoning",
@@ -328,9 +334,8 @@ def promote_plane_to_entity(
     # Which photographs actually observed this surface: the source evidence of the plane's own inlier
     # points (not the world-wide list). Later versions use it to tell whether new evidence supports a
     # change to this surface; an empty list means "no source ids on the points", never a guess.
-    inlier_ids = set(oriented.plane.inlier_ids)
     entity.custom_properties["supporting_evidence_ids"] = sorted(
-        {eid for p in result.points if p.track_id in inlier_ids for eid in (p.source_evidence_ids or [])}
+        {eid for p in inlier_points for eid in (p.source_evidence_ids or [])}
     )
 
     # Wall thickness: a real measurement only when an opposite face exists.

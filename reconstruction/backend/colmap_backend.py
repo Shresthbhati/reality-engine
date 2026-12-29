@@ -276,6 +276,7 @@ def _parse_points3d_txt(text: str, image_id_to_evidence_id: Dict[str, str]) -> L
         parts = line.split()
         point_id, x, y, z = parts[0], float(parts[1]), float(parts[2]), float(parts[3])
         error = float(parts[7])
+        measured = math.isfinite(error) and error >= 0.0  # COLMAP writes -1 for "not computed"
         track = parts[8:]  # (IMAGE_ID, POINT2D_IDX) pairs
         source_evidence_ids = sorted({
             image_id_to_evidence_id.get(track[i], track[i]) for i in range(0, len(track), 2)
@@ -284,8 +285,11 @@ def _parse_points3d_txt(text: str, image_id_to_evidence_id: Dict[str, str]) -> L
             position=(x, y, z),
             track_id=point_id,
             source_evidence_ids=source_evidence_ids,
-            uncertainty=Uncertainty(confidence=_confidence_from_reprojection_error(error)),
+            uncertainty=(Uncertainty(confidence=_confidence_from_reprojection_error(error)) if measured
+                         else Uncertainty(note="reprojection error not computed by COLMAP")),
             color=(int(parts[4]), int(parts[5]), int(parts[6])),
+            reprojection_error_px=error if measured else None,
+            track_length=len(track) // 2,
         ))
     return points
 
@@ -876,25 +880,18 @@ class ColmapReconstructionBackend(IReconstructionBackend):
     def _parse_model_txt(self, name: str, images_txt, points3d_txt, evidence_id_by_name, n_input) -> ReconstructionResult:
         poses = _parse_images_txt(images_txt, evidence_id_by_name)
         image_id_to_evidence_id = {}
-        for line in images_txt.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
+        # Pose lines only (every second line): a 2D-point line whose first x is a whole number would otherwise overwrite
+        # the image that has that number as its id.
+        for line in [ln for ln in images_txt.splitlines() if ln.strip() and not ln.startswith("#")][::2]:
             parts = line.split()
-            if len(parts) < 10:
-                continue
             image_id_to_evidence_id[parts[0]] = evidence_id_by_name.get(parts[9], parts[9])
         points = _parse_points3d_txt(points3d_txt, image_id_to_evidence_id)
 
         status = "success" if len(poses) == n_input else "partial"
         if not points:
             status = "failed"
-        errors, track_lens = [], []
-        for line in points3d_txt.splitlines():
-            parts = line.split()
-            if len(parts) >= 9 and not line.startswith("#"):
-                errors.append(float(parts[7]))
-                track_lens.append((len(parts) - 8) // 2)
+        errors = [p.reprojection_error_px for p in points if p.reprojection_error_px is not None]
+        track_lens = [p.track_length for p in points if p.track_length]
         stats = {
             "name": name,
             "n_input": n_input,

@@ -1109,6 +1109,10 @@ def compile_reconstruction_to_world(
         "registration_status": result.registration_status,
         "up": list(options.up),
     }
+    # What the solver measured over the whole model; absent (not zero) when the backend measured nothing.
+    from reconstruction.quality_metrics import measured_point_quality
+    if (point_quality := measured_point_quality(result.points, result.camera_poses)) is not None:
+        world.metadata["reconstruction_quality"] = point_quality
 
     # ---- D1: every dimension carries {value, unit, state, basis, uncertainty_m} ----
     # At compile time there is no scale yet, so units are model_units and states are capped at RECONSTRUCTED; the

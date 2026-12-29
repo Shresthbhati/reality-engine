@@ -37,13 +37,11 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from reconstruction.backend.interface import (
-    ReconstructedCameraPose,
-    ReconstructedPoint,
     ReconstructionResult,
 )
 
@@ -297,22 +295,11 @@ def anchor_metric_scale(
         )
 
     scaled_poses = [
-        ReconstructedCameraPose(
-            evidence_id=p.evidence_id,
-            position=scale_xyz(p.position, meters_per_unit),
-            rotation=p.rotation,
-            uncertainty=p.uncertainty,
-        )
+        replace(p, position=scale_xyz(p.position, meters_per_unit))
         for p in sorted(result.camera_poses, key=lambda p: p.evidence_id)
     ]
     scaled_points = [
-        ReconstructedPoint(
-            position=scale_xyz(p.position, meters_per_unit),
-            track_id=p.track_id,
-            source_evidence_ids=p.source_evidence_ids,
-            uncertainty=p.uncertainty,
-            color=p.color,
-        )
+        replace(p, position=scale_xyz(p.position, meters_per_unit))
         for p in sorted(result.points, key=lambda p: p.track_id)
     ]
 

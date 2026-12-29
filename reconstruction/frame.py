@@ -28,15 +28,13 @@ Honesty rules:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
 import numpy as np
 
 from perception.geometry.planes import detect_planes
 from reconstruction.backend.interface import (
-    ReconstructedCameraPose,
-    ReconstructedPoint,
     ReconstructionResult,
 )
 
@@ -186,22 +184,11 @@ def _rotation_from_to(source: np.ndarray, target: np.ndarray) -> np.ndarray:
 def _rotate_result(result: ReconstructionResult, R: np.ndarray) -> ReconstructionResult:
     """Apply one proper rotation to every point and camera pose (positions and orientations)."""
     rotated_points = [
-        ReconstructedPoint(
-            position=tuple(R @ np.array(p.position)),
-            track_id=p.track_id,
-            source_evidence_ids=p.source_evidence_ids,
-            uncertainty=p.uncertainty,
-            color=p.color,
-        )
+        replace(p, position=tuple(R @ np.array(p.position)))
         for p in sorted(result.points, key=lambda p: p.track_id)
     ]
     rotated_poses = [
-        ReconstructedCameraPose(
-            evidence_id=p.evidence_id,
-            position=tuple(R @ np.array(p.position)),
-            rotation=_rotmat_to_qvec(R @ _qvec_to_rotmat(p.rotation)),
-            uncertainty=p.uncertainty,
-        )
+        replace(p, position=tuple(R @ np.array(p.position)), rotation=_rotmat_to_qvec(R @ _qvec_to_rotmat(p.rotation)))
         for p in sorted(result.camera_poses, key=lambda p: p.evidence_id)
     ]
     return ReconstructionResult(

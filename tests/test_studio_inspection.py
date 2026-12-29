@@ -59,6 +59,7 @@ def _make_worldir() -> WorldIR:
         data_hash="",
         bounds_min=Vector3(0.0, 0.0, 0.0),
         bounds_max=Vector3(3.0, 3.0, 0.2),
+        quality_metrics={"reconstruction_quality": {"points_count": 12, "reprojection_error_median_px": 0.75}},
         provenance=Provenance.RECONSTRUCTED,
         confidence=0.9,
     )
@@ -315,6 +316,11 @@ def test_quality_summary_aggregates_correctly(env):
     assert set(regions) == {"geom-wall", "geom-win"}
     assert regions["geom-wall"]["n_vertices"] == 4
     assert regions["geom-wall"]["n_triangles"] == 2
+
+    # Solver-measured quality is served as stored; where nothing was measured it is null, not a number.
+    assert regions["geom-wall"]["reconstruction_quality"]["reprojection_error_median_px"] == 0.75
+    assert regions["geom-win"]["reconstruction_quality"] is None
+    assert body["reconstruction_quality"] is None
 
     # Watertightness and non-manifold aggregates are real counts (not invented).
     assert isinstance(body["non_manifold_edges"], int)

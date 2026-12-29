@@ -34,7 +34,7 @@ every normalized artifact.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, TYPE_CHECKING
 
 from provenance import Uncertainty
@@ -45,8 +45,6 @@ if TYPE_CHECKING:  # circular at runtime; consistency module imports this one
 from evidence.session import EvidenceItem, EvidenceKind
 from .backend.interface import (
     IReconstructionBackend,
-    ReconstructedCameraPose,
-    ReconstructedPoint,
     ReconstructionResult,
 )
 from .backend.fake import FakeReconstructionBackend
@@ -434,25 +432,14 @@ class ReconstructionOrchestrator:
                 merged = f"{u.note}; {backend_note}"
             else:
                 merged = backend_note
-            return Uncertainty(confidence=u.confidence, note=merged)
+            return replace(u, note=merged)
 
         stamped_points = [
-            ReconstructedPoint(
-                position=p.position,
-                track_id=p.track_id,
-                source_evidence_ids=list(p.source_evidence_ids),
-                uncertainty=_stamp(p.uncertainty),
-                color=p.color,
-            )
+            replace(p, source_evidence_ids=list(p.source_evidence_ids), uncertainty=_stamp(p.uncertainty))
             for p in result.points
         ]
         stamped_poses = [
-            ReconstructedCameraPose(
-                evidence_id=p.evidence_id,
-                position=p.position,
-                rotation=p.rotation,
-                uncertainty=_stamp(p.uncertainty),
-            )
+            replace(p, uncertainty=_stamp(p.uncertainty))
             for p in result.camera_poses
         ]
         # Diagnostics travel: a rebuild that dropped merge_report once

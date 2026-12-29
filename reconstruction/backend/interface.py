@@ -29,6 +29,10 @@ class ReconstructedPoint:
     uncertainty: Uncertainty = field(default_factory=Uncertainty)
     #: Observed RGB (0-255) the backend measured for this point (COLMAP points3D.txt); None = none recorded.
     color: Optional[tuple] = None
+    #: Mean reprojection error (px) the solver measured for this point, in the solver's image resolution. None = not measured.
+    reprojection_error_px: Optional[float] = None
+    #: Number of 2D observations in the solver's feature track. None = no feature track (dense, depth-derived, unknown).
+    track_length: Optional[int] = None
 
 
 @dataclass(frozen=True)

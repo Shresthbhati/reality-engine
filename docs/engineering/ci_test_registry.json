@@ -1441,6 +1441,22 @@
    "slow": false
   },
   {
+   "area": "perception",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_appearance_validator.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "worldstore",
    "category": "native",
    "collected_in_default_run": true,
@@ -1504,6 +1520,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_arch_components.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_arch_plane_fitting.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -1706,6 +1738,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_association_resolver_path.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_association_validator.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -2327,6 +2375,24 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_camera_coordinate_conventions.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "south_building"
+   ],
+   "file": "tests/test_camera_degeneracy.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -4145,6 +4211,22 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_depth_scale_readiness.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "reconstruction",
    "category": "unit",
    "collected_in_default_run": true,
@@ -4346,6 +4428,22 @@
    "datasets": [],
    "file": "tests/test_detail_worldstore.py",
    "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "perception",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_detection_admission.py",
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -5625,6 +5723,22 @@
    "collected_in_default_run": false,
    "datasets": [],
    "file": "tests/test_fracture_system.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "reconstruction",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_frame_chain.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -7486,6 +7600,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_lifting_scale_safety.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_lifting_scale_safety_ext.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -10408,6 +10538,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_physical_plausibility.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "benchmarks",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_physical_protocol.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -14240,6 +14386,28 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_surface_completeness.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [
+    "open3d",
+    "trimesh"
+   ],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "open3d",
+    "trimesh"
+   ],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_surface_finishes.py",
    "gpu": false,
    "lanes": [
@@ -14310,6 +14478,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_sync_consumers.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "perception",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_synthetic_benchmark_harness.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -15663,6 +15847,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_water_body.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "provenance",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_water_validator.py",
    "gpu": false,
    "lanes": [
     "full"

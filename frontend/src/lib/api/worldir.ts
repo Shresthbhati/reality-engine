@@ -1,4 +1,5 @@
 import type { CamerasPayload, PipelineReport, WorldIR } from "@/types/worldir";
+import type { CompiledWorldPackageDto } from "./types";
 import { apiGet, isApiError, withQuery } from "./client";
 
 /** Null means "no version compiled yet" (the backend's own 404 for that
@@ -56,6 +57,21 @@ export async function fetchWorldCameras(
 export async function fetchWorldReport(worldId: string): Promise<PipelineReport | null> {
   try {
     return await apiGet<PipelineReport>(`/api/worlds/${encodeURIComponent(worldId)}/report`);
+  } catch (err) {
+    if (isApiError(err) && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/** Compiled world package (WorldIR -> compiled runtime package) for the latest
+ * completed reconstruction job. Null when no compiled package exists yet.
+ * Returns null (not an error) on 404 so the UI can show "no compiled package"
+ * honestly instead of fabricating one. */
+export async function fetchCompiledPackage(worldId: string): Promise<CompiledWorldPackageDto | null> {
+  try {
+    return await apiGet<CompiledWorldPackageDto>(
+      `/api/worlds/${encodeURIComponent(worldId)}/compiled-package`,
+    );
   } catch (err) {
     if (isApiError(err) && err.status === 404) return null;
     throw err;

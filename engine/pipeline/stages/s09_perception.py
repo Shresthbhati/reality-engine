@@ -178,6 +178,81 @@ class Perception:
             eid: agg.to_dict() for eid, agg in _agg_all.items()
         }
         ctx.state["perception"] = outcome
+        # ---- optional cross-view object association (CAP-OBJ-02) ----
+        # Runs when perception produced detections and the capability toggle allows it.
+        # Never silently fails: missing camera poses or malformed input are recorded
+        # as a fact, never hidden.
+        if facts.get("status") == "ran":
+            _toggle = ctx.state.get("capability_toggle")
+            from engine.capability.toggle import CapabilityToggleSystem
+
+            _default_toggle = CapabilityToggleSystem()
+            _t = _toggle if _toggle is not None else _default_toggle
+            try:
+                if _t.is_enabled("CAP-OBJ-02"):
+                    from engine.multiengine.object_association import (
+                        Detection as _Det,
+                        Pose as _Pose,
+                        associate_objects,
+                    )
+
+                    detections_2d = facts.get("detections_2d") or {}
+                    cam_poses = pose.result.camera_poses
+                    pose_by_id = {p.evidence_id: p for p in cam_poses}
+                    det_by_view: dict = {}
+                    pose_by_view: dict = {}
+                    for eid, rows in detections_2d.items():
+                        cam = pose_by_id.get(eid)
+                        if cam is None:
+                            continue
+                        try:
+                            qw, qx, qy, qz = (float(v) for v in cam.rotation)
+                            pose_by_view[eid] = _Pose(
+                                position=tuple(float(v) for v in cam.position),
+                                rotation=(qx, qy, qz, qw),
+                            )
+                        except (TypeError, ValueError):
+                            continue
+                        det_by_view[eid] = [
+                            _Det(
+                                label=str(r.get("label", "unknown")),
+                                confidence=float(r.get("confidence", 0.0)),
+                                bbox=tuple(
+                                    float(v) for v in r.get("bbox_px", [0.0, 0.0, 0.0, 0.0])
+                                ),
+                            )
+                            for r in rows
+                        ]
+                    common = set(det_by_view) & set(pose_by_view)
+                    if common:
+                        det_common = {v: det_by_view[v] for v in common}
+                        pose_common = {v: pose_by_view[v] for v in common}
+                        groups = associate_objects(det_common, pose_common)
+                        outcome.facts["object_association"] = {
+                            "method": "hungarian",
+                            "groups": [
+                                {
+                                    "object_id": g.object_id,
+                                    "detections": [
+                                        {
+                                            "label": d.label,
+                                            "confidence": d.confidence,
+                                            "bbox": list(d.bbox),
+                                        }
+                                        for d in g.detections
+                                    ],
+                                    "confidence": g.confidence,
+                                    "consensus_score": g.consensus_score,
+                                    "asserted": g.asserted,
+                                }
+                                for g in groups
+                            ],
+                            "n_groups": len(groups),
+                            "n_asserted": sum(1 for g in groups if g.asserted),
+                        }
+            except ValueError as exc:  # malformed input: recorded, never hidden
+                outcome.facts["object_association_error"] = str(exc)
+
         status, warnings = facts_status(outcome.facts, "perception")
         metrics = {k: float(v) for k, v in outcome.facts.items()
                    if k in ("views_segmented", "masks_considered", "hypotheses_lifted", "candidates_merged",

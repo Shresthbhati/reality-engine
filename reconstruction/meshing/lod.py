@@ -92,9 +92,8 @@ def decimate_by_vertex_clustering(
 
         new_verts = np.zeros((num_clusters, 3), dtype=np.float64)
         counts = np.zeros(num_clusters, dtype=np.float64)
-        for i, cluster_idx in enumerate(inverse_indices):
-            new_verts[cluster_idx] += vertices[i]
-            counts[cluster_idx] += 1
+        np.add.at(new_verts, inverse_indices, vertices)
+        np.add.at(counts, inverse_indices, 1.0)
         new_verts /= counts[:, None]
 
         remapped_faces = inverse_indices[faces]

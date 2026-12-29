@@ -1,5 +1,6 @@
 "use client";
 
+import * as THREE from "three";
 import React, { useLayoutEffect, useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import WorldNavPanel, { type SpatialQueryFilter } from "@/components/navigation/WorldNavPanel";
@@ -36,6 +37,7 @@ import {
   useWorldIR,
   useWorldPoints,
   useWorldCameras,
+  useCompiledPackage,
   useWorldVersions,
   useWorldStatus,
   cancelReconstruction,
@@ -178,6 +180,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const { data: worldIR, isLoading: isIrLoading, error: irError, refetch: refetchIr } = useWorldIR(worldId || null, selectedVersionId, modelVersionKey);
   const { data: pointsBuffer } = useWorldPoints(worldId || null, selectedVersionId, modelVersionKey);
   const { data: camerasPayload } = useWorldCameras(worldId || null, selectedVersionId, modelVersionKey);
+  const { data: compiledPackage } = useCompiledPackage(worldId || null);
   const { data: versionsData = [], refetch: refetchVersions } = useWorldVersions(worldId || null, modelVersionKey);
 
   // Capture-quality verdict and structure points belong to the CURRENT version's report: not passed when an older version is inspected.
@@ -1102,6 +1105,42 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
           handleFrameEntity(eid);
         }}
       />
+
+      {/* Compiled package metadata panel */}
+      {compiledPackage && (
+        <div
+          className="absolute bottom-4 left-4 w-64 bg-slate-900 text-white p-3 rounded-lg shadow-lg border border-slate-600"
+          style={{ fontSize: "0.85rem", fontFamily: "monospace" }}
+        >
+          <div className="font-bold text-xs text-slate-300 mb-1 uppercase">Compiled Package</div>
+          <div className="text-sm">
+            <div className="flex justify-between text-slate-400">
+              <span className="text-slate-200">Package ID:</span>
+              <span className="text-blue-400 truncate max-w-[200px]">{compiledPackage.package_id.slice(0, 20)}...</span>
+            </div>
+            <div className="flex justify-between text-slate-400">
+              <span className="text-slate-200">Cells:</span>
+              <span className="text-slate-200">{compiledPackage.cells.length}</span>
+            </div>
+            <div className="flex justify-between text-slate-400">
+              <span className="text-slate-200">Vertices:</span>
+              <span className="text-slate-200">{compiledPackage.total_vertices.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-slate-400">
+              <span className="text-slate-200">Faces:</span>
+              <span className="text-slate-200">{compiledPackage.total_faces.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-slate-400 mt-1">
+              <span className="text-slate-200">Entities:</span>
+              <span className="text-slate-200">{compiledPackage.total_entities}</span>
+            </div>
+            <div className="flex justify-between text-slate-400 mt-1">
+              <span className="text-slate-200">Stages:</span>
+              <span className="text-slate-200">{compiledPackage.stages.filter((s) => s.ok).length}/{compiledPackage.stages.length}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Construction Site Progress & As-Built vs. Plan Verification Modal (Track A) */}
       <AnalyzeDrawer tool="change" title="Change" keepMounted>

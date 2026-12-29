@@ -464,6 +464,37 @@ def enqueue_job(
         payload=payload or {},
         priority=priority,
     )
+    # Pre-execution validation via job_pipeline_contract (recorded, never blocks enqueue).
+    try:
+        from apps.api.job_pipeline_contract import validate_job_for_pipeline
+
+        from engine.pipeline.stages import (
+            s01_evidence, s02_quality, s03_reconstruct, s04_pose, s05_scale,
+            s06_depth, s07_dense, s08_mesh, s09_perception, s10_detail,
+            s10_finalize, s10_layout, s11_compile_validate, s12_quality_report,
+            s13_changeset, s14_spatial_global,
+        )
+        _stage_modules = [s01_evidence, s02_quality, s03_reconstruct, s04_pose,
+                          s05_scale, s06_depth, s07_dense, s08_mesh,
+                          s09_perception, s10_detail, s10_finalize, s10_layout,
+                          s11_compile_validate, s12_quality_report, s13_changeset,
+                          s14_spatial_global]
+        _specs = []
+        for mod in _stage_modules:
+            for attr_name in dir(mod):
+                attr = getattr(mod, attr_name, None)
+                if isinstance(attr, type) and hasattr(attr, 'spec'):
+                    _specs.append(attr.spec)
+                    break
+        _report = validate_job_for_pipeline(
+            job_type=job_type,
+            job_id=job.id,
+            evidence_inputs=[],
+            stages=_specs,
+        )
+        job.payload = {**(job.payload or {}), "_pipeline_validation": _report.to_dict()}
+    except Exception:  # noqa: BLE001 -- validation must never block enqueue
+        pass
     db.add(job)
     db.add(
         JobLog(
@@ -1889,7 +1920,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
     if colmap_commit_fault:
         degraded.append(f"COLMAP state not persisted ({colmap_commit_fault}); the next run rebuilds from the evidence")
     degraded.extend(f"changed with uncertainty: {u}" for u in decision["uncertainties"])
-    for warning in validation.warnings:
+    for warning in (getattr(validation, "warnings", None) or []):
         degraded.append(f"validation warning: {warning}")
     # A stage that degraded itself (estimated focal length, skipped room layout, ...) makes the job PARTIAL below, so its
     # reason has to be on the record too; a warning already quoted above is not repeated.

@@ -350,6 +350,44 @@ def test_report_is_json_serialisable():
 # Empty inputs
 # ---------------------------------------------------------------------------
 
+def test_relative_scale_drift_detects_known_scaling_between_views():
+    """A view whose depth is scaled by 1.10 yields a relative drift estimate near 0.095."""
+    cam_a = _camera((-1.5, 0.0, 0.0), yaw_deg=0.0, evidence_id="A")
+    cam_b = _camera((1.5, 0.0, 0.0), yaw_deg=0.0, evidence_id="B")
+    pts = [(i * 0.25 - 0.875, j * 0.25 - 0.875, 5.0) for i in range(8) for j in range(8)]
+    depth_a = _depth_map(cam_a, "A", pts, z_scale=1.0)
+    depth_b = _depth_map(cam_b, "B", pts, z_scale=1.10)
+    poses = [_pose("A", (-1.5, 0.0, 0.0)), _pose("B", (1.5, 0.0, 0.0))]
+    sfm = [_sfm_point(f"p{k}", p, ["A", "B"]) for k, p in enumerate(pts)]
+
+    report = check_depth_scale_readiness(
+        [depth_a, depth_b], {"A": cam_a, "B": cam_b}, sfm, poses,
+        measured_baseline_m=3.0, measured_baseline_view_ids=("A", "B"),
+    )
+
+    assert report.scale_drift_state == "estimated_relative"
+    assert report.scale_drift_units == "relative_ratio_spread"
+    assert report.scale_drift_estimate == pytest.approx((1.10 - 1.0) / 1.05, rel=1e-3)
+    assert report.scale_drift_uncertainty is not None and report.scale_drift_uncertainty >= 0.0
+    assert set(report.scale_drift_views) == {"A", "B"}
+
+
+def test_relative_scale_drift_unavailable_with_fewer_than_two_usable_views():
+    cam_a = _camera((-1.5, 0.0, 0.0), yaw_deg=0.0, evidence_id="A")
+    cam_b = _camera((1.5, 0.0, 0.0), yaw_deg=0.0, evidence_id="B")
+    pts = [(i * 0.25 - 0.875, j * 0.25 - 0.875, 5.0) for i in range(8) for j in range(8)]
+    depth_a = _depth_map(cam_a, "A", pts, z_scale=1.0)
+    depth_b = _depth_map(cam_b, "B", pts, z_scale=1.0)
+    poses = [_pose("A", (-1.5, 0.0, 0.0)), _pose("B", (1.5, 0.0, 0.0))]
+    sfm = [_sfm_point(f"p{k}", p, ["A"]) for k, p in enumerate(pts)]  # only A is co-observed
+
+    report = check_depth_scale_readiness([depth_a, depth_b], {"A": cam_a, "B": cam_b}, sfm, poses)
+
+    assert report.scale_drift_estimate is None
+    assert report.scale_drift_state == "unavailable_insufficient_views"
+    assert report.scale_drift_uncertainty is None
+
+
 def test_empty_depth_maps_all_refused():
     """No depth maps means every view is refused (if any cameras given) --
     actually with no depth maps there are zero views to assess."""

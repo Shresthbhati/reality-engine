@@ -183,7 +183,9 @@ def test_pbr_parameter_bounds_and_physical_calibration():
     pbr_asphalt = res_asphalt.pbr_parameters
     assert pbr_asphalt.category == MaterialCategory.ASPHALT
     assert pbr_asphalt.roughness >= 0.80
-    assert max(pbr_asphalt.albedo_rgb) <= 0.25
+    # Observed colour is stored as observed, never as albedo.
+    assert pbr_asphalt.albedo_rgb is None
+    assert max(pbr_asphalt.observed_rgb) <= 0.25
 
 
 def test_automatic_pbr_material_assignment_and_gltf_usd_export():
@@ -214,6 +216,12 @@ def test_automatic_pbr_material_assignment_and_gltf_usd_export():
     assert wall_entity.material_ids == [mat.id]
     assert "pbr_material" in wall_entity.custom_properties
     assert wall_entity.custom_properties["pbr_material"]["category"] == "plaster"
+    # Capture-lit colour is not written as intrinsic albedo.
+    assert mat.properties["albedo_rgb"] is None
+    assert mat.properties["albedo_state"] == "unknown"
+    assert mat.properties["observed_color_state"] == "capture_lit"
+    assert mat.properties["observed_rgb"] is not None
+    assert mat.properties["albedo_rgb"] != mat.properties["observed_rgb"]
 
     box_geom = Geometry(id="geom-wall", type=GeometryType.BOX)
     world.geometries[box_geom.id] = box_geom
@@ -245,7 +253,32 @@ def test_category_table_roughness_and_metallic_are_listed_as_unmeasured():
     mat = assign_pbr_material(world, wall, MaterialEvidence(color_rgb=[240, 240, 235], surface_kind="wall"))
 
     category = MaterialCategory(wall.custom_properties["pbr_material"]["category"])
-    assert mat.properties["extras"] == {"unmeasured": ["metallicFactor", "roughnessFactor"]}
-    # values unchanged: colour-only evidence leaves the table's own numbers in place
+    assert mat.properties["extras"] == {
+        "unmeasured": ["metallicFactor", "roughnessFactor", "normal_scale", "ior", "transmission"]
+    }
+    # values unchanged: colour-only evidence leaves the table's own numbers in place (priors, labelled unmeasured)
     assert mat.properties["roughness"] == _CANONICAL_PBR_BASELINES[category]["roughness"]
     assert mat.properties["metallic"] == _CANONICAL_PBR_BASELINES[category]["metallic"]
+    assert mat.properties["albedo_rgb"] is None
+
+
+def test_delit_albedo_requires_lighting_provenance():
+    """Albedo is only recorded when de-lit AND the lighting provenance is supplied."""
+    from perception.materials.classifier import compute_pbr_parameters
+
+    ev_no_ref = MaterialEvidence(
+        color_rgb=[200, 180, 160], surface_kind="wall",
+        albedo_rgb=[0.70, 0.62, 0.55], lighting_ref=None,
+    )
+    pbr_no_ref = compute_pbr_parameters(MaterialCategory.PLASTER, "plaster", ev_no_ref)
+    assert pbr_no_ref.albedo_rgb is None and pbr_no_ref.albedo_state == "unknown"
+
+    ev_delit = MaterialEvidence(
+        color_rgb=[200, 180, 160], surface_kind="wall",
+        albedo_rgb=[0.70, 0.62, 0.55], lighting_ref="world.environment.lighting_record",
+    )
+    pbr = compute_pbr_parameters(MaterialCategory.PLASTER, "plaster", ev_delit)
+    assert pbr.albedo_state == "estimated_delit"
+    assert pbr.lighting_ref == "world.environment.lighting_record"
+    assert pbr.albedo_rgb == pytest.approx((0.70, 0.62, 0.55))
+    assert pbr.observed_rgb != pbr.albedo_rgb

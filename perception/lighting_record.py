@@ -13,7 +13,11 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any
 
-from perception.materials.lighting_estimator import LightingEstimate, sun_from_photo
+from perception.materials.lighting_estimator import (
+    LightingEstimate,
+    sun_from_photo,
+    validate_lighting_dict,
+)
 from world_ir.lighting_record import KEY
 from world_ir.lighting_record import attach_lighting_record as _store_attach
 from world_ir.lighting_record import build_lighting_record as _store_build
@@ -32,6 +36,11 @@ def build_lighting_record(
         if fit.diagnostics.dominant_direction_confidence == 0.0:
             sh["dominant_light_direction"] = None  # the fit's +Z placeholder is not an observation
         sh["assumption"] = "uniform diffuse albedo: surface colour and light are not separated"
+        # Provenance is carried by to_dict() (basis/estimated); validate the record before storing.
+        sh["basis_detail"] = {"assumption": sh["assumption"]}
+        errors = validate_lighting_dict(sh)
+        if errors:
+            raise ValueError("invalid lighting estimate record: " + "; ".join(errors))
     captured = {
         photo_id: {"sha256": hashlib.sha256(data).hexdigest()} for photo_id, data in photos.items()
     }

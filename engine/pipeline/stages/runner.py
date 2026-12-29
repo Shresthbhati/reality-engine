@@ -226,9 +226,11 @@ def run_stages(
                                 result.inputs_hash = inputs_hash
                                 break
                             except (Exception, StageAbandoned) as exc:  # noqa: BLE001 - recorded as a failed StageResult, never swallowed
+                                from apps.api.pipeline_error_handler import classify_error
+                                err = classify_error(exc, spec)
                                 result = StageResult(
                                     name=spec.name, status="failed", inputs_hash=inputs_hash, outputs={}, metrics={},
-                                    warnings=[], error=repr(exc), started_at=started,
+                                    warnings=[err.message], error=err.message, started_at=started,
                                     ended_at=datetime.now(timezone.utc), peak_rss_mb=None,
                                 )
                                 if isinstance(exc, StageTimeout):

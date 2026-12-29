@@ -60,13 +60,23 @@ class MaterialCategory(str, Enum):
 
 @dataclass(frozen=True)
 class PBRParameters:
-    """Physically-Based Rendering (PBR) surface parameters."""
+    """Physically-Based Rendering (PBR) surface parameters.
+
+    ``observed_rgb`` is the colour seen under capture lighting. It is NOT an
+    albedo: ``albedo_rgb`` stays None unless a de-lighting step produced it and
+    records the lighting provenance in ``lighting_ref``. Roughness/metallic/
+    normal_scale/ior/transmission are category priors (ESTIMATED), not
+    measurements, and are listed in ``extras.unmeasured`` when exported.
+    """
 
     category: MaterialCategory
     material_name: str
-    albedo_rgb: Tuple[float, float, float]
-    roughness: float
-    metallic: float
+    observed_rgb: Optional[Tuple[float, float, float]] = None
+    albedo_rgb: Optional[Tuple[float, float, float]] = None
+    albedo_state: str = "unknown"          # "unknown" | "estimated_delit"
+    lighting_ref: Optional[str] = None
+    roughness: float = 0.0
+    metallic: float = 0.0
     normal_scale: float = 1.0
     ior: float = 1.50
     transmission: float = 0.0
@@ -76,7 +86,11 @@ class PBRParameters:
         return {
             "category": self.category.value,
             "material_name": self.material_name,
-            "albedo_rgb": [round(c, 4) for c in self.albedo_rgb],
+            "observed_rgb": None if self.observed_rgb is None else [round(c, 4) for c in self.observed_rgb],
+            "observed_color_state": "capture_lit",
+            "albedo_rgb": None if self.albedo_rgb is None else [round(c, 4) for c in self.albedo_rgb],
+            "albedo_state": self.albedo_state,
+            "lighting_ref": self.lighting_ref,
             "roughness": round(self.roughness, 3),
             "metallic": round(self.metallic, 3),
             "normal_scale": round(self.normal_scale, 3),
@@ -115,6 +129,9 @@ class MaterialEvidence:
     surface_kind: str = "surface"              # wall, floor, ceiling, window, furniture, road, etc.
     is_translucent: bool = False
     color_state: str = "measured_approximate"
+    #: de-lit albedo, only accepted together with the lighting provenance that produced it
+    albedo_rgb: Optional[Sequence[float]] = None
+    lighting_ref: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -199,12 +216,21 @@ def compute_pbr_parameters(
     """Predict calibrated PBR parameters by fusing canonical baselines with measured evidence."""
     base = _CANONICAL_PBR_BASELINES.get(category, _CANONICAL_PBR_BASELINES[MaterialCategory.UNKNOWN])
 
-    # Linear albedo in [0..1]
+    # Observed colour under capture lighting, normalised to [0..1]. Never called albedo.
     raw_rgb = evidence.color_rgb[:3]
     if any(c > 1.0 for c in raw_rgb):
-        albedo = tuple(float(c / 255.0) for c in raw_rgb)
+        observed = tuple(float(c / 255.0) for c in raw_rgb)
     else:
-        albedo = tuple(float(c) for c in raw_rgb)
+        observed = tuple(float(c) for c in raw_rgb)
+
+    # Albedo is only known when a de-lighting step supplied it AND its lighting provenance.
+    albedo: Optional[Tuple[float, float, float]] = None
+    lighting_ref: Optional[str] = None
+    if evidence.albedo_rgb is not None and evidence.lighting_ref:
+        raw_alb = tuple(float(c) for c in tuple(evidence.albedo_rgb)[:3])
+        if len(raw_alb) == 3 and all(math.isfinite(c) for c in raw_alb):
+            albedo = raw_alb
+            lighting_ref = str(evidence.lighting_ref)
 
     # Refine roughness based on measured texture roughness and sheen
     roughness = base["roughness"]
@@ -231,7 +257,10 @@ def compute_pbr_parameters(
     return PBRParameters(
         category=category,
         material_name=material_name,
+        observed_rgb=observed,
         albedo_rgb=albedo,
+        albedo_state="estimated_delit" if albedo is not None else "unknown",
+        lighting_ref=lighting_ref,
         roughness=roughness,
         metallic=metallic,
         normal_scale=normal_scale,
@@ -490,24 +519,36 @@ def assign_pbr_material(
         cat_name = "unknown"
 
     mat_id = f"mat-{entity.id}"
+    pbr_state = STATE
+    # Material.color_rgb must be a 3-tuple in the schema. It carries the de-lit albedo
+    # when one exists; otherwise it carries the observed capture-lit colour explicitly
+    # labelled as such (properties['color_basis']), and albedo_rgb stays None.
+    base_color = pbr.albedo_rgb if pbr.albedo_rgb is not None else (pbr.observed_rgb or (0.5, 0.5, 0.5))
     mat_props = {
         "category": cat_name,
+        "observed_rgb": None if pbr.observed_rgb is None else list(pbr.observed_rgb),
+        "observed_color_state": "capture_lit",
+        "albedo_rgb": None if pbr.albedo_rgb is None else list(pbr.albedo_rgb),
+        "albedo_state": pbr.albedo_state,
+        "lighting_ref": pbr.lighting_ref,
+        "color_basis": "estimated_delit_albedo" if pbr.albedo_rgb is not None else "observed_capture_lit_not_albedo",
         "roughness": pbr.roughness,
         "metallic": pbr.metallic,
         "normal_scale": pbr.normal_scale,
         "ior": pbr.ior,
         "transmission": pbr.transmission,
-        "albedo_rgb": list(pbr.albedo_rgb),
-        # roughness/metallic are category-table values (blended with texture only at the table's weight), not measured;
-        # named the way exporters/gltf/exporter.py names exporter defaults. Values above are unchanged.
-        "extras": {"unmeasured": ["metallicFactor", "roughnessFactor"]},
+        # roughness/metallic/normal_scale/ior/transmission are category-table priors, not measured;
+        # named the way exporters/gltf/exporter.py names exporter defaults.
+        "extras": {"unmeasured": ["metallicFactor", "roughnessFactor", "normal_scale", "ior", "transmission"]},
+        "material_state": pbr_state,
+        "asserted": False,
     }
 
     material = Material(
         id=mat_id,
         name=f"{cat_name}_{entity.name or entity.id}",
         class_name=cat_name,
-        color_rgb=list(pbr.albedo_rgb),
+        color_rgb=list(base_color),
         properties=mat_props,
     )
 

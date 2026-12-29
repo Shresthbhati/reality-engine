@@ -130,15 +130,26 @@ class LightingDiagnostics:
         }
 
 
+LIGHTING_SCHEMA_VERSION = "lighting_estimate.v1"
+VALID_LIGHTING_BASES = frozenset({"measured", "inferred", "unknown"})
+
+
 @dataclass
 class LightingEstimate:
-    """Complete ambient and directional lighting representation for a scene."""
+    """Complete ambient and directional lighting representation for a scene.
+
+    ``basis`` records how the estimate was obtained: ``inferred`` for a
+    spherical-harmonics fit under the uniform-diffuse-albedo assumption,
+    ``measured`` only for a calibrated light probe/meter, ``unknown`` when no
+    basis is established. The SH fit is never a radiometric measurement.
+    """
 
     sh_coefficients: np.ndarray  # (9, 3)
     ambient_irradiance_rgb: tuple[float, float, float]
     dominant_light_direction: tuple[float, float, float]  # Unit vector pointing towards light
     directional_intensity_rgb: tuple[float, float, float]
     diagnostics: LightingDiagnostics
+    basis: str = "inferred"
 
     def evaluate(self, normals: np.ndarray) -> np.ndarray:
         """Evaluates RGB irradiance at given surface normals."""
@@ -169,13 +180,77 @@ class LightingEstimate:
         return np.clip(albedo, 0.0, 1.0)
 
     def to_dict(self) -> dict[str, Any]:
+        basis = self.basis if self.basis in VALID_LIGHTING_BASES else "unknown"
         return {
+            "schema_version": LIGHTING_SCHEMA_VERSION,
+            "basis": basis,
+            "estimated": basis != "measured",
             "sh_coefficients": self.sh_coefficients.tolist(),
             "ambient_irradiance_rgb": [round(float(c), 4) for c in self.ambient_irradiance_rgb],
             "dominant_light_direction": [round(float(d), 4) for d in self.dominant_light_direction],
             "directional_intensity_rgb": [round(float(i), 4) for i in self.directional_intensity_rgb],
             "diagnostics": self.diagnostics.to_dict(),
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "LightingEstimate":
+        """Round-trip a serialized estimate. Validates shape and provenance first."""
+        errors = validate_lighting_dict(data)
+        if errors:
+            raise ValueError("invalid lighting estimate: " + "; ".join(errors))
+        d = data["diagnostics"]
+        return cls(
+            sh_coefficients=np.asarray(data["sh_coefficients"], dtype=np.float64),
+            ambient_irradiance_rgb=tuple(float(c) for c in data["ambient_irradiance_rgb"]),
+            dominant_light_direction=tuple(float(v) for v in data["dominant_light_direction"]),
+            directional_intensity_rgb=tuple(float(v) for v in data["directional_intensity_rgb"]),
+            diagnostics=LightingDiagnostics(
+                rmse_rgb=tuple(float(v) for v in d["rmse_rgb"]),
+                total_rmse=float(d["total_rmse"]),
+                sample_count=int(d["sample_count"]),
+                condition_number=float(d["condition_number"]),
+                dominant_direction_confidence=float(d["dominant_direction_confidence"]),
+            ),
+            basis=str(data.get("basis", "unknown")),
+        )
+
+
+def validate_lighting_dict(data: Any) -> list[str]:
+    """Return a list of schema violations for a serialized lighting estimate (empty = valid)."""
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        return ["lighting estimate must be a mapping"]
+    basis = data.get("basis")
+    if basis not in VALID_LIGHTING_BASES:
+        errors.append(f"basis must be one of {sorted(VALID_LIGHTING_BASES)}, got {basis!r}")
+    sh = data.get("sh_coefficients")
+    try:
+        arr = np.asarray(sh, dtype=np.float64)
+        if arr.shape != (9, 3) or not np.all(np.isfinite(arr)):
+            errors.append("sh_coefficients must be a finite 9x3 array")
+    except (TypeError, ValueError):
+        errors.append("sh_coefficients must be a finite 9x3 array")
+    for key, non_negative in (("ambient_irradiance_rgb", True), ("directional_intensity_rgb", False)):
+        val = data.get(key)
+        if not (isinstance(val, (list, tuple)) and len(val) == 3
+                and all(isinstance(c, (int, float)) and math.isfinite(float(c)) for c in val)):
+            errors.append(f"{key} must be a finite 3-vector")
+        elif non_negative and any(float(c) < 0.0 for c in val):
+            errors.append(f"{key} must be non-negative")
+    direction = data.get("dominant_light_direction")
+    if direction is not None:
+        if not (isinstance(direction, (list, tuple)) and len(direction) == 3
+                and all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in direction)):
+            errors.append("dominant_light_direction must be null or a finite 3-vector")
+        else:
+            norm = math.sqrt(sum(float(v) ** 2 for v in direction))
+            if abs(norm - 1.0) > 1e-3:
+                errors.append("dominant_light_direction must be a unit vector")
+    diag = data.get("diagnostics")
+    required_diag = ("rmse_rgb", "total_rmse", "sample_count", "condition_number", "dominant_direction_confidence")
+    if not isinstance(diag, dict) or any(k not in diag for k in required_diag):
+        errors.append(f"diagnostics must map keys {list(required_diag)}")
+    return errors
 
 
 def fit_spherical_harmonics_lighting(
@@ -259,6 +334,7 @@ def fit_spherical_harmonics_lighting(
         dominant_light_direction=(dominant_direction[0], dominant_direction[1], dominant_direction[2]),
         directional_intensity_rgb=dir_intensity,
         diagnostics=diag,
+        basis="inferred",  # SH fit under uniform diffuse albedo; not a radiometric measurement
     )
 
 
@@ -269,8 +345,11 @@ def estimate_and_attach_world_lighting(
 ) -> LightingEstimate:
     """Estimates lighting from observations and attaches the estimate to WorldIR.environment["lighting"]."""
     estimate = fit_spherical_harmonics_lighting(normals, observed_linear_rgb)
-
-    world.environment["lighting"] = estimate.to_dict()
+    payload = estimate.to_dict()
+    errors = validate_lighting_dict(payload)
+    if errors:
+        raise ValueError("invalid lighting estimate: " + "; ".join(errors))
+    world.environment["lighting"] = payload
     return estimate
 
 

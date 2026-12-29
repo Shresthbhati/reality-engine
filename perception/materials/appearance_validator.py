@@ -268,12 +268,26 @@ def validate_lighting_record(record: Mapping[str, Any] | None) -> LightingRecord
     )
 
 
+def _albedo_is_inferred(props: Mapping[str, Any]) -> bool:
+    """True when a material record states an albedo not backed by a de-lighting step."""
+    albedo = props.get("albedo_rgb")
+    if albedo is None:
+        return False
+    if props.get("albedo_state") != "estimated_delit" or not props.get("lighting_ref"):
+        return True
+    observed = props.get("observed_rgb")
+    if observed is not None and list(albedo) == list(observed):
+        return True  # capture colour copied into albedo
+    return False
+
+
 def validate_appearances(
     appearances: Mapping[str, SurfaceAppearance],
     *,
     material_attributes_by_surface: Mapping[str, Mapping[str, Any]] | None = None,
     material_hypotheses_by_surface: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     lighting_record: Mapping[str, Any] | None = None,
+    pbr_materials: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> AppearanceValidationReport:
     """Validate every surface's appearance output and the scene lighting record.
 
@@ -312,6 +326,19 @@ def validate_appearances(
     lighting = validate_lighting_record(lighting_record)
     notes.extend(f"lighting: {n}" for n in lighting.notes)
 
+    # n_inferred_albedo is measured from the supplied material records, not hard-coded.
+    inspected: list[tuple[str, Mapping[str, Any]]] = list((pbr_materials or {}).items())
+    inspected += [
+        (sid, attrs) for sid, attrs in material_attributes_by_surface.items()
+        if isinstance(attrs, Mapping) and "albedo_rgb" in attrs
+    ]
+    inferred_ids = [mid for mid, props in inspected if isinstance(props, Mapping) and _albedo_is_inferred(props)]
+    n_inferred_albedo = len(inferred_ids)
+    if inferred_ids:
+        notes.append(f"albedo reported without de-lighting provenance: {inferred_ids}")
+    if not inspected:
+        notes.append("n_inferred_albedo not evaluated: no material albedo records supplied")
+
     total = n_estimated + n_asserted
     ratio = (n_estimated / total) if total else 0.0
 
@@ -319,7 +346,7 @@ def validate_appearances(
         surfaces=tuple(surface_validations),
         lighting=lighting,
         n_observed_colour=n_observed_colour,
-        n_inferred_albedo=0,
+        n_inferred_albedo=n_inferred_albedo,
         n_defaulted_roughness=n_defaulted_roughness,
         n_defaulted_metalness=n_defaulted_metalness,
         n_estimated_classifications=n_estimated,
@@ -333,11 +360,13 @@ def validate_report(report: AppearanceReport,
                     *,
                     material_attributes_by_surface: Mapping[str, Mapping[str, Any]] | None = None,
                     material_hypotheses_by_surface: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
-                    lighting_record: Mapping[str, Any] | None = None) -> AppearanceValidationReport:
+                    lighting_record: Mapping[str, Any] | None = None,
+                    pbr_materials: Mapping[str, Mapping[str, Any]] | None = None) -> AppearanceValidationReport:
     """Convenience wrapper over an :class:`AppearanceReport`."""
     return validate_appearances(
         report.appearances,
         material_attributes_by_surface=material_attributes_by_surface,
         material_hypotheses_by_surface=material_hypotheses_by_surface,
         lighting_record=lighting_record,
+        pbr_materials=pbr_materials,
     )

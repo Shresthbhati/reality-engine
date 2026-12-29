@@ -176,6 +176,21 @@ def test_whole_report_metrics():
     assert d["lighting"]["separated"] is True
 
 
+def test_n_inferred_albedo_counts_records_without_delighting_provenance():
+    appearances = {"wall-1": _appearance("wall-1", "measured_approximate")}
+    pbr = {
+        "m_bad": {"albedo_rgb": [0.78, 0.70, 0.63], "observed_rgb": [0.78, 0.70, 0.63]},
+        "m_unknown": {"observed_rgb": [0.5, 0.5, 0.5], "albedo_rgb": None, "albedo_state": "unknown"},
+        "m_delit": {"observed_rgb": [0.8, 0.7, 0.6], "albedo_rgb": [0.7, 0.6, 0.5],
+                    "albedo_state": "estimated_delit", "lighting_ref": "world.lighting_record"},
+    }
+    rep = validate_appearances(appearances, pbr_materials=pbr)
+    assert rep.n_inferred_albedo == 1
+    assert any("m_bad" in n for n in rep.notes)
+    d = rep.to_dict()
+    assert d["metrics"]["n_inferred_albedo"] == 1
+
+
 def test_validate_report_wrapper():
     report = AppearanceReport(
         {"w": _appearance("w")},

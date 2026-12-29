@@ -228,3 +228,79 @@ def test_evaluator_detects_dimensional_violations():
     assert metrics.ceiling_height_error_m >= 0.40
     # Missing other walls
     assert len(metrics.missing_elements) > 0
+
+
+def test_zero_matching_checks_are_unavailable_not_zero_error():
+    """A world with no room/wall/opening observations must not score 0.0 error."""
+    gt = load_room_ground_truth("room_01_living_studio")
+    world = WorldIR(id="world-empty", name="Empty World")
+
+    metrics = evaluate_room_benchmark(world, gt)
+
+    assert metrics.meets_tolerances is False
+    assert metrics.total_checks == 0
+    assert metrics.mean_wall_error_m is None
+    assert metrics.max_wall_error_m is None
+    assert metrics.wall_error_pct is None
+    assert metrics.ceiling_height_error_m is None
+    assert metrics.room_area_error_pct is None
+    assert metrics.mean_opening_error_m is None
+    assert metrics.mean_opening_pos_error_m is None
+    assert metrics.calibration_score is None
+    assert "mean_wall_error_m" in metrics.unavailable_metrics
+    assert metrics.metric_status["mean_wall_error_m"] == "unavailable_no_checks"
+    # Round-trips through JSON as explicit null, not 0.0.
+    d = metrics.to_dict()
+    assert d["mean_wall_error_m"] is None
+
+
+def test_partial_coverage_keeps_missing_dimensions_unavailable():
+    """A measured room height with no walls/openings keeps those fields None."""
+    gt = load_room_ground_truth("room_01_living_studio")
+    world = WorldIR(id="world-partial", name="Partial World")
+    world.entities["room-01"] = Entity(
+        id="room-01", name="Living Studio", type=EntityType.ROOM,
+        provenance=Provenance.RECONSTRUCTED, confidence=0.9,
+        custom_properties={"height_m": 2.65},
+    )
+    metrics = evaluate_room_benchmark(world, gt)
+    assert metrics.ceiling_height_error_m is not None
+    assert metrics.ceiling_height_error_m <= 0.02
+    assert metrics.mean_wall_error_m is None
+    assert metrics.mean_opening_error_m is None
+    assert metrics.mean_opening_pos_error_m is None
+    assert metrics.meets_tolerances is False
+
+
+def test_present_but_invalid_room_measurement_is_a_numeric_failure():
+    """A room entity with a missing height is a failed check with a numeric error, not a perfect score."""
+    gt = {"room": {"id": "room-x", "name": "X", "height_m": 2.5, "area_m2": 10.0},
+          "walls": [], "openings": []}
+    world = WorldIR(id="world-invalid", name="Invalid Room")
+    world.entities["room-x"] = Entity(
+        id="room-x", name="X", type=EntityType.ROOM,
+        provenance=Provenance.RECONSTRUCTED, confidence=0.9,
+        custom_properties={},
+    )
+    metrics = evaluate_room_benchmark(world, gt)
+    assert metrics.total_checks > 0
+    assert metrics.failed_checks > 0
+    assert metrics.ceiling_height_error_m == pytest.approx(2.5)
+    assert metrics.meets_tolerances is False
+
+
+def test_missing_wall_observation_is_unavailable_and_listed_as_missing():
+    """No length_m at all => no wall check => None error plus a missing element entry."""
+    gt = {"room": {"id": "room-x", "name": "X", "height_m": 2.5, "area_m2": 10.0},
+          "walls": [{"id": "w1", "start": [0, 0], "end": [4, 0], "length_m": 4.0}],
+          "openings": []}
+    world = WorldIR(id="world-missing", name="Missing Wall Measurement")
+    world.entities["w1"] = Entity(
+        id="w1", name="w1", type=EntityType.WALL,
+        provenance=Provenance.RECONSTRUCTED, confidence=0.9,
+        custom_properties={},
+    )
+    metrics = evaluate_room_benchmark(world, gt)
+    assert metrics.mean_wall_error_m is None
+    assert metrics.meets_tolerances is False
+    assert len(metrics.missing_elements) > 0

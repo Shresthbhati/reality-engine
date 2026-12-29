@@ -3,6 +3,16 @@ from perception.instances.appearance import (
     appearance_similarity,
     compute_color_histogram,
 )
+from perception.instances.association_validator import (
+    CAP_OBJ_04,
+    CAP_OBJ_07,
+    AppearanceEvidence,
+    AssociationVerdict,
+    GeometryEvidence,
+    declare_capabilities,
+    validate_associations,
+    validation_summary,
+)
 from perception.instances.bounding import OrientedBoundingBox
 from perception.instances.dinov2_embeddings import (
     DINOV2_EMBEDDING_DIM,
@@ -17,6 +27,14 @@ from perception.instances.dinov2_reid import (
     ReIDBenchmarkItem,
     ReIDBenchmarkReport,
     benchmark_reid_vs_color_histogram,
+)
+from perception.instances.identity_ledger import (
+    FALSE_MERGE,
+    FALSE_SPLIT,
+    FalseMergeRecord,
+    FalseSplitRecord,
+    IdentityLedger,
+    IdentityRecord,
 )
 from perception.instances.object_geometry import (
     ObjectMesh,
@@ -58,4 +76,18 @@ __all__ = [
     "ReIDBenchmarkItem",
     "ReIDBenchmarkReport",
     "benchmark_reid_vs_color_histogram",
+    "CAP_OBJ_04",
+    "CAP_OBJ_07",
+    "AssociationVerdict",
+    "GeometryEvidence",
+    "AppearanceEvidence",
+    "validate_associations",
+    "validation_summary",
+    "declare_capabilities",
+    "IdentityLedger",
+    "IdentityRecord",
+    "FalseMergeRecord",
+    "FalseSplitRecord",
+    "FALSE_MERGE",
+    "FALSE_SPLIT",
 ]

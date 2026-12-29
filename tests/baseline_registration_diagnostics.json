@@ -1,0 +1,56 @@
+{
+  "dataset": "datasets/south_building/sparse (committed COLMAP text model)",
+  "note": "Reprojection residuals are internal consistency (own pose BA), NOT physical accuracy.",
+  "summary": {
+    "input": 32,
+    "registered": 32,
+    "unregistered": 0,
+    "registration_fraction": 1.0,
+    "points": 49608,
+    "median_observations_per_camera": 11450.0,
+    "median_reprojection_px": 0.433,
+    "cameras_registered": 32,
+    "cameras_weak": 0,
+    "cameras_thin_evidence": 0,
+    "weakly_bridged_groups": 0
+  },
+  "reprojection_px": {
+    "median": 0.433,
+    "p90": 0.4964
+  },
+  "track_length": {
+    "median": 5.0,
+    "mean": 5.8,
+    "min": 2,
+    "max": 29
+  },
+  "triangulation_angle_deg": {
+    "median": 5.464,
+    "p10": 1.873,
+    "p90": 21.641
+  },
+  "degeneracy": {
+    "status": "measured",
+    "singular_values": [
+      16.791937,
+      12.146339,
+      0.110563
+    ],
+    "extent": 16.791937,
+    "degeneracy_score": 0.993416,
+    "indicators": {
+      "coincident": false,
+      "collinear": false,
+      "coplanar": false
+    },
+    "gauge_violations": 0,
+    "n_cameras": 32,
+    "n_points": 49608
+  },
+  "thresholds": {
+    "weak_observations": 30,
+    "very_weak_observations": 15,
+    "ransac_px": 4.0,
+    "bridge_min_shared_points": 30
+  }
+}

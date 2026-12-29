@@ -21,8 +21,9 @@ What makes this production-honest rather than a demo:
 from __future__ import annotations
 
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -166,6 +167,57 @@ def _validate_mesh(vertices: np.ndarray, faces: np.ndarray) -> dict[str, Any]:
             "bounds_gauge": [np.min(vertices, axis=0).round(4).tolist(), np.max(vertices, axis=0).round(4).tolist()]}
 
 
+def _mesh_component_views(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    view_on_masks: list[np.ndarray],
+    usable: Sequence[FusionView],
+) -> list[dict[str, Any]]:
+    """Per connected component: which views contributed vertices to it, plus its area and bounds.
+
+    A component whose vertices are supported by only one view is a coverage-gap candidate:
+    that piece of surface rests on a single depth map and was not confirmed by cross-view
+    consistency. Components with zero supporting views cannot occur here (every fused vertex
+    comes from integrated depth), but the field is reported for completeness.
+    """
+    if len(faces) == 0:
+        return []
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    n = len(vertices)
+    graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n, n))
+    n_comp, labels = connected_components(graph, directed=False)
+    face_label = labels[faces[:, 0]]
+    detail: list[dict[str, Any]] = []
+    for cid in range(n_comp):
+        fmask = face_label == cid
+        comp_faces = faces[fmask]
+        comp_vertices = np.unique(comp_faces.ravel())
+        tri = vertices[comp_faces]
+        area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        view_counts: dict[str, int] = {}
+        for v, on in zip(usable, view_on_masks, strict=True):
+            n_on_comp = int((on[comp_vertices]).sum())
+            if n_on_comp:
+                view_counts[v.source_id] = n_on_comp
+        contributing = sorted(view_counts)
+        detail.append({
+            "id": int(cid),
+            "triangle_count": int(len(comp_faces)),
+            "vertex_count": int(len(comp_vertices)),
+            "surface_area_gauge2": round(float(area.sum()), 6),
+            "contributing_views": contributing,
+            "view_vertex_counts": view_counts,
+            "single_view_only": len(contributing) <= 1,
+            "bounds_gauge": [np.min(vertices[comp_vertices], axis=0).round(4).tolist(),
+                             np.max(vertices[comp_vertices], axis=0).round(4).tolist()],
+        })
+    detail.sort(key=lambda c: c["triangle_count"], reverse=True)
+    return detail
+
+
 def fuse_depth_to_surface(views: Sequence[FusionView], *, voxel_fraction: float = DEFAULT_VOXEL_FRACTION,
                           trunc_voxels: float = DEFAULT_TRUNC_VOXELS, depth_trunc_factor: float = DEFAULT_DEPTH_TRUNC_FACTOR,
                           consistency_rel_tol: float = DEFAULT_CONSISTENCY_REL_TOL, min_cluster_triangles: int = MIN_CLUSTER_TRIANGLES) -> FusionResult:
@@ -268,6 +320,7 @@ def fuse_depth_to_surface(views: Sequence[FusionView], *, voxel_fraction: float 
     # contribution: how many mesh vertices lie ON each view's depth (a depth map that never touched the surface shows up as 0)
     tol_abs = 2.0 * voxel
     support_count = np.zeros(len(vertices), np.int32)
+    view_on_masks: list[np.ndarray] = []
     for v, pv in zip(usable, per_view, strict=True):
         fx, fy, cx, cy = _intrinsics_at(v.camera, v.depth.shape)
         R, t = _pose(v.camera)
@@ -275,12 +328,22 @@ def fuse_depth_to_surface(views: Sequence[FusionView], *, voxel_fraction: float 
         d = np.zeros(len(vertices))
         d[inside] = v.depth[vv[inside], u[inside]]
         on = inside & np.isfinite(d) & (d > 0) & (np.abs(z - d) <= tol_abs + consistency_rel_tol * d)
+        view_on_masks.append(on)
         support_count += on.astype(np.int32)
         pv["mesh_vertices_on_this_depth"] = int(on.sum())
         pv["contributed_to_surface"] = bool(on.any() and pv["integrated_pixels"] > 0)
     report["mesh_support"] = {"vertices_supported_by_ge1_view": round(float((support_count >= 1).mean()), 4),
                               "vertices_supported_by_ge2_views": round(float((support_count >= 2).mean()), 4),
                               "views_that_did_not_contribute": [p["source"] for p in per_view if not p["contributed_to_surface"]]}
+
+    # Component-level view contribution: coverage gaps visible per view.
+    components_detail = _mesh_component_views(vertices, faces, view_on_masks, usable)
+    report["components"] = components_detail
+    report["mesh_support"]["n_components"] = len(components_detail)
+    report["mesh_support"]["largest_component_triangles"] = validity.get("largest_component_triangles", 0)
+    report["mesh_support"]["components_with_single_view"] = [
+        c["id"] for c in components_detail if c["single_view_only"]
+    ]
 
     tm = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     if mesh.has_vertex_colors():

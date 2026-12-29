@@ -446,6 +446,9 @@ def _verified_pairs(db_path: Path, name_of: dict[int, str]) -> dict[str, dict]:
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         img = {i: plain_name(n) for i, n in con.execute("select image_id, name from images")}
+        # Only names the mapper actually placed count as "registered" partners. A database
+        # neighbour that was never placed must not be counted as a placed photograph.
+        placed = set(name_of.values())
         per: dict[str, dict] = {}
         for pid, rows in con.execute("select pair_id, rows from two_view_geometries"):
             lo, hi = divmod(pid, 2147483647)
@@ -460,7 +463,9 @@ def _verified_pairs(db_path: Path, name_of: dict[int, str]) -> dict[str, dict]:
                     rec["partners"].append((other, int(n)))
         for rec in per.values():
             rec["partners"].sort(key=lambda x: -x[1])
-            rec["registered_partners_ge_15"] = sum(1 for _n, v in rec["partners"] if v >= 15)
+            rec["registered_partners_ge_15"] = sum(
+                1 for n, v in rec["partners"] if v >= 15 and n in placed
+            )
         return per
     finally:
         con.close()

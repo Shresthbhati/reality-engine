@@ -450,8 +450,12 @@ def align_relative_depth_to_metric(
         )
 
     # Compute parameter uncertainties via OLS covariance
+    # A hole stays a hole, and a value outside the usable range is rejected (NaN), never saturated to the range limit.
+    measured_px = np.isfinite(depth_map) & (depth_map > 0)
     if use_disp:
-        aligned_raw = 1.0 / np.clip(s_disp * depth_map + t_disp, 0.02, 10.0)
+        inv = s_disp * depth_map + t_disp
+        usable = measured_px & (inv >= 0.02) & (inv <= 10.0)
+        aligned_raw = np.where(usable, 1.0 / np.where(usable, inv, 1.0), np.nan)
         s_val, t_val = float(s_disp), float(t_disp)
         rms_val = rms_disp_train
         r2_val = r2_disp
@@ -460,7 +464,8 @@ def align_relative_depth_to_metric(
         A_used = A_disp_train
         var_res = rms_disp_train ** 2
     else:
-        aligned_raw = np.clip(s_lin * depth_map + t_lin, 0.1, 100.0)
+        z = s_lin * depth_map + t_lin
+        aligned_raw = np.where(measured_px & (z >= 0.1) & (z <= 100.0), z, np.nan)
         s_val, t_val = float(s_lin), float(t_lin)
         rms_val = rms_lin_train
         r2_val = r2_lin

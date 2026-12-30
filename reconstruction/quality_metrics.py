@@ -19,6 +19,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from world_ir.point_quality import measured_point_quality, triangulation_angle_deg  # noqa: F401 -- re-exported
+
 
 @dataclass(frozen=True)
 class MetricSpec:

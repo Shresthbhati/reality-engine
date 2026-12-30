@@ -474,6 +474,29 @@ Branch: `integration/product` (working tree clean). 28 of 36 re-* branches merge
 - ICU kernel benchmark: 7.17e-17 RMSE on synthetic test (50 iterations)
 - New voxel_downsample Rust integration: tested with colors, confirmed 4 pts from 5 with size 0.5
 
+## Session 2026-12-30 — principal engineering swarm (branch claude/principal-eng-20261230, from origin/main 1655c82c)
+
+Verified at start: PR #629 merged; main's `s11_compile_validate` compiles a package but never calls the host
+`compile_validate` segment, so jobs build no WorldIR. Branch `claude/ci-green-20261230` (local, unpushed) holds
+fixes that are NOT on main; its conflict markers from e93f1fb3 are removed by 025c3f55.
+KiloCode owns CI workflows, static gate, test registry, marker recovery: not edited here.
+
+| Workstream | Branch | Owns (no one else edits) |
+|---|---|---|
+| Integration + stage order | night/p-integrate | engine/pipeline/stages/, apps/api/, ports from claude/ci-green-20261230 |
+| Bundle adjustment | night/p-ba | engine/core/bundle_adjustment.py, perception/bundle_adjustment.py, reconstruction/sfm/ |
+| Depth ensemble | night/p-depth | ensemble_depth_stage in engine/pipeline/vertical_slice.py, engine/multiengine/depth_*.py |
+| Evidence fusion | night/p-fusion | engine/multiengine/evidence_fusion.py, fusion.py |
+
+Queued (after integration lands): capability scopes, adapters in production, spatial hierarchy, large-world performance.
+
+Results (branches ran as night/s-*; all four cherry-picked onto this branch, no conflicts):
+- Integration: jobs build WorldIR again and compile the package from it; finalize/undefined-name crashes fixed.
+- Fusion: duplicates, same-family and re-fused rows no longer count as independent; unmeasured confidence is None.
+- BA: behind-camera steps rejected, cameras need 3 points, scale anchored on the farthest camera.
+- Depth: ensemble metricizes each model before fusing; "meters" only when scale_state is metric. Stays off.
+- Open: FusedPrediction confidence/uncertainty now Optional; BA never refines intrinsics;
+  sparse_linalg.py:116 reports success on damping saturation; new tests are not in the CI registry (KiloCode).
 ## Session 2026-12-30 — Bundle adjustment validation + evidence fusion integrity audit
 
 ### Ownership boundary

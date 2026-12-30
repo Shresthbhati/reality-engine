@@ -20,11 +20,18 @@ Gauge, handled explicitly -- never silently:
   * One camera's pose is fixed (the gauge camera); its world frame defines
     the coordinate system. Reported, not assumed.
   * Scale is fixed by an anchor baseline: the distance from the gauge
-    centre to the nearest other optimisable centre is held at its initial
+    centre to the farthest other optimisable centre (the best-conditioned
+    baseline; a near-duplicate frame's baseline is noise) is held at its initial
     value (a tight prior row during optimisation, then an exact post-hoc
     similarity normalisation about the gauge centre). The resulting unit
     is whatever the initial geometry carried -- model units, never metres
     unless the initial reconstruction was metric.
+
+When to use COLMAP's own bundle adjustment instead: whenever the model came
+out of COLMAP. Its BA also refines intrinsics/distortion, shares cameras and
+scales far beyond this solver (intrinsics are held FIXED here, so a wrong
+focal bends the geometry), and re-running this one on top adds nothing shown
+to help. This module is for the non-COLMAP python backend and perception seams.
 
 Honesty rules (refuse rather than invent):
   * Observations whose point starts behind the camera are excluded and
@@ -73,6 +80,9 @@ __all__ = [
 
 class BundleAdjustmentError(ValueError):
     pass
+
+
+MIN_CAMERA_POINTS = 3
 
 
 @dataclass(frozen=True)
@@ -347,7 +357,10 @@ def build_bundle_problem(
 
     def residuals(x: np.ndarray) -> np.ndarray:
         Rs, ts, Ps = _unpack(np.asarray(x, dtype=np.float64))
-        r = np.zeros(n_residuals)
+        # A point behind its camera has no projection: the residual is infinite so
+        # the solver rejects the step. (Zero would make crossing the camera plane
+        # the cheapest way to "explain" an outlier.)
+        r = np.full(n_residuals, np.inf)
         for cid, idx in groups.items():
             Xc = Ps[obs_pt[idx]] @ Rs[cid].T + ts[cid]
             uv, valid = _project_group(cameras[cid].intrinsics, Xc)
@@ -527,6 +540,8 @@ def run_bundle_adjustment(
     """
     t00 = time.perf_counter()
     _validate_inputs(cameras, points, observations)
+    if gauge_camera_id is not None and gauge_camera_id not in cameras:
+        raise BundleAdjustmentError(f"gauge camera {gauge_camera_id!r} not among cameras")
     cam_ids = sorted(cameras)
     pt_ids = sorted(points)
     intrinsics = {c: cameras[c].intrinsics for c in cam_ids}
@@ -621,38 +636,50 @@ def run_bundle_adjustment(
                                      "translation and scale are unobservable (pure-rotation capture)"],
                                     kept=kept, cheir_excl=cheir_excl)
 
-    # --- per-point observability: >=2 cameras and enough parallax
-    by_point: dict[str, list[CoreCameraObservation]] = {}
-    for o in kept:
-        by_point.setdefault(o.point_id, []).append(o)
-    parallax_excl: list[str] = []
-    unobs_p: list[dict[str, str]] = []
-    usable_points: set[str] = set()
-    for pid in pt_ids:
-        obs_p = by_point.get(pid, [])
-        cams_p = sorted({o.camera_id for o in obs_p})
-        if len(cams_p) < 2:
-            unobs_p.append({"point_id": pid,
-                            "reason": f"observed by {len(cams_p)} camera(s); depth along a single ray is unobservable"})
-            continue
-        rays = []
-        for c in cams_p:
-            v = init_P[pid] - init_centres[c]
-            n = float(np.linalg.norm(v))
-            rays.append(v / n if n > 1e-12 else None)
-        max_ang = 0.0
-        for i in range(len(rays)):
-            for j in range(i + 1, len(rays)):
-                if rays[i] is not None and rays[j] is not None:
-                    cosang = float(np.clip(np.dot(rays[i], rays[j]), -1.0, 1.0))
-                    max_ang = max(max_ang, math.degrees(math.acos(cosang)))
-        if max_ang < min_parallax_deg:
-            parallax_excl.append(pid)
-            unobs_p.append({"point_id": pid,
-                            "reason": f"max ray parallax {max_ang:.3f} deg < {min_parallax_deg} deg; depth is ill-conditioned"})
-            continue
-        usable_points.add(pid)
-    kept = [o for o in kept if o.point_id in usable_points]
+    # --- observability: a point needs >=2 cameras and enough parallax; a camera
+    # needs >= MIN_CAMERA_POINTS points (6 pose unknowns, 2 rows each). Dropping
+    # a camera can unobserve points, so iterate until stable.
+    weak_cams: dict[str, int] = {}
+    while True:
+        by_point: dict[str, list[CoreCameraObservation]] = {}
+        for o in kept:
+            by_point.setdefault(o.point_id, []).append(o)
+        parallax_excl: list[str] = []
+        unobs_p: list[dict[str, str]] = []
+        usable_points: set[str] = set()
+        for pid in pt_ids:
+            obs_p = by_point.get(pid, [])
+            cams_p = sorted({o.camera_id for o in obs_p})
+            if len(cams_p) < 2:
+                unobs_p.append({"point_id": pid,
+                                "reason": f"observed by {len(cams_p)} camera(s); depth along a single ray is unobservable"})
+                continue
+            rays = []
+            for c in cams_p:
+                v = init_P[pid] - init_centres[c]
+                n = float(np.linalg.norm(v))
+                rays.append(v / n if n > 1e-12 else None)
+            max_ang = 0.0
+            for i in range(len(rays)):
+                for j in range(i + 1, len(rays)):
+                    if rays[i] is not None and rays[j] is not None:
+                        cosang = float(np.clip(np.dot(rays[i], rays[j]), -1.0, 1.0))
+                        max_ang = max(max_ang, math.degrees(math.acos(cosang)))
+            if max_ang < min_parallax_deg:
+                parallax_excl.append(pid)
+                unobs_p.append({"point_id": pid,
+                                "reason": f"max ray parallax {max_ang:.3f} deg < {min_parallax_deg} deg; depth is ill-conditioned"})
+                continue
+            usable_points.add(pid)
+        kept = [o for o in kept if o.point_id in usable_points]
+        seen: dict[str, set[str]] = {}
+        for o in kept:
+            seen.setdefault(o.camera_id, set()).add(o.point_id)
+        weak = {c: len(p) for c, p in seen.items() if len(p) < MIN_CAMERA_POINTS}
+        if not weak:
+            break
+        weak_cams.update(weak)
+        kept = [o for o in kept if o.camera_id not in weak]
     if not kept:
         return _initial_outcome("refused", ["no observable points remain (every point is single-view or near-zero parallax)"],
                                 kept=[], cheir_excl=cheir_excl, parallax_excl=parallax_excl, unobs_p=unobs_p)
@@ -663,7 +690,11 @@ def run_bundle_adjustment(
     unobs_c: list[dict[str, str]] = []
     comp_of_cam = {c: i for i, comp in enumerate(comps) for c in comp["cameras"]}
     for c in cam_ids:
-        if c not in main["cameras"]:
+        if c in weak_cams:
+            unobs_c.append({"camera_id": c,
+                            "reason": (f"observes {weak_cams[c]} usable point(s); a 6-DOF pose needs at least "
+                                       f"{MIN_CAMERA_POINTS}")})
+        elif c not in main["cameras"]:
             unobs_c.append({"camera_id": c,
                             "reason": (f"in disconnected component {comp_of_cam.get(c)}; only the largest component "
                                        "is optimised, its gauge and scale are its own")})
@@ -682,7 +713,7 @@ def run_bundle_adjustment(
     gauge: str = (gauge_camera_id if (gauge_camera_id is not None and gauge_camera_id in main["cameras"])
                   else sorted(main["cameras"])[0])
     others = sorted((c for c in main["cameras"] if c != gauge),
-                    key=lambda c: (float(np.linalg.norm(init_centres[c] - init_centres[gauge])), c))
+                    key=lambda c: (-float(np.linalg.norm(init_centres[c] - init_centres[gauge])), c))
     anchor_cam: str | None = None
     d0 = 0.0
     for c in others:

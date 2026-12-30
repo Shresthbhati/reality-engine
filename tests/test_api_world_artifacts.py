@@ -94,3 +94,10 @@ def test_other_worlds_artifact_404(env):
 def test_referenced_but_missing_blob_404(env):
     wid, digest = _world(env, None)
     assert env.client.get(f"/api/worlds/{wid}/artifacts/{digest}").status_code == 404
+
+
+def test_compiled_package_is_null_until_one_exists(env):
+    wid, _ = _world(env, None)
+    r = env.client.get(f"/api/worlds/{wid}/compiled-package")
+    assert r.status_code == 200 and r.json() is None
+    assert env.client.get("/api/worlds/wld_nope/compiled-package").status_code == 404

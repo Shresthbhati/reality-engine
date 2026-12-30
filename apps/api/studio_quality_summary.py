@@ -86,6 +86,7 @@ async def quality_summary(
                 "bounds_mismatch": q.bounds_mismatch,
                 "units": q.units,
                 "frame": q.frame,
+                "reconstruction_quality": (g.quality_metrics or {}).get("reconstruction_quality") if g else None,
             }
         )
 
@@ -106,5 +107,7 @@ async def quality_summary(
         "watertight_meshes": closed_meshes,
         "meshes_with_closure": meshes_with_closure,
         "watertightness_ratio": (closed_meshes / meshes_with_closure) if meshes_with_closure else None,
+        # measured by the reconstruction solver (px, deg, counts); None = nothing was measured
+        "reconstruction_quality": world.metadata.get("reconstruction_quality"),
         "per_region": per_region,
     }

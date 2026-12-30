@@ -22,7 +22,7 @@ from engine.capability.pipeline_integration import StageCapability
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
 from engine.pipeline.stages.rollback import rollback_on_abandon
-from engine.pipeline.stages.toggle_wrapper import gate_stage
+from engine.pipeline.stages.toggle_wrapper import _resolve_toggle, gate_stage
 from provenance import Provenance
 from world_ir.evidence_ledger import CONTRIBUTED, DISCARDED, REJECTED, EvidenceLedger
 
@@ -128,6 +128,7 @@ class Perception:
     def run(self, ctx: StageContext) -> StageResult:
         skipped = gate_stage(_CAPABILITY, ctx, self.spec)
         if skipped is not None:
+            self.on_refused(ctx, skipped.warnings[0])  # later stages read ctx.state["perception"]
             return skipped
 
         from engine.pipeline.vertical_slice import run_perception
@@ -137,8 +138,9 @@ class Perception:
         pose = ctx.state["pose"]
         world = ctx.state["layout"].world
         options = ctx.state["vertical_slice_options"]
-        before_entities = set(world.entities)
-        engine_id = f"perception:{options.perception_model}" if options.perception_model else "perception:skipped"
+        before_entities = set(getattr(world, "entities", ()))
+        model = getattr(options, "perception_model", None)
+        engine_id = f"perception:{model}" if model else "perception:skipped"
         with rollback_on_abandon(world=world):  # promoted objects are added to the world in place
             outcome = run_perception(pose.result, world, pose.evidence_items,
                                      ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
@@ -198,7 +200,7 @@ class Perception:
                     )
 
                     detections_2d = facts.get("detections_2d") or {}
-                    cam_poses = pose.result.camera_poses
+                    cam_poses = getattr(pose.result, "camera_poses", ())
                     pose_by_id = {p.evidence_id: p for p in cam_poses}
                     det_by_view: dict = {}
                     pose_by_view: dict = {}

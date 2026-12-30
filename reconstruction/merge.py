@@ -26,8 +26,8 @@ import numpy as np
 
 from reconstruction.backend.interface import (
     ReconstructedCameraPose,
-    ReconstructionResult,
     ReconstructedPoint,
+    ReconstructionResult,
 )
 from reconstruction.calibration.transforms import RigidTransform
 from registration.cross_session import (
@@ -88,6 +88,8 @@ def _apply_transform_to_result(
             source_evidence_ids=point.source_evidence_ids,
             uncertainty=point.uncertainty,
             color=getattr(point, "color", None),
+            reprojection_error_px=getattr(point, "reprojection_error_px", None),
+            track_length=getattr(point, "track_length", None),
         ))
 
     return ReconstructionResult(

@@ -124,3 +124,35 @@ def test_stage_lifts_parts_only_when_the_flag_produced_them(tmp_path, monkeypatc
     result, facts = run(True)
     assert facts["parts"]["parts_promoted"] == 1 and len(world.entities) == 2
     assert result.outputs["masks"] == "abc" and result.outputs["observations"] == "abc"
+
+
+def test_opted_in_object_lifting_lifts_every_detection_and_gauge_depth_stays_non_metric(tmp_path, monkeypatch):
+    """CAP-OBJ-01 referenced an undefined ``Detection``/``r``; unscaled depth must not export metric objects."""
+    from dataclasses import replace
+
+    from engine.capability.toggle import CapabilityToggleSystem
+    from engine.pipeline import vertical_slice as vs
+    from engine.pipeline.stages import s09_perception
+    from engine.pipeline.stages.base import StageContext
+
+    world, _, _, items, _, depth = _scene(tmp_path)
+    eid = items[0].id
+    det2d = {eid: [{"label": "chair", "confidence": 0.9, "bbox_px": [10.0, 10.0, 60.0, 60.0]},
+                   {"label": "table", "confidence": 0.8, "bbox_px": [70.0, 70.0, 150.0, 150.0]}]}
+    monkeypatch.setattr(vs, "run_perception",
+                        lambda *a: vs.PerceptionOutcome(facts={"status": "ran", "detections_2d": det2d}))
+    toggle = CapabilityToggleSystem()
+    for cap, deps in (("CAP-GEO-01", ()), ("CAP-OBJ-01", ("CAP-GEO-01",)), ("CAP-OBJ-02", ("CAP-OBJ-01",)),
+                      ("CAP-OBJ-03", ("CAP-OBJ-01",))):
+        toggle.declare_capability(cap, depends_on=deps)
+    poses = [N(evidence_id=i.id, position=(0.0, 0.0, 0.0), rotation=(1.0, 0.0, 0.0, 0.0)) for i in items]
+    ctx = StageContext(job_id="", workdir=tmp_path, artifacts={}, params={}, state={
+        "capability_toggle": toggle, "pose": N(result=N(camera_poses=poses), evidence_items=items),
+        "layout": N(world=world), "depth": N(metric_maps=[replace(d, unit="sfm_gauge") for d in depth.values()]),
+        "vertical_slice_options": vs.VerticalSliceOptions(intrinsics=(200.0, 200.0, 100.0, 100.0), image_size=SIZE)})
+    before = set(world.geometries)
+    s09_perception.Perception().run(ctx)
+    facts = ctx.state["perception"].facts
+    assert facts["object_lifting"]["n_exported"] == 2, facts
+    new = [world.geometries[g] for g in set(world.geometries) - before if g.startswith("geom-export_")]
+    assert new and all(g.metric_status == "relative" and g.units == "relative" for g in new)

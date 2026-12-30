@@ -388,8 +388,8 @@ def map_lifted_to_world(
             bounds_max=Vec3(float(w_max[0]), float(w_max[1]), float(w_max[2])),
             provenance=Provenance.ESTIMATED,
             confidence=hyp.confidence,
-            units="meter",
-            metric_status="metric",
+            units=hyp.geometry.units,  # a gauge/relative lift stays non-metric
+            metric_status=hyp.geometry.metric_status,
             evidence_ids=list(hyp.supporting_evidence),
         )
 
@@ -448,8 +448,8 @@ def export_objects_to_worldir(mapped_objects: list[MappedObject], world_ir) -> o
             bounds_max=mapped.geometry.bounds_max,
             provenance=Provenance.ESTIMATED,
             confidence=hyp.confidence,
-            units="meter",
-            metric_status="metric",
+            units=mapped.geometry.units,
+            metric_status=mapped.geometry.metric_status,
             evidence_ids=list(hyp.supporting_evidence),
         )
         world_ir.geometries[geometry.id] = geometry

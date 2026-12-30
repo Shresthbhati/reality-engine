@@ -1403,6 +1403,7 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         from engine.pipeline.stages.content_store import store_bytes
 
         world_sha, _ = store_bytes(_json.dumps(world_ir.to_dict(), sort_keys=True, default=str).encode("utf-8"))
+        ctx.state["world_ir"] = world_ir  # the stage compiles the runtime package from this validated world
         return SegmentReport(warnings=[*[f"validation warning: {w}" for w in validation.warnings], *c_warnings],
                              metrics=c_metrics, outputs={"world_ir": world_sha})
 
@@ -1412,6 +1413,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         # one: compare it with the current HEAD on frame-independent, measured
         # invariants (which photos stay registered, how the registered cameras
         # moved, structure counts) before it may replace the world's knowledge.
+        if validation is None:  # compile_validate was skipped (capability toggled off): nothing validated, nothing to adopt
+            raise RuntimeError("compile_validate did not run: an unvalidated WorldIR is never committed")
         cand_snap = world_delta.snapshot(
             registered_ids=prog.registered_ids, input_ids=prog.input_ids, level=prog.level,
             model_state=prog.model_state, points=len(prog.points), camera_poses=prog.camera_poses,
@@ -1990,6 +1993,8 @@ async def _run_reconstruct_session_inner(db: AsyncSession, job: Job, holder: dic
         "cameras_bytes": len(cameras_bytes),
         "skipped_evidence": skipped_evidence,
         "scene_identity": scene_info,
+        # GET /api/worlds/{id}/compiled-package serves this; only an ADOPTED run records it
+        "compiled_package_artifact_uri": ctx.state.get("compiled_package_artifact_uri"),
         **({"evidence_world": holder["evidence_world"]} if holder.get("evidence_world") else {}),
         # the /observations route reads this top-level key
         **({"observations_artifact_uri": uri} if (uri := (prog.stage_facts.get("perception") or {}).get("observations_artifact_uri")) else {}),

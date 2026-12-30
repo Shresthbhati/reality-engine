@@ -359,7 +359,8 @@ class VerticalSliceResult:
     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
     #: Per-stage facts for reports and tests.
     stage_facts: Dict[str, object] = field(default_factory=dict)
-    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+    #: per-photo z-depth in WORLD-FRAME units (metres only when scale_state is metric; 0 = unknown), for occlusion tests
+    #: against the cameras of the same frame. In memory only: never in the WorldIR or a report.
     metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
 
     def summary_text(self) -> str:
@@ -961,46 +962,20 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         world.metadata["regression"] = regression_meta
 
     # ---- benchmarking (A10): optional end-to-end benchmark against a dataset ----
-    benchmark_meta: dict | None = None
     if options.benchmark_dataset is not None:
         try:
-            from engine.multiengine.evaluation_dataset import EvaluationDataset
+            from engine.multiengine.benchmark_harness import PipelineConfig
 
             def _runner(image_path: str) -> dict[str, float]:
-                """Run the vertical slice pipeline on a single image and return metrics."""
-                from engine.pipeline.stages.base import StageContext
+                """Measured metrics of one single-image run; a refusal raises, which the harness records (never zeros)."""
+                item = EvidenceItem(id=Path(image_path).stem, kind=EvidenceKind.PHOTO, source_uri=str(image_path))
+                r = vertical_slice([item], dataclasses.replace(options, benchmark_dataset=None))
+                return {"registration_ratio": r.cameras_registered / r.cameras_input,
+                        "points_total": float(r.points_total),
+                        "cameras_registered": float(r.cameras_registered)}
 
-                bench_ctx = StageContext(
-                    job_id=f"benchmark:{image_path}",
-                    workdir=Path("/tmp"),
-                    artifacts={},
-                    params={},
-                    state={
-                        "vertical_slice_options": options,
-                        "capability_toggle": None,
-                    },
-                )
-                try:
-                    bench_result = run_stages(evidence_items=[], options=options, ctx=bench_ctx)
-                except Exception:
-                    bench_result = None
-                if bench_result is None:
-                    return {"registration_ratio": 0.0, "points_total": 0.0,
-                          "cameras_registered": 0.0}
-                return {
-                    "registration_ratio": (
-                        len(bench_result.world.entities) / len(evidence_items)
-                        if evidence_items else 0.0
-                    ),
-                    "points_total": float(len(bench_result.world.entities)),
-                    "cameras_registered": float(
-                        len(bench_result.world.camera_poses)
-                        if hasattr(bench_result.world, "camera_poses") else 0
-                    ),
-                }
-
-            bench_result = run_benchmark(options.benchmark_dataset, _runner)
-            benchmark_meta = {
+            bench_result = run_benchmark(options.benchmark_dataset, PipelineConfig(runner=_runner))
+            world.metadata["benchmark"] = {
                 "dataset_id": bench_result.dataset_id,
                 "metrics": bench_result.metrics,
                 "runtime_seconds": bench_result.runtime_seconds,
@@ -1009,8 +984,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
                 "errors": bench_result.errors,
             }
         except Exception as exc:  # noqa: BLE001 -- benchmark never fails the pipeline
-            benchmark_meta = {"error": f"{type(exc).__name__}: {exc}"}
-        world.metadata["benchmark"] = benchmark_meta
+            world.metadata["benchmark"] = {"error": f"{type(exc).__name__}: {exc}"}
 
     return VerticalSliceResult(
     world=world,
@@ -1019,7 +993,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
     metric_depth_by_id={
         dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
         else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
-        for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+        for dm in dp.metric_maps if dm.unit in ("meters", "sfm_gauge") and dm.quantity == "depth"
     },
     cameras_registered=len(result.camera_poses),
     cameras_input=len(evidence_items),
@@ -1065,7 +1039,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
         # empty for backends without a persistent session
         "colmap_session": dict(getattr(backend, "last_run_info", None) or {}) or None,
     },
-    )
+)
 
 
 def _structure_rank(world, diagnostics) -> Tuple[int, int]:
@@ -1365,6 +1339,8 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
 
     dense, trimmed = trim_to_scene(dense, result.points)   # result.points is still the sparse cloud here
     result.points.extend(dense)
+    if scale_state != ScaleState.METRIC:  # aligned to SfM model units, not metres: consumers must not size things by them
+        metric_maps = [dataclasses.replace(dm, unit="sfm_gauge") for dm in metric_maps]
     residuals = sorted(a.residual_median_m for a in alignments)
     median_residual = residuals[len(residuals) // 2] if residuals else None
     facts = {
@@ -1389,75 +1365,69 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
 
 
 def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
-    """Run multiple depth backends, fuse by weighted median across families, metricize against SfM.
+    """Run several depth models, metricize EACH against the SfM sparse cloud, then fuse per view across model families.
 
-    Mirrors ``_depth_stage``'s contract: returns (facts_dict, metric_depth_maps). Never raises:
-    ensemble members that fail are recorded; no fallback silently substitutes another provider.
-    Falls back to single-model depth when ensemble members are unavailable (honest skip).
+    Mirrors ``_depth_stage``'s contract: returns (facts_dict, metric_depth_maps). Never raises for a model or view
+    failure: it is recorded and no other provider silently takes its place. With nothing usable it reports "skipped"
+    (there is no fallback to the single-model path); with one family it says so -- that is not an ensemble.
     """
     try:
         import hashlib
-        import os
+        from dataclasses import replace
+
         from engine.multiengine import hub_models as hub
+        from engine.multiengine.depth_ensemble import MAX_DISAGREEMENT, fuse_metric
+        from engine.multiengine.ensemble import HypothesisStore, family
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
-        from reconstruction.depth_to_points import depth_map_to_points, metricize_all, trim_to_scene
-        from engine.multiengine.ensemble import fuse as ensemble_fuse, HypothesisStore
+        from reconstruction.depth_to_points import (
+            depth_map_to_points, load_image_rgb, metricize_all, trim_to_scene)
         from world_ir.depth import DepthMap
     except ImportError as exc:
-        return {
-            "status": "skipped",
-            "note": f"ensemble depth dependencies unavailable: {exc}",
-        }, []
+        return {"status": "skipped", "note": f"ensemble depth dependencies unavailable: {exc}"}, []
 
     if options.intrinsics is None:
-        return {
-            "status": "skipped",
-            "note": "no trusted intrinsics (options.intrinsics) -- ensemble depth needs a camera model",
-        }, []
-
+        return {"status": "skipped",
+                "note": "no trusted intrinsics (options.intrinsics) -- ensemble depth needs a camera model"}, []
     fx, fy, cx, cy = options.intrinsics
     width, height = options.image_size
-    intrinsics = CameraIntrinsics(
-        fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
-    )
+    intrinsics = CameraIntrinsics(fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height)
 
-    # Candidate depth models: one per family (family collapse prevents correlated copies from outvoting).
+    # Every key here outputs RELATIVE INVERSE depth (larger = nearer). A metric or depth-like model must not be added
+    # without handling its own quantity/unit below.
     candidate_keys = ["depth_anything_v2_small", "depth_anything_v2_base", "dpt_hybrid", "dpt_large"]
-    dev_mode = os.environ.get("REALITY_DEV_MODE")
-    available = []
-    for key in candidate_keys:
-        if key in hub.BY_KEY and hub.downloaded(key) and (hub.BY_KEY[key].commercial or dev_mode):
-            available.append(key)
+    available = [k for k in candidate_keys
+                 if k in hub.BY_KEY and hub.downloaded(k) and (hub.BY_KEY[k].commercial or hub.dev_mode())]
+    if not available:
+        return {"status": "skipped", "note": "no ensemble depth members available (downloaded + product-cleared)"}, []
 
-    if len(available) < 1:
-        return {
-            "status": "skipped",
-            "note": "no ensemble depth members available (downloaded + product-cleared)",
-        }, []
-
-    # Run each ensemble member on every evidence item.
-    per_image_depths: dict[str, dict] = {}  # evidence_id -> {model_key: depth_map (np.ndarray)}
     failed_members: dict[str, str] = {}
-    image_paths: dict[str, Path] = {}
+    images: dict = {}  # evidence id -> (oriented RGB, content hash)
     for ei in evidence_items:
-        p = Path(ei.path) if hasattr(ei, "path") else None
-        if p is None or not p.is_file():
+        if ei.kind not in (EvidenceKind.PHOTO, EvidenceKind.VIDEO):
             continue
-        image_paths[ei.evidence_id] = p
+        try:
+            rgb = load_image_rgb(ei.source_uri)
+        except ValueError as exc:
+            failed_members[f"image:{ei.id}"] = str(exc)[:200]
+            continue
+        digest = hashlib.sha256(f"{rgb.shape}".encode() + rgb.tobytes()).hexdigest()
+        images[ei.id] = (rgb, digest)
 
-    loaded = None
+    # One model in memory at a time; only the store records are kept, the arrays are reloaded per view.
+    records: dict[str, dict] = {eid: {} for eid in images}
+    store = None
     for key in available:
         revision = hub.BY_KEY[key].revision
+        loaded = None
         try:
-            loaded = hub.load(key)
-            for eid, p in image_paths.items():
-                sha = hashlib.sha256(p.read_bytes()).hexdigest()
-                store = HypothesisStore(Path.home() / ".reality_engine" / "hypotheses")
-                record = store.find(key, revision, sha)
+            store = store or HypothesisStore(Path.home() / ".reality_engine" / "hypotheses")
+            for eid, (rgb, digest) in images.items():
+                _cancel_checkpoint()
+                record = store.find(key, revision, digest)
                 if record is None:
-                    depth = hub.infer(key, loaded, [Image.open(p).convert("RGB")])["depth"]
-                    record = store.put(key, revision, sha, depth)
-                per_image_depths.setdefault(eid, {})[key] = store.depth(record)
+                    loaded = loaded or hub.load(key)
+                    record = store.put(key, revision, digest, hub.infer(key, loaded, [Image.fromarray(rgb)])["depth"])
+                records[eid][key] = record
         except Exception as exc:  # noqa: BLE001 -- one member failing is recorded
             failed_members[key] = f"{type(exc).__name__}: {str(exc)[:200]}"
         finally:
@@ -1466,68 +1436,91 @@ def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
                 import torch
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
 
-    if not per_image_depths:
-        return {
-            "status": "skipped",
-            "note": f"ensemble depth produced no maps; failed members: {failed_members}",
-        }, []
-
-    # Fuse each view's depth maps (weighted median across families), wrap as DepthMap.
-    fused_depth_maps = []
-    for eid, depths_by_model in per_image_depths.items():
-        weights = {k: 1.0 for k in depths_by_model}
-        fused, _disagreement = ensemble_fuse(depths_by_model, weights)
-        h, w = fused.shape
-        fused_depth_maps.append(DepthMap(
-            evidence_id=eid,
-            width=w,
-            height=h,
-            values=fused,
-            unit="relative",
-            quantity="depth",
-        ))
-
-    # Metricize all fused maps against the SfM sparse cloud (same path as _depth_stage).
-    metric_maps, alignments, failed = metricize_all(fused_depth_maps, result, intrinsics)
-
-    # Unproject each metric map to dense points and append to result.points.
+    metric_maps: list = []
     dense: list = []
-    for dm in metric_maps:
+    alignments: list = []
+    views: list = []
+    members_used: set = set()
+    failed = 0
+    for eid, by_model in records.items():
         _cancel_checkpoint()
-        camera = None
-        for cp in result.camera_poses:
-            if cp.evidence_id == dm.evidence_id:
-                camera = camera_from_pose(intrinsics, cp)
-                break
-        if camera is None:
+        aligned: dict = {}
+        fits: dict = {}
+        for key, record in sorted(by_model.items()):
+            try:
+                raw = store.depth(record)
+                if raw.shape != (height, width):
+                    failed_members[f"{key}:{eid}"] = (
+                        f"depth {raw.shape[1]}x{raw.shape[0]} does not match intrinsics {width}x{height}")
+                    continue
+                relative = DepthMap(evidence_id=eid, width=width, height=height, values=raw,
+                                    unit="relative", quantity="inverse_depth")
+                maps, fit, _ = metricize_all([relative], result, intrinsics)
+                if maps:
+                    aligned[key] = maps[0].values
+                    fits[key] = fit[0]
+            except Exception as exc:  # noqa: BLE001
+                failed_members[f"{key}:{eid}"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        if not aligned:
+            failed += 1
             continue
-        dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride, image_rgb=None))
+        fused, stats = fuse_metric(aligned)
+        if stats["valid_pixels"] == 0:
+            failed += 1
+            continue
+        pose = next(p for p in result.camera_poses if p.evidence_id == eid)  # metricize_all required it
+        dm = DepthMap(evidence_id=eid, width=width, height=height, values=fused, unit="meters", quantity="depth",
+                      valid_mask=np.isfinite(fused))
+        members_used.update(aligned)
+        views.append({"evidence_id": eid, **stats})
+        alignments.extend({"member": k, **a.to_dict()} for k, a in fits.items())
+        dense.extend(depth_map_to_points(dm, camera_from_pose(intrinsics, pose), stride=options.depth_stride,
+                                         image_rgb=_matching_aspect(images[eid][0], dm)))
+        # unprojection works in the world's working unit; the map handed on only says metres when the world scale is metric
+        metric_maps.append(dm if scale_state == "metric" else replace(dm, unit="sfm_gauge"))
 
-    dense, trimmed = trim_to_scene(dense, result.points)
+    if not metric_maps:
+        return {"status": "skipped", "note": "ensemble depth produced no usable view", "members_failed": failed_members,
+                "metricize_failed": failed}, []
+
+    dense, trimmed = trim_to_scene(dense, result.points)  # result.points is still the sparse cloud here
     result.points.extend(dense)
-
-    residuals = sorted(a.residual_median_m for a in alignments)
-    median_residual = residuals[len(residuals) // 2] if residuals else None
+    residuals = sorted(a["residual_median_m"] for a in alignments)
+    families = sorted({family(k) for k in members_used})
     facts = {
         "status": "ran",
-        "model": "ensemble_fused",
-        "members": available,
+        "model": "ensemble_fused" if len(families) > 1 else "single_family",
+        "members": sorted(members_used),
+        "families": families,
         "members_failed": failed_members,
-        "maps": len(metric_maps),
+        "maps": len(images),
         "metricized": len(metric_maps),
         "metricize_failed": failed,
         "dense_points": len(dense),
         "dense_points_trimmed_outside_scene": trimmed,
-        "residual_median_m": median_residual,
+        "dense_points_with_colour": sum(1 for p in dense if p.color is not None),
+        "stride": options.depth_stride,
+        "max_disagreement": MAX_DISAGREEMENT,
+        "scale_state": scale_state,
+        "units": "meters" if scale_state == "metric" else "sfm_gauge",
+        "residual_median": residuals[len(residuals) // 2],  # in "units"
+        "views": views,
+        "alignments": alignments,
         "note": (
-            "ensemble depth: multiple backends fused by weighted median across families "
-            "(correlated copies collapse to one vote), metricized against SfM sparse cloud"
+            "each model metricized per view against the SfM sparse cloud, then median across model families; "
+            "pixels the families disagree on are dropped. Agreement between models is not measured accuracy."
         ),
     }
     return facts, metric_maps
+
+
+def _matching_aspect(rgb, dm):
+    """``rgb`` for dense-point colour, or None (colour not measured) when its aspect ratio differs from the depth map."""
+    ratio = dm.width / dm.height
+    return rgb if abs(rgb.shape[1] / rgb.shape[0] - ratio) <= 0.01 * ratio else None
 
 
 def _mesh_manifold_status(mesh) -> dict:
@@ -1854,8 +1847,8 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         for pose in result.camera_poses:
             try:
                 cameras[pose.evidence_id] = camera_from_pose(intrinsics, pose)
-            except Exception:  # noqa: BLE001 -- one bad camera must not kill the whole association stage
-                pass
+            except Exception as exc:  # noqa: BLE001 -- one bad camera must not kill the whole association stage
+                resolution.setdefault("cameras_unusable", {})[pose.evidence_id] = f"{type(exc).__name__}: {exc}"
         appearance, resolution["appearance"] = _region_appearance(options.perception_appearance, evidence_items, seg_results, hypotheses)
         # depth is SfM-aligned (metric-by-alignment, approximate), so MVS-grade uncertainty, not metric-sensor grade
         candidates, assoc = resolve_hypotheses(

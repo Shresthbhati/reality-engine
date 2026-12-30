@@ -15,7 +15,7 @@ Target:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from statistics import median
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -25,8 +25,6 @@ import numpy as np
 from evidence.session import EvidenceItem
 from evidence.session_grouping import haversine_distance_m
 from reconstruction.backend.interface import (
-    ReconstructedCameraPose,
-    ReconstructedPoint,
     ReconstructionResult,
 )
 from world_ir.world_v1 import WorldIR
@@ -605,23 +603,12 @@ class MetricScaleFusionEngine:
         scale = diag.fused_meters_per_unit
 
         scaled_poses = [
-            ReconstructedCameraPose(
-                evidence_id=p.evidence_id,
-                position=tuple(coord * scale for coord in p.position),
-                rotation=p.rotation,
-                uncertainty=p.uncertainty,
-            )
+            replace(p, position=tuple(coord * scale for coord in p.position))
             for p in sorted(recon.camera_poses, key=lambda p: p.evidence_id)
         ]
 
         scaled_points = [
-            ReconstructedPoint(
-                position=tuple(coord * scale for coord in p.position),
-                track_id=p.track_id,
-                source_evidence_ids=p.source_evidence_ids,
-                uncertainty=p.uncertainty,
-                color=p.color,
-            )
+            replace(p, position=tuple(coord * scale for coord in p.position))
             for p in sorted(recon.points, key=lambda p: p.track_id)
         ]
 

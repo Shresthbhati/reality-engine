@@ -66,6 +66,7 @@ reality = "apps.cli.main:main"
 [tool.setuptools.packages.find]
 include = [
     "engine_contracts*", "engine_groups*", "port_system*",
+    "adapter_system*", "engine_registry*", "hardware_intelligence*", "model_management*", "runtime_management*",
     "engine*", "world_ir*", "provenance*", "events*",
     "evidence*", "reconstruction*", "perception*", "exporters*",
     "sdk*", "apps*", "uncertainty*", "worldstore*",

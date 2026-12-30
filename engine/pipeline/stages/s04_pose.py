@@ -79,9 +79,13 @@ class Pose:
 
         # Camera calibration validation (A1): validate intrinsics after COLMAP reconstruction
         from engine.multiengine.camera_calibration import validate_camera_intrinsics
+        opts = ctx.state["vertical_slice_options"]  # after adoption
+        k, size = getattr(opts, "intrinsics", None), getattr(opts, "image_size", None)
         try:
-            cal = validate_camera_intrinsics(adopted if adopted is not None else {})
-            if cal.issues:
+            # no intrinsics at all is not "invalid intrinsics": nothing to validate
+            cal = validate_camera_intrinsics(dict(zip(("fx", "fy", "cx", "cy", "width", "height"),
+                                                      (*k, *size)))) if k and size else None
+            if cal and cal.issues:
                 for issue in cal.issues:
                     warnings.append(f"calibration: {issue}")
         except ValueError as exc:
@@ -90,18 +94,11 @@ class Pose:
         # Camera pose consistency validation (A1): validate poses from the reconstruction result
         from engine.multiengine.camera_pose_consistency import validate_camera_poses
         try:
-            pose_results = []
-            for i, cp in enumerate(result.camera_poses):
-                pose_results.append({
-                    "id": cp.evidence_id,
-                    "q": cp.rotation,
-                    "t": cp.position,
-                })
-            cal_res = validate_camera_poses(pose_results)
+            cal_res = validate_camera_poses(result.camera_poses)  # reads .evidence_id/.position/.rotation
             if cal_res.issues:
                 for issue in cal_res.issues:
                     warnings.append(f"pose: {issue}")
-            if cal_res.confidence_score < 1.0:
+            if cal_res.consistency_score < 1.0:
                 warnings.append(f"pose consistency score {cal_res.consistency_score:.3f} < 1.0")
         except ValueError as exc:
             warnings.append(f"pose consistency: {exc}")

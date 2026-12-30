@@ -642,37 +642,34 @@ async def world_compiled_package(
     world_id: str,
     db: AsyncSession = Depends(get_db),
     auth: AuthContext = Depends(get_auth_context),
-) -> dict:
-    """Return the compiled world package (WorldIR -> compiled runtime package) for the latest
-    completed reconstruction job. The compiled package is stored in the content-addressed
-    artifact store; this endpoint resolves and serves it."""
+) -> dict | None:
+    """The compiled world package (WorldIR -> compiled runtime package) of the latest reconstruction job that adopted a
+    version of this world. Null when there is none: an ordinary state (nothing reconstructed yet), not a missing resource."""
     w = await _world_or_404(db, world_id, auth)
 
-    # Find the latest completed job for this world that has a compiled package artifact
-    row = (
+    from apps.api.models import Job
+
+    # reconstruction jobs are filed under their SESSION; the world they built is on the payload
+    rows = (
         await db.execute(
-            select(Job)
+            select(Job.payload)
             .where(
-                Job.entity_type == "world",
-                Job.entity_id == world_id,
-                Job.status == "complete",
+                Job.team_id == w.team_id,
+                Job.status.in_(("succeeded", "partial")),
+                Job.payload["world_id"].as_string() == world_id,
             )
             .order_by(Job.completed_at.desc().nullslast())
-            .limit(1)
         )
-    ).scalar_one_or_none()
-
-    if row is None:
-        raise HTTPException(404, "No completed reconstruction job for this world")
-
-    payload = row.payload or {}
-    artifact_uri = payload.get("compiled_package_artifact_uri")
+    ).scalars()
+    artifact_uri = next((uri for p in rows if (uri := (p or {}).get("compiled_package_artifact_uri"))), None)
     if not artifact_uri:
-        raise HTTPException(404, "No compiled package available for this world")
+        return None
 
-    from apps.api.storage import resolve_artifact
+    from engine.pipeline.stages.content_store import resolve_artifact
 
     path = resolve_artifact(artifact_uri)
+    if path is None:
+        return None
     import json
 
     return json.loads(path.read_text(encoding="utf-8"))

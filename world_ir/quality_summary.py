@@ -110,7 +110,8 @@ def quality_summary(world, store=None) -> dict:
             "evidence_count": len(graph.evidence_for(eid)),
             "provenance_complete": f"entity:{eid}" not in incomplete and f"camera:{eid}" not in incomplete,
             "geometry": [{"id": g.id, "type": g.type.value, "frame": g.frame or None, "units": g.units or None,
-                          "metric_status": g.metric_status or None} for g in geoms],
+                          "metric_status": g.metric_status or None,
+                          "reconstruction_quality": (g.quality_metrics or {}).get("reconstruction_quality")} for g in geoms],
             "validation": sorted(issues_by_entity.get(eid, [])),
         }
     rel_counts = {c.value: 0 for c in RelationEvidence}
@@ -123,6 +124,8 @@ def quality_summary(world, store=None) -> dict:
         "schema": SCHEMA,
         "world_id": world.id,
         "scale": (world.metadata.get("scale") or {}).get("state", "unknown") if isinstance(world.metadata, dict) else "unknown",
+        # measured by the reconstruction solver (px, deg, counts); None = nothing was measured
+        "reconstruction_quality": world.metadata.get("reconstruction_quality") if isinstance(world.metadata, dict) else None,
         "entities": entities,
         "relationships_by_evidence_class": rel_counts,
         "evidence_kind_counts": dict(sorted(kinds.items())),

@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
@@ -31,6 +30,11 @@ from engine.multiengine.contract import (
     Task,
 )
 from engine.multiengine.observation import ObservationDraft
+
+try:  # optional: without torch the probe reports the engine unavailable, so infer() is never reached
+    import torch
+except ImportError:
+    torch = None
 
 HF_REPO_ID = "apple/DepthPro-hf"
 

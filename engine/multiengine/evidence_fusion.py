@@ -47,9 +47,10 @@ no RNG -- the same observations always produce the same fused result.
 from __future__ import annotations
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
 
@@ -60,7 +61,10 @@ from reconstruction.fusion import (
     fuse_quantity,
 )
 from engine.core.units import Unit
+from engine.multiengine.canonical import _group_of
 from engine.multiengine.evidence_matrix import EvidenceContext
+from engine.multiengine.lift_stage import LIFT_ENGINE_PREFIX
+from engine.multiengine.registry import maximum_fidelity_registry
 from provenance import Provenance
 
 #: Engine id written by :func:`write_fused_back`. Fused observations are derived
@@ -219,6 +223,49 @@ def _label_of(obs: EngineObservation) -> Optional[str]:
     return label if isinstance(label, str) else None
 
 
+# ------------------------------------------------------------------ independence and measuredness
+
+@lru_cache(maxsize=1)
+def _registry():
+    return maximum_fidelity_registry()
+
+
+def _source_key(obs: EngineObservation) -> str:
+    """Correlation family of the producing engine; observations sharing it are ONE independent source."""
+    return _group_of(_registry(), obs.engine_id.removeprefix(LIFT_ENGINE_PREFIX))
+
+
+def _measured_sigma(obs: EngineObservation) -> Optional[float]:
+    sigma = (obs.uncertainty or {}).get("sigma_m")
+    if isinstance(sigma, (int, float)) and math.isfinite(sigma) and sigma > 0:
+        return float(sigma)
+    return None
+
+
+def _weakest_confidence(observations: Sequence[EngineObservation]) -> Optional[float]:
+    return min((o.confidence for o in observations if o.confidence is not None), default=None)
+
+
+def _fuse_by_source(
+    fos: Sequence[FusableObservation],
+    observations: Sequence[EngineObservation],
+    quantity: str,
+) -> FusedEstimate:
+    """fuse_quantity where a family of k observations carries the weight of one.
+
+    Conflicts come from the stated sigmas; value and precision from sigmas
+    inflated by sqrt(k), so duplicates never shrink the uncertainty.
+    """
+    raw = fuse_quantity(fos, quantity=quantity)
+    keys = [_source_key(o) for o in observations]
+    k = Counter(keys)
+    weighted = fuse_quantity(
+        [replace(f, precision=f.precision * math.sqrt(k[key])) for f, key in zip(fos, keys)],
+        quantity=quantity,
+    )
+    return replace(raw, value=weighted.value, precision=weighted.precision)
+
+
 # ------------------------------------------------------------------ fusion per task
 
 def _fuse_scalar_quantity(
@@ -247,10 +294,8 @@ def _fuse_scalar_quantity(
         # Default precision: when the engine reported sigma_m use it,
         # otherwise fall back to a conservative default tied to the value
         # magnitude (a fabricated precision is worse than a weak one).
-        sigma = None
-        if o.uncertainty and isinstance(o.uncertainty, dict):
-            sigma = o.uncertainty.get("sigma_m")
-        if sigma is None or not (isinstance(sigma, (int, float)) and float(sigma) > 0):
+        sigma = _measured_sigma(o)
+        if sigma is None:
             sigma = max(abs(value) * 0.1, 0.01) if value != 0 else 0.01
         # Determine the unit: if the observation claims meters use METER,
         # otherwise use UNITLESS (sfm_units, pixels, etc. are unitless in
@@ -274,7 +319,7 @@ def _fuse_scalar_quantity(
         )
     if not fos:
         raise FusionError(f"no scalar value found among {len(observations)} observations for {quantity}")
-    fused = fuse_quantity(fos, quantity=quantity)
+    fused = _fuse_by_source(fos, used, quantity)
     conflicts = tuple(
         FusionConflict(
             sources=(c.source_a, c.source_b),
@@ -288,7 +333,7 @@ def _fuse_scalar_quantity(
         source_frame=_common_frame(used),
         source_units=_common_units(fos),
         value=fused.value,
-        confidence=fused.confidence,
+        confidence=_weakest_confidence(used),
         provenance=fused.provenance,
         method=fused.method,
         contributing=tuple(used),
@@ -296,7 +341,8 @@ def _fuse_scalar_quantity(
         uncertainty_basis=fused.provenance.value
         if fused.provenance is Provenance.CONFLICT
         else "uncalibrated: fused from engine raw confidences",
-        fused_uncertainty=fused.precision,
+        # An assumed weighting sigma is not a measurement: no uncertainty then.
+        fused_uncertainty=None if any(_measured_sigma(o) is None for o in used) else fused.precision,
     )
 
 
@@ -356,11 +402,7 @@ def _fuse_position(
         pos = _position_from_predicted(o.predicted)
         if pos is None:
             continue
-        sigma = 0.01
-        if o.uncertainty and isinstance(o.uncertainty, dict):
-            sigma = o.uncertainty.get("sigma_m", 0.01)
-        if not (isinstance(sigma, (int, float)) and float(sigma) > 0):
-            sigma = 0.01
+        sigma = _measured_sigma(o) or 0.01
         valid.append((pos, o, (float(sigma), float(sigma), float(sigma))))
     if not valid:
         raise FusionError("no position values among same-frame observations")
@@ -376,13 +418,14 @@ def _fuse_position(
             method="passthrough",
             contributing=(o,),
             conflicts=(),
-            fused_uncertainty=s[0],
+            fused_uncertainty=_measured_sigma(o),
         )
     used_obs = [v[1] for v in valid]
     fused = []
     fused_sigmas = []
     conflicts = []
-    confidence = min((o.confidence for o in used_obs if o.confidence is not None), default=None)
+    confidence = _weakest_confidence(used_obs)
+    measured = all(_measured_sigma(o) is not None for o in used_obs)
     for axis in range(3):
         fos = [
             FusableObservation(
@@ -396,7 +439,7 @@ def _fuse_position(
             )
             for pos, o, s in valid
         ]
-        ax_fused = fuse_quantity(fos, quantity=f"position_{axis}")
+        ax_fused = _fuse_by_source(fos, used_obs, f"position_{axis}")
         fused.append(ax_fused.value)
         fused_sigmas.append(ax_fused.precision)
         for c in ax_fused.conflicts:
@@ -417,7 +460,7 @@ def _fuse_position(
         method="inverse_variance_weighted",
         contributing=tuple(used_obs),
         conflicts=tuple(conflicts),
-        fused_uncertainty=tuple(fused_sigmas),
+        fused_uncertainty=tuple(fused_sigmas) if measured else None,
     )
 
 
@@ -451,11 +494,7 @@ def _fuse_dimensions(
         d = _dimensions_from_predicted(o.predicted)
         if d is None:
             continue
-        sigma = 0.01
-        if o.uncertainty and isinstance(o.uncertainty, dict):
-            sigma = o.uncertainty.get("sigma_m", 0.01)
-        if not (isinstance(sigma, (int, float)) and float(sigma) > 0):
-            sigma = 0.01
+        sigma = _measured_sigma(o) or 0.01
         valid.append((d, o, (float(sigma), float(sigma), float(sigma))))
     if not valid:
         raise FusionError("no dimension values among same-frame observations")
@@ -471,13 +510,14 @@ def _fuse_dimensions(
             method="passthrough",
             contributing=(o,),
             conflicts=(),
-            fused_uncertainty=s[0],
+            fused_uncertainty=_measured_sigma(o),
         )
     used_obs = [v[1] for v in valid]
     fused = []
     fused_sigmas = []
     conflicts = []
-    confidence = min((o.confidence for o in used_obs if o.confidence is not None), default=None)
+    confidence = _weakest_confidence(used_obs)
+    measured = all(_measured_sigma(o) is not None for o in used_obs)
     for axis in range(3):
         fos = [
             FusableObservation(
@@ -491,7 +531,7 @@ def _fuse_dimensions(
             )
             for dims, o, s in valid
         ]
-        ax_fused = fuse_quantity(fos, quantity=f"dimensions_{axis}")
+        ax_fused = _fuse_by_source(fos, used_obs, f"dimensions_{axis}")
         fused.append(ax_fused.value)
         fused_sigmas.append(ax_fused.precision)
         for c in ax_fused.conflicts:
@@ -512,7 +552,7 @@ def _fuse_dimensions(
         method="inverse_variance_weighted",
         contributing=tuple(used_obs),
         conflicts=tuple(conflicts),
-        fused_uncertainty=tuple(fused_sigmas),
+        fused_uncertainty=tuple(fused_sigmas) if measured else None,
     )
 
 
@@ -534,8 +574,8 @@ def _fuse_bboxes(
     for o in observations:
         label = _label_of(o) or "unlabeled"
         by_label[label].append(o)
-    # Pick the majority label (ties broken by alphabetical order for determinism).
-    label = max(by_label, key=lambda k: (len(by_label[k]), k))
+    # Pick the label most independent sources agree on (ties: alphabetical, for determinism).
+    label = max(by_label, key=lambda k: (len({_source_key(o) for o in by_label[k]}), k))
     candidates = by_label.get(label, [])
     if not candidates:
         candidates = observations
@@ -583,34 +623,14 @@ def _fuse_bboxes(
             contributing=(o,),
             conflicts=conflicts,
         )
-    # Consistency-weighted average of corners.
-    # weight = 1 / (1 + spread), where spread is the std of the corner across contributors.
-    xs0 = [b[0] for b, _ in boxes]
-    ys0 = [b[1] for b, _ in boxes]
-    xs1 = [b[2] for b, _ in boxes]
-    ys1 = [b[3] for b, _ in boxes]
-    import statistics
-
-    def _spread(vals):
-        if len(vals) < 2:
-            return 0.0
-        return statistics.stdev(vals)
-
-    sx0, sy0, sx1, sy1 = _spread(xs0), _spread(ys0), _spread(xs1), _spread(ys1)
-    # weight per box: inverse of its corner spread (a box whose corners agree with
-    # the others gets more weight).
-    weights = []
-    for (b, o), w_idx in zip(boxes, range(len(boxes))):
-        w = 1.0 / (1.0 + (sx0 + sy0 + sx1 + sy1) / 4.0)
-        weights.append(w)
-    total_w = sum(weights) or 1.0
-    fused_box = (
-        sum(w * b[0] for (b, _), w in zip(boxes, weights)) / total_w,
-        sum(w * b[1] for (b, _), w in zip(boxes, weights)) / total_w,
-        sum(w * b[2] for (b, _), w in zip(boxes, weights)) / total_w,
-        sum(w * b[3] for (b, _), w in zip(boxes, weights)) / total_w,
+    # Each correlation family carries one vote, however many boxes it emitted.
+    k = Counter(_source_key(o) for _, o in boxes)
+    weights = [1.0 / k[_source_key(o)] for _, o in boxes]
+    total_w = sum(weights)
+    fused_box = tuple(
+        sum(w * b[i] for (b, _), w in zip(boxes, weights)) / total_w for i in range(4)
     )
-    confidence = min((o.confidence for _, o in boxes if o.confidence is not None), default=None)
+    confidence = _weakest_confidence([o for _, o in boxes])
     # Conflicts: contributors whose label disagrees with the majority.
     conflicts = tuple(
         FusionConflict(
@@ -771,16 +791,16 @@ def write_fused_back(
     """
     from engine.multiengine.observation import ObservationDraft, make_observation
 
-    task = fused.quantity.split("_")[0]  # e.g. "position" -> "position"; "depth_value" -> "depth"
-    if task not in ("depth", "detection", "metric3d", "segmentation", "matching"):
-        task = "perception"
+    # The contributors' task, never guessed from the quantity name.
+    tasks = {o.task for o in fused.contributing}
+    task = tasks.pop() if len(tasks) == 1 else "perception"
 
     contributor_ids = [o.observation_id for o in fused.contributing]
     # Idempotent write: if this exact contributor set was already fused for this
     # task/quantity, return that observation instead of appending a duplicate.
     for existing in matrix.store.query(engine_id=engine_id, task=task, quantity=fused.quantity):
         ec = existing.execution_config or {}
-        if list(ec.get("fused_from") or []) == contributor_ids:
+        if sorted(ec.get("fused_from") or []) == sorted(contributor_ids):
             return existing
 
     predicted: dict[str, Any] = {

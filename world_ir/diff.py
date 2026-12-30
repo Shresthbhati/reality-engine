@@ -58,7 +58,8 @@ _ENTITY_LIST_FIELDS = (
 )
 
 #: Geometry fields compared field-by-field for a "modified" geometry.
-_GEOMETRY_FIELDS = ("type", "bounds_min", "bounds_max", "vertex_count", "triangle_count", "provenance", "confidence")
+_GEOMETRY_FIELDS = ("type", "bounds_min", "bounds_max", "vertex_count", "triangle_count", "provenance", "confidence",
+                    "quality_metrics")
 
 
 class ChangeKind(str, Enum):
@@ -170,7 +171,7 @@ class WorldDiff:
           transform    entity placement changed
           semantic     type / name / labels / material / surface / component membership
           confidence   confidence value moved (entity or geometry)
-          uncertainty  the uncertainty record changed
+          uncertainty  the uncertainty record or a geometry's measured quality changed
           provenance   provenance class changed
           topology     relationship edges changed
           properties   other custom_properties (measurements, traces)
@@ -192,7 +193,8 @@ class WorldDiff:
                 continue
             for c in d.changes:
                 cats[entity_field_category.get(c.field, "properties")] += 1
-        geometry_field_category = {"confidence": "confidence", "provenance": "provenance"}
+        geometry_field_category = {"confidence": "confidence", "provenance": "provenance",
+                                   "quality_metrics": "uncertainty"}
         for g in self.geometry_diffs:
             if g.kind is not ChangeKind.MODIFIED:
                 cats["identity"] += 1

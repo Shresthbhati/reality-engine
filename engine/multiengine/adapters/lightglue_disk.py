@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
@@ -37,6 +36,11 @@ from engine.multiengine.disk_lightglue import (
     probe,
 )
 from engine.multiengine.observation import ObservationDraft
+
+try:  # optional: without torch the probe reports the engine unavailable, so infer() is never reached
+    import torch
+except ImportError:
+    torch = None
 
 
 def probe_lightglue_disk() -> Availability:

@@ -20,8 +20,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import torch
-import torchvision.transforms as T
 from PIL import Image
 
 from engine.multiengine.adapters.base import BaseModelEngineAdapter
@@ -37,6 +35,13 @@ from engine.multiengine.contract import (
     Task,
 )
 from engine.multiengine.observation import ObservationDraft
+
+try:  # optional: without torch the probe reports the engine unavailable, so infer() is never reached
+    import torch
+    import torchvision.transforms as T
+except ImportError:
+    torch = None
+    T = None
 
 
 def probe_superglue() -> Availability:

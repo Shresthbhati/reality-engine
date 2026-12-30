@@ -31,7 +31,7 @@ from engine.capability.toggle import UnknownCapability
 from engine.multiengine.output_validator import validate_reconstruction_output
 from engine.multiengine.provenance_validator import validate_provenance
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
-from engine.pipeline.stages.toggle_wrapper import gate_stage
+from engine.pipeline.stages.toggle_wrapper import _resolve_toggle, gate_stage
 
 _CAPABILITY = StageCapability("CAP-OBJ-03", domain="semantics", depends_on=("CAP-OBJ-01",))
 _OUTPUT_CAPABILITY = StageCapability("CAP-OUT-01", domain="output")
@@ -101,6 +101,9 @@ class CompileValidate:
             layout = ctx.state.get("layout")
             if layout is not None:
                 world = getattr(layout, "world", None)
+
+        if segment is not None and world is None and not (outputs or warnings or metrics):
+            raise RuntimeError("compile_validate: the host segment published no WorldIR")
 
         if segment is None and world is None:
             return _result(self.spec, "skipped", started,
@@ -199,13 +202,11 @@ class CompileValidate:
             })
 
             # --- provenance validation (gated by toggle, never silently failing) ---
-            toggle = ctx.state.get("capability_toggle")
-            prov_enabled = False
-            if toggle is not None:
-                try:
-                    prov_enabled = toggle.is_enabled("CAP-PROV-01")
-                except UnknownCapability:
-                    prov_enabled = False
+            toggle = _resolve_toggle(ctx)  # no host toggle means default-enabled, not "toggled off"
+            try:
+                prov_enabled = toggle.is_enabled("CAP-PROV-01")
+            except UnknownCapability:
+                prov_enabled = False
             if prov_enabled:
                 try:
                     prov_report = validate_provenance(world)
@@ -222,23 +223,18 @@ class CompileValidate:
                                 f"entity(ies) with fabricated confidence: "
                                 f"{prov_report.entities_with_fake_confidence[:5]}"
                             )
-                    if prov_report.entities_without_confidence:
-                        warnings.append(
-                            f"provenance: {len(prov_report.entities_without_confidence)} "
-                            f"entity(ies) with unmeasured confidence"
-                        )
+                    # unmeasured confidence is the honest state (None): a metric, never a degradation
+                    metrics["entities_without_confidence"] = float(len(prov_report.entities_without_confidence))
                 except Exception as exc:  # noqa: BLE001 -- provenance validation must never silently fail
                     warnings.append(f"provenance validation error: {type(exc).__name__}: {exc}")
             else:
                 warnings.append("provenance validation skipped: capability CAP-PROV-01 toggled off")
 
             # Output validation (A9): validate reconstruction output completeness and consistency
-            out_enabled = False
-            if toggle is not None:
-                try:
-                    out_enabled = toggle.is_enabled("CAP-OUT-01")
-                except UnknownCapability:
-                    out_enabled = False
+            try:
+                out_enabled = toggle.is_enabled("CAP-OUT-01")
+            except UnknownCapability:
+                out_enabled = False
             if out_enabled:
                 try:
                     out_report = validate_reconstruction_output(world)

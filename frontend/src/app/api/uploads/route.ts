@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.REALITY_BACKEND_URL || "http://localhost:8100";
+import { BACKEND_URL, backendFetch } from "../../../lib/api/backend.ts";
 
 function parseJson(text: string): unknown {
   if (!text) return null;
@@ -48,20 +48,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: ArrayBuffer;
-  try {
-    body = await request.arrayBuffer();
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
+  const contentLength = request.headers.get("content-length");
+  if (contentLength === "0") {
+    // The backend also rejects an empty upload with 400; catching the declared
+    // zero length here avoids contacting the API with a meaningless request.
     return NextResponse.json(
-      { detail: `Upload body could not be read: ${message}` },
+      { detail: "Empty upload: no file content was received." },
       { status: 400 }
     );
   }
-
-  if (body.byteLength === 0) {
-    // The backend rejects an empty upload with 400; catching it here gives a
-    // clearer message and never contacts the API with a meaningless request.
+  if (!request.body) {
     return NextResponse.json(
       { detail: "Empty upload: no file content was received." },
       { status: 400 }
@@ -72,10 +68,12 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/uploads${request.nextUrl.search}`, {
+    // Stream the request body; the Node fetch needs `duplex: "half"` for a stream.
+    const response = await backendFetch(`${BACKEND_URL}/api/uploads${request.nextUrl.search}`, {
       method: "POST",
       headers: { "Content-Type": contentType, ...(origin === null ? {} : { Origin: origin }) },
-      body,
+      body: request.body,
+      ...({ duplex: "half" } as Record<string, unknown>),
       signal: AbortSignal.timeout(300_000),
     });
 

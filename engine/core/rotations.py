@@ -14,11 +14,50 @@ from typing import Any
 import numpy as np
 
 
+def _quaternion_from_matrix(R: np.ndarray) -> tuple[float, np.ndarray]:
+    """Shepperd's method: (scalar w >= 0, vector v) of a unit quaternion for R in SO(3).
+
+    Choosing w >= 0 gives the geodesic angle in [0, pi], and recovering the signed
+    components from the largest diagonal avoids the sign loss of ``sqrt(diag((R+I)/2))``
+    near pi (where that formula divides by ``|u_i|`` instead of ``u_i``).
+    """
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = 2.0 * math.sqrt(tr + 1.0)
+        q = np.array([0.25 * s, (R[2, 1] - R[1, 2]) / s,
+                      (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s], dtype=np.float64)
+    else:
+        i = int(np.argmax(np.diag(R)))
+        j, k = (i + 1) % 3, (i + 2) % 3
+        s = 2.0 * math.sqrt(max(0.0, 1.0 + R[i, i] - R[j, j] - R[k, k]))
+        q = np.zeros(4, dtype=np.float64)
+        q[0] = (R[k, j] - R[j, k]) / s
+        q[1 + i] = 0.25 * s
+        q[1 + j] = (R[j, i] + R[i, j]) / s
+        q[1 + k] = (R[k, i] + R[i, k]) / s
+    if q[0] < 0.0:
+        q = -q
+    return float(q[0]), q[1:]
+
+
+def _axis_angle(R: np.ndarray) -> tuple[np.ndarray, float]:
+    """(unit rotation axis, angle in [0, pi]) via atan2 on a Shepperd quaternion.
+
+    ``acos((tr(R) - 1) / 2)`` loses half its significant digits near identity because
+    ``tr(R) - 1 ~ -theta^2``; ``2*atan2(||v||, w)`` keeps full accuracy near both 0 and pi.
+    """
+    w, v = _quaternion_from_matrix(R)
+    norm = float(np.linalg.norm(v))
+    if norm < 1e-15:
+        return np.zeros(3), 0.0
+    return v / norm, 2.0 * math.atan2(norm, w)
+
+
 def rotation_angle_deg(R: Any) -> float:
-    """Geodesic angle of a rotation matrix, in degrees."""
+    """Geodesic angle of a rotation matrix, in degrees (atan2 form, stable near identity)."""
     R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    return math.degrees(math.acos(cos))
+    _, angle = _axis_angle(R)
+    return math.degrees(angle)
 
 
 def _skew(v: np.ndarray) -> np.ndarray:
@@ -26,23 +65,10 @@ def _skew(v: np.ndarray) -> np.ndarray:
 
 
 def rotation_log(R: Any) -> np.ndarray:
-    """Axis-angle vector of a rotation matrix (angle in [0, pi])."""
+    """Axis-angle vector of a rotation matrix (angle in [0, pi]), signed-axis stable near pi."""
     R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    angle = math.acos(cos)
-    if angle < 1e-9:
-        return np.zeros(3)
-    if abs(math.pi - angle) < 1e-5:
-        # Near pi the skew part vanishes; recover the axis from R + I.
-        A = (R + np.eye(3)) / 2.0
-        axis = np.sqrt(np.clip(np.diag(A), 0.0, None))
-        i = int(np.argmax(axis))
-        if axis[i] < 1e-12:
-            return np.zeros(3)
-        axis = A[:, i] / axis[i]
-        return axis / max(float(np.linalg.norm(axis)), 1e-12) * angle
-    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2.0 * math.sin(angle))
-    return w * angle
+    axis, angle = _axis_angle(R)
+    return axis * angle
 
 
 def rotation_exp(w: Any) -> np.ndarray:

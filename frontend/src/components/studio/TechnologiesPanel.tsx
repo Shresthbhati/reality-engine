@@ -37,6 +37,8 @@ export function TechnologiesPanel({
 }: TechnologiesPanelProps) {
   const [technologies, setTechnologies] = useState<TechnologyItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubsystem, setSelectedSubsystem] = useState<SubsystemType | "all">("all");
   const [benchmarking, setBenchmarking] = useState(false);
@@ -49,16 +51,18 @@ export function TechnologiesPanel({
     async function fetchTechs() {
       try {
         setLoading(true);
+        setLoadError(null);
         const res = await fetch("/api/technologies");
         if (!res.ok) {
-          throw new Error(`Failed to load technologies: ${res.statusText}`);
+          throw new Error(`Failed to load technologies: HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`);
         }
         const data = await res.json();
-        if (active && Array.isArray(data.items)) {
-          setTechnologies(data.items);
+        if (active) {
+          if (Array.isArray(data.items)) setTechnologies(data.items);
+          else setLoadError("The server returned an unexpected technologies catalogue.");
         }
       } catch (err) {
-        console.warn("Using fallback static technologies catalog", err);
+        if (active) setLoadError(err instanceof Error ? err.message : "Could not load the technologies catalogue.");
       } finally {
         if (active) setLoading(false);
       }
@@ -67,7 +71,7 @@ export function TechnologiesPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filteredItems = useMemo(() => {
     return filterTechnologies(technologies, searchQuery, selectedSubsystem);
@@ -99,7 +103,7 @@ export function TechnologiesPanel({
   };
 
   const subsystemTabs: Array<{ id: SubsystemType | "all"; label: string }> = [
-    { id: "all", label: "All Techs (50)" },
+    { id: "all", label: "All Techs" },
     { id: "visual_perception", label: "Perception" },
     { id: "geometric_estimation", label: "Geometry" },
     { id: "reconstruction_mapping", label: "Mapping" },
@@ -125,14 +129,20 @@ export function TechnologiesPanel({
           </div>
           <div>
             <div className="font-semibold text-fg flex items-center gap-1.5">
-              <span>50 Open-Source Technologies</span>
+              <span>Open-Source Technologies</span>
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-accent-subtle text-accent font-mono">
-                {technologies.length > 0 ? `${technologies.length} Evaluated` : "50"}
+                {technologies.length > 0
+                  ? `${technologies.length} Evaluated`
+                  : loading
+                    ? "Loading"
+                    : loadError
+                      ? "Unavailable"
+                      : "0"}
               </span>
             </div>
             <div className="text-[10px] text-fg-muted flex items-center gap-1.5">
               <Shield className="w-3 h-3 text-success inline" />
-              <span>RTX 4050 6GB Bound Guard Active</span>
+              <span>Hardware limits checked per technology</span>
             </div>
           </div>
         </div>
@@ -142,7 +152,7 @@ export function TechnologiesPanel({
             onClick={() => handleRunBenchmark()}
             disabled={benchmarking}
             className="flex items-center gap-1 px-2.5 py-1 rounded bg-accent hover:bg-accent text-on-primary font-medium text-[11px] disabled:opacity-50 transition"
-            title="Benchmark all 50 technologies"
+            title="Benchmark all listed technologies"
           >
             {benchmarking ? (
               <RotateCw className="w-3 h-3 animate-spin" />
@@ -211,10 +221,22 @@ export function TechnologiesPanel({
 
           {/* Technology Cards List */}
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-            {loading && technologies.length === 0 ? (
+            {loadError && technologies.length === 0 ? (
+              <div role="alert" data-testid="technologies-error" className="text-center py-8 text-warning flex flex-col items-center gap-2">
+                <AlertTriangle className="w-5 h-5" aria-hidden />
+                <span>The technologies catalogue could not be loaded: {loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((k) => k + 1)}
+                  className="rounded border border-[var(--accent)]/40 px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : loading && technologies.length === 0 ? (
               <div className="text-center py-8 text-fg-subtle flex flex-col items-center gap-2">
                 <RotateCw className="w-5 h-5 animate-spin text-accent" />
-                <span>Loading 50 technologies catalog...</span>
+                <span>Loading technologies catalog...</span>
               </div>
             ) : filteredItems.length === 0 ? (
               <div className="text-center py-8 text-fg-subtle">

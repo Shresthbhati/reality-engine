@@ -18,6 +18,9 @@ export interface HistoryEntry<T = unknown> {
   apply?: (state: T) => void;
   undone?: boolean;
   sequence?: number;
+  /** false when the edit was saved through a route that does not record a WorldEditCommand (for example /commit);
+   * undoing it restores the local view only, so no /undo request is sent for it. */
+  remote?: boolean;
 }
 
 export type HistoryListener = () => void;
@@ -28,6 +31,8 @@ export class HistoryStack {
   private maxDepth: number;
   private listeners: Set<HistoryListener> = new Set();
   public worldId?: string;
+  /** Resolves when the latest remote undo/redo finishes; null when no request was sent. */
+  public pendingRemote: Promise<boolean> | null = null;
 
   constructor(maxDepth = 50, worldId?: string) {
     this.maxDepth = maxDepth;
@@ -65,11 +70,14 @@ export class HistoryStack {
     this.redoStack.push(entry);
     this.notify();
 
-    // Trigger asynchronous remote undo if backed by a world
-    if (this.worldId) {
-      this.remoteUndo().catch((err) => {
+    // Trigger asynchronous remote undo if backed by a world and a recorded command
+    if (this.worldId && entry.remote !== false) {
+      this.pendingRemote = this.remoteUndo().catch((err) => {
         console.warn(`Remote undo failed for world ${this.worldId}:`, err);
+        return false;
       });
+    } else {
+      this.pendingRemote = null;
     }
 
     return entry;
@@ -90,11 +98,14 @@ export class HistoryStack {
     this.undoStack.push(entry);
     this.notify();
 
-    // Trigger asynchronous remote redo if backed by a world
-    if (this.worldId) {
-      this.remoteRedo().catch((err) => {
+    // Trigger asynchronous remote redo if backed by a world and a recorded command
+    if (this.worldId && entry.remote !== false) {
+      this.pendingRemote = this.remoteRedo().catch((err) => {
         console.warn(`Remote redo failed for world ${this.worldId}:`, err);
+        return false;
       });
+    } else {
+      this.pendingRemote = null;
     }
 
     return entry;
@@ -103,7 +114,7 @@ export class HistoryStack {
   public async fetchRemoteHistory(): Promise<void> {
     if (!this.worldId) return;
     try {
-      const res = await fetch(`/api/worlds/${this.worldId}/commands`);
+      const res = await fetch(`/api/worlds/${encodeURIComponent(this.worldId)}/commands`);
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.commands)) {
@@ -120,6 +131,7 @@ export class HistoryStack {
             after: null,
             undone: cmd.undone,
             sequence: cmd.sequence,
+            remote: true,
           };
           if (cmd.undone) {
             this.redoStack.push(item);
@@ -200,6 +212,15 @@ export class HistoryStack {
 
   public peekRedo(): HistoryEntry | null {
     return this.redoStack.length > 0 ? this.redoStack[this.redoStack.length - 1] : null;
+  }
+
+  /** Remove one entry (and everything above it is kept) -- used when a failed save must not stay undoable. */
+  public discard(id: string): boolean {
+    const at = this.undoStack.findIndex((e) => e.id === id);
+    if (at < 0) return false;
+    this.undoStack.splice(at, 1);
+    this.notify();
+    return true;
   }
 
   public clear(): void {

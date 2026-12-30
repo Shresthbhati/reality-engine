@@ -497,3 +497,71 @@ Results (branches ran as night/s-*; all four cherry-picked onto this branch, no 
 - Depth: ensemble metricizes each model before fusing; "meters" only when scale_state is metric. Stays off.
 - Open: FusedPrediction confidence/uncertainty now Optional; BA never refines intrinsics;
   sparse_linalg.py:116 reports success on damping saturation; new tests are not in the CI registry (KiloCode).
+## Session 2026-12-30 — Bundle adjustment validation + evidence fusion integrity audit
+
+### Ownership boundary
+- The parallel agent owns pipeline stages / image quality / reconstruction-pipeline wiring. This session owned `engine/core/bundle_adjustment.py`, `perception/bundle_adjustment.py`, evidence-fusion correctness review, and geometric-convention audit. No competing BA or fusion subsystem created.
+
+### Verified defects fixed
+1. BA did not roll back on failed or refused solves, and marked cameras/points `optimised=True` even when the solver did not converge. Now any `status != "optimised"` returns the initial geometry with `optimised=False`, `rolled_back=True`, and keeps the discarded attempt in `attempted_final_median_reprojection_px` / `attempted_final_rmse_px` (mirrored in the perception adapter).
+2. BA accepted malformed inputs (NaN/Inf poses or points, non-orthonormal or reflected rotations, non-finite pixels, `sigma_px <= 0`) which would poison residuals/weights. Inputs are now validated with `BundleAdjustmentError`.
+3. Evidence fusion re-ingested its own `evidence_fusion` output on a later `normalize_and_fuse` call (reproduced: 2 contributors became 3, including `evidence_fusion`), double-counting sources. Fused observations are now excluded as fusion inputs; `write_fused_back` is idempotent for the same contributor set.
+4. `_fuse_position` / `_fuse_dimensions` zipped filtered values against the unfiltered observation list (wrong engine attribution) and dropped `None` confidences into `FusableObservation` (TypeError). Both are fixed; only observations that actually carry the value contribute.
+5. Fused uncertainty was computed by inverse-variance fusion then discarded (`uncertainty=None`). It is now propagated (`fused_uncertainty` in predicted and `uncertainty.propagated_sigma` on the observation, with the uncalibrated basis recorded).
+6. Partial fusion write failures were double-reported (a `partial` row plus a `fused` row). Fusion reporting extracted to `fuse_evidence_matrix()` and reports one `partial` status per pair with `n_failed`/`reason`; pair write failures no longer lose the remaining pairs.
+7. `DenseDepthFusionEngine.fuse_depth_maps_with_outlier_rejection` documented `camera_poses` as camera-to-world while computing world->camera (the convention used by `BundleAdjustmentOptimizer.optimize`). Comment fixed and convention locked by test.
+
+### Measured results
+- Correct intrinsics: exact synthetic recovery (pairwise centre-distance ratio spread ~2e-16; median reprojection < 0.01 px).
+- 2x wrong focal: initial median 196.3963 px -> final median 0.1488 px, but recovered geometry distorted (pairwise centre-distance ratio spread 0.331 vs ~0) — focal/depth ambiguity measured, not hidden.
+- BA rollback test: failed solve returns initial geometry, all `optimised=False`, final_rmse == initial_rmse.
+- Refused-after-solve rollback test: points behind camera -> status `refused`, initial geometry returned, `attempted_final_rmse_px > 0`.
+- Re-fusion test: second pass contributors are only the original engines; repeated write creates no new row.
+
+### Verification commands
+- `pytest tests/test_bundle_adjustment.py tests/test_evidence_normalization_fusion.py tests/test_sfm_pipeline_rule4.py tests/test_harness_bundle_adjustment_stage.py -q` -> 58 passed.
+- `pytest tests/test_evidence_fusion.py tests/test_fusion.py tests/test_canonical_covariance_propagation.py tests/test_worldir_bridge_uncertainty_roundtrip.py -q` -> 44 passed.
+- `py_compile` + `import apps.api.jobs` -> OK.
+- `tests/test_evidence_world_job.py::test_flag_off_...` -> failed: job did not settle in 90 s (timeout; flag off, fusion not executed). Not caused by this change; environment/pipeline latency.
+
+### Residual risks / not changed
+- Evidence fusion treats engines as statistically independent; correlation between engines is not modelled. `uncertainty_basis` remains "uncalibrated: fused from engine raw confidences".
+- BA intrinsics are fixed (not optimized); `CameraModel` seam carries no distortion, only core Brown-Conrady support.
+- Sparse solver uses exact sparse LU normal equations, not Schur complement (correct for these sizes; covariance skipped above 800 params).
+- Another agent committed the working tree (including these edits) as `68172c0e`; changes not pushed.
+- No GPU work (GPU lock held), no measured real-room ground truth.
+
+## Session 2026-12-30 (late) — Production pipeline execution regressions repaired (Freebuf swarm mandate)
+
+### Defects reproduced and fixed (production paths verified end-to-end by a real job)
+1. `engine/pipeline/stages/s11_compile_validate.py`: rewrite imported `engine.capability.compiled_package` (module does not exist; compiler lives at `world_ir.compiled_package.compile_world`), so `compile_validate` always failed. It also stopped calling the host-supplied segment (`ctx.state["segments"]["compile_validate"]`), dropping architectural-constraint checks, room-geometry validation, and the stored/published `world_ir` artifact for every normal job. Fixed: host segment outputs/warnings/metrics pass through with `SegmentStage` exception semantics (`stage_exc` + re-raise); explicit WorldIR path compiles via `world_ir.compiled_package`, stores the package artifact, publishes the `world_ir` sha256 output, and keeps provenance/output validation. New `tests/test_compile_validate_stage.py` (5 tests) registered in `docs/engineering/ci_test_registry.json` (`scripts/ci_test_registry.py --check` exit 0).
+2. `engine/pipeline/stages/s09_perception.py`: five places created a fresh `CapabilityToggleSystem()` and checked capabilities whose dependency (`CAP-GEO-01`) or capability was undeclared, raising `UnknownCapability` and failing the whole multi-view rung (`L2 failed: UnknownCapability: capability 'CAP-GEO-01' is not declared`). Object lifting also referenced undefined names `r` and `Detection` (`NameError`/`F821`). Fixed: use the shared default toggle via `_resolve_toggle(ctx)`, declare dependencies, import `Detection` from `detection_provider`, iterate over each detection row.
+3. `engine/pipeline/vertical_slice.py::run_finalize`: the benchmarking block and final `return VerticalSliceResult(...)` were indented inside `if options.regression_enabled and options.regression_baseline:`. Normal runs (regression off) fell off the end and returned `None`, so the finalize stage failed with `AttributeError: 'NoneType' object has no attribute 'points_total'`. Fixed by dedenting the block to function level.
+4. `engine/pipeline/stages/s06_depth.py`: capability gate ran after indexing `ctx.state["vertical_slice_options"]`, so a disabled capability raised `KeyError` instead of returning `skipped`. Gate now runs first; `depth_model=None` still reports its own disabled reason before the gate when options are present.
+
+### Verification
+- `pytest tests/test_compile_validate_stage.py tests/test_toggle_production_integration.py tests/test_toggle_stage_integration.py tests/test_architectural_constraints.py -q` -> 33 passed.
+- `pytest tests/test_room_geometry_validator.py` (with the compile_validate tests) -> 154 passed in this suite.
+- Real job through `TestClient` (two-view test backend): now completes `evidence_resolve -> ... -> compile_validate -> changeset_commit` with `compile_validate` recording validation/room-geometry warnings from the fixture world; job grades `partial` because of those data warnings (not a crash). `tests/test_stage_artifacts.py::test_compile_validate_publishes...` and `tests/test_job_stage_runs_pipeline.py::test_successful_reconstruct...` still fail on `partial != succeeded` because the fixture world itself has geometry findings; not masked and not weakened.
+- `test_stage_depth.py` fails in this environment because the persisted user toggle store `~/.reality_engine/config/toggles.json` has `CAP-GEO-06` globally disabled (`set_by: user`); not changed by this session.
+- GPU lock held; no GPU work. No push.
+
+### Files changed (staged separately from another agent's concurrent edits)
+- `engine/pipeline/stages/s11_compile_validate.py`
+- `engine/pipeline/stages/s09_perception.py`
+- `engine/pipeline/stages/s06_depth.py`
+- `engine/pipeline/vertical_slice.py`
+- `tests/test_compile_validate_stage.py`
+- `docs/engineering/CI_TEST_REGISTRY.md`, `docs/engineering/ci_test_registry.json`
+
+
+## Session 2026-12-30 (frontend/Studio/API integration swarm)
+- Frontend/Studio reliability and API contract fixes:
+  1. `frontend/src/lib/api/hooks.ts`: `useApi` now has a request generation counter and AbortController, clears previous data on dependency change and on failure. `node tests/contract/stale-data.runtime.mjs` reports no violations.
+  2. Studio undo/redo: `frontend/src/lib/viewport/history-stack.ts` adds per-entry `remote`, `pendingRemote`, `discard(id)`; gizmo and inspector transform edits are marked local-only (the `/commit` route records no WorldEditCommand) and never send `/undo`; `transform-gizmo.ts` binds the active world's stack and discards a refused edit's history; `World3DViewport.tsx` tracks the world stack's canUndo/canRedo and refreshes after remote history; `SpatialWorkstation.tsx` uses `getWorldHistory(worldId)`; `CorrectionForm.tsx` pushes to the world stack. 3 new tests in `frontend/tests/contract/history-stack.contract.test.mts`.
+  3. `SpatialWorkstation.tsx`: compiled-package panel uses theme tokens instead of raw palette colours (fixes the failing `design-tokens.test.mts` guard).
+  4. `TechnologiesPanel.tsx`: removed invented "50" count and hardware claim; load failure shows an alert with Retry instead of an empty list.
+  5. `frontend/src/app/api/uploads/route.ts`: streams the upload body (no full buffering) and forwards server auth through `backendFetch`.
+- Verification: `npm run test:contract` -> exit 0, 691 passed, 0 failed. `npx tsc --noEmit` -> exit 0. `npx eslint` on changed files -> 0 errors (pre-existing unused-import warnings only). `node tests/contract/stale-data.runtime.mjs` -> violations [].
+- Cross-lane blocker found and NOT touched: `reconstruction/orchestrator.py:326` reads `validation["total"]`, but the concurrent `evidence/validation.py::validate_evidence` returns `n_evidence`, so the reconstruction stage raises KeyError: 'total' (VerticalSliceError; 14 job/lifecycle tests fail in a baseline run of 60 tests). The owner of that uncommitted refactor must reconcile the key.
+- Not run: browser/e2e UI checks; no push.

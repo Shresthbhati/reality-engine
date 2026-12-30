@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HistoryStack } from "../../src/lib/viewport/history-stack.ts";
+import { HistoryStack, getStudioHistory } from "../../src/lib/viewport/history-stack.ts";
 
 test("HistoryStack pushes actions and tracks undo/redo capacity", () => {
   const stack = new HistoryStack(10);
@@ -103,4 +103,56 @@ test("HistoryStack notifies subscribers on changes", () => {
   unsubscribe();
   stack.undo();
   assert.equal(notifications, 3); // No further calls after unsubscribe
+});
+
+test("HistoryStack discards a refused edit so it is not undoable", () => {
+  const stack = new HistoryStack(5);
+  const entry = stack.push({ type: "transform", description: "Move", entityId: "ent-1", before: 0, after: 1 });
+  assert.equal(stack.discard(entry.id), true);
+  assert.equal(stack.canUndo(), false);
+  assert.equal(stack.discard(entry.id), false);
+});
+
+test("local-only edits never send /undo; recorded commands do and resolve through pendingRemote", async () => {
+  const calls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    return new Response(JSON.stringify({ undone: true, redone: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    const local = new HistoryStack(5, "world-local");
+    local.push({ type: "transform", description: "local", entityId: "e1", before: 0, after: 1, remote: false });
+    assert.ok(local.undo() !== null);
+    assert.equal(local.pendingRemote, null);
+    assert.deepEqual(calls, []);
+
+    const remote = new HistoryStack(5, "world-remote");
+    remote.push({ type: "transform", description: "remote", entityId: "e2", before: 0, after: 1, remote: true });
+    assert.ok(remote.undo() !== null);
+    assert.ok(remote.pendingRemote);
+    assert.equal(await remote.pendingRemote, true);
+    assert.deepEqual(calls, ["/api/worlds/world-remote/undo"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("per-world history stacks stay isolated", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ commands: [] }), { status: 200 })) as typeof fetch;
+  try {
+    const a = getStudioHistory("world-a");
+    const b = getStudioHistory("world-b");
+    assert.notEqual(a, b);
+    assert.equal(getStudioHistory("world-a"), a);
+    a.push({ type: "transform", description: "a", entityId: "e1", before: 0, after: 1, remote: false });
+    assert.equal(a.canUndo(), true);
+    assert.equal(b.canUndo(), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

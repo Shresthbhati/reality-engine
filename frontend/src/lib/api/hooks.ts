@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { WorldRow, SessionRow, EvidenceRow, WorldVersionRow } from "@/lib/types";
 import type { WorldIR, CamerasPayload } from "@/types/worldir";
 import { listWorlds, listWorldVersions } from "./worlds";
@@ -26,6 +26,9 @@ export function useApi<T>(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [trigger, setTrigger] = useState(0);
+  const generationRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const fetcherRef = useRef(fetcher);
 
   const refetch = useCallback(() => {
     setIsLoading(true);
@@ -38,27 +41,37 @@ export function useApi<T>(
   const [loadedKey, setLoadedKey] = useState(key);
   if (key.length !== loadedKey.length || key.some((k, i) => !Object.is(k, loadedKey[i]))) {
     setLoadedKey(key);
+    // A new request never shows the previous request's data (or error).
+    setData(null);
     setIsLoading(true);
     setError(null);
   }
 
   useEffect(() => {
-    let cancelled = false;
-    fetcher()
+    fetcherRef.current = fetcher;
+    const generation = ++generationRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () => generationRef.current === generation;
+
+    Promise.resolve()
+      .then(() => fetcherRef.current())
       .then((res) => {
-        if (!cancelled) {
-          setData(res);
-          setIsLoading(false);
-        }
+        if (!isCurrent()) return;
+        setData(res);
+        setIsLoading(false);
       })
       .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err : new Error(String(err)));
-          setIsLoading(false);
-        }
+        if (!isCurrent()) return;
+        if (controller.signal.aborted || (err as Error)?.name === "AbortError") return;
+        setData(null);
+        setError(err instanceof Error ? err : new Error(String(err)));
+        setIsLoading(false);
       });
     return () => {
-      cancelled = true;
+      if (abortRef.current === controller) abortRef.current = null;
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, trigger]);

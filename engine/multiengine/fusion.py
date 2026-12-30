@@ -194,6 +194,10 @@ def fuse_point_clouds(
     (camera-to-world), then all clouds are merged and duplicates within
     ``voxel_tol_m`` are removed (first occurrence kept).
 
+    Support (confidence, uncertainty) counts distinct views per voxel: repeated
+    views, several points of one view and re-fed :class:`FusedPointCloud` inputs
+    add none.
+
     Raises :class:`ValueError`` on malformed input. Empty input yields an empty
     cloud with ``provenance="UNKNOWN"`` and ``confidence=None``.
     """
@@ -220,7 +224,7 @@ def fuse_point_clouds(
     all_points: list[np.ndarray] = []
     all_normals: list[np.ndarray] | None = []
     all_colors: list[np.ndarray] | None = []
-    all_view_counts: list[int] = []
+    point_views: list[np.ndarray] = []
     normals_complete = True
     colors_complete = True
     for cloud, pose in zip(clouds, poses, strict=True):
@@ -250,13 +254,23 @@ def fuse_point_clouds(
                 all_colors = None
             else:
                 all_colors.append(colors)
-        all_view_counts.append(len(pts))
+        # -1: already-fused input, never counted as support.
+        view = -1
+        if not isinstance(cloud, FusedPointCloud):
+            view = next(
+                (i for i, seen in enumerate(all_points[:-1]) if np.array_equal(seen, all_points[-1])),
+                len(all_points) - 1,
+            )
+        point_views.append(np.full(len(pts), view))
 
     points = np.vstack(all_points)
     # Voxel duplicate removal: keep the first point per voxel, track how many
     # source points (across all views) fell into each kept voxel.
     voxels = np.floor(points / voxel_tol_m).astype(np.int64)
-    uniq, first_idx, counts = np.unique(voxels, axis=0, return_index=True, return_counts=True)
+    _, first_idx, inverse = np.unique(voxels, axis=0, return_index=True, return_inverse=True)
+    views = np.concatenate(point_views)
+    pairs = np.unique(np.stack([inverse.ravel(), views], axis=1)[views >= 0], axis=0)
+    counts = np.maximum(np.bincount(pairs[:, 0], minlength=len(first_idx)), 1)
     order = np.argsort(first_idx)
     keep = first_idx[order]
     kept_counts = counts[order]
@@ -264,7 +278,7 @@ def fuse_point_clouds(
     fused_points = points[keep]
     fused_normals = np.vstack(all_normals)[keep] if (normals_complete and all_normals) else None
     fused_colors = np.vstack(all_colors)[keep] if (colors_complete and all_colors) else None
-    # Uncertainty drops with multi-view support: 1 / sqrt(n_contributing_points).
+    # Uncertainty drops with multi-view support: 1 / sqrt(n_distinct_views).
     fused_uncertainties = 1.0 / np.sqrt(kept_counts.astype(float))
     # Confidence = mean per-point multi-view support, capped at 1.
     support = np.minimum(kept_counts.astype(float) / 3.0, 1.0)

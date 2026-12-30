@@ -114,20 +114,24 @@ class ComparativeEvaluationHarness:
         src_centered = src_points - src_mean
         dst_centered = dst_points - dst_mean
 
-        src_var = np.mean(np.sum(src_centered**2, axis=1))
+        src_var = float(np.mean(np.sum(src_centered**2, axis=1)))
+        if not np.isfinite(src_var) or src_var <= 1e-12:
+            raise ValueError("Umeyama alignment is undefined for degenerate (zero-variance) source points")
+        if np.linalg.matrix_rank(src_centered, tol=1e-9) < 2:
+            raise ValueError("Umeyama alignment is under-determined for collinear source points")
 
         # Covariance matrix
         H = (dst_centered.T @ src_centered) / n
 
         U, S, Vt = np.linalg.svd(H)
-        R = U @ Vt
-
-        # Handle reflection
-        if np.linalg.det(R) < 0:
-            Vt[-1, :] *= -1
-            R = U @ Vt
-
-        s = float(np.sum(S) / max(1e-8, src_var))
+        # Proper rotation only: apply the SAME reflection correction to R and to the
+        # singular values used for scale (flipping Vt without flipping S[-1] yielded
+        # a negative scale term and an incorrect Sim(3) fit on reflected configurations).
+        d = 1.0 if np.linalg.det(U) * np.linalg.det(Vt) >= 0 else -1.0
+        R = U @ np.diag([1.0, 1.0, d]) @ Vt
+        s = float((S[0] + S[1] + d * S[2]) / src_var)
+        if s <= 0:
+            raise ValueError("Umeyama alignment produced a non-positive scale")
         t = dst_mean - s * (R @ src_mean)
 
         return s, R, t

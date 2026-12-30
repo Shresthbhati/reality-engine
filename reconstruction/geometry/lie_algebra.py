@@ -39,6 +39,11 @@ class SO3:
             self._matrix = np.eye(3, dtype=np.float64)
         else:
             self._matrix = np.array(matrix, dtype=np.float64).reshape(3, 3)
+            if not np.isfinite(self._matrix).all():
+                raise ValueError("SO(3) rotation matrix must be finite")
+            if (abs(float(np.linalg.det(self._matrix)) - 1.0) > 1e-6
+                    or float(np.max(np.abs(self._matrix.T @ self._matrix - np.eye(3)))) > 1e-6):
+                raise ValueError("SO(3) matrix must be orthogonal with determinant +1 (no reflections or scaling)")
 
     @property
     def matrix(self) -> np.ndarray:
@@ -50,55 +55,16 @@ class SO3:
 
     @classmethod
     def exp(cls, omega: np.ndarray) -> SO3:
-        """Exponential map from Lie algebra so(3) to Lie group SO(3) using Rodrigues formula."""
-        omega = np.asarray(omega, dtype=np.float64).reshape(3)
-        theta_sq = float(np.dot(omega, omega))
-        theta = math.sqrt(theta_sq)
+        """Exponential map from so(3) to SO(3), delegating to canonical ``engine.core.rotations``."""
+        from engine.core.rotations import rotation_exp
 
-        omega_hat = hat(omega)
-        omega_hat_sq = omega_hat @ omega_hat
-
-        if theta < 1e-7:
-            # Taylor series for small angles
-            a = 1.0 - theta_sq / 6.0
-            b = 0.5 - theta_sq / 24.0
-        else:
-            a = math.sin(theta) / theta
-            b = (1.0 - math.cos(theta)) / theta_sq
-
-        r_mat = np.eye(3, dtype=np.float64) + a * omega_hat + b * omega_hat_sq
-        return cls(r_mat)
+        return cls(rotation_exp(omega))
 
     def log(self) -> np.ndarray:
-        """Logarithmic map from Lie group SO(3) to Lie algebra so(3)."""
-        r = self._matrix
-        tr = float(np.trace(r))
-        cos_theta = 0.5 * (tr - 1.0)
-        cos_theta = max(-1.0, min(1.0, cos_theta))
-        theta = math.acos(cos_theta)
+        """Logarithmic map from SO(3) to so(3), stable near 0 and near pi."""
+        from engine.core.rotations import rotation_log
 
-        if theta < 1e-7:
-            # Taylor expansion around theta = 0
-            factor = 0.5 + (theta ** 2) / 12.0
-            diff = r - r.T
-            return factor * vee(diff)
-        elif math.pi - theta < 1e-5:
-            # Near pi singularity: use diagonal entries
-            diag = np.diagonal(r)
-            k = int(np.argmax(diag))
-            v = np.zeros(3, dtype=np.float64)
-            v[k] = math.sqrt(max(0.0, (diag[k] + 1.0) / 2.0))
-            for j in range(3):
-                if j != k and v[k] > 1e-6:
-                    v[j] = (r[k, j] + r[j, k]) / (4.0 * v[k])
-            v_norm = float(np.linalg.norm(v))
-            if v_norm > 1e-12:
-                v = v / v_norm
-            return theta * v
-        else:
-            factor = theta / (2.0 * math.sin(theta))
-            diff = r - r.T
-            return factor * vee(diff)
+        return rotation_log(self._matrix)
 
     @classmethod
     def left_jacobian(cls, omega: np.ndarray) -> np.ndarray:

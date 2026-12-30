@@ -40,6 +40,32 @@ def test_rotation_log_is_exact_infinitesimal_generator_near_identity():
     assert np.allclose(rotation_log(R), w, atol=1e-20)
 
 
+@pytest.mark.parametrize("eps", [1e-3, 1e-6, 1e-9])
+@pytest.mark.parametrize("axis", [
+    np.array([-0.8, 0.5, 0.33]), np.array([0.8, -0.5, -0.33]),
+    np.array([0.0, 0.0, -1.0]), np.array([1.0, 0.0, 0.0]),
+])
+def test_rotation_log_near_pi_preserves_signed_axis(eps: float, axis: np.ndarray):
+    """sqrt(diag((R+I)/2)) loses sign(u_i) near pi; Shepperd quaternion does not."""
+    u = axis / np.linalg.norm(axis)
+    theta = math.pi - eps
+    w = u * theta
+    R = rotation_exp(w)
+    log = rotation_log(R)
+    assert np.linalg.norm(log - w) < 1e-6, (axis, eps, log, w)
+    assert np.allclose(rotation_exp(log), R, atol=1e-9)
+    assert abs(rotation_angle_deg(R) - math.degrees(theta)) < 1e-5
+
+
+def test_rigid_transform_rejects_non_finite_quaternion():
+    from engine.core.rigid_transform import CalibrationTransformError, RigidTransform
+    from engine.math import Quat
+
+    for q in (Quat(float("nan"), 0.0, 0.0, 0.0), Quat(float("inf"), 0.0, 0.0, 0.0)):
+        with pytest.raises(CalibrationTransformError, match="finite"):
+            RigidTransform("a", "b", rotation=q)
+
+
 def test_rotation_composition_geodesic_angle():
     a, b = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
     R = rotation_exp(a * math.radians(30.0)) @ rotation_exp(b * math.radians(20.0))

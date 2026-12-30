@@ -49,6 +49,8 @@ class RigidTransform:
         for name in (self.from_frame, self.to_frame):
             if not isinstance(name, str) or not name:
                 raise CalibrationTransformError("frame names must be non-empty strings")
+        if not all(math.isfinite(c) for c in (self.rotation.w, self.rotation.x, self.rotation.y, self.rotation.z)):
+            raise CalibrationTransformError("rotation quaternion components must be finite")
         norm = self.rotation.normalized()
         if (
             abs(norm.w - self.rotation.w) > 1e-9

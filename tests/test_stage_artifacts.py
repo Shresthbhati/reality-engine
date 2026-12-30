@@ -12,6 +12,9 @@ pytest.importorskip("fastapi")
 pytest.importorskip("sqlalchemy")
 pytest.importorskip("aiosqlite")
 
+from engine.pipeline.stages.base import StageContext  # noqa: E402
+from engine.pipeline.stages.registry import SegmentReport  # noqa: E402
+from engine.pipeline.stages.s11_compile_validate import CompileValidate  # noqa: E402
 from tests.test_reconstruction_reliability import _chain_setup, _wait_job  # noqa: E402
 
 
@@ -59,6 +62,24 @@ def test_generous_deadlines_leave_the_real_job_succeeding_through_the_threaded_s
     assert job["status"] == "succeeded", job
     names = {s["name"]: s["status"] for s in client.get(f"/api/jobs/{job['id']}/stages").json()["items"]}
     assert names["compile_validate"] == "succeeded" and names["changeset_commit"] in ("succeeded", "degraded")
+
+
+def test_a_real_job_serves_the_compiled_package_of_the_world_it_built(client, tmp_path, monkeypatch):
+    sid, wid = _chain_setup(client, tmp_path, monkeypatch)
+    assert client.get(f"/api/worlds/{wid}/compiled-package").json() is None  # nothing reconstructed yet
+    job = _wait_job(client, client.post(f"/api/sessions/{sid}/reconstruct").json()["job_id"], timeout=120.0)
+    assert job["status"] == "succeeded", job
+    package = client.get(f"/api/worlds/{wid}/compiled-package").json()
+    world = client.get(f"/api/worlds/{wid}/worldir").json()
+    assert package["source_world_id"] == world["world_id"] and package["total_entities"] > 0, package
+    assert next(s for s in package["stages"] if s["name"] == "validation")["ok"]
+
+
+@pytest.mark.parametrize("segments", [{}, {"compile_validate": lambda ctx: SegmentReport()}])
+def test_compile_validate_never_succeeds_without_a_world(segments, tmp_path):
+    ctx = StageContext(job_id="j", workdir=tmp_path, artifacts={}, params={}, state={"segments": segments})
+    with pytest.raises((KeyError, RuntimeError)):  # the runner records a raising required stage as failed
+        CompileValidate().run(ctx)
 
 
 def test_compile_validate_publishes_the_world_as_a_resolvable_artifact_with_matching_bytes(client, tmp_path, monkeypatch):

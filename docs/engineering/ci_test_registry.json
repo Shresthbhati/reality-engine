@@ -555,6 +555,22 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "integration",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/integration/test_rust_kernel_integration.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "worldstore",
    "category": "physical-data",
    "collected_in_default_run": true,
@@ -1633,6 +1649,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_architecture.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_architecture_contract_adapter_task5_2.py",
    "gpu": false,
    "lanes": [
@@ -2054,6 +2086,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_benchmark_geometry_metrics.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "physics-excluded",
+   "collected_in_default_run": false,
+   "datasets": [],
+   "file": "tests/test_benchmark_harness.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -3397,6 +3445,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_compile_validate_stage.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_completion_mode.py",
    "gpu": false,
    "lanes": [
@@ -3682,6 +3746,22 @@
    "requires": [
     "ifcopenshell"
    ],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_core_rotation_numerics.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
    "slow": false
   },
   {
@@ -5043,6 +5123,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_evaluation_dataset.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "events",
    "category": "unit",
    "collected_in_default_run": true,
@@ -5134,6 +5230,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_evidence_fusion.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "provenance",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_evidence_fusion_integrity.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -5949,6 +6061,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_fusion.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "reconstruction",
    "category": "unit",
    "collected_in_default_run": true,
@@ -6118,6 +6246,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_georeferencing_fusion.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_geospatial_foundation.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -6746,6 +6890,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_image_orientation_cap.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_image_quality.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -8235,6 +8395,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_materials.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_mcp_design_loop.py",
    "gpu": false,
    "lanes": [
@@ -8906,6 +9082,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_motion_blur_detector.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -9557,11 +9749,43 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_object_association.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_object_level_3d_reconstruction.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_object_lifting.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -10976,6 +11200,22 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_polygon_simplicity.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "reconstruction",
    "category": "native",
    "collected_in_default_run": true,
@@ -11333,6 +11573,22 @@
    "slow": false
   },
   {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_provenance_integrity.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "worldstore",
    "category": "unit",
    "collected_in_default_run": true,
@@ -11370,6 +11626,22 @@
     "fastapi",
     "sqlalchemy"
    ],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_provenance_validator.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
    "slow": false
   },
   {
@@ -12045,6 +12317,22 @@
    "slow": false
   },
   {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_regression_detector.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
    "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
@@ -12448,7 +12736,7 @@
    "slow": false
   },
   {
-   "area": "perception",
+   "area": "world_ir",
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
@@ -13648,6 +13936,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_spatial_index_multi_resolution.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_spatial_inputs_v1.py",
    "gpu": false,
    "lanes": [
@@ -14793,6 +15097,22 @@
    "category": "unit",
    "collected_in_default_run": true,
    "datasets": [],
+   "file": "tests/test_temporal_confidence_honesty.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
    "file": "tests/test_temporal_delta.py",
    "gpu": false,
    "lanes": [
@@ -15245,6 +15565,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_two_view_geometry.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_umeyama_reflection.py",
    "gpu": false,
    "lanes": [
     "full"
@@ -15996,6 +16332,22 @@
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_water_validator.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_weak_baseline_detector.py",
    "gpu": false,
    "lanes": [
     "full"

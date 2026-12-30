@@ -83,13 +83,13 @@ class Depth:
 
         ctx.check_cancel()  # before the depth model runs
 
-        options = ctx.state["vertical_slice_options"]
-        depth_model = options.depth_model
+        options = ctx.state.get("vertical_slice_options")
+        depth_model = getattr(options, "depth_model", None) if options is not None else None
 
         # No depth model configured: skip honestly rather than running a default model.
         # This must come BEFORE gate_stage so depth_model=None always reports its own
         # reason rather than the capability toggle's reason (BUILD_SPEC sec 28.6).
-        if depth_model is None:
+        if options is not None and depth_model is None:
             started = datetime.now(timezone.utc)
             self.on_refused(ctx, "disabled (depth_model=None)")
             return StageResult(
@@ -110,6 +110,9 @@ class Depth:
         skipped = gate_stage(_CAPABILITY, ctx, self.spec)
         if skipped is not None:
             return skipped
+
+        options = ctx.state["vertical_slice_options"]
+        depth_model = options.depth_model
 
         # Admission gate: whether the configured depth provider is admitted to run.
         # Checked before pose so tests without pose can still exercise this verdict.

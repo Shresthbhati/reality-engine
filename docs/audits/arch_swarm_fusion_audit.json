@@ -1,0 +1,758 @@
+{
+  "canonical_files": [
+    "engine/multiengine/evidence_fusion.py",
+    "engine/multiengine/fusion.py",
+    "world_ir/uncertainty_model.py",
+    "world_ir/validation.py",
+    "perception/evidence_fusion.py (DOES NOT EXIST)"
+  ],
+  "defects": [
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "normalize_and_fuse",
+      "line": 717,
+      "issue": "No deduplication or correlation filtering of raw observations; repeated runs and same-family engines are counted as independent evidence",
+      "justification": "matrix.store.query(task=..., quantity=...) has no run_id filter (engine/multiengine/evidence_store.py:94-121) and returns every observation ever stored for that pair. fuse_quantity (reconstruction/fusion/fusion.py:189-199) assumes independent errors and shrinks sigma as 1/sqrt(N). Verified: duplicating one engine's position observation changes fused_uncertainty from 0.007071 to 0.005774 with 3 contributors counted as independent.",
+      "suggested_fix": "Deduplicate by content/engine/source/run before fusion, scope queries to the current run, and apply family-correlation discounting (as in perception/detection/multi_engine_fusion.py) or covariance intersection before passing to fuse_quantity.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "fuse_observations",
+      "line": 671,
+      "issue": "Public fusion entry point has no guard against self-ingestion of derived fused observations while write_fused_back emits them under quantity-keyed predicted fields",
+      "justification": "normalize_and_fuse filters FUSION_ENGINE_ID and 'fused_value' (lines 721-724), but fuse_observations does not. write_fused_back writes predicted[fused.quantity]=fused.value (line 789), which _position_from_predicted/_dimensions_from_predicted/_bbox_from_predicted/_scalar_from_predicted read. Verified: passing x, y, and the written fused observation to fuse_observations yields 3 contributors ['e1','e2','evidence_fusion'] and shrinks sigma 0.007071 -> 0.005774.",
+      "suggested_fix": "Enforce the derived-evidence exclusion inside fuse_observations (check FUSION_ENGINE_ID, 'fused_value', and 'derived_from' lineage), and stop emitting the raw quantity key in derived predicted dicts.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_scalar_quantity",
+      "line": 283,
+      "issue": "Fuses values across incompatible coordinate frames and labels the result source_frame='incompatible'",
+      "justification": "_common_frame(used) returns 'incompatible' when coordinate_system strings differ, but value=fused.value is still produced from those incompatible frames. Verified: depth 2.0 in 'cam:img1' + depth 5.0 in 'cam:img2' -> value 2.4138 with source_frame='incompatible', confidence=1.0, sigma=0.1857, no conflicts. Contradicts module docstring line 20 ('relative-depth maps are NOT fused with metric depths').",
+      "suggested_fix": "Filter to a single common frame before calling fuse_quantity and return _incompatible(...) when frames disagree; never emit a numeric value with source_frame='incompatible'.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_scalar_from_predicted",
+      "line": 138,
+      "issue": "SCALAR_PREDICT_KEYS includes 'confidence' and 'score', so metadata is fused as a physical quantity",
+      "justification": "SCALAR_PREDICT_KEYS = ('value','depth_value','confidence','score'). Any predicted dict lacking 'value'/'depth_value' but carrying a detector score is treated as a depth/dimension measurement. Verified: two observations with predicted={'score':0.9,'units':'meter'} and {'score':0.8,'units':'meter'} fuse to a depth_value of 0.8441.",
+      "suggested_fix": "Remove 'confidence' and 'score' from the physical-value key list; use explicit quantity-keyed extraction and validate that the key matches the requested quantity.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_scalar_quantity",
+      "line": 265,
+      "issue": "Missing confidence is replaced with 1.0, fabricating maximum confidence",
+      "justification": "confidence=o.confidence if o.confidence is not None else 1.0 appears at lines 265, 388, 483. fuse_quantity returns min(o.confidence), so a single observation with confidence=None produces fused confidence=1.0 (verified). Inconsistent with _fuse_position/_fuse_dimensions/_fuse_bboxes single-source paths, which preserve None.",
+      "suggested_fix": "Propagate None as unmeasured confidence; either omit confidence-weighted fusion for unmeasured inputs or explicitly mark uncertainty_basis as uncalibrated with confidence=None.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_scalar_quantity",
+      "line": 241,
+      "issue": "_units_of returns scale_state as units and maps every non-meter unit to Unit.DIMENSIONLESS, silently mixing incompatible units",
+      "justification": "Lines 198-205 return predicted['scale_state'] (e.g. 'relative') as a units string; lines 253-256 map only ('meter','metres','m','metre') to Unit.METER and everything else (cm, mm, feet, pixels, sfm_units) to Unit.DIMENSIONLESS. cm and mm therefore fuse as if identical, while meter vs cm raises FusionError depending on order; _common_units can report 'incompatible' while a numeric fused value is still emitted.",
+      "suggested_fix": "Use a canonical Unit parser that converts compatible metric units (mm/cm/m/km) to a common Unit.METER scale, keep scale_state separate from units, and refuse fusion (or return _incompatible) when units cannot be reconciled.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_scalar_quantity",
+      "line": 249,
+      "issue": "Fabricated default sigma = max(abs(value)*0.1, 0.01) drives inverse-variance weights and 5-sigma conflict detection",
+      "justification": "When o.uncertainty['sigma_m'] is absent or non-positive, a 10%-of-value (or 0.01) standard deviation is invented and fed to fuse_quantity. This arbitrary precision determines both the weighted mean and whether the 5-sigma CONFLICT_SIGMA threshold triggers, with no calibration basis.",
+      "suggested_fix": "Treat missing sigma as unmeasured (reject scalar fusion or mark precision unknown) rather than inventing a value-magnitude-dependent sigma.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_bboxes",
+      "line": 610,
+      "issue": "Label disagreements are lost on the production group_by_label=True path",
+      "justification": "normalize_and_fuse(group_by_label=True) (lines 727-733) pre-splits observations by label before calling fuse_observations, so by_label inside _fuse_bboxes contains one label and conflicts is always empty. apps/api/evidence_world_stage.py:164-165 uses group_by_label=True for detection and segmentation. Verified: chair and sofa boxes with identical coordinates produce two RECONSTRUCTED results with 0 conflicts each.",
+      "suggested_fix": "Pass the full observation group (with all labels) to the bbox fusion function and derive conflict records from cross-label pairs before or instead of splitting by label.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_bboxes",
+      "line": 599,
+      "issue": "'consistency_weighted' weighting is actually uniform across boxes and propagates no uncertainty",
+      "justification": "w = 1/(1 + (sx0+sy0+sx1+sy1)/4) is a single global spread value shared by every box (loop at line 598 has unused o and w_idx), so all weights are identical and the result is an arithmetic mean of corners. FusedPrediction at lines 620-630 leaves fused_uncertainty=None despite computing per-corner spreads sx0..sy1.",
+      "suggested_fix": "Either compute per-contributor distance-to-consensus weights or rename the method to 'mean'; propagate corner spreads as fused_uncertainty (4-tuple) when a defensible convention is defined.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_position",
+      "line": 385,
+      "issue": "Hard-codes Unit.METER for position and dimensions regardless of the observation's declared units, and reports only the first contributor's units",
+      "justification": "Lines 385 and 480 construct FusableObservation(unit=Unit.METER, ...) even when _units_of(o) is 'sfm_units' or 'pixels'. Lines 408 and 503 set source_units=_units_of(used_obs[0]) or 'sfm_units' without checking unit agreement among used_obs, so a metric observation and an SfM-unit observation are averaged as meters.",
+      "suggested_fix": "Require a common canonical unit across same-frame contributors before fusion, convert compatible units explicitly, and return _incompatible when units disagree.",
+      "severity": "high"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_position",
+      "line": 326,
+      "issue": "Observations in other coordinate frames are silently dropped without recording incompatibility or conflict",
+      "justification": "same_frame = [o for o in observations if _frame_of(o) == frame] excludes non-matching frames, but no FusionConflict or _incompatible result is created; docstring line 324 claims 'recorded as incompatible'. Same pattern in _fuse_dimensions line 424.",
+      "suggested_fix": "Record excluded frame mismatches as FusionConflict entries or return _incompatible when multiple frames are present.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "_fuse_position",
+      "line": 354,
+      "issue": "Hard-coded 0.01 default sigma for every position/dimensions axis",
+      "justification": "Lines 354-359 and 449-454 default sigma=0.01 for all three axes when o.uncertainty is absent or lacks sigma_m, ignoring per-axis uncertainty and any unit scale; identical constant appears in both functions.",
+      "suggested_fix": "Use per-axis uncertainty from the observation when present; otherwise refuse to assign a metric precision and mark the uncertainty basis as unknown.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "write_fused_back",
+      "line": 754,
+      "issue": "Derived task inferred from quantity string does not match production fusion pair tasks, breaking idempotency scoping",
+      "justification": "task = fused.quantity.split('_')[0] yields 'perception' for quantity='position' (verified), while apps/api/evidence_world_stage.py:_FUSION_PAIRS queries task='metric3d' for position/dimensions. write_fused_back's idempotency query at line 761 uses the derived task, so it cannot find a derived observation written under a different task and normalize_and_fuse does not see it under 'metric3d'.",
+      "suggested_fix": "Pass task explicitly from normalize_and_fuse into FusedPrediction/write_fused_back instead of inferring it from the quantity name.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "function": "write_fused_back",
+      "line": 761,
+      "issue": "Idempotency check keys only on (engine_id, task, quantity, fused_from list), ignoring run_id, model_version, and lineage",
+      "justification": "The same contributor set in a different run returns the earlier observation with the old run context (verified); a custom engine_id argument produces a second derived observation for the same contributors. Contributor order sensitivity also makes the equality check fragile.",
+      "suggested_fix": "Include run_id/model_version/engine_id and sorted contributor IDs in the identity check, or attach a deterministic derived-observation ID derived from the canonical contributor set.",
+      "severity": "medium"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "function": "fuse_observations_v2",
+      "line": 100,
+      "issue": "Image-quality weight cancels out of box fusion; propagated_uncertainty is an arbitrary heuristic unrelated to input variance",
+      "justification": "weights = max(0.05, raw_score or 0.5) * q_weight for all family representatives; q_weight is a common factor so selected_box_px is mathematically independent of image_quality_grade. unc = 1 - (base_sc * q_weight) then adds fixed 0.15 for class disagreement, 0.12 for depth_dis>0.25, and multiplies by 0.85 for multi-family corroboration; no input sigma or calibration is propagated.",
+      "suggested_fix": "Apply image quality per-family or as a precision term in weighted fusion, and derive propagated_uncertainty from measured input uncertainties/calibrated variances rather than fixed bonuses.",
+      "severity": "high"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "function": "fuse_multi_engine_detections",
+      "line": 236,
+      "issue": "Uncertainty is 1 - max(raw_score) with arbitrary fixed adjustments; inconsistent score fields and hard-coded floors",
+      "justification": "Line 188 uses 0.5 when confidence_emitted is False and clamps weight floor to 0.05; line 228 picks max(measured_scores); line 236 base_unc = 1 - rep_score (or 0.5), then +0.15 competing, +0.10 low contrast, *0.85 corroboration (lines 237-242). competing hypotheses at line 223 read det.confidence while raw_scores at line 192-193 read raw_score, so the two score representations diverge.",
+      "suggested_fix": "Propagate calibrated probabilities/variances instead of 1-score heuristics, and use one consistent score field for both raw_scores and competing_hypotheses.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "function": "fuse_point_clouds",
+      "line": 267,
+      "issue": "Confidence and uncertainties are derived from voxel duplicate counts with an arbitrary 3-view saturation and ignore input sensor uncertainties",
+      "justification": "fused_uncertainties = 1/sqrt(kept_counts) is dimensionless and independent of pose/depth error; confidence = mean(min(kept_counts/3.0, 1.0)) treats 3 points in a 0.01 m voxel as certainty=1.0. Voxel duplicate removal (line 258-262) collapses distinct points within DEFAULT_VOXEL_TOL_M=0.01 m regardless of measurement error.",
+      "suggested_fix": "Propagate per-point variance from depth/pose uncertainty and make the multi-view support saturation and voxel tolerance calibrated parameters.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "function": "fuse_depth_maps",
+      "line": 353,
+      "issue": "Reports consistency=1/n_views with zero cross-view agreement when no valid back-projected points exist",
+      "justification": "In the 'if not world_pts' branch, consistency_map=np.where(valid, 1.0/n_views, 0.0) fabricates a positive consistency score even though no multi-view comparison occurred; the main path uses uncalibrated agreement=1/(1+spread/voxel_size_m) (line 378) and radius=2*voxel_size_m (line 400), and FusedDepth carries no propagated depth uncertainty.",
+      "suggested_fix": "Set consistency_map to 0.0 (or None) when no cross-view overlap exists and propagate per-pixel depth variance alongside consistency.",
+      "severity": "medium"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "function": "detect_disconnected_components",
+      "line": 39,
+      "issue": "DEFAULT_CONNECTIVITY=26 is declared but unused; 0.7 largest-component threshold is hard-coded",
+      "justification": "Line 39 exports DEFAULT_CONNECTIVITY, but lines 577-583 unconditionally construct 26-connectivity deltas; line 622 uses literal 0.7 for the 'fragmented' recommendation.",
+      "suggested_fix": "Pass connectivity as a parameter with default DEFAULT_CONNECTIVITY and name the 0.7 threshold as a documented constant.",
+      "severity": "low"
+    },
+    {
+      "file": "engine/multiengine/universal_fusion.py",
+      "function": "_stage_08_uncertainty_calibration",
+      "line": 510,
+      "issue": "Correlation discount keys never match DEFAULT_FAMILY_CORRELATIONS, so assumed correlations are computed but unused in weights",
+      "justification": "fam = e.architecture_id or e.model_id or 'generic' does not match keys like 'vit_detector' or 'monocular_depth' in engine/multiengine/statistical_fusion.py:59-68; StatisticalFusionValidator.calculate_family_discounts is called with default method='sqrt_heuristic' (line 95), which ignores effective_sample_size/rho and returns 1/sqrt(count) (line 125) while reporting assumed rho=0.80 for 'generic'. _stage_10 then averages confidences with those weights and applies an arbitrary max(0.2, 1.0 - 0.2*len(conflicts)) penalty (line 620); _stage_12 gates on mean_conf >= 0.6 (line 727).",
+      "suggested_fix": "Map architecture/model IDs to the correlation family keys and use effective_sample_size weighting (or calibrated correlations) when computing family weights.",
+      "severity": "medium"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "function": "_clean_conf",
+      "line": 69,
+      "issue": "Silently clamps out-of-range confidences to [0, 1] instead of flagging invalid data",
+      "justification": "return max(0.0, min(1.0, float(val))) converts confidence=5.0 into 1.0 and -3.0 into 0.0. Verified: a Geometry with confidence=5.0 yields geometry facet confidence=1.0 and validate_world_ir reports no confidence error (only invariant_2 for missing observations).",
+      "suggested_fix": "Return None (unmeasured/invalid) for out-of-range values and emit a validation issue; never clamp a bogus confidence to maximal certainty.",
+      "severity": "high"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "function": "propagate_entity_uncertainty",
+      "line": 121,
+      "issue": "Propagates only min() of scalar confidences; does not propagate variance/sigma, observation count, or observation confidences",
+      "justification": "geom_conf = min(valid_geom_confs) or ent_conf (line 121), pos_conf = min(ent_conf, geom_conf, parent_conf) (lines 133-134), topo_conf = min(valid_rel) (line 171). ent.observations is never read for confidence/uncertainty (only _base_state checks whether the list is empty), so one observation and ten corroborating observations produce identical profiles; no standard deviation is propagated anywhere.",
+      "suggested_fix": "Propagate measurement variance/sigma (with correlation-aware pooling) and incorporate the number and confidence of linked observations into facet uncertainty.",
+      "severity": "high"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "function": "propagate_entity_uncertainty",
+      "line": 127,
+      "issue": "Geometry facet state follows entity provenance base, upgrading GENERATED/UNKNOWN geometry to DIRECTLY_OBSERVED",
+      "justification": "g_state = EpistemicState.CONFLICTING if conflict else base uses the entity's base state, not world.geometries[gid].provenance. Verified: an OBSERVED entity with a GENERATED geometry (confidence=5.0) produces geometry.state='directly_observed'.",
+      "suggested_fix": "Compute geometry facet state from the attached geometry's own provenance and downgrade (never upgrade) relative to upstream facets.",
+      "severity": "high"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "function": "propagate_entity_uncertainty",
+      "line": 156,
+      "issue": "custom_properties dimensions state strings directly set DIRECTLY_OBSERVED/SEMANTICALLY_INFERRED without evidence checks",
+      "justification": "Lines 154-161 read dims[v]['state'] == 'VERIFIED' -> DIRECTLY_OBSERVED with pos_conf, or 'ESTIMATED' -> SEMANTICALLY_INFERRED; no observation, measurement, or calibration reference is verified to back the state.",
+      "suggested_fix": "Require a linked verified measurement/observation before assigning DIRECTLY_OBSERVED, otherwise keep the upstream epistemic state.",
+      "severity": "medium"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "function": "diff_worlds",
+      "line": 365,
+      "issue": "confidence=ent.confidence or 1.0 converts None and 0.0 into perfect confidence",
+      "justification": "The pattern `or 1.0` appears at lines 365, 410, 425, 440, 455, 467, 484 and TemporalEntityChange.confidence defaults to 1.0 (line 51). An entity with confidence=0.0 (explicitly zero certainty) therefore produces a temporal change with confidence=1.0.",
+      "suggested_fix": "Use `ent.confidence if ent.confidence is not None else None` and make TemporalEntityChange.confidence Optional[float] = None.",
+      "severity": "high"
+    },
+    {
+      "file": "world_ir/validation.py",
+      "function": "_check_provenance_confidence",
+      "line": 267,
+      "issue": "Only entity.confidence is range-validated; geometry, relationship, measurement, observation, and global confidences are unchecked",
+      "justification": "_check_provenance_confidence iterates world.entities only (lines 263-294). world_ir/schema_v1.py carries confidence at lines 204, 249, 340, 388, 509, 600, 703, none of which are validated by validate_world_ir. _check_confidence_vectors (line 1165) accepts bool as a valid int in [0,1].",
+      "suggested_fix": "Validate confidence in [0,1] and finiteness for geometries, relationships, measurements, observations, and global_confidence; reject bool explicitly in confidence vectors.",
+      "severity": "medium"
+    },
+    {
+      "file": "world_ir/validation.py",
+      "function": "_check_measurements",
+      "line": 219,
+      "issue": "Validates only scalar custom_properties ending in _m/_m2/_m3; no unit, CRS, or precision validation of Measurement objects",
+      "justification": "Lines 240-260 check finite/negative on numeric custom_properties only. Measurement(value, unit, precision, confidence) objects and precision>0 / unit-vs-world-scale consistency are not checked here; _check_geometry_contract_fields (lines 987-1006) checks geometry units/metric_status only.",
+      "suggested_fix": "Add explicit measurement checks for finite values, positive precision, valid confidence, and unit/CRS compatibility with the declared world scale and frame.",
+      "severity": "medium"
+    },
+    {
+      "file": "world_ir/validation.py",
+      "function": "_check_geometry_contract_fields",
+      "line": 997,
+      "issue": "g.units.strip() raises AttributeError if units is None, crashing the validation gate",
+      "justification": "Geometry.units defaults to '' (world_ir/schema_v1.py:407), but from_dict can deserialize an explicit null to None; line 997 calls .strip() with no None guard.",
+      "suggested_fix": "Normalize with str(g.units or '').strip() and emit an explicit validation issue for missing/non-string units.",
+      "severity": "low"
+    },
+    {
+      "file": "world_ir/world_v1.py",
+      "function": "WorldIR.from_dict",
+      "line": 373,
+      "issue": "Defaults global_confidence to 0.5 while global_provenance defaults to UNKNOWN, and global_confidence is not range-validated",
+      "justification": "Lines 370-373 set global_provenance=UNKNOWN and global_confidence=data.get('global_confidence', 0.5) for legacy files; world_ir/validation.py never checks global_confidence, so an UNKNOWN world can carry a hard-coded 0.5 confidence.",
+      "suggested_fix": "Default global_confidence to None for unmeasured legacy worlds and validate its range when present.",
+      "severity": "medium"
+    }
+  ],
+  "hardcoded_confidence_constants": [
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 249,
+      "value": "max(abs(value)*0.1, 0.01)",
+      "context": "_fuse_scalar_quantity fabricated sigma when sigma_m absent"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 265,
+      "value": 1.0,
+      "context": "_fuse_scalar_quantity confidence fallback for missing confidence"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 354,
+      "value": 0.01,
+      "context": "_fuse_position default sigma_m for all 3 axes"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 388,
+      "value": 1.0,
+      "context": "_fuse_position FusableObservation confidence fallback"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 449,
+      "value": 0.01,
+      "context": "_fuse_dimensions default sigma_m for all 3 axes"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 483,
+      "value": 1.0,
+      "context": "_fuse_dimensions FusableObservation confidence fallback"
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "line": 599,
+      "value": "1.0 / (1.0 + spread/4.0)",
+      "context": "_fuse_bboxes global consistency weight"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 36,
+      "value": 0.01,
+      "context": "DEFAULT_VOXEL_TOL_M for point-cloud duplicate removal"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 270,
+      "value": "min(kept_counts/3.0, 1.0)",
+      "context": "fuse_point_clouds confidence saturation at 3 views"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 363,
+      "value": "max(extent*0.005, 1e-6)",
+      "context": "fuse_depth_maps default voxel_size_m"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 378,
+      "value": "1/(1+spread/voxel_size_m)",
+      "context": "fuse_depth_maps agreement heuristic"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 400,
+      "value": 2.0,
+      "context": "fuse_depth_maps kd-tree radius in voxel sizes"
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "line": 622,
+      "value": 0.7,
+      "context": "detect_disconnected_components largest_share fragmentation threshold"
+    },
+    {
+      "file": "engine/multiengine/statistical_fusion.py",
+      "line": 60,
+      "value": 0.85,
+      "context": "DEFAULT_FAMILY_CORRELATIONS['vit_detector']"
+    },
+    {
+      "file": "engine/multiengine/statistical_fusion.py",
+      "line": 61,
+      "value": 0.8,
+      "context": "DEFAULT_FAMILY_CORRELATIONS['monocular_depth']"
+    },
+    {
+      "file": "engine/multiengine/statistical_fusion.py",
+      "line": 62,
+      "value": 0.9,
+      "context": "DEFAULT_FAMILY_CORRELATIONS['sam_segmentation']"
+    },
+    {
+      "file": "engine/multiengine/statistical_fusion.py",
+      "line": 67,
+      "value": 0.8,
+      "context": "DEFAULT_FAMILY_CORRELATIONS['generic']"
+    },
+    {
+      "file": "engine/multiengine/universal_fusion.py",
+      "line": 620,
+      "value": "max(0.2, 1.0 - 0.2*len(conflicts))",
+      "context": "_stage_10_correlation_aware_fusion conflict penalty"
+    },
+    {
+      "file": "engine/multiengine/universal_fusion.py",
+      "line": 727,
+      "value": 0.6,
+      "context": "_stage_12 confidence gate mean_conf >= 0.6"
+    },
+    {
+      "file": "engine/multiengine/spatial_intelligence/scene_graph.py",
+      "line": 381,
+      "value": "max(0.01, min(0.99, 1 - confidence))",
+      "context": "uncertainty derived by 1-confidence with clamping"
+    },
+    {
+      "file": "engine/multiengine/spatial_intelligence/spatial_lifting.py",
+      "line": 95,
+      "value": 0.5,
+      "context": "default confidence field for lifted objects"
+    },
+    {
+      "file": "engine/scene_graph/geometric_relationships.py",
+      "line": 40,
+      "value": 0.85,
+      "context": "default_confidence for geometric relationships"
+    },
+    {
+      "file": "engine/compiler/world_compiler.py",
+      "line": 769,
+      "value": 0.9,
+      "context": "getattr(st, 'confidence', 0.9) fallback"
+    },
+    {
+      "file": "engine/multiengine/evidence_matrix.py",
+      "line": 518,
+      "value": 1.0,
+      "context": "Measurement.from_dict confidence default"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 67,
+      "value": "{'good':1.0,'degraded':0.70,'unusable_blank':0.10}, default 0.85",
+      "context": "q_weight image-quality mapping"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 70,
+      "value": 0.5,
+      "context": "default raw_score fallback for ordering and weighting"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 100,
+      "value": 0.05,
+      "context": "minimum weight floor per family representative"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 135,
+      "value": 0.15,
+      "context": "propagated_uncertainty additive penalty for class disagreements"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 138,
+      "value": 0.12,
+      "context": "propagated_uncertainty additive penalty for depth disagreement >0.25"
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "line": 141,
+      "value": 0.85,
+      "context": "multi-family corroboration uncertainty discount"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 188,
+      "value": 0.5,
+      "context": "fallback weight when confidence_emitted is False"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 189,
+      "value": 0.05,
+      "context": "minimum family weight floor"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 236,
+      "value": 0.5,
+      "context": "base_unc fallback when no measured scores"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 238,
+      "value": 0.15,
+      "context": "competing-label uncertainty penalty"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 240,
+      "value": 0.1,
+      "context": "is_low_contrast uncertainty penalty"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 242,
+      "value": "max(0.05, base_unc*0.85)",
+      "context": "multi-family corroboration discount"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 305,
+      "value": 0.55,
+      "context": "min_similarity default for cross-view association"
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "line": 306,
+      "value": 0.08,
+      "context": "ambiguity_margin default"
+    },
+    {
+      "file": "perception/world_bridge.py",
+      "line": 230,
+      "value": 0.5,
+      "context": "to_ledger_observation confidence fallback"
+    },
+    {
+      "file": "perception/multi_engine_stage.py",
+      "line": 217,
+      "value": 0.5,
+      "context": "confidence fallback when obs.confidence is None"
+    },
+    {
+      "file": "perception/spatial_reasoning.py",
+      "line": 105,
+      "value": 0.8,
+      "context": "confidence default parameter"
+    },
+    {
+      "file": "perception/spatial_reasoning.py",
+      "line": 332,
+      "value": 0.85,
+      "context": "emitted confidence literal"
+    },
+    {
+      "file": "perception/spatial_reasoning.py",
+      "line": 354,
+      "value": 0.95,
+      "context": "emitted confidence literal"
+    },
+    {
+      "file": "perception/spatial_intelligence/occlusion.py",
+      "line": 172,
+      "value": 0.97,
+      "context": "max_occlusion_confidence"
+    },
+    {
+      "file": "perception/spatial_intelligence/occlusion.py",
+      "line": 397,
+      "value": "0.9 if not occluders else 0.7",
+      "context": "occlusion confidence literals"
+    },
+    {
+      "file": "perception/fixtures/detector.py",
+      "line": 366,
+      "value": "min(0.99, max + 0.05*(n-1))",
+      "context": "fused_conf boost per cluster member"
+    },
+    {
+      "file": "perception/fine_grained/multiview_associator.py",
+      "line": 255,
+      "value": "min(0.99, base_conf + 0.05*(len(all_obs)-1))",
+      "context": "cluster fused_confidence boost per observation"
+    },
+    {
+      "file": "perception/depth/metric_depth_backend.py",
+      "line": 178,
+      "value": 0.5,
+      "context": "scene-statistics prior confidence"
+    },
+    {
+      "file": "perception/evidence_enrichment.py",
+      "line": 568,
+      "value": 0.35,
+      "context": "det_term fallback when confidence is None"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "line": 69,
+      "value": "max(0.0, min(1.0, val))",
+      "context": "_clean_conf clamping"
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "line": 94,
+      "value": 0.5,
+      "context": "_base_state WEAKLY_SUPPORTED threshold"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 51,
+      "value": 1.0,
+      "context": "TemporalEntityChange.confidence default"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 365,
+      "value": "ent_a.confidence or 1.0",
+      "context": "temporal diff confidence fallback"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 410,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (DAMAGED)"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 425,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (RENOVATED)"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 440,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (MOVED)"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 455,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (UNCHANGED)"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 467,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (position unresolvable)"
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "line": 484,
+      "value": "ent_b.confidence or 1.0",
+      "context": "temporal diff confidence fallback (ADDED)"
+    },
+    {
+      "file": "world_ir/world_v1.py",
+      "line": 373,
+      "value": 0.5,
+      "context": "WorldIR.from_dict global_confidence default"
+    },
+    {
+      "file": "world_ir/connectors.py",
+      "line": 26,
+      "value": 0.3,
+      "context": "MAX_CONFIDENCE for connector placeholders"
+    },
+    {
+      "file": "world_ir/validation.py",
+      "line": 286,
+      "value": 0.9,
+      "context": "unknown_provenance_high_confidence threshold"
+    },
+    {
+      "file": "world_ir/hypotheses.py",
+      "line": 173,
+      "value": 0.8,
+      "context": "EVIDENCE_WEIGHTED zero-support score multiplier"
+    },
+    {
+      "file": "world_ir/hypotheses.py",
+      "line": 148,
+      "value": "1 + 0.2*len(supporting_evidence_ids)",
+      "context": "EVIDENCE_WEIGHTED confidence boost per evidence"
+    },
+    {
+      "file": "world_ir/coordinates.py",
+      "line": 117,
+      "value": 1.0,
+      "context": "identity transform confidence"
+    }
+  ],
+  "validation_gaps": [
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "issue": "No validation that coordinate_frame strings represent compatible frames before numeric fusion; _common_frame returns 'incompatible' without blocking fusion."
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "issue": "No canonical unit reconciliation or scale_state/unit separation; non-meter units collapse to Unit.DIMENSIONLESS and position/dimensions hard-code Unit.METER."
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "issue": "No validation of input confidence ranges in _fuse_position, _fuse_dimensions, or _fuse_bboxes passthrough paths (only FusableObservation validates scalar/axis paths)."
+    },
+    {
+      "file": "engine/multiengine/evidence_fusion.py",
+      "issue": "No validation of observation provenance/calibration; uncertainty_basis is hardcoded 'uncalibrated: fused from engine raw confidences' rather than derived from EvidenceContext.calibration."
+    },
+    {
+      "file": "engine/multiengine/fusion.py",
+      "issue": "No propagation or validation of input point/depth uncertainties, camera pose covariance, or CRS/metric scale; voxel tolerances are absolute metres applied without checking world scale."
+    },
+    {
+      "file": "world_ir/uncertainty_model.py",
+      "issue": "_clean_conf silently clamps invalid confidences instead of reporting them; no validation that facet states are consistent with attached geometry/observation provenance."
+    },
+    {
+      "file": "world_ir/validation.py",
+      "issue": "No confidence range/finiteness validation for Geometry, Relationship, Measurement, Observation, or WorldIR.global_confidence; bool accepted in confidence_vector."
+    },
+    {
+      "file": "world_ir/validation.py",
+      "issue": "No validation of Measurement.precision > 0, Measurement.unit compatibility with world scale, or observation/measurement CRS consistency."
+    },
+    {
+      "file": "world_ir/validation.py",
+      "issue": "_check_geometry_contract_fields does not guard g.units against None; _check_geometry uses validate_geometry_frame only if importable (ImportError silently passes)."
+    },
+    {
+      "file": "perception/intelligence/fusion_v2.py",
+      "issue": "No validation of image_quality_grade or raw_score ranges; unknown grade silently maps to 0.85 and raw_score=None to 0.5."
+    },
+    {
+      "file": "perception/detection/multi_engine_fusion.py",
+      "issue": "No validation of raw_score/confidence ranges or image source alignment before clustering boxes across engines; IoU clustering ignores source_image_id."
+    },
+    {
+      "file": "world_ir/temporal.py",
+      "issue": "No validation of input entity confidence before `or 1.0` fallback; no propagation of alignment uncertainty into TemporalDiffReport."
+    }
+  ],
+  "tests_executed": [
+    {
+      "command": ".venv/Scripts/python.exe -m pytest -q tests/test_evidence_normalization_fusion.py tests/test_evidence_fusion.py tests/test_ensemble_world_versions.py",
+      "result": "PASS",
+      "passed": 62,
+      "failed": 0
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest -q tests/test_fusion.py tests/test_uncertainty_propagation.py tests/test_validator_invariants.py tests/test_perception_intelligence_fusion_and_world_a3.py tests/test_multiengine_evidence_flow.py",
+      "result": "PASS",
+      "passed": 101,
+      "failed": 0
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest -q tests/test_statistical_fusion_validation.py tests/test_uncertainty_calibration.py tests/test_dense_cloud_fusion.py",
+      "result": "PASS",
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "command": "inline Python reproduction of 7 defect scenarios (score-as-value, cross-frame fusion, missing confidence=1.0, self-ingestion via fuse_observations, duplicate observation independence, group_by_label conflict loss, geometry confidence 5.0 clamping and GENERATED->DIRECTLY_OBSERVED state upgrade)",
+      "result": "PASS (all 7 defects reproduced)"
+    }
+  ],
+  "files_read": [
+    "engine/multiengine/evidence_fusion.py",
+    "engine/multiengine/fusion.py",
+    "world_ir/uncertainty_model.py",
+    "world_ir/validation.py",
+    "reconstruction/fusion/fusion.py",
+    "apps/api/evidence_world_stage.py",
+    "perception/intelligence/fusion_v2.py",
+    "perception/detection/multi_engine_fusion.py",
+    "engine/multiengine/evidence_matrix.py",
+    "engine/multiengine/evidence_store.py",
+    "engine/multiengine/universal_fusion.py",
+    "engine/multiengine/statistical_fusion.py",
+    "world_ir/temporal.py",
+    "world_ir/world_v1.py",
+    "tests/test_evidence_normalization_fusion.py"
+  ],
+  "started_at_utc": "2026-12-30T10:57:40.5026453Z",
+  "finished_at_utc": "2026-12-30T11:34:31.552161Z",
+  "error": null
+}

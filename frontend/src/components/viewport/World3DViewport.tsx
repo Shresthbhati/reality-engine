@@ -65,6 +65,7 @@ import type {
 import { legendFor } from "@/lib/viewport/room-shell-model";
 import { furnitureRecord } from "@/lib/viewport/furniture-appearance";
 import { sameView, type FocusLink, type ViewFocus } from "@/lib/viewport/linked-camera";
+import { getWorldHistory } from "@/lib/viewport/history-stack";
 import { focusFromPose, poseFromFocus } from "@/lib/viewport/split-model";
 import { outdoorSummary } from "@/lib/viewport/outdoor-model";
 import {
@@ -771,13 +772,48 @@ export default function World3DViewport({
     });
   }, []);
 
+  const historyStack = useMemo(() => (worldId ? getWorldHistory(worldId) : null), [worldId]);
+  const [historyRev, setHistoryRev] = useState(0);
+  useEffect(() => {
+    if (!historyStack) return;
+    const gizmo = controllerRef.current?.getTransformGizmo();
+    gizmo?.setHistory(historyStack);
+    const update = () => setHistoryRev((v) => v + 1);
+    const unsubscribe = historyStack.subscribe(update);
+    update();
+    return unsubscribe;
+  }, [historyStack]);
+  // historyRev marks a re-render after the stack changes; the values come from the stack itself.
+  const canUndo = historyRev >= 0 && Boolean(historyStack?.canUndo());
+  const canRedo = historyRev >= 0 && Boolean(historyStack?.canRedo());
+
   const handleUndo = useCallback(() => {
-    controllerRef.current?.getTransformGizmo()?.undo();
-  }, []);
+    const gizmo = controllerRef.current?.getTransformGizmo();
+    if (!gizmo || !gizmo.undo()) return;
+    const stack = historyStack;
+    window.dispatchEvent(
+      new CustomEvent("history-state-changed", { detail: { action: "undo", item: stack?.peekRedo() ?? null } }),
+    );
+    if (stack?.pendingRemote) {
+      void stack.pendingRemote.then((ok) => {
+        if (ok) window.dispatchEvent(new CustomEvent("world-history-committed", { detail: { worldId } }));
+      });
+    }
+  }, [historyStack, worldId]);
 
   const handleRedo = useCallback(() => {
-    controllerRef.current?.getTransformGizmo()?.redo();
-  }, []);
+    const gizmo = controllerRef.current?.getTransformGizmo();
+    if (!gizmo || !gizmo.redo()) return;
+    const stack = historyStack;
+    window.dispatchEvent(
+      new CustomEvent("history-state-changed", { detail: { action: "redo", item: stack?.peekUndo() ?? null } }),
+    );
+    if (stack?.pendingRemote) {
+      void stack.pendingRemote.then((ok) => {
+        if (ok) window.dispatchEvent(new CustomEvent("world-history-committed", { detail: { worldId } }));
+      });
+    }
+  }, [historyStack, worldId]);
   const [ortho, setOrtho] = useState(false);
   const [showDims, setShowDims] = useState(true);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -853,6 +889,7 @@ export default function World3DViewport({
         const q = new Quaternion().setFromEuler(new Euler(...after.rotation));
         const [x, y, z] = after.position;
         void commit(entityId, { position: { x, y, z }, rotation: { w: q.w, x: q.x, y: q.y, z: q.z } }).catch((err: unknown) => {
+          controller.getTransformGizmo()?.discardLastHistory();
           controller.revertEntityTransform(entityId, before);
           setActionError(`Transform could not be saved and was reverted: ${err instanceof Error ? err.message : String(err)}`);
         });
@@ -1866,6 +1903,8 @@ export default function World3DViewport({
               selectedEntityId={selectedEntityId}
               onUndo={handleUndo}
               onRedo={handleRedo}
+              canUndo={canUndo}
+              canRedo={canRedo}
             />
           </div>
         )}

@@ -137,9 +137,14 @@ def umeyama_sim3(src: Any, dst: Any, with_scale: bool = True) -> tuple[float, np
 
 
 def _rot_angle_deg(r: np.ndarray) -> float:
-    # atan2 form: acos((tr-1)/2) loses ~1e-6 deg of precision near identity
-    v = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]]) / 2.0
-    return math.degrees(math.atan2(float(np.linalg.norm(v)), (float(np.trace(r)) - 1.0) / 2.0))
+    """Thin adapter to the canonical SO(3) angle in ``engine.core.rotations``.
+
+    The atan2 form avoids the precision loss of ``acos((tr-1)/2)`` near identity;
+    one canonical implementation lives in core, benchmark code does not duplicate it.
+    """
+    from engine.core.rotations import rotation_angle_deg
+
+    return rotation_angle_deg(r)
 
 
 def camera_registration(est: Mapping[str, np.ndarray], gt: Mapping[str, np.ndarray], *, with_scale: bool = True) -> dict[str, Any]:

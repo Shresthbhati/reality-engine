@@ -36,6 +36,28 @@ def test_so3_exp_log_roundtrip():
     assert np.allclose(so3_pi.log(), w_pi, atol=1e-5)
 
 
+def test_so3_rejects_reflections_and_scaled_matrices():
+    reflection = np.diag([-1.0, 1.0, 1.0])
+    scaled = 2.0 * np.eye(3)
+    with pytest.raises(ValueError, match="determinant"):
+        SO3(reflection)
+    with pytest.raises(ValueError, match="determinant"):
+        SO3(scaled)
+    with pytest.raises(ValueError, match="determinant"):
+        SE3.from_matrix(np.diag([-1.0, 1.0, 1.0, 1.0]))
+
+
+def test_so3_log_near_pi_signed_axis_and_small_angle():
+    u = np.array([-0.8, 0.5, 0.33])
+    u /= np.linalg.norm(u)
+    for eps in (1e-3, 1e-6, 1e-9):
+        w = u * (math.pi - eps)
+        got = SO3.exp(w).log()
+        assert np.linalg.norm(got - w) < 1e-6, (eps, got, w)
+    assert np.allclose(SO3.exp(np.array([1e-9, -2e-9, 3e-9])).log(),
+                       np.array([1e-9, -2e-9, 3e-9]), atol=1e-15)
+
+
 def test_so3_orthogonality_and_inverse():
     """Verify that SO3 matrices are orthogonal (R R^T = I) and inverse equals transpose."""
     w = np.array([0.5, 0.2, -0.7])

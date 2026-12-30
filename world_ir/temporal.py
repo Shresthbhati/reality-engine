@@ -48,7 +48,7 @@ class TemporalEntityChange:
     old_position: Optional[Tuple[float, float, float]] = None
     new_position: Optional[Tuple[float, float, float]] = None
     details: str = ""
-    confidence: float = 1.0
+    confidence: Optional[float] = None  # None = unmeasured; never defaulted to 1.0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -62,7 +62,7 @@ class TemporalEntityChange:
             "old_position": [round(v, 4) for v in self.old_position] if self.old_position else None,
             "new_position": [round(v, 4) for v in self.new_position] if self.new_position else None,
             "details": self.details,
-            "confidence": round(self.confidence, 3),
+            "confidence": round(self.confidence, 3) if self.confidence is not None else None,
         }
 
 
@@ -362,7 +362,7 @@ def diff_temporal_epochs(
                     change_kind=TemporalChangeKind.REMOVED,
                     old_position=tuple(pos_a) if pos_a is not None else None,
                     details=f"Entity removed between {epoch_a.epoch_id} and {epoch_b.epoch_id}",
-                    confidence=ent_a.confidence or 1.0,
+                    confidence=ent_a.confidence,
                 )
             )
             continue
@@ -407,7 +407,7 @@ def diff_temporal_epochs(
                         old_position=tuple(pos_a),
                         new_position=tuple(pos_b_aligned),
                         details=f"Surface damage or structural degradation detected: {props_b.get('condition_notes', 'degraded')}",
-                        confidence=ent_b.confidence or 1.0,
+                        confidence=ent_b.confidence,
                     )
                 )
             elif is_renovated and _is_static_candidate(ent_a, DEFAULT_STATIC_TYPES):
@@ -422,7 +422,7 @@ def diff_temporal_epochs(
                         old_position=tuple(pos_a),
                         new_position=tuple(pos_b_aligned),
                         details="Structural alteration / architectural renovation observed",
-                        confidence=ent_b.confidence or 1.0,
+                        confidence=ent_b.confidence,
                     )
                 )
             elif disp_m >= movement_threshold_m:
@@ -437,7 +437,7 @@ def diff_temporal_epochs(
                         old_position=tuple(pos_a),
                         new_position=tuple(pos_b_aligned),
                         details=f"Displaced by {disp_m * 100:.1f} cm",
-                        confidence=ent_b.confidence or 1.0,
+                        confidence=ent_b.confidence,
                     )
                 )
             else:
@@ -452,7 +452,7 @@ def diff_temporal_epochs(
                         old_position=tuple(pos_a),
                         new_position=tuple(pos_b_aligned),
                         details="Entity location static (< 5cm threshold)",
-                        confidence=ent_b.confidence or 1.0,
+                        confidence=ent_b.confidence,
                     )
                 )
         else:
@@ -464,7 +464,7 @@ def diff_temporal_epochs(
                     entity_type=ent_b.type,
                     change_kind=TemporalChangeKind.UNCHANGED,
                     details="Position unresolvable; retained across epochs",
-                    confidence=ent_b.confidence or 1.0,
+                    confidence=ent_b.confidence,
                 )
             )
 
@@ -481,7 +481,7 @@ def diff_temporal_epochs(
                     change_kind=TemporalChangeKind.ADDED,
                     new_position=tuple(pos_b_aligned) if pos_b_aligned is not None else None,
                     details=f"Newly introduced entity observed in {epoch_b.epoch_id}",
-                    confidence=ent_b.confidence or 1.0,
+                    confidence=ent_b.confidence,
                 )
             )
 

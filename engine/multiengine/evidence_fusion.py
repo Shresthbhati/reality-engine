@@ -134,8 +134,10 @@ class FusionConflict:
 
 # ------------------------------------------------------------------ normalization
 
-#: Predict keys that carry a scalar value we can fuse with fuse_quantity.
-SCALAR_PREDICT_KEYS = ("value", "depth_value", "confidence", "score")
+#: Predict keys that carry a scalar PHYSICAL value we can fuse with fuse_quantity.
+#: Model confidence/score are metadata, never measurements: fusing them would mix
+#: an estimate's reported quality with the quantity it estimates.
+SCALAR_PREDICT_KEYS = ("value", "depth_value")
 
 #: Predict keys that carry a 3-DoF position (tuple of 3 floats).
 POSITION_KEYS = ("position", "world_pos", "center_3d")
@@ -231,6 +233,9 @@ def _fuse_scalar_quantity(
     provenance from observation, confidence from observation, precision
     derived from sigma_m when present else a default).
     """
+    frames = {_frame_of(o) for o in observations}
+    if len(frames) > 1:
+        return _incompatible(observations, quantity, "incompatible coordinate frames: no scalar fusion performed")
     fos: list[FusableObservation] = []
     used: list[EngineObservation] = []
     for o in observations:
@@ -668,6 +673,25 @@ def register_fusion(task: str, quantity: str, fn: Any) -> None:
     _TASK_FUSION.setdefault(task, {})[quantity] = fn
 
 
+def _independent_observations(observations: Sequence[EngineObservation]) -> list[EngineObservation]:
+    """Filter derived observations and collapse repeated content-hashed evidence.
+
+    ``observation_id`` hashes engine, model version, config, source and prediction:
+    two rows with the same id are the SAME evidence stored twice, not two independent
+    measurements. Counting them twice shrinks sigma by sqrt(2) without new information.
+    """
+    out: list[EngineObservation] = []
+    seen: set[str] = set()
+    for o in observations:
+        if o.engine_id == FUSION_ENGINE_ID or "fused_value" in (o.predicted or {}):
+            continue
+        if o.observation_id in seen:
+            continue
+        seen.add(o.observation_id)
+        out.append(o)
+    return out
+
+
 def fuse_observations(
     observations: Sequence[EngineObservation],
     *,
@@ -682,6 +706,9 @@ def fuse_observations(
     """
     if not observations:
         raise FusionError(f"no observations to fuse for {task}/{quantity}")
+    observations = _independent_observations(observations)
+    if not observations:
+        raise FusionError(f"only derived observations supplied for {task}/{quantity}; no independent evidence")
     # Use a registered task-specific fusion when available.
     fn = _TASK_FUSION.get(task, {}).get(quantity)
     if fn is not None:
@@ -714,14 +741,7 @@ def normalize_and_fuse(
     query_kwargs: dict[str, Any] = {"task": task, "quantity": quantity}
     if source_id is not None:
         query_kwargs["source_id"] = source_id
-    obs = matrix.store.query(**query_kwargs)
-    # Never feed a fused result back into fusion: a derived observation is not
-    # independent evidence. Re-fusing it would double-count its contributors and
-    # let a fused value pull its own average (artificial confidence inflation).
-    obs = [
-        o for o in obs
-        if o.engine_id != FUSION_ENGINE_ID and "fused_value" not in (o.predicted or {})
-    ]
+    obs = _independent_observations(matrix.store.query(**query_kwargs))
     if not obs:
         return []
     if group_by_label:

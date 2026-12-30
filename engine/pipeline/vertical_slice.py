@@ -960,111 +960,111 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
             regression_meta = _to_dict(report) if hasattr(report, "regression") else dict(report)
         world.metadata["regression"] = regression_meta
 
-        # ---- benchmarking (A10): optional end-to-end benchmark against a dataset ----
-        benchmark_meta: dict | None = None
-        if options.benchmark_dataset is not None:
-            try:
-                from engine.multiengine.evaluation_dataset import EvaluationDataset
+    # ---- benchmarking (A10): optional end-to-end benchmark against a dataset ----
+    benchmark_meta: dict | None = None
+    if options.benchmark_dataset is not None:
+        try:
+            from engine.multiengine.evaluation_dataset import EvaluationDataset
 
-                def _runner(image_path: str) -> dict[str, float]:
-                    """Run the vertical slice pipeline on a single image and return metrics."""
-                    from engine.pipeline.stages.base import StageContext
+            def _runner(image_path: str) -> dict[str, float]:
+                """Run the vertical slice pipeline on a single image and return metrics."""
+                from engine.pipeline.stages.base import StageContext
 
-                    bench_ctx = StageContext(
-                        job_id=f"benchmark:{image_path}",
-                        workdir=Path("/tmp"),
-                        artifacts={},
-                        params={},
-                        state={
-                            "vertical_slice_options": options,
-                            "capability_toggle": None,
-                        },
-                    )
-                    try:
-                        bench_result = run_stages(evidence_items=[], options=options, ctx=bench_ctx)
-                    except Exception:
-                        bench_result = None
-                    if bench_result is None:
-                        return {"registration_ratio": 0.0, "points_total": 0.0,
-                              "cameras_registered": 0.0}
-                    return {
-                        "registration_ratio": (
-                            len(bench_result.world.entities) / len(evidence_items)
-                            if evidence_items else 0.0
-                        ),
-                        "points_total": float(len(bench_result.world.entities)),
-                        "cameras_registered": float(
-                            len(bench_result.world.camera_poses)
-                            if hasattr(bench_result.world, "camera_poses") else 0
-                        ),
-                    }
-
-                bench_result = run_benchmark(options.benchmark_dataset, _runner)
-                benchmark_meta = {
-                    "dataset_id": bench_result.dataset_id,
-                    "metrics": bench_result.metrics,
-                    "runtime_seconds": bench_result.runtime_seconds,
-                    "memory_mb": bench_result.memory_mb,
-                    "success": bench_result.success,
-                    "errors": bench_result.errors,
+                bench_ctx = StageContext(
+                    job_id=f"benchmark:{image_path}",
+                    workdir=Path("/tmp"),
+                    artifacts={},
+                    params={},
+                    state={
+                        "vertical_slice_options": options,
+                        "capability_toggle": None,
+                    },
+                )
+                try:
+                    bench_result = run_stages(evidence_items=[], options=options, ctx=bench_ctx)
+                except Exception:
+                    bench_result = None
+                if bench_result is None:
+                    return {"registration_ratio": 0.0, "points_total": 0.0,
+                          "cameras_registered": 0.0}
+                return {
+                    "registration_ratio": (
+                        len(bench_result.world.entities) / len(evidence_items)
+                        if evidence_items else 0.0
+                    ),
+                    "points_total": float(len(bench_result.world.entities)),
+                    "cameras_registered": float(
+                        len(bench_result.world.camera_poses)
+                        if hasattr(bench_result.world, "camera_poses") else 0
+                    ),
                 }
-            except Exception as exc:  # noqa: BLE001 -- benchmark never fails the pipeline
-                benchmark_meta = {"error": f"{type(exc).__name__}: {exc}"}
-            world.metadata["benchmark"] = benchmark_meta
 
-        return VerticalSliceResult(
-        world=world,
-        world_id=world.id,
-        compile=diagnostics,
-        metric_depth_by_id={
-            dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
-            else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
-            for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
-        },
-        cameras_registered=len(result.camera_poses),
-        cameras_input=len(evidence_items),
-        points_total=len(result.points),
-        registration_status=result.registration_status,
-        scale_state=scale_state,
-        meters_per_unit=meters_per_unit,
-        scale_note=scale_note,
-        points=tuple(
-            (float(p.position[0]), float(p.position[1]), float(p.position[2]))
-            for p in result.points
-        ),
-        camera_poses=tuple(
-            (
-                p.evidence_id,
-                (float(p.position[0]), float(p.position[1]), float(p.position[2])),
-                (float(p.rotation[0]), float(p.rotation[1]), float(p.rotation[2]), float(p.rotation[3])),
-            )
-            for p in result.camera_poses
-        ),
-        stage_facts={
-            "backend": run.diagnostics.backend_name,
-            "duration_s": run.diagnostics.duration_s,
-            "timings_s": clock,
-            "scale_error_note": scale_error,
-            # Plan F2: how a device-depth scale was estimated (or why it was refused); None when no device depth exists
-            "device_depth_scale": device_depth_facts,
-            "layout_evidence": layout_facts,
-            "depth": depth_facts,
-            "perception": perception_facts,
-            "mesh": mesh_facts,
-            "detail": detail_facts,
-            "dense_mvs": dense_mvs_facts,
-            "dense_structure": structure_facts,
-            "plane_sweep": plane_sweep_facts,
-            "dense_gate": dense_gate_facts,
-            "reconstruction_diagnostics": reconstruction_diagnostics,
-            "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
-            "correction_plan": correction_plan,
-            "stage_timings_s": stage_timings,
-            "regression": regression_meta,
-            # how the sparse model was actually produced (full / incremental / reused, counts, timings);
-            # empty for backends without a persistent session
-            "colmap_session": dict(getattr(backend, "last_run_info", None) or {}) or None,
-        },
+            bench_result = run_benchmark(options.benchmark_dataset, _runner)
+            benchmark_meta = {
+                "dataset_id": bench_result.dataset_id,
+                "metrics": bench_result.metrics,
+                "runtime_seconds": bench_result.runtime_seconds,
+                "memory_mb": bench_result.memory_mb,
+                "success": bench_result.success,
+                "errors": bench_result.errors,
+            }
+        except Exception as exc:  # noqa: BLE001 -- benchmark never fails the pipeline
+            benchmark_meta = {"error": f"{type(exc).__name__}: {exc}"}
+        world.metadata["benchmark"] = benchmark_meta
+
+    return VerticalSliceResult(
+    world=world,
+    world_id=world.id,
+    compile=diagnostics,
+    metric_depth_by_id={
+        dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
+        else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
+        for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+    },
+    cameras_registered=len(result.camera_poses),
+    cameras_input=len(evidence_items),
+    points_total=len(result.points),
+    registration_status=result.registration_status,
+    scale_state=scale_state,
+    meters_per_unit=meters_per_unit,
+    scale_note=scale_note,
+    points=tuple(
+        (float(p.position[0]), float(p.position[1]), float(p.position[2]))
+        for p in result.points
+    ),
+    camera_poses=tuple(
+        (
+            p.evidence_id,
+            (float(p.position[0]), float(p.position[1]), float(p.position[2])),
+            (float(p.rotation[0]), float(p.rotation[1]), float(p.rotation[2]), float(p.rotation[3])),
+        )
+        for p in result.camera_poses
+    ),
+    stage_facts={
+        "backend": run.diagnostics.backend_name,
+        "duration_s": run.diagnostics.duration_s,
+        "timings_s": clock,
+        "scale_error_note": scale_error,
+        # Plan F2: how a device-depth scale was estimated (or why it was refused); None when no device depth exists
+        "device_depth_scale": device_depth_facts,
+        "layout_evidence": layout_facts,
+        "depth": depth_facts,
+        "perception": perception_facts,
+        "mesh": mesh_facts,
+        "detail": detail_facts,
+        "dense_mvs": dense_mvs_facts,
+        "dense_structure": structure_facts,
+        "plane_sweep": plane_sweep_facts,
+        "dense_gate": dense_gate_facts,
+        "reconstruction_diagnostics": reconstruction_diagnostics,
+        "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
+        "correction_plan": correction_plan,
+        "stage_timings_s": stage_timings,
+        "regression": regression_meta,
+        # how the sparse model was actually produced (full / incremental / reused, counts, timings);
+        # empty for backends without a persistent session
+        "colmap_session": dict(getattr(backend, "last_run_info", None) or {}) or None,
+    },
     )
 
 

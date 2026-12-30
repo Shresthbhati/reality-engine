@@ -215,12 +215,14 @@ export function CorrectionForm({
           };
           const prevPos = pos ? { x: pos.x, y: pos.y, z: pos.z } : { x: 0, y: 0, z: 0 };
           // Recorded only after the commit succeeds, so a failed commit leaves no undo entry.
-          pushUndo = () => getStudioHistory().push({
+          pushUndo = () => getStudioHistory(worldId).push({
             type: "transform",
             description: `Move ${entity.id} to (${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`,
             entityId: entity.id,
             before: prevPos,
             after: { x, y, z },
+            // /commit stores no WorldEditCommand, so undo restores this view only.
+            remote: false,
             apply: (st: { x: number; y: number; z: number }) => {
               setPosX(String(st.x));
               setPosY(String(st.y));

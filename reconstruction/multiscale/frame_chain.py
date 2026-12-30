@@ -20,11 +20,7 @@ from typing import Any
 import numpy as np
 
 from engine.multiengine.alignment import FrameGraph, Sim3
-
-#: Default tolerance for scale drift on a scale-anchored link:
-#: ``abs(scale - 1.0) > DEFAULT_DRIFT_TOLERANCE`` means the two reconstructions
-#: disagree on physical scale.
-DEFAULT_DRIFT_TOLERANCE = 0.05
+from world_ir.hierarchy_registration import DEFAULT_DRIFT_TOLERANCE
 
 
 @dataclass(frozen=True)

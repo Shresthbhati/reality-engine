@@ -15,18 +15,15 @@ points. SfM-gauge data is never labelled as metres.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
-from reconstruction.multiscale.frame_chain import (
-    ChainLink,
-    FrameChain,
-    LevelReport,
-    DEFAULT_DRIFT_TOLERANCE,
-)
-from world_ir.schema_v1 import EntityType, Relationship, RelationshipKind
+from world_ir.schema_v1 import Relationship, RelationshipKind
 from world_ir.world_v1 import WorldIR
 
+#: Default tolerance for scale drift on a scale-anchored link: ``abs(scale - 1.0) > DEFAULT_DRIFT_TOLERANCE`` means the
+#: two reconstructions disagree on physical scale.
+DEFAULT_DRIFT_TOLERANCE = 0.05
 
 #: World containment levels from finest to coarsest.
 HIERARCHY_LEVELS = (
@@ -167,7 +164,7 @@ def _level_for_frame(
 
 def register_frame_chain(
     world: WorldIR,
-    chain: FrameChain,
+    chain: Any,
     leaf_frame: str,
     *,
     frame_to_entity: dict[str, str],

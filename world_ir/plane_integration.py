@@ -10,7 +10,7 @@ Planes with zero inliers are rejected.
 
 from __future__ import annotations
 
-from reconstruction.plane_detection import WORLD_UP, classify_orientations
+from world_ir.plane_orientation import WORLD_UP, classify_orientations
 from world_ir.schema_v1 import (
     Entity,
     EntityType,

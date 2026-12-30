@@ -9,8 +9,8 @@ Rejects lifts with SCALE_REFUSED or DEPTH_NOT_ALIGNABLE verdicts.
 
 from __future__ import annotations
 
-from reconstruction.lifting.lift_harness import EntityHypothesis
-from reconstruction.lifting.scale_safety import ViewVerdict
+from typing import Any
+
 from world_ir.schema_v1 import (
     Entity,
     EntityType,
@@ -42,14 +42,14 @@ def _entity_type_for(class_name: str) -> EntityType:
     return _CLASS_BY_NAME.get((class_name or "").lower(), EntityType.UNKNOWN)
 
 
-def _rejection_prefix(verdict: ViewVerdict) -> str:
+def _rejection_prefix(verdict: Any) -> str:
     return (verdict.rejection_reason or "").split(":")[0]
 
 
 def promote_lift_to_worldir(
     world: WorldIR,
-    hypothesis: EntityHypothesis,
-    verdict: ViewVerdict,
+    hypothesis: Any,
+    verdict: Any,
 ) -> str | None:
     """Promote one lift hypothesis to a WorldIR entity.
 
@@ -105,8 +105,8 @@ def promote_lift_to_worldir(
 
 def promote_lifts_to_worldir(
     world: WorldIR,
-    hypotheses: tuple[EntityHypothesis, ...],
-    verdicts: tuple[ViewVerdict, ...],
+    hypotheses: tuple[Any, ...],
+    verdicts: tuple[Any, ...],
 ) -> list[str]:
     """Promote all liftable hypotheses to WorldIR entities.
 

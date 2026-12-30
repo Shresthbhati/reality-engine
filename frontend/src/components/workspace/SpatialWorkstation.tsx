@@ -58,7 +58,7 @@ import { buildSceneTree, toggleHidden } from "@/lib/workspace/scene-tree-model";
 import { loadWorkspacePrefs, saveWorkspacePrefs } from "@/lib/workspace/workspace-prefs";
 import { buildInsights, withKnownPhotos } from "@/lib/workspace/insights-model";
 import { Loader2, X, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
-import { getStudioHistory } from "@/lib/viewport/history-stack";
+import { getStudioHistory, getWorldHistory } from "@/lib/viewport/history-stack";
 import { cn } from "@/lib/utils";
 import { studioStateFromQuery, useStudioStore } from "@/lib/workspace/studio-store";
 
@@ -162,6 +162,8 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
 
   // Resolve active world: prop -> first discovered world -> empty string
   const worldId = propWorldId || (worlds.length > 0 ? worlds[0].id : "");
+  // Undo/redo is scoped to the active world (world A's history never touches world B).
+  const studioHistory = useMemo(() => (worldId ? getWorldHistory(worldId) : getStudioHistory()), [worldId]);
 
   // Version being inspected (null = the world's current version).
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
@@ -355,6 +357,13 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     return () => clearTimeout(t);
   }, [savedVersionBadge]);
 
+  // A remote undo/redo finished in the viewport: reload the world so the screen shows the new version.
+  useEffect(() => {
+    const onCommitted = () => handleVersionMutated();
+    window.addEventListener("world-history-committed", onCommitted);
+    return () => window.removeEventListener("world-history-committed", onCommitted);
+  }, [handleVersionMutated]);
+
   const handleCommitCorrection = useCallback(async (
     entityId: string,
     changes: Record<string, unknown>,
@@ -474,7 +483,7 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
   const [redoDesc, setRedoDesc] = useState<string | null>(null);
 
   useEffect(() => {
-    const history = getStudioHistory();
+    const history = studioHistory;
     const update = () => {
       setCanUndo(history.canUndo());
       setCanRedo(history.canRedo());
@@ -483,21 +492,30 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
     };
     update();
     return history.subscribe(update);
-  }, []);
+  }, [studioHistory]);
+
+  const refreshAfterHistory = useCallback((remote: Promise<boolean> | null) => {
+    if (!remote) return;
+    void remote.then((ok) => {
+      if (ok) handleVersionMutated();
+    });
+  }, [handleVersionMutated]);
 
   const handleUndo = useCallback(() => {
-    const item = getStudioHistory().undo();
+    const item = studioHistory.undo();
     if (item) {
       window.dispatchEvent(new CustomEvent("history-state-changed", { detail: { action: "undo", item } }));
+      refreshAfterHistory(studioHistory.pendingRemote);
     }
-  }, []);
+  }, [studioHistory, refreshAfterHistory]);
 
   const handleRedo = useCallback(() => {
-    const item = getStudioHistory().redo();
+    const item = studioHistory.redo();
     if (item) {
       window.dispatchEvent(new CustomEvent("history-state-changed", { detail: { action: "redo", item } }));
+      refreshAfterHistory(studioHistory.pendingRemote);
     }
-  }, []);
+  }, [studioHistory, refreshAfterHistory]);
 
   // Global Keyboard Shortcuts and Custom Event Listeners
   useEffect(() => {
@@ -1109,34 +1127,34 @@ export default function SpatialWorkstation({ worldId: propWorldId, initialEntity
       {/* Compiled package metadata panel */}
       {compiledPackage && (
         <div
-          className="absolute bottom-4 left-4 w-64 bg-slate-900 text-white p-3 rounded-lg shadow-lg border border-slate-600"
+          className="absolute bottom-4 left-4 w-64 bg-[var(--bg-surface)] text-[var(--text-primary)] p-3 rounded-lg shadow-lg border border-[var(--border)]"
           style={{ fontSize: "0.85rem", fontFamily: "monospace" }}
         >
-          <div className="font-bold text-xs text-slate-300 mb-1 uppercase">Compiled Package</div>
+          <div className="font-bold text-xs text-[var(--text-tertiary)] mb-1 uppercase">Compiled Package</div>
           <div className="text-sm">
-            <div className="flex justify-between text-slate-400">
-              <span className="text-slate-200">Package ID:</span>
-              <span className="text-blue-400 truncate max-w-[200px]">{compiledPackage.package_id.slice(0, 20)}...</span>
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span className="text-[var(--text-primary)]">Package ID:</span>
+              <span className="text-[var(--accent)] truncate max-w-[200px]">{compiledPackage.package_id.slice(0, 20)}...</span>
             </div>
-            <div className="flex justify-between text-slate-400">
-              <span className="text-slate-200">Cells:</span>
-              <span className="text-slate-200">{compiledPackage.cells.length}</span>
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span className="text-[var(--text-primary)]">Cells:</span>
+              <span className="text-[var(--text-primary)]">{compiledPackage.cells.length}</span>
             </div>
-            <div className="flex justify-between text-slate-400">
-              <span className="text-slate-200">Vertices:</span>
-              <span className="text-slate-200">{compiledPackage.total_vertices.toLocaleString()}</span>
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span className="text-[var(--text-primary)]">Vertices:</span>
+              <span className="text-[var(--text-primary)]">{compiledPackage.total_vertices.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-slate-400">
-              <span className="text-slate-200">Faces:</span>
-              <span className="text-slate-200">{compiledPackage.total_faces.toLocaleString()}</span>
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span className="text-[var(--text-primary)]">Faces:</span>
+              <span className="text-[var(--text-primary)]">{compiledPackage.total_faces.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-slate-400 mt-1">
-              <span className="text-slate-200">Entities:</span>
-              <span className="text-slate-200">{compiledPackage.total_entities}</span>
+            <div className="flex justify-between text-[var(--text-secondary)] mt-1">
+              <span className="text-[var(--text-primary)]">Entities:</span>
+              <span className="text-[var(--text-primary)]">{compiledPackage.total_entities}</span>
             </div>
-            <div className="flex justify-between text-slate-400 mt-1">
-              <span className="text-slate-200">Stages:</span>
-              <span className="text-slate-200">{compiledPackage.stages.filter((s) => s.ok).length}/{compiledPackage.stages.length}</span>
+            <div className="flex justify-between text-[var(--text-secondary)] mt-1">
+              <span className="text-[var(--text-primary)]">Stages:</span>
+              <span className="text-[var(--text-primary)]">{compiledPackage.stages.filter((s) => s.ok).length}/{compiledPackage.stages.length}</span>
             </div>
           </div>
         </div>

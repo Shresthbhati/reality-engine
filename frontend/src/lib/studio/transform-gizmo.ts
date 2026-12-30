@@ -42,6 +42,7 @@ export class TransformGizmoController {
   private initialTransform: TransformState | null = null;
   private isDragging = false;
   private history: HistoryStack;
+  private lastHistoryEntryId: string | null = null;
   private scene: THREE.Scene;
   private camera: THREE.Camera;
   private domElement: HTMLElement;
@@ -118,6 +119,19 @@ export class TransformGizmoController {
     if (this.transformControls) {
       this.transformControls.setMode(mode);
     }
+  }
+
+  /** Bind undo/redo to the active world's stack so one world's history never touches another. */
+  public setHistory(history: HistoryStack) {
+    this.history = history;
+    this.lastHistoryEntryId = null;
+  }
+
+  /** Remove the history entry for a drag whose save failed, so a refused edit is not undoable. */
+  public discardLastHistory() {
+    if (!this.lastHistoryEntryId) return;
+    this.history.discard(this.lastHistoryEntryId);
+    this.lastHistoryEntryId = null;
   }
 
   public getMode(): TransformGizmoMode {
@@ -285,12 +299,14 @@ export class TransformGizmoController {
     before: TransformState,
     after: TransformState
   ) {
-    this.history.push<TransformState>({
+    const entry = this.history.push<TransformState>({
       type: "transform",
       description: `Transform ${entityId} (${this.currentMode})`,
       entityId,
       before,
       after,
+      // The save goes through /commit, which records no WorldEditCommand.
+      remote: false,
       apply: (state: TransformState) => {
         object.position.set(...state.position);
         object.rotation.set(...state.rotation);
@@ -299,6 +315,7 @@ export class TransformGizmoController {
         this.onTransformChange?.(entityId, state);
       },
     });
+    this.lastHistoryEntryId = entry.id;
 
     this.onTransformChange?.(entityId, after);
   }

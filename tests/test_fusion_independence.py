@@ -130,3 +130,12 @@ def test_repeated_view_and_refused_cloud_add_no_point_support():
         assert again.uncertainties == pytest.approx(one.uncertainties)
     other = {"points": np.array([[0.0002, 0, 1]])}
     assert fuse_point_clouds([cloud, other], [_POSE, _POSE]).confidence == pytest.approx(2 / 3)
+
+
+def test_fused_row_keeps_the_contributors_task(tmp_path):
+    matrix = EvidenceMatrix(tmp_path)
+    obs = [_obs(e, task="metric3d", quantity="position", predicted={"position": (1, 2, 3)})
+           for e in ("midas", "dust3r")]
+    _add(matrix, *obs)
+    fused = fuse_observations(obs, task="metric3d", quantity="position")
+    assert write_fused_back(matrix, fused, run_id="r").task == "metric3d"

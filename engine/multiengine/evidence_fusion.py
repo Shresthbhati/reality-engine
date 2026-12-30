@@ -774,9 +774,9 @@ def write_fused_back(
     """
     from engine.multiengine.observation import ObservationDraft, make_observation
 
-    task = fused.quantity.split("_")[0]  # e.g. "position" -> "position"; "depth_value" -> "depth"
-    if task not in ("depth", "detection", "metric3d", "segmentation", "matching"):
-        task = "perception"
+    # The contributors' task, never guessed from the quantity name.
+    tasks = {o.task for o in fused.contributing}
+    task = tasks.pop() if len(tasks) == 1 else "perception"
 
     contributor_ids = [o.observation_id for o in fused.contributing]
     # Idempotent write: if this exact contributor set was already fused for this

@@ -1389,75 +1389,68 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
 
 
 def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
-    """Run multiple depth backends, fuse by weighted median across families, metricize against SfM.
+    """Run several depth models, metricize EACH against the SfM sparse cloud, then fuse per view across model families.
 
-    Mirrors ``_depth_stage``'s contract: returns (facts_dict, metric_depth_maps). Never raises:
-    ensemble members that fail are recorded; no fallback silently substitutes another provider.
-    Falls back to single-model depth when ensemble members are unavailable (honest skip).
+    Mirrors ``_depth_stage``'s contract: returns (facts_dict, metric_depth_maps). Never raises for a model or view
+    failure: it is recorded and no other provider silently takes its place. With nothing usable it reports "skipped"
+    (there is no fallback to the single-model path); with one family it says so -- that is not an ensemble.
     """
     try:
         import hashlib
-        import os
+
         from engine.multiengine import hub_models as hub
+        from engine.multiengine.depth_ensemble import MAX_DISAGREEMENT, fuse_metric
+        from engine.multiengine.ensemble import HypothesisStore, family
         from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
-        from reconstruction.depth_to_points import depth_map_to_points, metricize_all, trim_to_scene
-        from engine.multiengine.ensemble import fuse as ensemble_fuse, HypothesisStore
+        from reconstruction.depth_to_points import (
+            depth_map_to_points, load_image_rgb, metricize_all, trim_to_scene)
         from world_ir.depth import DepthMap
     except ImportError as exc:
-        return {
-            "status": "skipped",
-            "note": f"ensemble depth dependencies unavailable: {exc}",
-        }, []
+        return {"status": "skipped", "note": f"ensemble depth dependencies unavailable: {exc}"}, []
 
     if options.intrinsics is None:
-        return {
-            "status": "skipped",
-            "note": "no trusted intrinsics (options.intrinsics) -- ensemble depth needs a camera model",
-        }, []
-
+        return {"status": "skipped",
+                "note": "no trusted intrinsics (options.intrinsics) -- ensemble depth needs a camera model"}, []
     fx, fy, cx, cy = options.intrinsics
     width, height = options.image_size
-    intrinsics = CameraIntrinsics(
-        fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
-    )
+    intrinsics = CameraIntrinsics(fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height)
 
-    # Candidate depth models: one per family (family collapse prevents correlated copies from outvoting).
+    # Every key here outputs RELATIVE INVERSE depth (larger = nearer). A metric or depth-like model must not be added
+    # without handling its own quantity/unit below.
     candidate_keys = ["depth_anything_v2_small", "depth_anything_v2_base", "dpt_hybrid", "dpt_large"]
-    dev_mode = os.environ.get("REALITY_DEV_MODE")
-    available = []
-    for key in candidate_keys:
-        if key in hub.BY_KEY and hub.downloaded(key) and (hub.BY_KEY[key].commercial or dev_mode):
-            available.append(key)
+    available = [k for k in candidate_keys
+                 if k in hub.BY_KEY and hub.downloaded(k) and (hub.BY_KEY[k].commercial or hub.dev_mode())]
+    if not available:
+        return {"status": "skipped", "note": "no ensemble depth members available (downloaded + product-cleared)"}, []
 
-    if len(available) < 1:
-        return {
-            "status": "skipped",
-            "note": "no ensemble depth members available (downloaded + product-cleared)",
-        }, []
-
-    # Run each ensemble member on every evidence item.
-    per_image_depths: dict[str, dict] = {}  # evidence_id -> {model_key: depth_map (np.ndarray)}
     failed_members: dict[str, str] = {}
-    image_paths: dict[str, Path] = {}
+    images: dict = {}  # evidence id -> (oriented RGB, content hash)
     for ei in evidence_items:
-        p = Path(ei.path) if hasattr(ei, "path") else None
-        if p is None or not p.is_file():
+        if ei.kind not in (EvidenceKind.PHOTO, EvidenceKind.VIDEO):
             continue
-        image_paths[ei.evidence_id] = p
+        try:
+            rgb = load_image_rgb(ei.source_uri)
+        except ValueError as exc:
+            failed_members[f"image:{ei.id}"] = str(exc)[:200]
+            continue
+        digest = hashlib.sha256(f"{rgb.shape}".encode() + rgb.tobytes()).hexdigest()
+        images[ei.id] = (rgb, digest)
 
-    loaded = None
+    # One model in memory at a time; only the store records are kept, the arrays are reloaded per view.
+    records: dict[str, dict] = {eid: {} for eid in images}
+    store = None
     for key in available:
         revision = hub.BY_KEY[key].revision
+        loaded = None
         try:
-            loaded = hub.load(key)
-            for eid, p in image_paths.items():
-                sha = hashlib.sha256(p.read_bytes()).hexdigest()
-                store = HypothesisStore(Path.home() / ".reality_engine" / "hypotheses")
-                record = store.find(key, revision, sha)
+            store = store or HypothesisStore(Path.home() / ".reality_engine" / "hypotheses")
+            for eid, (rgb, digest) in images.items():
+                _cancel_checkpoint()
+                record = store.find(key, revision, digest)
                 if record is None:
-                    depth = hub.infer(key, loaded, [Image.open(p).convert("RGB")])["depth"]
-                    record = store.put(key, revision, sha, depth)
-                per_image_depths.setdefault(eid, {})[key] = store.depth(record)
+                    loaded = loaded or hub.load(key)
+                    record = store.put(key, revision, digest, hub.infer(key, loaded, [Image.fromarray(rgb)])["depth"])
+                records[eid][key] = record
         except Exception as exc:  # noqa: BLE001 -- one member failing is recorded
             failed_members[key] = f"{type(exc).__name__}: {str(exc)[:200]}"
         finally:
@@ -1466,68 +1459,88 @@ def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
                 import torch
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
 
-    if not per_image_depths:
-        return {
-            "status": "skipped",
-            "note": f"ensemble depth produced no maps; failed members: {failed_members}",
-        }, []
-
-    # Fuse each view's depth maps (weighted median across families), wrap as DepthMap.
-    fused_depth_maps = []
-    for eid, depths_by_model in per_image_depths.items():
-        weights = {k: 1.0 for k in depths_by_model}
-        fused, _disagreement = ensemble_fuse(depths_by_model, weights)
-        h, w = fused.shape
-        fused_depth_maps.append(DepthMap(
-            evidence_id=eid,
-            width=w,
-            height=h,
-            values=fused,
-            unit="relative",
-            quantity="depth",
-        ))
-
-    # Metricize all fused maps against the SfM sparse cloud (same path as _depth_stage).
-    metric_maps, alignments, failed = metricize_all(fused_depth_maps, result, intrinsics)
-
-    # Unproject each metric map to dense points and append to result.points.
+    metric_maps: list = []
     dense: list = []
-    for dm in metric_maps:
+    alignments: list = []
+    views: list = []
+    members_used: set = set()
+    failed = 0
+    for eid, by_model in records.items():
         _cancel_checkpoint()
-        camera = None
-        for cp in result.camera_poses:
-            if cp.evidence_id == dm.evidence_id:
-                camera = camera_from_pose(intrinsics, cp)
-                break
-        if camera is None:
+        aligned: dict = {}
+        fits: dict = {}
+        for key, record in sorted(by_model.items()):
+            try:
+                raw = store.depth(record)
+                if raw.shape != (height, width):
+                    failed_members[f"{key}:{eid}"] = (
+                        f"depth {raw.shape[1]}x{raw.shape[0]} does not match intrinsics {width}x{height}")
+                    continue
+                relative = DepthMap(evidence_id=eid, width=width, height=height, values=raw,
+                                    unit="relative", quantity="inverse_depth")
+                maps, fit, _ = metricize_all([relative], result, intrinsics)
+                if maps:
+                    aligned[key] = maps[0].values
+                    fits[key] = fit[0]
+            except Exception as exc:  # noqa: BLE001
+                failed_members[f"{key}:{eid}"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        if not aligned:
+            failed += 1
             continue
-        dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride, image_rgb=None))
+        fused, stats = fuse_metric(aligned)
+        if stats["valid_pixels"] == 0:
+            failed += 1
+            continue
+        pose = next(p for p in result.camera_poses if p.evidence_id == eid)  # metricize_all required it
+        dm = DepthMap(evidence_id=eid, width=width, height=height, values=fused, unit="meters", quantity="depth",
+                      valid_mask=np.isfinite(fused))
+        metric_maps.append(dm)
+        members_used.update(aligned)
+        views.append({"evidence_id": eid, **stats})
+        alignments.extend({"member": k, **a.to_dict()} for k, a in fits.items())
+        dense.extend(depth_map_to_points(dm, camera_from_pose(intrinsics, pose), stride=options.depth_stride,
+                                         image_rgb=_matching_aspect(images[eid][0], dm)))
 
-    dense, trimmed = trim_to_scene(dense, result.points)
+    if not metric_maps:
+        return {"status": "skipped", "note": "ensemble depth produced no usable view", "members_failed": failed_members,
+                "metricize_failed": failed}, []
+
+    dense, trimmed = trim_to_scene(dense, result.points)  # result.points is still the sparse cloud here
     result.points.extend(dense)
-
-    residuals = sorted(a.residual_median_m for a in alignments)
-    median_residual = residuals[len(residuals) // 2] if residuals else None
+    residuals = sorted(a["residual_median_m"] for a in alignments)
+    families = sorted({family(k) for k in members_used})
     facts = {
         "status": "ran",
-        "model": "ensemble_fused",
-        "members": available,
+        "model": "ensemble_fused" if len(families) > 1 else "single_family",
+        "members": sorted(members_used),
+        "families": families,
         "members_failed": failed_members,
-        "maps": len(metric_maps),
+        "maps": len(images),
         "metricized": len(metric_maps),
         "metricize_failed": failed,
         "dense_points": len(dense),
         "dense_points_trimmed_outside_scene": trimmed,
-        "residual_median_m": median_residual,
+        "dense_points_with_colour": sum(1 for p in dense if p.color is not None),
+        "stride": options.depth_stride,
+        "max_disagreement": MAX_DISAGREEMENT,
+        "residual_median_m": residuals[len(residuals) // 2],
+        "views": views,
+        "alignments": alignments,
         "note": (
-            "ensemble depth: multiple backends fused by weighted median across families "
-            "(correlated copies collapse to one vote), metricized against SfM sparse cloud"
+            "each model metricized per view against the SfM sparse cloud, then median across model families; "
+            "pixels the families disagree on are dropped. Agreement between models is not measured accuracy."
         ),
     }
     return facts, metric_maps
+
+
+def _matching_aspect(rgb, dm):
+    """``rgb`` for dense-point colour, or None (colour not measured) when its aspect ratio differs from the depth map."""
+    ratio = dm.width / dm.height
+    return rgb if abs(rgb.shape[1] / rgb.shape[0] - ratio) <= 0.01 * ratio else None
 
 
 def _mesh_manifold_status(mesh) -> dict:

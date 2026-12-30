@@ -1847,8 +1847,8 @@ def _perception_stage(result, world, evidence_items, metric_depth_maps, options)
         for pose in result.camera_poses:
             try:
                 cameras[pose.evidence_id] = camera_from_pose(intrinsics, pose)
-            except Exception:  # noqa: BLE001 -- one bad camera must not kill the whole association stage
-                pass
+            except Exception as exc:  # noqa: BLE001 -- one bad camera must not kill the whole association stage
+                resolution.setdefault("cameras_unusable", {})[pose.evidence_id] = f"{type(exc).__name__}: {exc}"
         appearance, resolution["appearance"] = _region_appearance(options.perception_appearance, evidence_items, seg_results, hypotheses)
         # depth is SfM-aligned (metric-by-alignment, approximate), so MVS-grade uncertainty, not metric-sensor grade
         candidates, assoc = resolve_hypotheses(

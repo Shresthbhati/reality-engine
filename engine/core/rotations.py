@@ -14,11 +14,24 @@ from typing import Any
 import numpy as np
 
 
+def _axis_angle(R: np.ndarray) -> tuple[np.ndarray, float]:
+    """(unit rotation axis, angle in [0, pi]) via atan2, accurate near 0 and near pi.
+
+    ``acos((tr(R) - 1) / 2)`` loses half its significant digits near identity because
+    ``tr(R) - 1 ~ -theta^2``; ``atan2(||skew_vector||, tr(R) - 1)`` keeps full relative
+    accuracy down to machine precision.
+    """
+    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]], dtype=np.float64)
+    sin_mag = 0.5 * float(np.linalg.norm(w))
+    cos_mag = 0.5 * (float(np.trace(R)) - 1.0)
+    return w, math.atan2(sin_mag, cos_mag)
+
+
 def rotation_angle_deg(R: Any) -> float:
-    """Geodesic angle of a rotation matrix, in degrees."""
+    """Geodesic angle of a rotation matrix, in degrees (atan2 form, stable near identity)."""
     R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    return math.degrees(math.acos(cos))
+    _, angle = _axis_angle(R)
+    return math.degrees(angle)
 
 
 def _skew(v: np.ndarray) -> np.ndarray:
@@ -28,10 +41,10 @@ def _skew(v: np.ndarray) -> np.ndarray:
 def rotation_log(R: Any) -> np.ndarray:
     """Axis-angle vector of a rotation matrix (angle in [0, pi])."""
     R = np.asarray(R, dtype=np.float64)
-    cos = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
-    angle = math.acos(cos)
+    w, angle = _axis_angle(R)
     if angle < 1e-9:
-        return np.zeros(3)
+        # log(R) = 0.5 * [R32-R23, R13-R31, R21-R12] to first order.
+        return 0.5 * w
     if abs(math.pi - angle) < 1e-5:
         # Near pi the skew part vanishes; recover the axis from R + I.
         A = (R + np.eye(3)) / 2.0
@@ -41,8 +54,7 @@ def rotation_log(R: Any) -> np.ndarray:
             return np.zeros(3)
         axis = A[:, i] / axis[i]
         return axis / max(float(np.linalg.norm(axis)), 1e-12) * angle
-    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2.0 * math.sin(angle))
-    return w * angle
+    return (w / (2.0 * math.sin(angle))) * angle
 
 
 def rotation_exp(w: Any) -> np.ndarray:

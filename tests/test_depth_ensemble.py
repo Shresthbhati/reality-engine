@@ -37,7 +37,7 @@ def model(z, rng, *, scale=1.0, shift=0.0, noise=0.0, holes=0.0, outliers=0.0, w
     return out.astype(np.float32)
 
 
-def run(tmp_path, monkeypatch, outputs: dict, z=None, intrinsics_size=(W, H), seed=0):
+def run(tmp_path, monkeypatch, outputs: dict, z=None, intrinsics_size=(W, H), seed=0, scale_state="metric"):
     z = truth() if z is None else z
     rng = np.random.default_rng(100 + seed)
     rows, cols = rng.integers(0, H - 1, 400), rng.integers(0, W - 1, 400)
@@ -61,7 +61,7 @@ def run(tmp_path, monkeypatch, outputs: dict, z=None, intrinsics_size=(W, H), se
     options = VerticalSliceOptions(ensemble_depth=True, image_size=intrinsics_size, depth_stride=4,
                                    intrinsics=(F, F, intrinsics_size[0] / 2, intrinsics_size[1] / 2))
     items = [EvidenceItem(id="e1", kind=EvidenceKind.PHOTO, source_uri=photo.as_uri())]
-    facts, maps = ensemble_depth_stage(result, items, options, "unknown")
+    facts, maps = ensemble_depth_stage(result, items, options, scale_state)
     return facts, maps, result
 
 
@@ -127,6 +127,13 @@ def test_exact_models_recover_truth_across_unrelated_scales(tmp_path, monkeypatc
     assert med < 0.005 and cov == 1.0
     assert maps[0].unit == "meters" and facts["dense_points"] > 500
     assert facts["dense_points_with_colour"] == facts["dense_points"]
+
+
+@pytest.mark.parametrize("state, units", [("metric", "meters"), ("relative", "sfm_gauge"), ("unknown", "sfm_gauge")])
+def test_units_follow_scale_state(tmp_path, monkeypatch, state, units):
+    facts, maps, _ = run(tmp_path, monkeypatch, _outputs({}, {}, 0), scale_state=state)
+    assert facts["scale_state"] == state and facts["units"] == units and maps[0].unit == units
+    assert facts["dense_points"] > 500 and "residual_median_m" not in facts
 
 
 def test_unprojection_uses_z_depth_not_ray_length(tmp_path, monkeypatch):

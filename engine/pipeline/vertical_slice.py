@@ -1397,6 +1397,7 @@ def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
     """
     try:
         import hashlib
+        from dataclasses import replace
 
         from engine.multiengine import hub_models as hub
         from engine.multiengine.depth_ensemble import MAX_DISAGREEMENT, fuse_metric
@@ -1497,12 +1498,13 @@ def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
         pose = next(p for p in result.camera_poses if p.evidence_id == eid)  # metricize_all required it
         dm = DepthMap(evidence_id=eid, width=width, height=height, values=fused, unit="meters", quantity="depth",
                       valid_mask=np.isfinite(fused))
-        metric_maps.append(dm)
         members_used.update(aligned)
         views.append({"evidence_id": eid, **stats})
         alignments.extend({"member": k, **a.to_dict()} for k, a in fits.items())
         dense.extend(depth_map_to_points(dm, camera_from_pose(intrinsics, pose), stride=options.depth_stride,
                                          image_rgb=_matching_aspect(images[eid][0], dm)))
+        # unprojection works in the world's working unit; the map handed on only says metres when the world scale is metric
+        metric_maps.append(dm if scale_state == "metric" else replace(dm, unit="sfm_gauge"))
 
     if not metric_maps:
         return {"status": "skipped", "note": "ensemble depth produced no usable view", "members_failed": failed_members,
@@ -1526,7 +1528,9 @@ def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
         "dense_points_with_colour": sum(1 for p in dense if p.color is not None),
         "stride": options.depth_stride,
         "max_disagreement": MAX_DISAGREEMENT,
-        "residual_median_m": residuals[len(residuals) // 2],
+        "scale_state": scale_state,
+        "units": "meters" if scale_state == "metric" else "sfm_gauge",
+        "residual_median": residuals[len(residuals) // 2],  # in "units"
         "views": views,
         "alignments": alignments,
         "note": (

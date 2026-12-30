@@ -115,3 +115,29 @@ def test_metricize_refuses_a_depth_like_relative_map():
 
     with pytest.raises(DepthToPointsError, match="quantity='depth'"):
         metricize_relative_depth(wrong_way, camera, sparse)
+
+
+@pytest.mark.parametrize("scale_state,unit", [("metric", "meters"), ("relative", "sfm_gauge"), ("unknown", "sfm_gauge")])
+def test_single_model_depth_stage_says_meters_only_for_a_metric_world(scale_state, unit, monkeypatch):
+    import reconstruction.depth_to_points as d2p
+    from engine.pipeline.vertical_slice import VerticalSliceOptions, _depth_stage
+    from reconstruction.backend.interface import ReconstructionResult
+
+    aligned = DepthMap(evidence_id="ev", width=2, height=2, values=[[1.0, 1.0], [1.0, 1.0]], unit="meters")
+
+    class _Backend:
+        def unload(self):
+            pass
+
+        def estimate_depth(self, items):
+            return [aligned]
+
+    monkeypatch.setattr("perception.depth.depth_anything_backend.DepthAnythingV2Backend", _Backend)
+    monkeypatch.setattr(d2p, "metricize_all", lambda *a: ([aligned], [], 0))
+    options = VerticalSliceOptions(depth_model="depth_anything_v2_small", intrinsics=(2.0, 2.0, 1.0, 1.0), image_size=(2, 2))
+    recon = ReconstructionResult(camera_poses=[], points=[], registration_status="success")
+
+    facts, maps = _depth_stage(recon, [], options, scale_state=scale_state)
+
+    assert facts["status"] == "ran", facts
+    assert [m.unit for m in maps] == [unit]

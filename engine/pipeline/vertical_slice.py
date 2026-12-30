@@ -359,7 +359,8 @@ class VerticalSliceResult:
     camera_poses: Tuple[Tuple[str, Tuple[float, float, float], Tuple[float, float, float, float]], ...] = ()
     #: Per-stage facts for reports and tests.
     stage_facts: Dict[str, object] = field(default_factory=dict)
-    #: per-photo metric z-depth (0 = unknown), for occlusion tests. In memory only: never in the WorldIR or a report.
+    #: per-photo z-depth in WORLD-FRAME units (metres only when scale_state is metric; 0 = unknown), for occlusion tests
+    #: against the cameras of the same frame. In memory only: never in the WorldIR or a report.
     metric_depth_by_id: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
 
     def summary_text(self) -> str:
@@ -992,7 +993,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
     metric_depth_by_id={
         dm.evidence_id: np.asarray(dm.values, np.float32) if dm.valid_mask is None
         else np.where(np.asarray(dm.valid_mask, bool), np.asarray(dm.values, np.float32), 0.0)
-        for dm in dp.metric_maps if dm.unit == "meters" and dm.quantity == "depth"
+        for dm in dp.metric_maps if dm.unit in ("meters", "sfm_gauge") and dm.quantity == "depth"
     },
     cameras_registered=len(result.camera_poses),
     cameras_input=len(evidence_items),
@@ -1338,6 +1339,8 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
 
     dense, trimmed = trim_to_scene(dense, result.points)   # result.points is still the sparse cloud here
     result.points.extend(dense)
+    if scale_state != ScaleState.METRIC:  # aligned to SfM model units, not metres: consumers must not size things by them
+        metric_maps = [dataclasses.replace(dm, unit="sfm_gauge") for dm in metric_maps]
     residuals = sorted(a.residual_median_m for a in alignments)
     median_residual = residuals[len(residuals) // 2] if residuals else None
     facts = {

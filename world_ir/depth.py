@@ -32,7 +32,7 @@ class DepthMap:
     height: int
     #: values[row][col]. A list of lists OR a 2-D float32 numpy array.
     values: Any
-    unit: str = "relative"  # "relative" (unscaled, e.g. monocular) or "meters" (metric/scaled)
+    unit: str = "relative"  # "relative" (monocular), "meters" (metric), "sfm_gauge" (aligned to SfM units, not metres)
     uncertainty: Uncertainty = field(default_factory=Uncertainty)
     #: What the numbers ARE: "depth" (larger = farther) or "inverse_depth"
     #: (larger = nearer, disparity-like).

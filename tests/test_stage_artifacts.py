@@ -79,6 +79,9 @@ def test_a_real_job_serves_the_compiled_package_of_the_world_it_built(client, tm
 @pytest.mark.parametrize("segments", [{}, {"compile_validate": lambda ctx: SegmentReport()}])
 def test_compile_validate_never_succeeds_without_a_world(segments, tmp_path):
     ctx = StageContext(job_id="j", workdir=tmp_path, artifacts={}, params={}, state={"segments": segments})
+    if not segments:  # nothing to build from: skipped with its reason, never succeeded
+        assert CompileValidate().run(ctx).status == "skipped"
+        return
     with pytest.raises((KeyError, RuntimeError)):  # the runner records a raising required stage as failed
         CompileValidate().run(ctx)
 

@@ -31,7 +31,7 @@ from engine.capability.toggle import UnknownCapability
 from engine.multiengine.output_validator import validate_reconstruction_output
 from engine.multiengine.provenance_validator import validate_provenance
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
-from engine.pipeline.stages.toggle_wrapper import gate_stage
+from engine.pipeline.stages.toggle_wrapper import _resolve_toggle, gate_stage
 
 _CAPABILITY = StageCapability("CAP-OBJ-03", domain="semantics", depends_on=("CAP-OBJ-01",))
 _OUTPUT_CAPABILITY = StageCapability("CAP-OUT-01", domain="output")
@@ -101,6 +101,9 @@ class CompileValidate:
             layout = ctx.state.get("layout")
             if layout is not None:
                 world = getattr(layout, "world", None)
+
+        if segment is not None and world is None and "world_ir" not in outputs:
+            raise RuntimeError("compile_validate: the host segment published no WorldIR")
 
         if segment is None and world is None:
             return _result(self.spec, "skipped", started,

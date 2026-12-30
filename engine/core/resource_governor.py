@@ -13,6 +13,10 @@ reconstruction workloads to enforce performance budgets:
    - Spatially chunks point clouds and mesh geometry when scale exceeds working RAM.
 4. Governed Execution Context:
    - Measures elapsed execution time and memory high-water mark against defined SLA budgets.
+
+All probes, policy decisions and governed executions are logged with a
+correlation ID and emit structured metrics (CPU%, RAM MB, GPU MB) so an
+operational dashboard can trace resource consumption stage by stage.
 """
 
 from __future__ import annotations
@@ -20,13 +24,17 @@ from __future__ import annotations
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
 from uuid import uuid4
 
 import numpy as np
 
-from engine.core.device import select_device
+from engine.core.device import select_device, get_device_metrics
+from engine.core.logging import get_logger, get_correlation_id, correlation_id
+
+_logger = get_logger("engine.core.resource_governor")
 
 Point3 = Tuple[float, float, float]
 
@@ -40,6 +48,8 @@ class ResourceSnapshot:
     cpu_cores: int
     gpu_name: str
     free_vram_mb: Optional[int]
+    sampled_at: str  # ISO 8601 timestamp
+    correlation_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -48,6 +58,8 @@ class ResourceSnapshot:
             "cpu_cores": self.cpu_cores,
             "gpu_name": self.gpu_name,
             "free_vram_mb": self.free_vram_mb,
+            "sampled_at": self.sampled_at,
+            "correlation_id": self.correlation_id,
         }
 
 
@@ -86,7 +98,9 @@ class GovernedExecutionReport:
     budget_s: float
     within_budget: bool
     peak_memory_mb: float
+    cpu_percent: float
     policy: GovernorPolicy
+    correlation_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -95,12 +109,18 @@ class GovernedExecutionReport:
             "budget_s": round(self.budget_s, 3),
             "within_budget": self.within_budget,
             "peak_memory_mb": round(self.peak_memory_mb, 1),
+            "cpu_percent": round(self.cpu_percent, 1),
             "policy": self.policy.to_dict(),
+            "correlation_id": self.correlation_id,
         }
 
 
-def probe_system_resources() -> ResourceSnapshot:
-    """Query current system hardware resources (RAM, CPU, GPU)."""
+def probe_system_resources(correlation_id: Optional[str] = None) -> ResourceSnapshot:
+    """Query current system hardware resources (RAM, CPU, GPU).
+
+    Logs the snapshot as a structured metric for dashboard consumption.
+    """
+    cid = correlation_id or get_correlation_id()
     cpu_cores = os.cpu_count() or 4
 
     # 1. Probe RAM
@@ -139,17 +159,21 @@ def probe_system_resources() -> ResourceSnapshot:
                 pass
 
     # 2. Probe GPU via engine.core.device
-    dev_info = select_device()
+    dev_info = select_device(correlation_id=cid)
     gpu_name = dev_info.name
     free_vram = dev_info.free_vram_mb
 
-    return ResourceSnapshot(
+    snapshot = ResourceSnapshot(
         total_ram_mb=total_ram_mb,
         available_ram_mb=available_ram_mb,
         cpu_cores=cpu_cores,
         gpu_name=gpu_name,
         free_vram_mb=free_vram,
+        sampled_at=datetime.now(timezone.utc).isoformat() + "Z",
+        correlation_id=cid,
     )
+    _logger.info("System resources probed", context=snapshot.to_dict())
+    return snapshot
 
 
 def compute_governor_policy(
@@ -157,13 +181,15 @@ def compute_governor_policy(
     point_count: int = 500_000,
     target_budget_s: float = 30.0,
     snapshot: Optional[ResourceSnapshot] = None,
+    correlation_id: Optional[str] = None,
 ) -> GovernorPolicy:
     """Compute adaptive processing policy based on workload size and host resources.
 
     Ensures the target processing budget (e.g. 30s for 100 images) is not exceeded
     while avoiding out-of-memory crashes.
     """
-    res = snapshot or probe_system_resources()
+    cid = correlation_id or get_correlation_id()
+    res = snapshot or probe_system_resources(cid)
 
     # Determine stress factor (guard against negative counts or RAM readings)
     ram_gb = max(0.0, res.available_ram_mb) / 1024.0
@@ -173,7 +199,7 @@ def compute_governor_policy(
 
     if ram_gb >= 12.0 and res.cpu_cores >= 8 and estimated_memory_needed_mb < res.available_ram_mb * 0.5:
         # Tier 1: Abundant resources
-        return GovernorPolicy(
+        policy = GovernorPolicy(
             tier=1,
             max_image_dim_px=3840,  # 4K
             max_points_in_memory=2_000_000,
@@ -185,7 +211,7 @@ def compute_governor_policy(
         )
     elif ram_gb >= 4.0 and estimated_memory_needed_mb < res.available_ram_mb * 0.8:
         # Tier 2: Balanced
-        return GovernorPolicy(
+        policy = GovernorPolicy(
             tier=2,
             max_image_dim_px=1920,  # 1080p
             max_points_in_memory=750_000,
@@ -197,7 +223,7 @@ def compute_governor_policy(
         )
     else:
         # Tier 3: Memory constrained
-        return GovernorPolicy(
+        policy = GovernorPolicy(
             tier=3,
             max_image_dim_px=1024,
             max_points_in_memory=250_000,
@@ -208,20 +234,31 @@ def compute_governor_policy(
             rationale="Constrained memory (<4GB available): enabled spatial chunking and 1024px cap to prevent OOM.",
         )
 
+    _logger.info("Governor policy computed", context={
+        "tier": policy.tier, "image_count": image_count, "point_count": point_count,
+        "target_budget_s": target_budget_s, "available_ram_mb": res.available_ram_mb,
+        "cpu_cores": res.cpu_cores, "free_vram_mb": res.free_vram_mb,
+        "rationale": policy.rationale, "correlation_id": cid})
+    return policy
+
 
 def chunk_point_cloud_spatially(
     points: Sequence[Point3],
     max_chunk_size: int = 250_000,
+    correlation_id: Optional[str] = None,
 ) -> Generator[List[Point3], None, None]:
     """Spatially partition point cloud into bounded chunks to respect memory limits.
 
     Sorts points along their longest spatial axis and yields chunks with at most
     `max_chunk_size` points.
     """
+    cid = correlation_id or get_correlation_id()
     if max_chunk_size <= 0:
         raise ValueError(f"max_chunk_size must be positive, got {max_chunk_size}")
     pts = np.asarray(points, dtype=np.float64)
     n = len(pts)
+    _logger.info("Point cloud chunking started", context={
+        "point_count": n, "max_chunk_size": max_chunk_size, "correlation_id": cid})
     if n <= max_chunk_size:
         yield [tuple(p) for p in pts]
         return
@@ -234,10 +271,14 @@ def chunk_point_cloud_spatially(
     order = np.argsort(pts[:, sort_axis])
     sorted_pts = pts[order]
 
+    chunk_index = 0
     for start_idx in range(0, n, max_chunk_size):
         end_idx = min(n, start_idx + max_chunk_size)
         chunk = [tuple(p) for p in sorted_pts[start_idx:end_idx]]
+        chunk_index += 1
         yield chunk
+    _logger.info("Point cloud chunking complete", context={
+        "point_count": n, "chunks": chunk_index, "correlation_id": cid})
 
 
 class GovernedExecution:
@@ -248,24 +289,36 @@ class GovernedExecution:
         task_name: str,
         budget_s: float = 30.0,
         policy: Optional[GovernorPolicy] = None,
+        correlation_id: Optional[str] = None,
     ):
         self.task_name = task_name
         self.budget_s = budget_s
-        self.policy = policy or compute_governor_policy(target_budget_s=budget_s)
+        self.policy = policy or compute_governor_policy(target_budget_s=budget_s, correlation_id=correlation_id)
+        self.correlation_id = correlation_id or get_correlation_id()
         self.start_time = 0.0
         self.elapsed_s = 0.0
+        self.start_cpu_percent: Optional[float] = None
+        self.end_cpu_percent: Optional[float] = None
         self.report: Optional[GovernedExecutionReport] = None
 
     def __enter__(self) -> GovernedExecution:
         self.start_time = time.perf_counter()
+        self.start_cpu_percent = self._read_cpu_percent()
+        _logger.info("Governed execution started", context={
+            "task_name": self.task_name, "budget_s": self.budget_s,
+            "tier": self.policy.tier, "correlation_id": self.correlation_id})
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.elapsed_s = time.perf_counter() - self.start_time
-        res = probe_system_resources()
+        self.end_cpu_percent = self._read_cpu_percent()
+        res = probe_system_resources(self.correlation_id)
         # Approximate memory used
         used_ram = max(0, res.total_ram_mb - res.available_ram_mb)
         within_budget = self.elapsed_s <= self.budget_s
+        cpu_percent = None
+        if self.start_cpu_percent is not None and self.end_cpu_percent is not None:
+            cpu_percent = max(0.0, self.end_cpu_percent - self.start_cpu_percent)
 
         self.report = GovernedExecutionReport(
             task_name=self.task_name,
@@ -273,5 +326,56 @@ class GovernedExecution:
             budget_s=self.budget_s,
             within_budget=within_budget,
             peak_memory_mb=float(used_ram),
+            cpu_percent=cpu_percent if cpu_percent is not None else 0.0,
             policy=self.policy,
+            correlation_id=self.correlation_id,
         )
+        _logger.info("Governed execution complete", context=self.report.to_dict())
+
+    @staticmethod
+    def _read_cpu_percent() -> Optional[float]:
+        try:
+            import psutil  # type: ignore
+            return psutil.cpu_percent(interval=None)
+        except ImportError:
+            return None
+
+
+def get_current_resource_usage(correlation_id: Optional[str] = None) -> Dict[str, Any]:
+    """Return current RAM/CPU/GPU usage for health and dashboard endpoints."""
+    cid = correlation_id or get_correlation_id()
+    try:
+        import psutil  # type: ignore
+        cpu_percent = psutil.cpu_percent(interval=None)
+        mem = psutil.virtual_memory()
+        ram = {
+            "total_mb": round(mem.total // (1024 * 1024), 1),
+            "available_mb": round(mem.available // (1024 * 1024), 1),
+            "used_percent": round(mem.percent, 1),
+            "process_rss_mb": round(psutil.Process().memory_info().rss // (1024 * 1024), 1),
+        }
+    except ImportError:
+        cpu_percent = None
+        ram = {
+            "total_mb": None, "available_mb": None,
+            "used_percent": None, "process_rss_mb": None,
+        }
+
+    dev = get_device_metrics(cid)
+    _logger.debug("Current resource usage read", context={
+        "cpu_percent": cpu_percent, "ram": ram,
+        "device": dev.device, "free_vram_mb": dev.free_vram_mb,
+        "total_vram_mb": dev.total_vram_mb, "vram_used_mb": dev.vram_used_mb,
+        "correlation_id": cid})
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat() + "Z",
+        "correlation_id": cid,
+        "cpu_percent": cpu_percent,
+        "ram": ram,
+        "gpu": {
+            "device": dev.device,
+            "free_vram_mb": dev.free_vram_mb,
+            "total_vram_mb": dev.total_vram_mb,
+            "vram_used_mb": dev.vram_used_mb,
+        },
+    }

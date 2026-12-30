@@ -6,16 +6,23 @@ with materials, preserving entity hierarchy and naming.
 
 from __future__ import annotations
 
-import math
-from typing import TYPE_CHECKING, List, Optional, Tuple
+import uuid
+from typing import List, Optional, Tuple
 
 from exporters.boxes import _EXPORTABLE, MIN_DIMENSION_M
 from exporters.report import ExportReport, content_hash
 from world_ir.artifact_store import ArtifactNotFoundError, ArtifactStore
-from world_ir.schema_v1 import GeometryType
-
-if TYPE_CHECKING:
-    from world_ir.world_v1 import WorldIR
+from world_ir.geometry_data import MeshData
+from world_ir.schema_v1 import (
+    Entity,
+    EntityType,
+    Geometry,
+    GeometryType,
+    Material,
+    Provenance,
+    Vector3,
+)
+from world_ir.world_v1 import WorldIR
 
 _CUBE_FACES = (
     (0, 2, 1), (0, 3, 2),  # bottom (-Z)
@@ -114,6 +121,8 @@ def export_to_obj(
 
         # Material resolution
         mat_id = getattr(entity, "material_id", None)
+        if not mat_id and getattr(entity, "material_ids", None):
+            mat_id = entity.material_ids[0]
         if not mat_id and hasattr(entity, "custom_properties") and isinstance(entity.custom_properties, dict):
             mat_id = entity.custom_properties.get("material_id") or entity.custom_properties.get("material")
 
@@ -217,3 +226,174 @@ def export_to_obj_with_report(
         content_hash=content_hash(obj_str.encode("utf-8")),
     )
     return obj_str, report
+
+
+def _parse_mtl(mtl_text: Optional[str]) -> dict[str, Material]:
+    """Parse an MTL material library into ``{name: Material}``.
+
+    Colours are sRGB 0-1. A missing/unreadable MTL yields no materials --
+    entities referencing a material that was never defined are still
+    exported (import side names them), never silently dropped.
+    """
+    materials: dict[str, Material] = {}
+    if not mtl_text:
+        return materials
+    current: Optional[Material] = None
+    for raw in mtl_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if not parts:
+            continue
+        key = parts[0]
+        if key == "newmtl":
+            name = parts[1] if len(parts) > 1 else ""
+            current = Material(id=name or f"mat-{uuid.uuid4().hex[:8]}", name=name, provenance=Provenance.OBSERVED)
+            materials[name] = current
+        elif key == "Kd" and current is not None and len(parts) >= 4:
+            try:
+                current.color_rgb = (float(parts[1]), float(parts[2]), float(parts[3]))
+            except ValueError:
+                pass  # keep the default grey; a bad Kd is not a reason to drop the material
+    return materials
+
+
+def _obj_face_index(token: str) -> Optional[int]:
+    """OBJ face vertex reference (1-based), supporting v, v/vt, v//vn, v/vt/vn."""
+    v = token.split("/")[0]
+    try:
+        return int(v) - 1
+    except ValueError:
+        return None
+
+
+def _triangulate(indices: List[int]) -> List[Tuple[int, int, int]]:
+    """Fan-triangulate a polygon face into triangles."""
+    return [(indices[0], indices[i], indices[i + 1]) for i in range(1, len(indices) - 1)]
+
+
+def import_obj_to_world(
+    obj_text: str,
+    mtl_text: Optional[str] = None,
+    *,
+    world_id: str = "imported-obj",
+    artifact_store: Optional[ArtifactStore] = None,
+) -> WorldIR:
+    """Import a Wavefront OBJ (+ optional MTL) into a WorldIR.
+
+    Parses ``v`` vertices and ``f`` faces, fan-triangulates polygons, groups
+    geometry by object/``usemtl`` material, and writes one Entity per
+    (object, material) bucket with GeometryType.MESH geometry. The real
+    vertex/index payload is stored in ``artifact_store`` (when given) and
+    referenced via Geometry.data_uri/data_hash; without a store the geometry
+    carries bounds + counts only (a valid, bounds-based WorldIR statement).
+
+    Nothing is invented: entities without vertices or faces are skipped
+    with an explicit reason recorded on the returned world's metadata
+    (``import_skipped``). Coordinates are taken verbatim from the file
+    (WorldIR metres); the OBJ format states no length unit, so the file
+    itself carries no unit declaration -- see exporters/report.py
+    FORMAT_FIDELITY row "obj".
+    """
+    world = WorldIR(id=world_id)
+    for mat in _parse_mtl(mtl_text).values():
+        world.materials[mat.id] = mat
+
+    all_verts: List[Tuple[float, float, float]] = []
+    buckets: dict[Tuple[str, Optional[str]], List[Tuple[int, int, int]]] = {}
+    current_obj: Optional[str] = None
+    current_mat: Optional[str] = None
+    skipped: List[Tuple[str, str]] = []
+
+    def key() -> Tuple[str, Optional[str]]:
+        return (current_obj or "object", current_mat)
+
+    for raw in obj_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if not parts:
+            continue
+        token = parts[0]
+        if token == "v" and len(parts) >= 4:
+            try:
+                all_verts.append((float(parts[1]), float(parts[2]), float(parts[3])))
+            except ValueError:
+                continue
+        elif token == "o":
+            current_obj = parts[1] if len(parts) > 1 else current_obj
+        elif token == "usemtl":
+            current_mat = parts[1] if len(parts) > 1 else None
+        elif token == "f" and len(parts) >= 4:
+            refs: List[int] = []
+            for tok in parts[1:]:
+                ref = _obj_face_index(tok)
+                if ref is not None:
+                    refs.append(ref)
+            if len(refs) >= 3:
+                buckets.setdefault(key(), []).extend(_triangulate(refs))
+
+    for (obj_name, mat_name), faces in buckets.items():
+        used = sorted({i for f in faces for i in f})
+        if not used:
+            skipped.append((obj_name or "object", "face references no vertices"))
+            continue
+        remap = {g: n for n, g in enumerate(used)}
+        verts = [all_verts[g] for g in used]
+        lfaces = [tuple(remap[i] for i in f) for f in faces]
+
+        xs = [v[0] for v in verts]
+        ys = [v[1] for v in verts]
+        zs = [v[2] for v in verts]
+        bounds_min = Vector3(min(xs), min(ys), min(zs))
+        bounds_max = Vector3(max(xs), max(ys), max(zs))
+
+        data_uri = data_hash = ""
+        if artifact_store is not None:
+            mesh = MeshData.from_arrays(verts, lfaces)
+            data_uri, data_hash = artifact_store.put(mesh.to_bytes())
+
+        geom_id = f"geom-{obj_name}"
+        world.geometries[geom_id] = Geometry(
+            id=geom_id,
+            type=GeometryType.MESH,
+            vertex_count=len(verts),
+            triangle_count=len(lfaces),
+            bounds_min=bounds_min,
+            bounds_max=bounds_max,
+            data_uri=data_uri,
+            data_hash=data_hash,
+            provenance=Provenance.OBSERVED,
+        )
+
+        mat_id: Optional[str] = None
+        if mat_name:
+            match = next((m for m in world.materials.values() if m.name == mat_name), None)
+            if match is not None:
+                mat_id = match.id
+
+        ent = Entity(
+            id=obj_name or "object",
+            name=obj_name or "object",
+            type=EntityType.STRUCTURE,
+            geometry_ids=[geom_id],
+            material_ids=[mat_id] if mat_id else [],
+            provenance=Provenance.OBSERVED,
+            custom_properties={"source_format": "obj", "material_name": mat_name or ""},
+        )
+        ent.transform = {
+            "position": {
+                "x": (bounds_min.x + bounds_max.x) / 2.0,
+                "y": (bounds_min.y + bounds_max.y) / 2.0,
+                "z": (bounds_min.z + bounds_max.z) / 2.0,
+            }
+        }
+        world.entities[obj_name or "object"] = ent
+
+    if skipped:
+        world.metadata = dict(world.metadata or {})
+        world.metadata["import_skipped"] = {eid: reason for eid, reason in skipped}
+
+    return world

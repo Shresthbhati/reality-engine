@@ -10,6 +10,7 @@ Pure math: no GPU, no COLMAP, no neural inference, no network.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -73,15 +74,15 @@ def _pca_scores(points: Sequence[Vec3]) -> tuple[float, float]:
     centred = c - c.mean(axis=0)
     cov = (centred.T @ centred) / max(n - 1, 1)
     evals = np.linalg.eigvalsh(cov)          # ascending: small, mid, large
-    small, mid, large = (float(e) for e in evals)
+    small, mid, large = (max(0.0, float(e)) for e in evals)
     denom = max(large, _EPS)
-    collinearity = 1.0 - mid / denom          # line: mid=0 -> 1 ; equilateral triangle: mid=large -> 0
-    coplanarity = 1.0 - small / denom         # plane: small=0 -> 1 ; 3-D spread: small>0 -> <1
+    collinearity = 1.0 - math.sqrt(mid / denom)   # SVD ratio: line: mid=0 -> 1 ; equilateral triangle: mid=large -> 0
+    coplanarity = 1.0 - math.sqrt(small / denom)  # SVD ratio: plane: small=0 -> 1 ; 3-D spread: small>0 -> <1
     return max(0.0, min(1.0, collinearity)), max(0.0, min(1.0, coplanarity))
 
 
 def _baseline_coverage(centres: Sequence[Vec3]) -> float:
-    """min/max pairwise baseline distance; 0 when all centres coincide."""
+    """Robust baseline coverage in [0, 1] using 10th-percentile pairwise distance / max; 0 when all centres coincide."""
     dists = []
     for i in range(len(centres)):
         for j in range(i + 1, len(centres)):
@@ -91,7 +92,8 @@ def _baseline_coverage(centres: Sequence[Vec3]) -> float:
     max_d = max(dists)
     if max_d <= _EPS:
         return 0.0
-    return min(dists) / max_d
+    p10 = float(np.percentile(dists, 10))
+    return p10 / max_d
 
 
 def detect_degenerate_cameras(images: Any, camera_poses: Sequence[Any]) -> DegeneracyResult:
@@ -131,6 +133,19 @@ def detect_degenerate_cameras(images: Any, camera_poses: Sequence[Any]) -> Degen
                 f"only {n} camera(s) registered (images: {n_images}) "
                 f"-- at least 3 are required for triangulation"
             ),
+        )
+
+    max_d = max(
+        (centres[i] - centres[j]).length()
+        for i in range(n)
+        for j in range(i + 1, n)
+    )
+    if max_d <= _EPS:
+        return DegeneracyResult(
+            degeneracy_score=1.0,
+            degeneracy_type="pure_rotation",
+            degenerate_camera_ids=list(ids),
+            reason="all camera centres coincide (pure rotation); translation and scale are unobservable",
         )
 
     collinearity, coplanarity = _pca_scores(centres)

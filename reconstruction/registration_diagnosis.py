@@ -153,7 +153,15 @@ def diagnose(session_dir: str | Path, *, expected_images: int | None = None) -> 
     if cam is None and db_cam is not None:
         cam = {"model": f"colmap_model_id_{db_cam['model_id']}", "width": db_cam["width"], "height": db_cam["height"], "params": db_cam["params"],
                "n_cameras": len(db.cameras), "prior_focal_length": None, "source": "database (no sparse model was produced)"}
-    wh = {iid: (cam["width"], cam["height"]) if cam else (0, 0) for iid in ids}
+    wh = {}
+    for iid in ids:
+        c_row = db.cameras.get(db.camera_of.get(iid))
+        if c_row is not None:
+            wh[iid] = (c_row["width"], c_row["height"])
+        elif cam is not None:
+            wh[iid] = (cam["width"], cam["height"])
+        else:
+            wh[iid] = (0, 0)
 
     verified = {k: v for k, v in db.verified.items() if v["inliers"] >= MIN_VERIFIED_INLIERS}
     pair_rows = []

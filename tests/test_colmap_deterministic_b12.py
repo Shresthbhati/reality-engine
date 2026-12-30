@@ -8,6 +8,8 @@ from reconstruction.backend.colmap_backend import ColmapReconstructionBackend
 from reconstruction.backend.colmap_config import ColmapConfig
 from evidence.session import EvidenceItem, EvidenceKind
 
+pytestmark = [pytest.mark.requires("dataset:south_building")]
+
 
 def test_colmap_deterministic_policy_defaults():
     # By default, <= 60 images is deterministic

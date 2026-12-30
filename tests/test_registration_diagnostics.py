@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from reconstruction.registration_diagnostics import (
     BRIDGE_MIN_SHARED_POINTS,
@@ -23,6 +24,8 @@ from reconstruction.registration_diagnostics import (
     classify,
     measure,
 )
+
+pytestmark = [pytest.mark.requires("dataset:south_building")]
 
 # A pinhole camera far enough away that a 1-unit point grid is comfortably in front of every camera.
 W, H = 640, 480

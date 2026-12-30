@@ -742,11 +742,22 @@ def run_bundle_adjustment(
         if float((R @ Ps[o.point_id] + t)[2]) <= 1e-6:
             cheir_final += 1
 
-    # --- covariances (dense inverse only for modest problems)
+    # --- covariances (dense inverse only for modest problems) -- only meaningful
+    # for a converged, adopted solve; skipped (and not computed) otherwise.
     cam_covs: dict[str, np.ndarray | None] = {gauge: None}
     pt_covs: dict[str, np.ndarray | None] = {}
     cov_status = "unavailable"
-    if prob["n_params"] <= cov_max_params and sol.jac is not None:
+
+    reasons: list[str] = []
+    status = "optimised" if sol.success else "failed"
+    if not sol.success:
+        reasons.append(f"solver did not converge: {sol.message} (status {sol.status})")
+    if cheir_final:
+        status = "refused"
+        reasons.append(f"{cheir_final} kept observation(s) end with the point behind its camera; "
+                       "the refined geometry is not physical and must not be adopted")
+
+    if status == "optimised" and prob["n_params"] <= cov_max_params and sol.jac is not None:
         try:
             H = (sol.jac.T @ sol.jac).tocsc() + 1e-12 * identity(sol.jac.shape[1], format="csc")
             Hinv = np.linalg.inv(H.toarray())
@@ -758,41 +769,32 @@ def run_bundle_adjustment(
             cov_status = "computed"
         except (RuntimeError, np.linalg.LinAlgError):
             cov_status = "unavailable"
-    elif prob["n_params"] > cov_max_params:
+    elif status == "optimised" and prob["n_params"] > cov_max_params:
         cov_status = f"skipped_large (n_params={prob['n_params']} > {cov_max_params})"
 
-    cams_out = {}
-    for c in cam_ids:
-        if c in Rs:
-            cams_out[c] = (Rs[c], ts[c], cam_covs.get(c), True)
-        else:
-            cams_out[c] = (init_Rt[c][0], init_Rt[c][1], None, False)
-    pts_out = {}
-    for p in pt_ids:
-        if p in Ps:
-            pts_out[p] = (Ps[p], pt_covs.get(p), True)
-        else:
-            pts_out[p] = (init_P[p], None, False)
-
-    reasons: list[str] = []
-    status = "optimised" if sol.success else "failed"
-    if not sol.success:
-        reasons.append(f"solver did not converge: {sol.message} (status {sol.status})")
-    if cheir_final:
-        status = "refused"
-        reasons.append(f"{cheir_final} kept observation(s) end with the point behind its camera; "
-                       "the refined geometry is not physical and must not be adopted")
     attempted_errors = errs_all
     if status != "optimised":
         # Roll back: a non-converged or refused solve must never hand back
         # geometry that may be non-physical. Returned diagnostics then describe
-        # the initial geometry; the discarded attempt stays in attempted_*.
+        # the initial geometry; the discarded attempt's error stays in attempted_*.
         cams_out = {c: (init_Rt[c][0], init_Rt[c][1], None, False) for c in cam_ids}
         pts_out = {p: (init_P[p], None, False) for p in pt_ids}
-        errs_all = _errors_px(init_Rt, init_P, kept, intrinsics)
+        errs_all = init_errs_all  # reused: identical projections, no recompute
         gauge_info["rolled_back"] = True
     else:
         gauge_info["rolled_back"] = False
+        cams_out = {}
+        for c in cam_ids:
+            if c in Rs:
+                cams_out[c] = (Rs[c], ts[c], cam_covs.get(c), True)
+            else:
+                cams_out[c] = (init_Rt[c][0], init_Rt[c][1], None, False)
+        pts_out = {}
+        for p in pt_ids:
+            if p in Ps:
+                pts_out[p] = (Ps[p], pt_covs.get(p), True)
+            else:
+                pts_out[p] = (init_P[p], None, False)
     _main_keys = {(o.camera_id, o.point_id) for o in kept_main}
     outcome = _finish(status, cams_out=cams_out, pts_out=pts_out, kept_opt=kept_main,
                       obs_errors=errs_all, init_errs={k: init_errs_all[k] for k in _main_keys if k in init_errs_all},

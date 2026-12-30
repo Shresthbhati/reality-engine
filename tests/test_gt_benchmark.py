@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from perception.evaluation.gt_benchmark import (
     GTBoxAnnotation,
@@ -14,6 +15,8 @@ from perception.evaluation.gt_benchmark import (
     evaluate_scene_graph,
     load_coco_gt_bundle,
 )
+
+pytestmark = [pytest.mark.requires("dataset:gt_perception_benchmark")]
 
 
 def test_coco_ap_small_recall_and_mask_iou() -> None:

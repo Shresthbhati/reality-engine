@@ -17,17 +17,24 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from typing import Optional, Any
+from typing import Any
 from uuid import uuid4
 
 from provenance import Provenance, Uncertainty
-from .schema_v1 import (
-    Entity, Geometry, Material, Surface, Component, Relationship,
-    TemporalEvent, CausalRelation, Observation
-)
+
 from .coordinates import Frame, Transform
-from .v2_extensions import Hierarchy, TemporalHistory, TopologyGraph
 from .geo import GeoAnchor
+from .schema_v1 import (
+    CausalRelation,
+    Component,
+    Entity,
+    Geometry,
+    Material,
+    Observation,
+    Surface,
+    TemporalEvent,
+)
+from .v2_extensions import Hierarchy, TemporalHistory, TopologyGraph
 
 
 @dataclass
@@ -35,7 +42,7 @@ class Branch:
     """Alternative simulation timeline (branching scenarios)."""
     id: str = field(default_factory=lambda: f"branch-{uuid4()}")
     name: str = ""
-    parent_id: Optional[str] = None  # Reference to parent branch (None = main)
+    parent_id: str | None = None  # Reference to parent branch (None = main)
     created_at: float = 0.0
     description: str = ""
     metadata: dict = field(default_factory=dict)
@@ -51,7 +58,7 @@ class Branch:
         }
 
     @staticmethod
-    def from_dict(data: dict) -> "Branch":
+    def from_dict(data: dict) -> Branch:
         return Branch(
             id=data.get("id", f"branch-{uuid4()}"),
             name=data.get("name", ""),
@@ -83,7 +90,7 @@ class Scenario:
         }
 
     @staticmethod
-    def from_dict(data: dict) -> "Scenario":
+    def from_dict(data: dict) -> Scenario:
         return Scenario(
             id=data.get("id", f"scenario-{uuid4()}"),
             name=data.get("name", ""),
@@ -117,7 +124,7 @@ class SimulationState:
         }
 
     @staticmethod
-    def from_dict(data: dict) -> "SimulationState":
+    def from_dict(data: dict) -> SimulationState:
         return SimulationState(
             tick=data.get("tick", 0),
             timestamp=data.get("timestamp", 0.0),
@@ -133,7 +140,7 @@ class SimulationState:
 class TemporalState:
     """Time-dependent world state (seasons, day/night, etc.)."""
     current_time: float = 0.0  # Seconds since epoch or scenario start
-    date_time: Optional[str] = None  # ISO 8601 format
+    date_time: str | None = None  # ISO 8601 format
     season: str = "unknown"  # spring, summer, fall, winter
     weather: str = "clear"  # clear, cloudy, rain, snow, storm
     time_of_day: float = 0.5  # 0.0-1.0 (0=midnight, 0.5=noon)
@@ -150,7 +157,7 @@ class TemporalState:
         }
 
     @staticmethod
-    def from_dict(data: dict) -> "TemporalState":
+    def from_dict(data: dict) -> TemporalState:
         return TemporalState(
             current_time=data.get("current_time", 0.0),
             date_time=data.get("date_time"),
@@ -232,7 +239,7 @@ class WorldIR:
     # the existing entities. Empty = not recorded; omitted from serialization so older worlds stay byte-identical.
     hierarchy: Hierarchy = field(default_factory=Hierarchy)
     # Geo anchor (Blueprint 11 & 16, Task 9.3, additive): anchors local metric frame to WGS84
-    geo_anchor: Optional[GeoAnchor] = None
+    geo_anchor: GeoAnchor | None = None
 
     def __post_init__(self) -> None:
         if not self.main_branch_id:
@@ -311,7 +318,7 @@ class WorldIR:
         return d
 
     @staticmethod
-    def from_dict(data: dict) -> "WorldIR":
+    def from_dict(data: dict) -> WorldIR:
         """Deserialize from JSON-compatible dict."""
         # Validate schema version
         schema_version = data.get("schema_version", 1)
@@ -384,7 +391,7 @@ class WorldIR:
         )
 
     @staticmethod
-    def from_json(json_str: str) -> "WorldIR":
+    def from_json(json_str: str) -> WorldIR:
         """Deserialize from JSON string."""
         data = json.loads(json_str)
         return WorldIR.from_dict(data)
@@ -395,7 +402,7 @@ class WorldIR:
         return self.coordinate_frame
 
 
-    def compute_bounds(self) -> tuple[Optional[tuple[float, float, float]], Optional[tuple[float, float, float]]]:
+    def compute_bounds(self) -> tuple[tuple[float, float, float] | None, tuple[float, float, float] | None]:
         """Compute axis-aligned bounding box enclosing all valid geometries."""
         min_x = min_y = min_z = float("inf")
         max_x = max_y = max_z = float("-inf")
@@ -406,7 +413,7 @@ class WorldIR:
                 hi = (g.bounds_max.x, g.bounds_max.y, g.bounds_max.z)
                 # A geometry with non-finite or inverted bounds is invalid (validate_world_ir reports it); letting
                 # it contribute half its corners would put a number in the world bounds that nothing measured.
-                if not all(math.isfinite(v) for v in lo + hi) or any(h < l for h, l in zip(hi, lo)):
+                if not all(math.isfinite(v) for v in lo + hi) or any(h < low for h, low in zip(hi, lo)):
                     continue
                 found = True
                 min_x = min(min_x, g.bounds_min.x)
@@ -419,7 +426,7 @@ class WorldIR:
             return None, None
         return (min_x, min_y, min_z), (max_x, max_y, max_z)
 
-    def geographic_bounds_geojson(self) -> Optional[dict[str, Any]]:
+    def geographic_bounds_geojson(self) -> dict[str, Any] | None:
         """Compute the world's bounding box as a GeoJSON Polygon Feature in WGS84."""
         if self.geo_anchor is None:
             return None

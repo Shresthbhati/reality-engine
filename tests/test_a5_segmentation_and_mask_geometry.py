@@ -33,6 +33,8 @@ from perception.segmentation_adapter import (
     _select_best_2d_mask,
 )
 
+pytestmark = [pytest.mark.requires("dataset:south_building")]
+
 
 def _obs(
     obs_id: str,

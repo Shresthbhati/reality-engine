@@ -472,11 +472,25 @@ def georeference_world_from_gnss(
         # Promote world coordinate frame to Frame.ENU
         world.coordinate_frame = Frame.ENU
 
-        # Register georeference transform edge
+        # Register the Sim(3) georeference transform explicitly: the rigid
+        # part (R | t) lives in the matrix and the scale lives in the
+        # Transform.scale field. Scale is never smuggled into a "rigid"
+        # matrix, so `Transform.inverse()` stays correct for this edge.
+        # result.transform_4x4 is [s*R | t]; peel off the scale (recorded
+        # separately in diagnostics.scale_factor) to get the rigid matrix.
+        scale = float(result.diagnostics.scale_factor)
+        t4x4 = result.transform_4x4
+        rigid_matrix = [
+            [float(t4x4[0][0] / scale), float(t4x4[0][1] / scale), float(t4x4[0][2] / scale), float(t4x4[0][3])],
+            [float(t4x4[1][0] / scale), float(t4x4[1][1] / scale), float(t4x4[1][2] / scale), float(t4x4[1][3])],
+            [float(t4x4[2][0] / scale), float(t4x4[2][1] / scale), float(t4x4[2][2] / scale), float(t4x4[2][3])],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
         tf = Transform(
             source_frame=Frame.WORLD,
             target_frame=Frame.ENU,
-            matrix=result.transform_4x4,
+            matrix=rigid_matrix,
+            scale=scale,
             uncertainty=Uncertainty(
                 confidence=max(0.0, min(1.0, 1.0 - result.diagnostics.rmse_total_3d_m / 10.0)),
                 note="umeyama_sim3_gnss_fusion",

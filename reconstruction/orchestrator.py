@@ -42,7 +42,11 @@ from provenance import Uncertainty
 if TYPE_CHECKING:  # circular at runtime; consistency module imports this one
     from reconstruction.orchestrator_consistency import DepthConsistencyDiagnostics
 
-from evidence.session import EvidenceItem, EvidenceKind
+from evidence.session import EvidenceItem
+from evidence.validation import (  # noqa: F401 -- evidence validation lives in evidence (correct dep direction)
+    EvidenceValidationError,
+    validate_evidence,
+)
 from .backend.interface import (
     IReconstructionBackend,
     ReconstructedCameraPose,
@@ -53,17 +57,6 @@ from .backend.fake import FakeReconstructionBackend
 
 #: Provenance value stamped onto every orchestration artifact.
 RECONSTRUCTED = "RECONSTRUCTED"
-
-#: Evidence kinds that can carry imagery usable for SfM.
-IMAGE_EVIDENCE_KINDS = (EvidenceKind.PHOTO, EvidenceKind.VIDEO)
-
-#: Minimum images for the SfM STAGE (two-view geometry is the physical floor).
-#: This is a property of multi-view reconstruction, NOT of the product: the
-#: product path (engine.pipeline.progressive.run_progressive, used by the API
-#: worker) only calls this stage when >= 2 photographs qualify and gives one
-#: photograph its own single-view level. Do not route product uploads here
-#: directly; tests/test_progressive_units.py pins which modules may import it.
-MIN_IMAGE_EVIDENCE = 2
 
 
 class ReconstructionOrchestrationError(RuntimeError):
@@ -79,16 +72,8 @@ class ReconstructionOrchestrationError(RuntimeError):
         self.attempts = attempts
 
 
-class EvidenceValidationError(ValueError):
-    """Raised when the evidence batch cannot support reconstruction at all.
-
-    Distinct from backend refusal: this is the orchestrator's own input
-    gate, checked BEFORE any backend runs.
-    """
-
-    def __init__(self, message: str, issues: List[str]):
-        super().__init__(message)
-        self.issues = issues
+# EvidenceValidationError is imported from evidence.validation (correct dep direction --
+# evidence validation lives in the evidence package, not reconstruction).
 
 
 @dataclass(frozen=True)
@@ -159,50 +144,8 @@ class ReconstructionRun:
     diagnostics: ReconstructionRunDiagnostics
 
 
-def validate_evidence(evidence: List[EvidenceItem]) -> Dict[str, object]:
-    """Orchestrator's input gate: counts, kinds, unique ids.
-
-    Returns the validation summary used in diagnostics; raises
-    EvidenceValidationError (issues attached) when reconstruction is
-    impossible regardless of backend. Zero-value rules, no guessing:
-    fewer than MIN_IMAGE_EVIDENCE image items, zero image items, or
-    duplicate evidence ids all refuse before any backend is touched.
-    """
-    issues: List[str] = []
-    image_items = [e for e in evidence if e.kind in IMAGE_EVIDENCE_KINDS]
-
-    if not evidence:
-        issues.append("no evidence items provided")
-    if len(image_items) < MIN_IMAGE_EVIDENCE:
-        issues.append(
-            f"insufficient image evidence: {len(image_items)} "
-            f"PHOTO/VIDEO item(s), need >= {MIN_IMAGE_EVIDENCE}"
-        )
-    # Single-pass duplicate scan: the input gate runs on EVERY batch,
-    # including 10k+ image captures, so this must not be O(N^2).
-    seen: set = set()
-    duplicated: set = set()
-    for e in evidence:
-        if e.id in seen:
-            duplicated.add(e.id)
-        else:
-            seen.add(e.id)
-    duplicate_ids = sorted(duplicated)
-    if duplicate_ids:
-        issues.append(f"duplicate evidence ids: {duplicate_ids}")
-
-    if issues:
-        raise EvidenceValidationError(
-            "evidence batch cannot support reconstruction: " + "; ".join(issues),
-            issues=issues,
-        )
-
-    return {
-        "total": len(evidence),
-        "image": len(image_items),
-        "kinds": sorted({e.kind.value for e in evidence}),
-        "issues": [],
-    }
+# validate_evidence is imported from evidence.validation (correct dep direction --
+# evidence validation lives in the evidence package, not reconstruction).
 
 
 class ReconstructionOrchestrator:
@@ -380,8 +323,8 @@ class ReconstructionOrchestrator:
 
             stamped = self._stamp_provenance(result, name)
             diagnostics = ReconstructionRunDiagnostics(
-                evidence_count=validation["total"],
-                image_evidence_count=validation["image"],
+                evidence_count=validation["n_evidence"],
+                image_evidence_count=validation["n_images"],
                 evidence_validation=validation,
                 attempts=tuple(attempts),
                 final_status=result.registration_status,

@@ -149,6 +149,43 @@ class LoggingConfig:
         )
 
 
+@dataclass(frozen=True)
+class ObservabilityConfig:
+    """Immutable observability configuration for the dashboard data contract.
+
+    Defines what is logged, traced, and exposed through the operational
+    dashboard endpoints (health, readiness, job metrics, stage timings).
+    """
+    enabled: bool
+    log_level: LogLevel
+    log_format: LogFormat
+    output: str
+    enable_metrics: bool
+    enable_tracing: bool
+    correlation_id_header: str  # HTTP header name used to propagate correlation IDs
+    sanitize_logs: bool  # redact sensitive uploaded data from log lines
+    dashboard_contract_version: str  # version of the operational dashboard data contract
+    health_check_interval_s: float
+    readiness_checks: tuple[str, ...]  # named checks: db, worldstore, gpu, colmap, queue
+
+    @staticmethod
+    def from_dict(data: dict) -> ObservabilityConfig:
+        """Construct from validated dict."""
+        return ObservabilityConfig(
+            enabled=bool(data["enabled"]),
+            log_level=LogLevel(data["log_level"]),
+            log_format=LogFormat(data["log_format"]),
+            output=data["output"],
+            enable_metrics=bool(data["enable_metrics"]),
+            enable_tracing=bool(data["enable_tracing"]),
+            correlation_id_header=data["correlation_id_header"],
+            sanitize_logs=bool(data["sanitize_logs"]),
+            dashboard_contract_version=data["dashboard_contract_version"],
+            health_check_interval_s=float(data["health_check_interval_s"]),
+            readiness_checks=tuple(data["readiness_checks"]),
+        )
+
+
 class Config:
     """Configuration loader with schema validation and immutability."""
 
@@ -170,6 +207,58 @@ class Config:
         "include_timestamp", "include_module", "include_thread_id",
         "enable_performance_tracking", "enable_numerics_checks", "report_interval_seconds",
     }
+
+    REQUIRED_OBSERVABILITY_KEYS = {
+        "enabled", "log_level", "log_format", "output",
+        "enable_metrics", "enable_tracing",
+        "correlation_id_header", "sanitize_logs",
+        "dashboard_contract_version", "health_check_interval_s", "readiness_checks",
+    }
+
+    @staticmethod
+    def load_observability(path: str | Path) -> ObservabilityConfig:
+        """Load observability.toml with schema validation."""
+        config_path = Path(path)
+        if not config_path.exists():
+            raise ConfigError(f"observability.toml not found: {config_path}")
+
+        try:
+            with open(config_path, "rb") as f:
+                data = tomllib.load(f)
+        except Exception as e:
+            raise ConfigError(f"Failed to parse observability.toml: {e}") from e
+
+        observability = data.get("observability", {})
+
+        missing = Config.REQUIRED_OBSERVABILITY_KEYS - set(observability.keys())
+        if missing:
+            raise ConfigError(f"observability.toml missing required keys: {missing}")
+
+        unknown = set(observability.keys()) - Config.REQUIRED_OBSERVABILITY_KEYS
+        if unknown:
+            raise ConfigError(f"observability.toml has unknown keys: {unknown}")
+
+        try:
+            return ObservabilityConfig.from_dict(observability)
+        except Exception as e:
+            raise ConfigError(f"Invalid observability.toml schema: {e}") from e
+
+    @staticmethod
+    def create_default_observability() -> ObservabilityConfig:
+        """Create default observability configuration."""
+        return ObservabilityConfig(
+            enabled=True,
+            log_level=LogLevel.INFO,
+            log_format=LogFormat.JSON,
+            output="stdout",
+            enable_metrics=True,
+            enable_tracing=True,
+            correlation_id_header="X-Request-ID",
+            sanitize_logs=True,
+            dashboard_contract_version="1.0",
+            health_check_interval_s=30.0,
+            readiness_checks=("db", "worldstore", "queue"),
+        )
 
     @staticmethod
     def load_physics(path: str | Path) -> PhysicsConfig:

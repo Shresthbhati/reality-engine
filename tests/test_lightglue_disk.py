@@ -12,6 +12,8 @@ from engine.multiengine.adapters.lightglue_disk import ENGINE_ADAPTER, ENGINE_SP
 from engine.multiengine.contract import Device, EngineError, EngineErrorKind, EngineRequest
 from engine.multiengine.disk_lightglue import COMMERCIAL_OK, LICENCE, REPO, REVISION, probe
 
+pytestmark = [pytest.mark.requires("dataset:south_building")]
+
 IMAGE_A = Path("datasets/south_building/images/P1180141.JPG")
 IMAGE_B = Path("datasets/south_building/images/P1180145.JPG")
 

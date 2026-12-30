@@ -8,6 +8,7 @@ in a heavy dependency for that at the foundation layer isn't worth it.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 from collections.abc import Sequence
@@ -101,13 +102,28 @@ def apply_point(m: Mat4, point: tuple[float, float, float]) -> tuple[float, floa
 
 @dataclass(frozen=True)
 class Transform:
-    """spec sec 89: source_frame, target_frame, matrix, timestamp, uncertainty."""
+    """spec sec 89: source_frame, target_frame, matrix, scale, timestamp, uncertainty.
+
+    `matrix` holds the rigid part (rotation R in the 3x3 block, translation t in
+    the last column). `scale` is the explicit similarity factor, so
+    ``p_to = scale * (R @ p_from) + t``. Baking scale into the matrix and
+    pretending the transform is rigid is the silent bug this field prevents:
+    a Sim(3) georeferencing transform carries its scale here, not smuggled into
+    R. Frame names are explicit and travel with the transform.
+    """
 
     source_frame: Frame
     target_frame: Frame
     matrix: Mat4 = IDENTITY_MATRIX
+    scale: float = 1.0
     timestamp: Optional[float] = None
     uncertainty: Uncertainty = field(default_factory=_unstated)
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.scale) or self.scale <= 0.0:
+            raise ValueError(
+                f"transform scale must be positive and finite, got {self.scale!r}"
+            )
 
     @staticmethod
     def identity(frame: Frame, timestamp: Optional[float] = None) -> "Transform":
@@ -117,13 +133,34 @@ class Transform:
                          uncertainty=Uncertainty(confidence=1.0, note="identity: exact by definition"))
 
     def apply(self, point: tuple[float, float, float]) -> tuple[float, float, float]:
-        return apply_point(self.matrix, point)
+        """Point transform: ``p_to = scale * (R @ p_from) + t`` (translation is
+        not scaled; directions use `apply_direction`-style semantics elsewhere)."""
+        x, y, z = point
+        r0, r1, r2 = self.matrix[0], self.matrix[1], self.matrix[2]
+        rx = r0[0] * x + r0[1] * y + r0[2] * z
+        ry = r1[0] * x + r1[1] * y + r1[2] * z
+        rz = r2[0] * x + r2[1] * y + r2[2] * z
+        tx, ty, tz = r0[3], r1[3], r2[3]
+        s = self.scale
+        return (tx + s * rx, ty + s * ry, tz + s * rz)
 
     def inverse(self) -> "Transform":
+        # p_from = R^T @ ((p_to - t) / s); translation part = R^T @ (-t) / s
+        r = [[self.matrix[i][j] for j in range(3)] for i in range(3)]
+        t = [self.matrix[i][3] for i in range(3)]
+        rt = [[r[j][i] for j in range(3)] for i in range(3)]
+        s_inv = 1.0 / self.scale
+        t_new = [-sum(rt[i][k] * t[k] for k in range(3)) * s_inv for i in range(3)]
         return Transform(
             source_frame=self.target_frame,
             target_frame=self.source_frame,
-            matrix=_mat_inverse_rigid(self.matrix),
+            matrix=(
+                (rt[0][0], rt[0][1], rt[0][2], t_new[0]),
+                (rt[1][0], rt[1][1], rt[1][2], t_new[1]),
+                (rt[2][0], rt[2][1], rt[2][2], t_new[2]),
+                (0.0, 0.0, 0.0, 1.0),
+            ),
+            scale=s_inv,
             timestamp=self.timestamp,
             uncertainty=self.uncertainty,
         )
@@ -141,6 +178,10 @@ class Transform:
         chained lookup through CoordinateRegistry.
 
         An unknown (None) leg makes the chain's confidence unknown.
+
+        Scale composes multiplicatively and the translation is
+        ``s1*s2*(R2@t1) + s2*t2`` -- a mis-ordered chain still raises on
+        frame mismatch.
         """
         if self.target_frame != other.source_frame:
             raise ValueError(
@@ -150,10 +191,25 @@ class Transform:
         a, b = self.uncertainty.confidence, other.uncertainty.confidence
         combined_confidence = None if a is None or b is None else a * b
         notes = [n for n in (self.uncertainty.note, other.uncertainty.note) if n]
+        m1, m2 = self.matrix, other.matrix
+        r1 = [[m1[i][j] for j in range(3)] for i in range(3)]
+        r2 = [[m2[i][j] for j in range(3)] for i in range(3)]
+        t1 = [m1[i][3] for i in range(3)]
+        t2 = [m2[i][3] for i in range(3)]
+        r = [[sum(r2[i][k] * r1[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+        r2_t1 = [sum(r2[i][k] * t1[k] for k in range(3)) for i in range(3)]
+        s1, s2 = self.scale, other.scale
+        t = [s2 * r2_t1[i] + t2[i] for i in range(3)]
         return Transform(
             source_frame=self.source_frame,
             target_frame=other.target_frame,
-            matrix=_mat_mul(other.matrix, self.matrix),
+            matrix=(
+                (r[0][0], r[0][1], r[0][2], t[0]),
+                (r[1][0], r[1][1], r[1][2], t[1]),
+                (r[2][0], r[2][1], r[2][2], t[2]),
+                (0.0, 0.0, 0.0, 1.0),
+            ),
+            scale=s1 * s2,
             timestamp=other.timestamp if other.timestamp is not None else self.timestamp,
             uncertainty=Uncertainty(
                 confidence=combined_confidence,
@@ -166,6 +222,7 @@ class Transform:
             "source_frame": self.source_frame.value,
             "target_frame": self.target_frame.value,
             "matrix": [list(row) for row in self.matrix],
+            "scale": self.scale,
             "timestamp": self.timestamp,
             "uncertainty": self.uncertainty.to_dict(),
         }
@@ -185,8 +242,64 @@ class Transform:
             source_frame=Frame(data["source_frame"]),
             target_frame=Frame(data["target_frame"]),
             matrix=matrix,
+            scale=float(data.get("scale", 1.0)),
             timestamp=data.get("timestamp"),
             uncertainty=Uncertainty.from_dict({"confidence": None, **data.get("uncertainty", {})}),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Canonical coordinate metadata
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CoordinateMetadata:
+    """Canonical description of a coordinate frame's meaning.
+
+    Travels with every transform/frame that crosses a subsystem boundary so a
+    consumer interprets numbers instead of guessing units, axis order, or
+    datum. Unset fields are None -- "not stated", never "assumed". No field is
+    inferred from convention: a frame named "ENU" still states its axis order
+    and reference origin explicitly.
+    """
+
+    frame: str  # e.g. "WORLD", "ENU@<lat>,<lon>", "WGS84", "ECEF", "CAMERA", "SESSION_LOCAL"
+    unit: str = "meter"  # "meter" | "millimeter" | "degree" | "pixel" | ...
+    axis_order: Optional[str] = None  # e.g. "ENU", "ECEF", "Y-up (East,Up,South)", "camera (right,down,up)"
+    vertical_datum: Optional[str] = None  # "ellipsoidal" | "mean-sea-level" | "geoid" | None
+    crs: Optional[str] = None  # e.g. "EPSG:4326", "EPSG:4978"
+    reference_origin: Optional[tuple[float, float, float]] = None  # (lat, lon, alt) for tangent-plane frames
+    epoch: Optional[float] = None  # seconds since epoch the frame was realized
+    uncertainty: Optional[Uncertainty] = None
+
+    def to_dict(self) -> dict:
+        d: dict = {
+            "frame": self.frame,
+            "unit": self.unit,
+            "axis_order": self.axis_order,
+            "vertical_datum": self.vertical_datum,
+            "crs": self.crs,
+            "reference_origin": self.reference_origin,
+            "epoch": self.epoch,
+        }
+        if self.uncertainty is not None:
+            d["uncertainty"] = self.uncertainty.to_dict()
+        return d
+
+    @staticmethod
+    def from_dict(data: dict) -> "CoordinateMetadata":
+        return CoordinateMetadata(
+            frame=str(data["frame"]),
+            unit=str(data.get("unit", "meter")),
+            axis_order=data.get("axis_order"),
+            vertical_datum=data.get("vertical_datum"),
+            crs=data.get("crs"),
+            reference_origin=tuple(data["reference_origin"]) if data.get("reference_origin") is not None else None,
+            epoch=data.get("epoch"),
+            uncertainty=(
+                Uncertainty.from_dict(data["uncertainty"]) if data.get("uncertainty") is not None else None
+            ),
         )
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from perception.engine_evidence import (
     CoordinateFrame,
@@ -22,6 +23,8 @@ from perception.evaluation.production_eval import (
     evaluate_per_class_metrics,
     load_expanded_gt_with_ocr,
 )
+
+pytestmark = [pytest.mark.requires("dataset:gt_perception_benchmark")]
 
 
 def test_expanded_gt_dataset_and_per_class_metrics() -> None:

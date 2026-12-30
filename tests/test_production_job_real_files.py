@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = [pytest.mark.slow, pytest.mark.integration]
+pytestmark = [pytest.mark.slow, pytest.mark.integration, pytest.mark.requires("dataset:south_building")]
 
 ROOT = Path(__file__).resolve().parents[1]
 PHOTOS = sorted(glob.glob(str(ROOT / "datasets" / "south_building" / "images" / "*.JPG")))[:10]

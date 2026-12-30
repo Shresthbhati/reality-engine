@@ -1,7 +1,5 @@
 """Tests for engine/multiengine/image_quality.py (Workstream A)."""
 
-import io
-import math
 import tempfile
 from pathlib import Path
 
@@ -148,11 +146,7 @@ def test_assess_image_blur_score():
         # Blurry image (uniform color, no checkerboard)
         p2 = Path(d) / "blurry.jpg"
         _make_image(p2, color=(128, 128, 128), blur_boost=False)
-        r2 = assess_image(p2)
-        # Uniform images should have blur score near 0, thus is_blurry=True
-        # But the minimum threshold is 100.0, and uniform gives 0.0 < 100.0
-        # This test documents the behavior
-        # Note: with the checkerboard texture added, even "uniform" images have some variance
+        assess_image(p2)
 
 
 def test_exif_optional():

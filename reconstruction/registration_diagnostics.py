@@ -96,6 +96,7 @@ class ColmapCamera:
         returns None so the caller can report the residual as unavailable instead of computing a wrong number.
         """
         p = self.params
+        k2 = 0.0
         if self.model == "SIMPLE_PINHOLE" and len(p) >= 3:
             f, cx, cy, k = p[0], p[1], p[2], 0.0
             fx = fy = f
@@ -105,16 +106,16 @@ class ColmapCamera:
             f, cx, cy, k = p[0], p[1], p[2], p[3]
             fx = fy = f
         elif self.model == "RADIAL" and len(p) >= 5:
-            f, cx, cy, k1, _k2 = p[0], p[1], p[2], p[3], p[4]
+            f, cx, cy, k, k2 = p[0], p[1], p[2], p[3], p[4]
             fx = fy = f
-            k = k1
         else:
             return None
         z = float(xyz_cam[2])
         if not math.isfinite(z) or z <= 1e-9:  # behind the camera: never a valid observation
             return None
         xn, yn = float(xyz_cam[0]) / z, float(xyz_cam[1]) / z
-        d = 1.0 + k * (xn * xn + yn * yn)
+        r2 = xn * xn + yn * yn
+        d = 1.0 + k * r2 + k2 * r2 * r2
         return fx * xn * d + cx, fy * yn * d + cy
 
 
@@ -162,7 +163,7 @@ class ColmapModel:
                     "qvec": tuple(float(x) for x in f[1:5]),
                     "tvec": tuple(float(x) for x in f[5:8]),
                     "camera_id": int(f[8]),
-                    "name": plain_name(f[9]),
+                    "name": plain_name(" ".join(f[9:])),
                     "points2d": obs,
                 }
             )

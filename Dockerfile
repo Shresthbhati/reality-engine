@@ -50,14 +50,19 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 COPY --chown=appuser:reality . /app
 
-# Ensure data directory exists and is writable by appuser
+# Ensure data directory exists and is writable by appuser (build-time; the runtime entrypoint also
+# chowns the mounted volume so named volumes, which are root-owned, are usable at runtime).
 RUN mkdir -p /data/reality/artifacts && chown -R appuser:reality /data/reality
 
-USER appuser
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
 
 EXPOSE 8100
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8100/healthz || exit 1
 
-ENTRYPOINT ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8100"]
+# The entrypoint runs as root (chown the volume) then drops to appuser; no USER instruction is set
+# after the build steps so the entrypoint can chown before switching users.
+ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8100"]

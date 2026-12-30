@@ -29,6 +29,8 @@ from benchmarks.perception.real_data_benchmark import (
     measure_hardware_telemetry,
 )
 
+pytestmark = [pytest.mark.requires("dataset:real_room_capture")]
+
 
 def test_box_and_boundary_iou_computation() -> None:
     """Verifies 2D box IoU and contour boundary IoU calculations."""

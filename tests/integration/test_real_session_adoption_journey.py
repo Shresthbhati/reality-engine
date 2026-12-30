@@ -37,7 +37,7 @@ from tests.integration.test_progressive_product_journey import (
     app_client,
 )
 
-pytestmark = [pytest.mark.slow, pytest.mark.e2e, pytest.mark.skipif(len(IMGS) < 25, reason="South Building dataset not present")]
+pytestmark = [pytest.mark.slow, pytest.mark.e2e, pytest.mark.requires("dataset:south_building"), pytest.mark.skipif(len(IMGS) < 25, reason="South Building dataset not present")]
 
 TARGET, SOURCE = IMGS[15:21], IMGS[17:23]
 NEED_FREE_MB = 3300  # the production job needs 2500 MB + 768 MB reserve (StageAdmission)

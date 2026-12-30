@@ -28,6 +28,8 @@ from engine.multiengine.observation import ObservationDraft
 from engine.multiengine.registry import EngineRegistry
 from engine.multiengine.worldir_bridge import trace
 
+pytestmark = [pytest.mark.requires("dataset:south_building")]
+
 OK = Availability(AvailabilityStatus.AVAILABLE, "verified in test", evidence=("test double",))
 SOURCES = ("img1.jpg", "img2.jpg")
 

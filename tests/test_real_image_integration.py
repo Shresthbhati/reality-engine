@@ -17,6 +17,8 @@ pytest.importorskip("torch")
 pytest.importorskip("transformers")
 pytest.importorskip("cv2")
 
+pytestmark = [pytest.mark.requires("dataset:real_room_capture")]
+
 
 def test_real_image_perception_to_spatial_pipeline():
     """Full pipeline: real images → perception → adapter → spatial stage → persist → reload."""

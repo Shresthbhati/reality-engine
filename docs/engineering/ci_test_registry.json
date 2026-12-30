@@ -14,7 +14,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine_groups",
@@ -30,7 +31,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine_groups",
@@ -46,7 +48,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine_groups",
@@ -62,7 +65,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -85,7 +89,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -101,7 +106,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "perception",
@@ -120,7 +126,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "reconstruction",
@@ -136,7 +143,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "engine",
@@ -152,7 +160,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -168,7 +177,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "world_ir",
@@ -184,7 +194,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "-",
@@ -205,7 +216,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "sdk",
@@ -221,7 +233,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -243,7 +256,8 @@
     "fastapi",
     "psutil"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -259,7 +273,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "-",
@@ -278,7 +293,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -296,7 +312,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "-",
@@ -315,7 +332,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -333,7 +351,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "-",
@@ -353,7 +372,8 @@
     "fastapi",
     "httpx"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -369,7 +389,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "reconstruction",
@@ -385,7 +406,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -401,7 +423,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "perception",
@@ -424,7 +447,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -440,7 +464,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -461,7 +486,8 @@
     "colmap",
     "dataset:real_room_capture/*.jpg"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "world_ir",
@@ -482,8 +508,11 @@
     "torch"
    ],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": true
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -499,7 +528,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -515,7 +545,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -536,7 +567,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "reconstruction",
@@ -552,7 +584,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "world_ir",
@@ -568,7 +601,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -589,7 +623,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "worldstore",
@@ -605,7 +640,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "world_ir",
@@ -625,7 +661,8 @@
     "cv2",
     "numpy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -641,7 +678,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -657,7 +695,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -673,7 +712,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -689,7 +729,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -707,7 +748,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -723,7 +765,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -739,7 +782,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -755,7 +799,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -771,7 +816,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -787,7 +833,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -812,7 +859,8 @@
     "torch",
     "transformers"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -829,8 +877,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -847,7 +898,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -864,7 +916,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -881,7 +934,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -900,7 +954,8 @@
    "requires": [
     "alembic"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -916,7 +971,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -932,7 +988,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -948,7 +1005,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldgraph",
@@ -964,7 +1022,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "adoption",
@@ -980,7 +1039,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -996,7 +1056,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1012,7 +1073,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1032,7 +1094,8 @@
     "aiosqlite",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1049,7 +1112,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -1065,7 +1129,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1083,7 +1148,8 @@
    "requires": [
     "alembic"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -1099,7 +1165,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1117,7 +1184,8 @@
    "requires": [
     "mcp"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -1133,7 +1201,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1149,7 +1218,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "procedural",
@@ -1165,7 +1235,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1184,7 +1255,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1205,7 +1277,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -1227,7 +1300,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1248,7 +1322,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -1267,7 +1342,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -1287,7 +1363,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1303,7 +1380,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1319,7 +1397,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1339,7 +1418,8 @@
     "fastapi",
     "greenlet"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1360,7 +1440,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1381,7 +1462,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -1401,7 +1483,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1417,7 +1500,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -1438,7 +1522,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1454,7 +1539,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1470,7 +1556,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -1490,7 +1577,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1512,7 +1600,8 @@
     "ifcopenshell",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1528,7 +1617,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1544,7 +1634,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1560,7 +1651,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1576,7 +1668,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1592,7 +1685,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1609,7 +1703,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1626,7 +1721,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1642,7 +1738,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1658,7 +1755,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1674,7 +1772,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -1694,7 +1793,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1710,7 +1810,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1730,7 +1831,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1746,7 +1848,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1762,7 +1865,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1778,7 +1882,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1794,7 +1899,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1810,7 +1916,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1827,7 +1934,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1844,7 +1952,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1860,7 +1969,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1877,7 +1987,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1894,7 +2005,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1910,7 +2022,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -1926,7 +2039,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -1943,7 +2057,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -1959,7 +2074,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -1976,7 +2092,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -1993,7 +2110,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -2010,7 +2128,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2028,7 +2147,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -2044,7 +2164,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -2060,7 +2181,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -2078,7 +2200,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -2094,7 +2217,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2110,7 +2234,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -2126,7 +2251,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -2142,7 +2268,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2158,7 +2285,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -2174,7 +2302,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2191,7 +2320,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2212,7 +2342,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -2229,7 +2360,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -2245,7 +2377,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2261,7 +2394,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -2277,7 +2411,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2293,7 +2428,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2309,7 +2445,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2327,7 +2464,8 @@
    "requires": [
     "scipy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2343,7 +2481,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -2366,7 +2505,8 @@
     "open3d",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2383,7 +2523,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2399,7 +2540,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2415,7 +2557,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2431,7 +2574,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2448,8 +2592,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -2465,7 +2612,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2482,15 +2630,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_cancellation_e2e.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -2500,7 +2649,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -2516,7 +2666,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -2532,7 +2683,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2548,7 +2700,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2564,7 +2717,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -2580,7 +2734,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -2596,7 +2751,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2612,7 +2768,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2628,7 +2785,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2644,7 +2802,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2660,7 +2819,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -2676,7 +2836,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2692,7 +2853,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2711,7 +2873,8 @@
     "cv2",
     "numpy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2729,7 +2892,8 @@
    "requires": [
     "cv2"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2745,7 +2909,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -2761,7 +2926,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -2777,7 +2943,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -2793,7 +2960,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -2809,7 +2977,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2825,7 +2994,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -2844,7 +3014,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -2860,7 +3031,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2876,7 +3048,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2892,7 +3065,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2908,7 +3082,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2925,7 +3100,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2943,7 +3119,8 @@
    "requires": [
     "mcp"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2960,7 +3137,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -2976,7 +3154,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -2995,7 +3174,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -3011,7 +3191,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3027,7 +3208,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -3044,7 +3226,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "apps",
@@ -3061,7 +3244,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -3077,7 +3261,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -3093,7 +3278,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -3110,7 +3296,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3127,7 +3314,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3143,7 +3331,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3159,7 +3348,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3175,7 +3365,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3193,8 +3384,11 @@
    "native_engine": true,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": true
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3210,7 +3404,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -3226,7 +3421,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "-",
@@ -3242,7 +3438,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3258,7 +3455,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3274,7 +3472,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3290,7 +3489,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -3306,7 +3506,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3322,7 +3523,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3338,7 +3540,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3354,7 +3557,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -3374,7 +3578,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -3390,7 +3595,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3406,7 +3612,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3422,7 +3629,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3438,7 +3646,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3454,7 +3663,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3474,7 +3684,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3490,7 +3701,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3506,7 +3718,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3526,7 +3739,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3546,7 +3760,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -3562,7 +3777,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3582,7 +3798,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3598,7 +3815,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -3614,7 +3832,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -3630,7 +3849,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3646,7 +3866,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3662,7 +3883,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3678,7 +3900,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3694,7 +3917,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3710,7 +3934,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3726,7 +3951,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3746,7 +3972,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -3762,7 +3989,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3779,7 +4007,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -3795,7 +4024,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3811,7 +4041,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3827,7 +4058,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -3843,7 +4075,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3865,7 +4098,29 @@
     "ifcopenshell",
     "open3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "-",
+   "category": "physical-data",
+   "collected_in_default_run": true,
+   "datasets": [
+    "README",
+    "X",
+    "indoor"
+   ],
+   "file": "tests/test_dataset_contract.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": true,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3882,7 +4137,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -3898,7 +4154,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -3923,7 +4180,8 @@
     "torch",
     "transformers"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -3939,7 +4197,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -3955,7 +4214,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -3971,7 +4231,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -3987,7 +4248,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4004,7 +4266,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4020,7 +4283,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4037,7 +4301,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4053,7 +4318,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4069,7 +4335,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4086,7 +4353,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4104,7 +4372,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -4120,7 +4389,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -4136,7 +4406,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -4152,7 +4423,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4168,7 +4440,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -4184,7 +4457,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4200,7 +4474,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -4218,7 +4493,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -4234,7 +4510,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4256,7 +4533,8 @@
     "open3d",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4272,7 +4550,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4288,7 +4567,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4304,7 +4584,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4320,7 +4601,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4336,7 +4618,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -4353,7 +4636,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4369,7 +4653,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4385,7 +4670,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4401,7 +4687,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4417,7 +4704,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4433,7 +4721,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4449,7 +4738,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4465,7 +4755,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4483,7 +4774,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4499,11 +4791,12 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
-   "category": "unit",
+   "category": "integration",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_detail_worldstore.py",
@@ -4515,7 +4808,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "perception",
@@ -4531,7 +4825,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -4549,7 +4844,8 @@
    "requires": [
     "huggingface_hub"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4565,7 +4861,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4581,7 +4878,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4597,7 +4895,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4617,7 +4916,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -4636,7 +4936,8 @@
     "aiosqlite",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "worldstore",
@@ -4652,7 +4953,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4668,7 +4970,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4686,7 +4989,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4703,7 +5007,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4723,7 +5028,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4739,15 +5045,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_doctor.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -4755,7 +5062,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -4776,7 +5084,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4793,7 +5102,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -4809,7 +5119,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4825,7 +5136,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -4841,7 +5153,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -4857,7 +5170,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -4873,7 +5187,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4889,7 +5204,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -4905,7 +5221,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -4921,7 +5238,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -4943,7 +5261,8 @@
     "torch",
     "torchvision"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -4959,7 +5278,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -4975,7 +5295,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -4991,7 +5312,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5007,7 +5329,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5023,7 +5346,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5040,7 +5364,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5056,7 +5381,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5072,7 +5398,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5088,7 +5415,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -5104,7 +5432,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5120,7 +5449,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5136,7 +5466,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "events",
@@ -5152,7 +5483,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "events",
@@ -5168,7 +5500,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5184,7 +5517,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5200,7 +5534,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -5222,7 +5557,8 @@
     "numpy",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5238,7 +5574,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -5254,7 +5591,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5270,7 +5608,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5286,7 +5625,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5303,7 +5643,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5320,7 +5661,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5336,7 +5678,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5353,7 +5696,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -5369,7 +5713,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5389,7 +5734,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5411,7 +5757,8 @@
     "torch",
     "torchvision"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -5431,7 +5778,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5447,7 +5795,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -5463,7 +5812,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5483,7 +5833,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5499,7 +5850,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5515,7 +5867,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5531,7 +5884,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5551,7 +5905,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5568,7 +5923,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5590,7 +5946,8 @@
     "ifcopenshell",
     "pxr.Usd"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5606,7 +5963,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5623,7 +5981,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5646,7 +6005,8 @@
     "ifcopenshell",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -5662,7 +6022,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -5678,7 +6039,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5694,7 +6056,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -5710,7 +6073,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -5726,7 +6090,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5742,7 +6107,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -5758,7 +6124,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5774,7 +6141,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5790,7 +6158,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5806,7 +6175,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5827,7 +6197,8 @@
    "requires": [
     "ezdxf"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -5843,7 +6214,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -5859,7 +6231,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -5875,7 +6248,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5891,7 +6265,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -5907,7 +6282,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5923,7 +6299,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -5939,7 +6316,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -5957,7 +6335,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -5975,7 +6354,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -5991,7 +6371,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6009,7 +6390,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -6026,7 +6408,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6042,7 +6425,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "synthetic",
@@ -6058,7 +6442,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6074,7 +6459,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -6090,7 +6476,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6106,7 +6493,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6122,7 +6510,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6138,7 +6527,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6154,7 +6544,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6170,7 +6561,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6186,7 +6578,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6202,7 +6595,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6218,7 +6612,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6238,7 +6633,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -6254,7 +6650,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6270,7 +6667,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6286,7 +6684,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -6302,7 +6701,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6318,7 +6718,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6334,7 +6735,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6351,7 +6753,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6367,7 +6770,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6383,7 +6787,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6399,7 +6804,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -6415,7 +6821,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -6432,7 +6839,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -6451,7 +6859,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -6468,8 +6877,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -6485,7 +6897,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6501,7 +6914,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -6517,7 +6931,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -6533,7 +6948,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -6550,7 +6966,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6566,7 +6983,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -6583,8 +7001,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:gt_perception_benchmark"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6600,7 +7021,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geometry",
@@ -6616,7 +7038,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6632,7 +7055,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -6648,7 +7072,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -6664,7 +7089,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6680,7 +7106,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6696,7 +7123,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -6712,7 +7140,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -6732,7 +7161,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "provenance",
@@ -6748,7 +7178,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6764,7 +7195,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6780,7 +7212,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6800,7 +7233,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6820,7 +7254,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6841,7 +7276,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6862,7 +7298,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -6882,7 +7319,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -6898,7 +7336,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6914,7 +7353,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6930,7 +7370,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6953,7 +7394,8 @@
     "torch",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -6969,7 +7411,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -6985,7 +7428,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geo",
@@ -7004,7 +7448,8 @@
     "aiosqlite",
     "alembic"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7020,7 +7465,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7036,7 +7482,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7052,7 +7499,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7068,7 +7516,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7084,7 +7533,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7100,7 +7550,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7116,7 +7567,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -7132,7 +7584,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7148,7 +7601,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7164,7 +7618,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7181,7 +7636,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7197,7 +7653,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -7213,7 +7670,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7231,7 +7689,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7247,7 +7706,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7263,7 +7723,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -7283,7 +7744,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7299,7 +7761,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7318,7 +7781,8 @@
     "aiosqlite",
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7335,7 +7799,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7351,7 +7816,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -7371,7 +7837,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7387,7 +7854,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -7407,7 +7875,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7423,7 +7892,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -7442,7 +7912,8 @@
     "aiosqlite",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7462,7 +7933,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -7483,7 +7955,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -7503,7 +7976,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7519,7 +7993,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7535,7 +8010,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -7551,7 +8027,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7567,7 +8044,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7583,7 +8061,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7599,7 +8078,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -7615,7 +8095,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -7631,7 +8112,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "synthetic",
@@ -7647,7 +8129,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -7667,7 +8150,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -7683,7 +8167,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "procedural",
@@ -7699,7 +8184,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7715,7 +8201,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7731,11 +8218,12 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
-   "category": "unit",
+   "category": "integration",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_licenses.py",
@@ -7747,7 +8235,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "reconstruction",
@@ -7763,7 +8252,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7780,7 +8270,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7796,7 +8287,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -7816,7 +8308,8 @@
    "requires": [
     "open3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7832,7 +8325,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7848,7 +8342,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7867,8 +8362,11 @@
     "torch"
    ],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -7885,8 +8383,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -7902,7 +8403,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7918,7 +8420,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -7934,7 +8437,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7954,7 +8458,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -7970,7 +8475,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -7991,7 +8497,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8012,7 +8519,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -8028,7 +8536,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -8044,7 +8553,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -8060,7 +8570,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -8076,7 +8587,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8092,7 +8604,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8108,7 +8621,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "worldstore",
@@ -8124,7 +8638,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geometry",
@@ -8140,7 +8655,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8156,7 +8672,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8173,7 +8690,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -8189,15 +8707,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_mask_persistence.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -8205,7 +8724,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -8221,7 +8741,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -8241,7 +8762,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8257,7 +8779,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8273,7 +8796,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8289,7 +8813,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -8307,7 +8832,8 @@
    "requires": [
     "cv2"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8323,7 +8849,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -8339,7 +8866,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8355,7 +8883,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8371,7 +8900,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8388,7 +8918,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8404,7 +8935,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8423,7 +8955,8 @@
     "fastapi",
     "mcp"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -8442,7 +8975,8 @@
     "fastapi",
     "mcp"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -8458,7 +8992,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8475,7 +9010,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8492,7 +9028,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8508,7 +9045,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8524,7 +9062,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8541,7 +9080,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8561,7 +9101,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8581,7 +9122,8 @@
     "cv2",
     "numpy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8602,7 +9144,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8618,7 +9161,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geometry",
@@ -8638,7 +9182,8 @@
    "requires": [
     "manifold3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8654,7 +9199,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8672,7 +9218,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8690,7 +9237,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8706,7 +9254,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8722,7 +9271,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8739,7 +9289,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": true
+   "slow": true,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8755,7 +9306,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8771,7 +9323,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8787,7 +9340,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8803,7 +9357,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8819,7 +9374,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -8835,7 +9391,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8851,7 +9408,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -8867,7 +9425,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -8883,7 +9442,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -8902,7 +9462,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -8918,7 +9479,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -8934,7 +9496,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -8950,7 +9513,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -8966,7 +9530,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -8982,7 +9547,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -8999,11 +9565,12 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
-   "category": "unit",
+   "category": "integration",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_model_lifecycle.py",
@@ -9015,7 +9582,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "integration"
   },
   {
    "area": "perception",
@@ -9031,7 +9599,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -9047,7 +9616,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -9063,7 +9633,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -9079,7 +9650,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -9095,7 +9667,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9115,7 +9688,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9131,7 +9705,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9147,7 +9722,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -9163,7 +9739,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9179,7 +9756,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9195,7 +9773,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9211,7 +9790,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9227,7 +9807,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9243,7 +9824,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9259,7 +9841,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9275,7 +9858,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9291,15 +9875,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_multiengine_canonical.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -9307,7 +9892,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -9323,7 +9909,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9339,7 +9926,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9355,7 +9943,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9372,8 +9961,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9389,7 +9981,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9405,7 +9998,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -9421,7 +10015,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9437,7 +10032,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9453,7 +10049,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9469,7 +10066,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9485,7 +10083,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -9501,7 +10100,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9518,7 +10118,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9534,7 +10135,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9550,7 +10152,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9567,7 +10170,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9583,7 +10187,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9599,7 +10204,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9615,7 +10221,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9632,7 +10239,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9648,7 +10256,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9665,7 +10274,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9681,7 +10291,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9697,7 +10308,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9713,7 +10325,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -9730,7 +10343,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9746,7 +10360,42 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_numerical_tolerance.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_obj_roundtrip.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -9762,7 +10411,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9778,7 +10428,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9794,7 +10445,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -9810,7 +10462,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9826,7 +10479,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9842,7 +10496,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -9858,7 +10513,139 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_checkpoints.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "fastapi",
+    "sqlalchemy"
+   ],
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_correlation.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "fastapi",
+    "sqlalchemy"
+   ],
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "apps",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_dashboard.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "gpu"
+  },
+  {
+   "area": "engine",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_device.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "gpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_errors.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "engine",
+   "category": "gpu",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_governor.py",
+   "gpu": true,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "gpu"
+  },
+  {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_health.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "fastapi",
+    "sqlalchemy"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -9880,7 +10667,46 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "apps",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_metrics.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [
+    "aiosqlite",
+    "fastapi",
+    "sqlalchemy"
+   ],
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_observability_sanitization.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9896,7 +10722,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -9912,7 +10739,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -9928,7 +10756,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9948,7 +10777,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -9964,7 +10794,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9980,7 +10811,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -9996,7 +10828,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10012,7 +10845,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10028,7 +10862,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10044,7 +10879,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10060,7 +10896,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10076,7 +10913,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10092,7 +10930,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10108,7 +10947,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10124,7 +10964,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10140,7 +10981,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -10156,7 +10998,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10172,7 +11015,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geometry",
@@ -10188,7 +11032,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -10204,7 +11049,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10220,7 +11066,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10236,7 +11083,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10252,7 +11100,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10268,7 +11117,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10284,15 +11134,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_packaging_smoke.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -10300,7 +11151,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -10318,7 +11170,8 @@
    "requires": [
     "cv2"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10334,7 +11187,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10350,7 +11204,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10366,7 +11221,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10382,7 +11238,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -10398,7 +11255,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10414,7 +11272,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -10430,7 +11289,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10446,7 +11306,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10463,8 +11324,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:gt_perception_benchmark"
+   ],
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10480,7 +11344,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10496,7 +11361,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10512,7 +11378,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -10528,7 +11395,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10544,7 +11412,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "perception",
@@ -10560,7 +11429,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -10576,7 +11446,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -10593,7 +11464,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -10609,7 +11481,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "worldstore",
@@ -10625,7 +11498,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -10641,7 +11515,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10657,7 +11532,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10673,7 +11549,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10689,7 +11566,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -10705,7 +11583,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10721,7 +11600,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10737,7 +11617,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10753,7 +11634,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10769,7 +11651,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10785,7 +11668,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -10801,7 +11685,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10817,7 +11702,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -10834,7 +11720,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10850,7 +11737,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -10866,7 +11754,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10882,7 +11771,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10898,7 +11788,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10914,7 +11805,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -10930,7 +11822,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10946,7 +11839,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "events",
@@ -10962,7 +11856,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10978,7 +11873,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -10994,7 +11890,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -11010,7 +11907,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -11026,7 +11924,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -11042,7 +11941,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -11063,7 +11963,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11079,7 +11980,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11095,7 +11997,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11113,7 +12016,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11129,7 +12033,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11145,7 +12050,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -11161,7 +12067,25 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "world_ir",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_ply_roundtrip.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11177,7 +12101,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11197,7 +12122,8 @@
    "requires": [
     "open3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11213,7 +12139,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11233,7 +12160,8 @@
    "requires": [
     "pycolmap"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11249,7 +12177,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11265,7 +12194,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -11281,7 +12211,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -11297,7 +12228,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -11313,7 +12245,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11329,7 +12262,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11347,7 +12281,8 @@
    "requires": [
     "pxr.Usd"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11363,7 +12298,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11379,7 +12315,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "procedural",
@@ -11399,7 +12336,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11415,7 +12353,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -11435,10 +12374,12 @@
    "owner": "@Shresthbhati",
    "requires": [
     "aiosqlite",
+    "dataset:south_building",
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": true
+   "slow": true,
+   "tier": "integration"
   },
   {
    "area": "world_ir",
@@ -11454,7 +12395,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11470,7 +12412,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11486,7 +12429,25 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
+  },
+  {
+   "area": "engine",
+   "category": "unit",
+   "collected_in_default_run": true,
+   "datasets": [],
+   "file": "tests/test_property_based_geometry.py",
+   "gpu": false,
+   "lanes": [
+    "full"
+   ],
+   "native_engine": false,
+   "optional_deps": [],
+   "owner": "@Shresthbhati",
+   "requires": [],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -11506,7 +12467,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11522,7 +12484,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11538,7 +12501,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -11554,7 +12518,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11570,7 +12535,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11586,7 +12552,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11606,7 +12573,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11626,7 +12594,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11642,7 +12611,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11663,7 +12633,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11681,7 +12652,8 @@
    "requires": [
     "cv2"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -11697,7 +12669,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11713,7 +12686,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11733,7 +12707,8 @@
    "requires": [
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11749,7 +12724,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -11768,7 +12744,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11784,7 +12761,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11800,7 +12778,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11822,10 +12801,12 @@
    "owner": "@Shresthbhati",
    "requires": [
     "cv2",
+    "dataset:real_room_capture",
     "torch",
     "transformers"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -11841,7 +12822,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11858,8 +12840,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:real_room_capture"
+   ],
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -11876,7 +12861,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -11894,7 +12880,8 @@
    "requires": [
     "jsonschema"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -11910,7 +12897,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -11930,7 +12918,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11949,7 +12938,8 @@
     "aiosqlite",
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -11965,7 +12955,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -11981,7 +12972,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -11997,7 +12989,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -12013,7 +13006,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12029,7 +13023,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12045,7 +13040,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12061,7 +13057,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12081,7 +13078,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12097,7 +13095,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12113,7 +13112,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12129,7 +13129,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12145,7 +13146,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12161,7 +13163,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -12181,7 +13184,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12197,7 +13201,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12213,7 +13218,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12230,7 +13236,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -12247,7 +13254,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -12263,7 +13271,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "registration",
@@ -12280,7 +13289,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -12296,7 +13306,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12313,8 +13324,11 @@
    "native_engine": false,
    "optional_deps": [],
    "owner": "@Shresthbhati",
-   "requires": [],
-   "slow": false
+   "requires": [
+    "dataset:south_building"
+   ],
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -12330,7 +13344,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12347,7 +13362,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12363,7 +13379,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12379,7 +13396,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12395,7 +13413,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -12412,7 +13431,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -12428,7 +13448,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -12444,7 +13465,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -12460,7 +13482,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -12476,7 +13499,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -12492,7 +13516,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "apps",
@@ -12513,7 +13538,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -12533,7 +13559,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -12549,7 +13576,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12566,7 +13594,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12583,7 +13612,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12600,7 +13630,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12616,7 +13647,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -12632,7 +13664,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "synthetic",
@@ -12648,7 +13681,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12667,7 +13701,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "synthetic",
@@ -12684,7 +13719,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12701,7 +13737,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12717,7 +13754,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12733,7 +13771,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12750,7 +13789,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12767,7 +13807,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12783,7 +13824,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -12799,7 +13841,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12815,7 +13858,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12831,7 +13875,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12851,7 +13896,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12868,7 +13914,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -12884,7 +13931,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -12904,7 +13952,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -12921,7 +13970,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -12937,7 +13987,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12953,7 +14004,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -12974,7 +14026,8 @@
    "requires": [
     "boto3"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -12994,7 +14047,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "provenance",
@@ -13013,7 +14067,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -13029,7 +14084,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13045,7 +14101,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13061,7 +14118,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13083,7 +14141,8 @@
     "ifcopenshell",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13103,7 +14162,8 @@
    "requires": [
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13120,7 +14180,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13138,7 +14199,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -13156,7 +14218,8 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "benchmarks",
@@ -13172,7 +14235,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13188,7 +14252,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13204,7 +14269,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13220,7 +14286,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -13236,7 +14303,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13252,7 +14320,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -13268,7 +14337,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13285,7 +14355,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13303,7 +14374,8 @@
    "requires": [
     "fastapi"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -13320,7 +14392,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -13340,7 +14413,8 @@
     "fastapi",
     "greenlet"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13356,7 +14430,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -13373,7 +14448,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13389,7 +14465,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -13408,7 +14485,8 @@
     "PIL.Image",
     "numpy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -13428,7 +14506,8 @@
    "requires": [
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13444,7 +14523,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -13461,7 +14541,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -13481,7 +14562,8 @@
     "cv2",
     "numpy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13497,7 +14579,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -13513,7 +14596,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13529,7 +14613,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13545,7 +14630,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13563,7 +14649,8 @@
    "requires": [
     "engine.compiler.physics_compiler"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13579,7 +14666,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13597,7 +14685,8 @@
    ],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -13613,7 +14702,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geo",
@@ -13629,7 +14719,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -13645,7 +14736,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -13661,7 +14753,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -13677,7 +14770,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13693,7 +14787,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -13709,7 +14804,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13729,7 +14825,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -13745,7 +14842,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13761,7 +14859,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13777,7 +14876,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13793,7 +14893,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -13809,7 +14910,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13825,7 +14927,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -13845,7 +14948,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13865,7 +14969,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world",
@@ -13881,7 +14986,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13897,7 +15003,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13913,7 +15020,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13929,7 +15037,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13945,7 +15054,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13961,7 +15071,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -13977,7 +15088,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -13993,7 +15105,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -14009,7 +15122,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14025,7 +15139,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14041,7 +15156,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -14057,7 +15173,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14073,7 +15190,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14089,7 +15207,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14105,7 +15224,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14125,7 +15245,8 @@
    "requires": [
     "open3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14141,7 +15262,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14157,7 +15279,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14173,7 +15296,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14190,7 +15314,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -14206,7 +15331,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -14222,7 +15348,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14238,7 +15365,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "benchmarks",
@@ -14254,7 +15382,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -14275,7 +15404,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14291,15 +15421,16 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_stage_cancellation.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -14307,7 +15438,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -14327,7 +15459,8 @@
     "aiosqlite",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14343,7 +15476,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14361,15 +15495,16 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_stage_depth.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -14379,7 +15514,8 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -14395,7 +15531,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14413,7 +15550,8 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14431,7 +15569,8 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14447,7 +15586,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14465,15 +15605,16 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_stage_perception.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -14483,15 +15624,16 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
-   "category": "unit",
+   "category": "gpu",
    "collected_in_default_run": true,
    "datasets": [],
    "file": "tests/test_stage_pose_scale.py",
-   "gpu": false,
+   "gpu": true,
    "lanes": [
     "full"
    ],
@@ -14501,7 +15643,8 @@
    "requires": [
     "PIL"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -14521,7 +15664,8 @@
     "aiosqlite",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14538,7 +15682,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14554,7 +15699,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14570,7 +15716,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -14586,7 +15733,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14602,7 +15750,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -14618,7 +15767,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14634,7 +15784,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14650,7 +15801,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14666,7 +15818,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -14682,7 +15835,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -14698,7 +15852,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14719,7 +15874,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14735,7 +15891,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -14751,7 +15908,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14768,7 +15926,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14784,7 +15943,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14806,7 +15966,8 @@
     "open3d",
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14823,7 +15984,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -14839,7 +16001,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14855,7 +16018,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14875,7 +16039,8 @@
    "requires": [
     "open3d"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -14891,7 +16056,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -14907,7 +16073,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "synthetic",
@@ -14923,7 +16090,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14939,7 +16107,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -14955,7 +16124,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -14972,7 +16142,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -14989,7 +16160,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15010,7 +16182,8 @@
     "cv2",
     "torch"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15026,7 +16199,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -15042,7 +16216,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -15058,7 +16233,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -15074,7 +16250,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -15090,7 +16267,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15106,7 +16284,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15123,7 +16302,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15139,7 +16319,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -15155,7 +16336,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15172,7 +16354,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15188,7 +16371,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15209,7 +16393,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geo",
@@ -15225,7 +16410,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15246,7 +16432,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "geo",
@@ -15262,7 +16449,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15278,7 +16466,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15294,7 +16483,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15311,7 +16501,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "procedural",
@@ -15327,7 +16518,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15343,7 +16535,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15359,7 +16552,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15376,7 +16570,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15392,7 +16587,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15408,7 +16604,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15424,7 +16621,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "reconstruction",
@@ -15443,7 +16641,8 @@
    "requires": [
     "imageio.v3"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -15459,7 +16658,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -15476,7 +16676,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -15492,7 +16693,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -15508,7 +16710,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "trajectories",
@@ -15525,7 +16728,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -15541,7 +16745,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -15557,7 +16762,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -15573,7 +16779,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15589,7 +16796,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15605,7 +16813,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "uncertainty",
@@ -15621,7 +16830,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "perception",
@@ -15637,7 +16847,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -15653,7 +16864,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15669,7 +16881,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world",
@@ -15685,7 +16898,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -15701,7 +16915,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world",
@@ -15717,7 +16932,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15733,7 +16949,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -15749,7 +16966,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -15765,7 +16983,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15784,7 +17003,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15805,7 +17025,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15821,7 +17042,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15837,7 +17059,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -15859,7 +17082,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15876,7 +17100,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15892,7 +17117,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15908,7 +17134,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -15924,7 +17151,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15940,7 +17168,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -15956,7 +17185,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "exporters",
@@ -15976,7 +17206,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "-",
@@ -15992,7 +17223,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -16011,7 +17243,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -16027,7 +17260,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16043,7 +17277,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -16060,7 +17295,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16076,7 +17312,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -16092,7 +17329,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -16110,7 +17348,8 @@
    "requires": [
     "cv2"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -16126,7 +17365,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "evidence",
@@ -16142,7 +17382,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -16158,7 +17399,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16174,7 +17416,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "reconstruction",
@@ -16190,7 +17433,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -16206,7 +17450,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "engine",
@@ -16223,7 +17468,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "gpu"
   },
   {
    "area": "world_ir",
@@ -16239,7 +17485,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16255,7 +17502,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16272,7 +17520,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16292,7 +17541,8 @@
    "requires": [
     "ifcopenshell"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16308,7 +17558,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16324,7 +17575,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "provenance",
@@ -16340,7 +17592,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -16356,7 +17609,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -16372,7 +17626,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16388,7 +17643,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16404,7 +17660,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -16424,7 +17681,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16441,7 +17699,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16458,7 +17717,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16478,7 +17738,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16495,7 +17756,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "engine",
@@ -16511,7 +17773,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16527,7 +17790,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16543,7 +17807,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "apps",
@@ -16563,7 +17828,8 @@
     "fastapi",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16580,7 +17846,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16596,7 +17863,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16612,7 +17880,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16628,7 +17897,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16644,7 +17914,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16660,7 +17931,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16676,7 +17948,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16697,7 +17970,8 @@
     "greenlet",
     "sqlalchemy"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16713,7 +17987,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16729,7 +18004,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16745,7 +18021,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16761,7 +18038,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16777,7 +18055,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16797,7 +18076,8 @@
    "requires": [
     "trimesh"
    ],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16814,7 +18094,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16830,7 +18111,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16846,7 +18128,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16862,7 +18145,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16878,7 +18162,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16894,7 +18179,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16910,7 +18196,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16926,7 +18213,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16942,7 +18230,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16958,7 +18247,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -16974,7 +18264,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -16990,7 +18281,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -17006,7 +18298,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -17022,7 +18315,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -17038,7 +18332,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "world_ir",
@@ -17054,7 +18349,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -17070,7 +18366,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -17086,7 +18383,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -17102,7 +18400,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   },
   {
    "area": "worldstore",
@@ -17118,7 +18417,8 @@
    "optional_deps": [],
    "owner": "@Shresthbhati",
    "requires": [],
-   "slow": false
+   "slow": false,
+   "tier": "cpu"
   }
  ],
  "shards": 8

@@ -87,6 +87,10 @@ markers = [
     "e2e: end-to-end vertical slice test",
     "integration: integration test across real modules",
     "physics: downstream physics/simulation test (requires reality-engine-child); excluded from core CI",
+    # Test tiers (mutually exclusive; see tests/conftest.py pytest_collection_modifyitems)
+    "cpu: deterministic offline test (runs in every lane)",
+    "gpu: GPU lane test; requires the cuda capability",
+    "integration_tier: integration/e2e lane (crosses real modules)",
 ]
 
 [tool.ruff]

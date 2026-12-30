@@ -70,7 +70,7 @@ def _pinhole_values(cams: Sequence[dict], size: Tuple[int, int]) -> list:
         p, m = c["params"], c["model"]
         if "FISHEYE" in m or (c["width"], c["height"]) != tuple(size):
             return []
-        if m in ("PINHOLE", "OPENCV", "FULL_OPENCV") and len(p) >= 4:
+        if m in ("PINHOLE", "OPENCV", "FULL_OPENCV", "FOV") and len(p) >= 4:
             vals.append((p[0], p[1], p[2], p[3]))
         elif len(p) >= 3:            # single-focal models: f, cx, cy, ...
             vals.append((p[0], p[0], p[1], p[2]))

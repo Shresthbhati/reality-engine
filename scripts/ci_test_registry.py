@@ -41,7 +41,10 @@ _NATIVE = re.compile(r"colmap_binary|shutil\.which\(\s*[\"']colmap|ColmapBackend
                      r"requires\([^)]*[\"']colmap[\"']|real COLMAP", re.I)
 _GPU = re.compile(r"torch\.cuda|[\"']cuda[\"']|\bRTX\s?4050|gpu_lifecycle|vram", re.I)
 _DATASET = re.compile(r"datasets[/\\]+(\w+)")
+_MARKER_GPU = re.compile(r"pytest\.mark\.gpu\b|\"gpu\"|'gpu'", re.I)
+_MARKER_INTEGRATION = re.compile(r"pytest\.mark\.integration\b|\"integration\"|'integration'", re.I)
 _PRIORITY = ("release-gate", "physics-excluded", "physical-data", "native", "gpu", "integration", "e2e", "unit")
+_TIERS = ("cpu", "gpu", "integration")
 
 
 def _physics_excluded() -> set[str]:
@@ -125,10 +128,21 @@ def analyse(rel: str, shard_of: dict[str, int], core: set[str], fidelity: set[st
     area_votes = Counter(m for m in imported if m in first_party)
     area = max(area_votes, key=lambda m: (area_votes[m], m)) if area_votes else "-"   # tie -> name: hash-seed independent
     slow = "slow" in names
+    marks_text = text
+    gpu_marker = bool(_MARKER_GPU.search(marks_text))
+    integration_marker = bool(_MARKER_INTEGRATION.search(marks_text))
     tags = {"release-gate": "release_gate" in rel, "physics-excluded": rel in physics, "physical-data": bool(datasets),
-            "native": native, "gpu": gpu, "integration": rel.startswith("tests/integration/") or "integration" in names,
+            "native": native, "gpu": gpu or gpu_marker,
+            "integration": rel.startswith("tests/integration/") or "integration" in names or integration_marker,
             "e2e": "e2e" in names, "unit": True}
     category = next(c for c in _PRIORITY if tags[c])
+    # tier: mutually exclusive CPU / GPU / integration classification
+    if gpu or gpu_marker:
+        tier = "gpu"
+    elif rel.startswith("tests/integration/") or integration_marker or "integration" in names:
+        tier = "integration"
+    else:
+        tier = "cpu"
     lanes = []
     if rel in core:
         lanes.append("core")
@@ -138,8 +152,8 @@ def analyse(rel: str, shard_of: dict[str, int], core: set[str], fidelity: set[st
     if slow:
         lanes.append("nightly-slow")
     return {"file": rel, "owner": _owner_of(rel, rules), "area": area, "category": category, "tests": _tests(tree),
-            "slow": slow, "gpu": gpu, "native_engine": native, "datasets": datasets, "optional_deps": optional,
-            "requires": requires, "shard": shard_of[rel], "lanes": lanes,
+            "slow": slow, "gpu": gpu or gpu_marker, "native_engine": native, "datasets": datasets, "optional_deps": optional,
+            "requires": requires, "shard": shard_of[rel], "lanes": lanes, "tier": tier,
             "collected_in_default_run": rel not in physics}
 
 
@@ -190,9 +204,11 @@ def render(registry: dict) -> str:
         "collects).", "",
         f"- Test files: **{len(e)}**  |  every file runs in exactly one of **{SHARDS}** deterministic size-weighted `full` shards "
         f"(`python scripts/ci_shard_tests.py --shard N --of {SHARDS}`; per-file counts and shard numbers are NOT committed: they churn on every edit)",
-        f"- Slow (nightly lane only): {sum(x['slow'] for x in e)}  |  GPU: {sum(x['gpu'] for x in e)}  |  native engine "
-        f"(COLMAP): {sum(x['native_engine'] for x in e)}  |  physical dataset: {sum(bool(x['datasets']) for x in e)}  |  "
-        f"declare optional deps: {sum(bool(x['optional_deps'] or x['requires']) for x in e)}",
+    f"- Slow (nightly lane only): {sum(x['slow'] for x in e)}  |  GPU: {sum(x['gpu'] for x in e)}  |  native engine "
+    f"(COLMAP): {sum(x['native_engine'] for x in e)}  |  physical dataset: {sum(bool(x['datasets']) for x in e)}  |  "
+    f"declare optional deps: {sum(bool(x['optional_deps'] or x['requires']) for x in e)}  |  "
+    f"tiers -> cpu: {sum(x['tier']=='cpu' for x in e)} / gpu: {sum(x['tier']=='gpu' for x in e)} / "
+    f"integration: {sum(x['tier']=='integration' for x in e)}",
         f"- Files named by the `core` allowlist job: {len(registry['core'])}  |  by the fidelity gate: "
         f"{len(registry['fidelity_gate'])}  |  every file also runs in its `full` shard (core/fidelity are extra gates, "
         "not the only coverage).",
@@ -203,12 +219,12 @@ def render(registry: dict) -> str:
         "`requires` lists declared `@pytest.mark.requires(...)` capabilities and `importorskip` modules (see "
         "`tests/_capabilities.py`); under `RE_STRICT_REQUIREMENTS=1` an unmet requirement FAILS instead of skipping.", "",
         "## Files", "",
-        "| file | owner | area | category | slow | gpu | native | datasets | optional deps | requires | lanes |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| file | owner | area | category | tier | slow | gpu | native | datasets | optional deps | requires | lanes |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for x in e:
-        lines.append("| `{file}` | {o} | {a} | {c} | {s} | {g} | {n} | {d} | {od} | {r} | {l} |".format(
-            file=x["file"], o=x["owner"], a=x["area"], c=x["category"], s=_cell(x["slow"]), g=_cell(x["gpu"]),
+        lines.append("| `{file}` | {o} | {a} | {c} | {t} | {s} | {g} | {n} | {d} | {od} | {r} | {l} |".format(
+            file=x["file"], o=x["owner"], a=x["area"], c=x["category"], t=x["tier"], s=_cell(x["slow"]), g=_cell(x["gpu"]),
             n=_cell(x["native_engine"]), d=_cell(x["datasets"]), od=_cell(x["optional_deps"]), r=_cell(x["requires"]),
             l=_cell(x["lanes"])))
     return "\n".join(lines) + "\n"

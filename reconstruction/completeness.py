@@ -100,8 +100,8 @@ def measure_reconstruction_completeness(
         redundant_count = sum(1 for tl in track_lengths if tl >= 3)
         redundancy_ratio = redundant_count / num_points
     else:
-        mean_track = 2.0  # default minimum two views
-        redundancy_ratio = 0.5
+        mean_track = 0.0
+        redundancy_ratio = 0.0
 
     # Scale reliability classification
     scale_meta = scale_metadata or {}

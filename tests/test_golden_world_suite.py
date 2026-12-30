@@ -30,7 +30,10 @@ REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "datasets" / "south_building" / "runs" / "worldir"
 GEOM, SPARSE = "geom-south-building-sparse-cloud", "south-building-sparse-reconstruction"
 
-pytestmark = pytest.mark.skipif(not (OUT / "world.json").is_file(), reason="run scripts/build_south_building_worldir.py --build")
+pytestmark = [
+    pytest.mark.requires("dataset:south_building"),
+    pytest.mark.skipif(not (OUT / "world.json").is_file(), reason="run scripts/build_south_building_worldir.py --build"),
+]
 
 
 @pytest.fixture(scope="module")

@@ -9,7 +9,7 @@ from .units import Quantity, Unit
 from .rng import DeterministicRNG
 from .clock import SimulationContext
 from .jobs import JobSystem
-from .config import Config, PhysicsConfig, SimulationConfig, LoggingConfig, ConfigError, LogLevel as ConfigLogLevel, LogFormat
+from .config import Config, PhysicsConfig, SimulationConfig, LoggingConfig, ObservabilityConfig, ConfigError, LogLevel as ConfigLogLevel, LogFormat
 from .logging import Logger, get_logger, set_global_log_level, clear_loggers, Diagnostics, LogLevel
 from .errors import (
     RealityEngineError, ConfigError, ArchitectureError, SerializationError,
@@ -37,7 +37,7 @@ __all__ = [
     # Jobs
     "JobSystem",
     # Config
-    "Config", "PhysicsConfig", "SimulationConfig", "LoggingConfig",
+    "Config", "PhysicsConfig", "SimulationConfig", "LoggingConfig", "ObservabilityConfig",
     "ConfigLogLevel", "LogFormat",
     # Logging
     "Logger", "get_logger", "set_global_log_level", "clear_loggers",

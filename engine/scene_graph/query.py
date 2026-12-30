@@ -20,8 +20,8 @@ from typing import Callable, List, Optional, Tuple
 from world_ir.schema_v1 import Entity, EntityType
 from world_ir.world_v1 import WorldIR
 
-from .graph import Edge, SceneGraph
-from .spatial_index import Bounds, Point, SpatialIndex, _aabb_overlaps, _entity_bounds
+from .graph import SceneGraph
+from .spatial_index import Point, SpatialIndex
 
 
 class WorldQuery:
@@ -62,15 +62,28 @@ class WorldQuery:
         """Entities whose own geometry AABB overlaps the given region.
         Unlike `within`, an entity with no real geometry bounds (a
         transform-only point placement) never matches here -- intersection
-        is a statement about an entity's own extent, not its position."""
-        region: Bounds = (bounds_min, bounds_max)
-        results = []
-        for entity in self.world.entities.values():
-            bounds = _entity_bounds(self.world, entity)
-            if bounds is not None and _aabb_overlaps(bounds, region):
-                results.append(entity)
-        results.sort(key=lambda e: e.id)
-        return results
+        is a statement about an entity's own extent, not its position.
+
+        Accelerated: uses the spatial index's position chunk grid so only
+        chunks overlapping the region are visited, instead of a full
+        O(n) scan over every entity."""
+        return self.spatial.intersects(bounds_min, bounds_max)
+
+    def contains(self, bounds_min: Point, bounds_max: Point) -> List[Entity]:
+        """Entities whose position (and real geometry AABB, when present)
+        lie entirely inside [bounds_min, bounds_max], sorted by entity id.
+        A transform-only placement counts when its position is inside;
+        an entity with bounds counts only when its whole AABB is inside.
+
+        Accelerated via the spatial index position grid."""
+        return self.spatial.contains(bounds_min, bounds_max)
+
+    def aggregate(self, bounds_min: Point, bounds_max: Point) -> dict:
+        """Aggregate statistics for entities overlapping [bounds_min,
+        bounds_max]: count, per-type counts, and the union AABB of all
+        matching entities' positions/bounds. Accelerated via the spatial
+        index position grid."""
+        return self.spatial.aggregate(bounds_min, bounds_max)
 
     # ---- semantic / attribute filters ----
 

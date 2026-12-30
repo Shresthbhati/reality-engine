@@ -427,7 +427,7 @@ class MultiSourceSession:
         """Real, computed session-level readiness -- reuses the
         reconstruction orchestrator's own gate (MIN_IMAGE_EVIDENCE, etc.)
         rather than a second guess at what "enough evidence" means."""
-        from reconstruction.orchestrator import EvidenceValidationError, validate_evidence
+        from evidence.validation import EvidenceValidationError, validate_evidence
 
         assets = self._package.all_assets()
         asset_counts: Dict[str, int] = {}

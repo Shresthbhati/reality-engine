@@ -30,14 +30,13 @@ No accuracy claim is made; these are heuristics that flag *likely* problems.
 from __future__ import annotations
 
 import hashlib
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
-from PIL import Image, ExifTags
+from PIL import ExifTags, Image
 
 __all__ = [
     "ImageQualityReport",
@@ -126,7 +125,6 @@ def _read_exif(img: Image.Image) -> dict[str, Any]:
         raw = None
     if not raw:
         return result
-    tag_map = {v: k for k, v in ExifTags.TAGS.items()}
     for tag_id, value in raw.items():
         tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
         if tag_name == "Model":

@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine.multiengine.adapters.lightglue import (
@@ -28,6 +30,8 @@ from engine.multiengine.contract import Device, EngineError, EngineErrorKind, En
 
 IMAGE_DIR = Path("datasets/south_building/images")
 DEVICE = Device("cuda")
+
+pytestmark = [pytest.mark.requires("dataset:south_building")]
 
 # Adjacent and non-adjacent pairs from the dataset.
 PAIRS = [

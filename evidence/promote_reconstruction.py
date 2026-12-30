@@ -16,8 +16,8 @@ from typing import Tuple
 from provenance import Provenance
 from world_ir import Entity, EntityType, Geometry, GeometryType, Observation, WorldIR
 
-from reconstruction.backend.interface import ReconstructionResult
-from reconstruction.validation import ValidationReport, validate_reconstructions
+from evidence.types import ReconstructionResult
+from evidence.validation import ValidationReport, validate_reconstructions
 
 
 class EmptyReconstructionError(ValueError):

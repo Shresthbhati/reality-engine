@@ -44,15 +44,15 @@ class GeoAnchor:
 
     def to_dict(self) -> Dict[str, Any]:
         d: Dict[str, Any] = {
-            "latitude": round(self.latitude, 7),
-            "longitude": round(self.longitude, 7),
-            "altitude_m": round(self.altitude_m, 2),
-            "heading_deg": round(self.heading_deg, 2),
+            "latitude": self.latitude,
+            "longitude": self.longitude,
+            "altitude_m": self.altitude_m,
+            "heading_deg": self.heading_deg,
             "crs": self.crs,
             "source": self.source,
         }
         if self.accuracy_m is not None:
-            d["accuracy_m"] = round(self.accuracy_m, 2)
+            d["accuracy_m"] = self.accuracy_m
         return d
 
     @classmethod

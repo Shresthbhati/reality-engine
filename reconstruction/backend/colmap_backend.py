@@ -237,7 +237,7 @@ def _parse_images_txt(text: str, evidence_id_by_name: Dict[str, str]) -> List[Re
         parts = lines[i].split()
         qw, qx, qy, qz = (float(x) for x in parts[1:5])
         tx, ty, tz = (float(x) for x in parts[5:8])
-        name = parts[9]
+        name = " ".join(parts[9:])
         evidence_id = evidence_id_by_name.get(name, name)
         # COLMAP stores R, t as world->camera: x_cam = R @ x_world + t. The
         # camera CENTER in world frame is C = -R^T @ t -- NOT t itself. The
@@ -626,7 +626,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if os.path.isfile(self._colmap_binary):
             colmap_path = self._colmap_binary
         else:
-            colmap_path = shutil.which(self._colmap_binary)
+            colmap_path = self._colmap_binary if os.path.isfile(self._colmap_binary) else shutil.which(self._colmap_binary)
         if colmap_path is None:
             try:
                 from engine.core.tool_locate import not_found_message
@@ -662,7 +662,7 @@ class ColmapReconstructionBackend(IReconstructionBackend):
         if len(image_evidence) < 2:
             return ReconstructionResult(points=[], camera_poses=[], registration_status="failed")
 
-        colmap_path = shutil.which(self._colmap_binary)
+        colmap_path = self._colmap_binary if os.path.isfile(self._colmap_binary) else shutil.which(self._colmap_binary)
         if colmap_path is None:
             raise ReconstructionBackendUnavailableError(
                 f"'{self._colmap_binary}' not found on PATH -- COLMAP must be installed "
@@ -883,7 +883,8 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             parts = line.split()
             if len(parts) < 10:
                 continue
-            image_id_to_evidence_id[parts[0]] = evidence_id_by_name.get(parts[9], parts[9])
+            img_name = " ".join(parts[9:])
+            image_id_to_evidence_id[parts[0]] = evidence_id_by_name.get(img_name, img_name)
         points = _parse_points3d_txt(points3d_txt, image_id_to_evidence_id)
 
         status = "success" if len(poses) == n_input else "partial"
@@ -1049,19 +1050,34 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             becomes ``sparse_full``; every attempt is recorded in ``info['mapper_attempts']``."""
             mapper_attempts_log.clear()
             best = None   # (score, parsed result tuple, attempt dir)
+            last_error: ReconstructionStepError | None = None
             for k, extra in enumerate(MAPPER_ATTEMPTS):
                 out = ws / f"sparse_full_try{k}"
                 shutil.rmtree(out, ignore_errors=True)
                 out.mkdir()
-                run("mapper", ["--database_path", str(db_path), "--image_path", str(image_dir),
-                               "--output_path", str(out), *pinned, *extra])
-                parsed = self._parse_sparse_dir(out, evidence_id_by_name, n_input, env)
+                try:
+                    run("mapper", ["--database_path", str(db_path), "--image_path", str(image_dir),
+                                   "--output_path", str(out), *pinned, *extra])
+                    parsed = self._parse_sparse_dir(out, evidence_id_by_name, n_input, env)
+                except ReconstructionStepError as exc:
+                    last_error = exc
+                    mapper_attempts_log.append({
+                        "attempt": k, "args": list(extra), "registered": 0, "points": 0,
+                        "error": f"{exc.step}: {str(exc).splitlines()[0]}",
+                    })
+                    continue
                 n_reg, n_pts = len(parsed[0].camera_poses), len(parsed[0].points)
                 mapper_attempts_log.append({"attempt": k, "args": list(extra), "registered": n_reg, "points": n_pts})
                 if best is None or (n_reg, n_pts) > best[0]:
                     best = ((n_reg, n_pts), parsed, out)
                 if n_reg >= max(3, math.ceil(WEAK_REGISTRATION_SHARE * n_input)):
                     break      # registered enough of the capture: no retry
+            if best is None:
+                for k in range(len(MAPPER_ATTEMPTS)):
+                    shutil.rmtree(ws / f"sparse_full_try{k}", ignore_errors=True)
+                if last_error is not None:
+                    raise last_error
+                raise RuntimeError("mapper produced no valid model across all attempts")
             final = ws / "sparse_full"
             shutil.rmtree(final, ignore_errors=True)
             os.replace(best[2], final)
@@ -1334,9 +1350,10 @@ class ColmapReconstructionBackend(IReconstructionBackend):
             sparse_model_dir=reference_dir,
             workspace=workspace,
             binary=self._colmap_binary,
-            # Dense stereo honors the same GPU decision as sparse; the
-            # CPU Windows build must not be handed use_gpu=1.
-            use_gpu=True if self._config.use_gpu else False,
+            # Dense stereo honors the same GPU decision as sparse (including
+            # auto-detection when self._config.use_gpu is None); the CPU
+            # Windows build must not be handed use_gpu=1.
+            use_gpu=self._gpu_flag() == "1",
         )
 
         fused_bytes = Path(run.fused_ply_path).read_bytes()

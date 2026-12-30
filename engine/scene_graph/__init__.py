@@ -8,13 +8,14 @@ from .geometric_relationships import (
 )
 from .graph import Edge, SceneGraph
 from .query import WorldQuery
-from .spatial_index import SpatialIndex
+from .spatial_index import MultiResolutionSpatialIndex, SpatialIndex
 from .spatial_tiling import SpatialTiling
 
 __all__ = [
     "Edge",
     "GeometricRelationshipOptions",
     "InferredRelationship",
+    "MultiResolutionSpatialIndex",
     "SceneGraph",
     "SpatialIndex",
     "SpatialTiling",

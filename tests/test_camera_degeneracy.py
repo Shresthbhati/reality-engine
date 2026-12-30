@@ -17,6 +17,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from engine.capability.toggle import CapabilityToggleSystem
 from reconstruction.registration_diagnostics import (
@@ -26,6 +27,8 @@ from reconstruction.registration_diagnostics import (
     camera_degeneracy,
     measure,
 )
+
+pytestmark = [pytest.mark.requires("dataset:south_building")]
 
 W, H = 640, 480
 F, CX, CY = 500.0, 320.0, 240.0

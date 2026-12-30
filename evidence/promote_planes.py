@@ -58,7 +58,7 @@ from world_ir.artifact_store import ArtifactStore
 from world_ir.geometry_data import PointCloudData
 
 from perception.geometry.orientation import OrientedPlane
-from reconstruction.backend.interface import ReconstructionResult
+from evidence.types import ReconstructionResult
 
 #: Maximum perpendicular gap between two opposite-facing parallel planes
 #: for them to count as the two faces of one wall (and yield a thickness

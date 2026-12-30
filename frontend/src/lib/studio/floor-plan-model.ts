@@ -45,7 +45,7 @@ export interface FloorPlanData {
   unknownFootprintCount: number;
 }
 
-function classifyPlanKind(e: Entity): FloorPlanKind | null {
+export function classifyPlanKind(e: Entity): FloorPlanKind | null {
   const t = String(e.type ?? "").toLowerCase();
   if (t === "building" || t === "storey" || t === "level" || t === "floor_level" || t === "ceiling") {
     return null;
@@ -60,7 +60,7 @@ function classifyPlanKind(e: Entity): FloorPlanKind | null {
   return "other";
 }
 
-function extractXzPolygon(raw: unknown): [number, number][] | null {
+export function extractXzPolygon(raw: unknown): [number, number][] | null {
   if (!Array.isArray(raw) || raw.length < 3) return null;
   const pts: [number, number][] = [];
   for (const v of raw) {

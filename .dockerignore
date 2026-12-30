@@ -21,3 +21,15 @@ brain/
 scratch/
 tmp/
 *.tmp
+# Not needed at runtime in the API or Studio images; keeps images smaller on clean machines.
+desktop/
+docs/
+benchmarks/
+data/
+datasets/
+reality-engine-main/
+tests/
+*.md
+*.txt
+*.canvas
+Untitled*

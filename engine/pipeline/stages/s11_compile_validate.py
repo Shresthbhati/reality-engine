@@ -199,13 +199,11 @@ class CompileValidate:
             })
 
             # --- provenance validation (gated by toggle, never silently failing) ---
-            toggle = ctx.state.get("capability_toggle")
-            prov_enabled = False
-            if toggle is not None:
-                try:
-                    prov_enabled = toggle.is_enabled("CAP-PROV-01")
-                except UnknownCapability:
-                    prov_enabled = False
+            toggle = _resolve_toggle(ctx)  # no host toggle means default-enabled, not "toggled off"
+            try:
+                prov_enabled = toggle.is_enabled("CAP-PROV-01")
+            except UnknownCapability:
+                prov_enabled = False
             if prov_enabled:
                 try:
                     prov_report = validate_provenance(world)

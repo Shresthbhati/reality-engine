@@ -73,8 +73,9 @@ def intersection_area(a: Sequence[Pt], b: Sequence[Pt]) -> float:
     oy = sum(p[1] for p in a) / len(a) / 2 + sum(p[1] for p in b) / len(b) / 2
     a = [(p[0] - ox, p[1] - oy) for p in a]
     b = [(p[0] - ox, p[1] - oy) for p in b]
+    tris_a = ear_clip([tuple(p) for p in a])
     tris = ear_clip([tuple(p) for p in b])
-    if not tris:
+    if not tris_a or not tris:
         return 0.0
     return sum(_clip_area(list(a), [tuple(b[i]) for i in t]) for t in tris)
 

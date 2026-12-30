@@ -10,7 +10,7 @@ anchor, cheirality/parallax/component refusals, diagnostics) are the core
 module's; see its docstring.
 
 Conventions: camera pose world->camera ``x_cam = R @ X_world + t``; camera
-0 (first sorted, or ``gauge_camera_id``) is fixed as gauge; scale is held
+0 (first sorted in the optimised component) is fixed as gauge; scale is held
 at the initial gauge-to-anchor baseline. No accuracy claim is made.
 """
 
@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from engine.core.bundle_adjustment import (
+    BundleAdjustmentError,
     CoreCameraObservation,
     CoreCameraParams,
     CorePoint3D,
@@ -40,10 +41,6 @@ from world_ir.camera import (  # noqa: F401  (re-exported names kept for existin
     PinholeCamera,
     quat_to_matrix,
 )
-
-
-class BundleAdjustmentError(ValueError):
-    pass
 
 
 @dataclass(frozen=True)

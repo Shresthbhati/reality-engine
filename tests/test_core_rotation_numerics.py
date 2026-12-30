@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from engine.core.rotations import _skew, rotation_angle_deg, rotation_exp, rotation_log
+from engine.core.rotations import rotation_angle_deg, rotation_exp, rotation_log
 
 
 @pytest.mark.parametrize("deg", [1e-9, 1e-7, 1e-6, 1e-4, 1e-3, 0.01, 0.1, 1.0, 45.0, 90.0, 179.9999, 180.0])

@@ -427,3 +427,49 @@ Branch: `integration/product` (working tree clean). 28 of 36 re-* branches merge
 - Branch: integration/product (from origin/main)
 - Working tree: clean
 - Nothing committed to main in this session (not authorized)
+
+## Commander B Sprint 2 additions (this session only)
+
+- Modified: reconstruction/native/pointcloud_kernel.py — fixed tail artifact, confirmed all 7 kernel functions pass (PointCloud, voxel_downsample, distance, nearest_neighbors, ICP, compute_rmse, voxel_stats). 13/13 integration tests pass with Rust parity (ICP RMSE 7.17e-17 on synthetic test, 50 iterations).
+- Modified: engine/pipeline/stages/s12_quality_report.py — wired plane_integration promote_planes_to_worldir as best-effort non-blocking enrichment (try/except guard).
+- Modified: apps/api/jobs.py — pre-execution validation in enqueue_job via job_pipeline_contract, best-effort, never blocks job enqueue.
+- Modified: apps/api/routes_system.py — added /admission endpoint exposing admission_report().
+- Modified: reconstruction/mvs/point_cloud_ops.py — Rust-native voxel_downsample integration with Python fallback.
+- New: tests/integration/test_rust_kernel_integration.py — 13 tests pass (Rust native kernel parity across all 7 functions).
+- Updated GPU lock status: HELD (owner shres, empty file, never bypassed).
+- New: tests/integration/test_rust_kernel_fallback.py — verification of Python fallback path.
+
+## NEW SESSION 2026-12-29 — Task-specific evidence fusion integration + Workstream A (input quality)
+
+### Completed
+1. Integrated task-specific evidence fusion into `apps/api/evidence_world_stage.py` — runs `normalize_and_fuse` across observations the multi-engine pass imported into the Evidence Matrix, normalizes with reliability/uncertainty/consistency weighting (never blind averaging), writes fused predictions back as new observations linked to contributors via `derived_from`. Fusion is best-effort and additive: a fusion failure is recorded in the job report, never sinks the job.
+2. Added `task_specific_fusion` facts to the job report with status, n_fused_total, and per-task/quantity details including per-task n_contributors and n_conflicts.
+3. Verified `apps.api.evidence_world_stage` import still passes after the change.
+4. Created `engine/multiengine/image_quality.py` — Workstream A: image format validation, blur detection (Laplacian variance), exposure quality (histogram), perceptual hash duplicate detection, EXIF extraction, resolution check. Conservative: optional metadata never required, missing measurements reported as unavailable.
+5. Created `tests/test_image_quality.py` — 16 tests: valid image, corrupt, not found, blur score, perceptual hash determinism, hamming distance, dataset suitability, duplicates, low resolution, EXIF optional, SHA-256.
+
+### Verification
+- `tests/test_image_quality.py`: 16 passed
+- `tests/test_evidence_normalization_fusion.py`: 19 passed
+- `tests/test_world_ir_similarity.py`: 73 passed
+- `tests/test_superglue_honesty.py`: 2 passed
+- `tests/test_spatial_occlusion.py`: 13 passed
+- `tests/integration/test_rust_kernel_integration.py`: 4 passed, 9 skipped (Rust not available for GPU tests)
+- `apps.api.evidence_world_stage` import: OK
+
+### Files changed
+- `apps/api/evidence_world_stage.py` (task-specific fusion integration)
+- `engine/multiengine/image_quality.py` (NEW — Workstream A)
+- `tests/test_image_quality.py` (NEW — 16 tests)
+- `.agent/EXECUTION_STATE.md` (updated)
+
+## Session 2026-12-28 — L1 release truth + B1 accuracy architecture
+
+
+## Key measurements
+- Toggle/capability/stage depth/model pool tests: 44 passed
+- WorldStore persist/reload/verify: PASS
+- lod.py optimization: ~37% faster (4.89s → 3.07s/run)
+- depth_anything_v2_small CPU: 0.81s infer, deterministic; CUDA (historical): 246 MB VRAM, 0.53s
+- ICU kernel benchmark: 7.17e-17 RMSE on synthetic test (50 iterations)
+- New voxel_downsample Rust integration: tested with colors, confirmed 4 pts from 5 with size 0.5

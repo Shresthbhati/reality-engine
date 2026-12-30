@@ -595,3 +595,103 @@ class TestCrossCheckWithExistingFusion:
         # Provenance objects differ (stub vs real enum) but values match.
         assert fused.provenance.value == existing.provenance.value
         assert fused.method == existing.method
+
+
+# ------------------------------------------------------------------ re-fusion and lineage safety
+
+class TestRefusionAndLineage:
+    def test_fused_observation_is_not_reused_as_fusion_input(self):
+        """A fused row is derived evidence. Feeding it back into fusion would
+        double-count its contributors and pull its own average."""
+        matrix = EvidenceMatrix()
+        a = _obs(engine_id="depth_anything", task="depth", quantity="depth_value",
+                 source_id="img1", coordinate_system="cam:img1",
+                 predicted={"value": 2.5, "units": "sfm_units"}, confidence=0.9)
+        b = _obs(engine_id="metric3d", task="depth", quantity="depth_value",
+                 source_id="img1", coordinate_system="cam:img1",
+                 predicted={"value": 2.55, "units": "sfm_units"}, confidence=0.85)
+        _add(matrix, a)
+        _add(matrix, b)
+        first = normalize_and_fuse(matrix, task="depth", quantity="depth_value")
+        written = write_fused_back(matrix, first[0], run_id="run-1")
+        second = normalize_and_fuse(matrix, task="depth", quantity="depth_value")
+        assert [o.observation_id for o in second[0].contributing] == [a.observation_id, b.observation_id]
+        assert all(o.engine_id != "evidence_fusion" for o in second[0].contributing)
+        assert second[0].value == pytest.approx(first[0].value)
+        # Writing the same contributor set again is idempotent: no duplicate row.
+        before = len(matrix.store)
+        again = write_fused_back(matrix, second[0], run_id="run-1")
+        assert len(matrix.store) == before
+        assert again.observation_id == written.observation_id
+
+    def test_position_fusion_skips_observations_without_a_position(self):
+        """A same-frame observation lacking a position must not shift the
+        attribution of the remaining values to the wrong engine."""
+        a = _obs(engine_id="det_unused", task="metric3d", quantity="position",
+                 source_id="img1", coordinate_system="world",
+                 predicted={"label": "chair"}, confidence=0.9)
+        b = _obs(engine_id="lift:b", task="metric3d", quantity="position",
+                 source_id="img1", coordinate_system="world",
+                 predicted={"position": (1.0, 2.0, 3.0)}, confidence=0.9,
+                 uncertainty={"sigma_m": 0.01})
+        c = _obs(engine_id="lift:c", task="metric3d", quantity="position",
+                 source_id="img1", coordinate_system="world",
+                 predicted={"position": (1.04, 2.02, 2.98)}, confidence=0.85,
+                 uncertainty={"sigma_m": 0.02})
+        fused = fuse_observations([a, b, c], task="metric3d", quantity="position")
+        assert [o.engine_id for o in fused.contributing] == ["lift:b", "lift:c"]
+        assert 1.0 < fused.value[0] < 1.04
+
+    def test_write_fused_back_propagates_fused_uncertainty(self):
+        matrix = EvidenceMatrix()
+        a = _obs(engine_id="lidar", task="depth", quantity="depth_value",
+                 source_id="img1", coordinate_system="cam:img1",
+                 predicted={"value": 3.17, "units": "meter"}, confidence=0.98,
+                 uncertainty={"sigma_m": 0.01})
+        b = _obs(engine_id="photogrammetry", task="depth", quantity="depth_value",
+                 source_id="img1", coordinate_system="cam:img1",
+                 predicted={"value": 3.22, "units": "meter"}, confidence=0.95,
+                 uncertainty={"sigma_m": 0.02})
+        _add(matrix, a)
+        _add(matrix, b)
+        fused = fuse_observations([a, b], task="depth", quantity="depth_value")
+        expected = 1.0 / math.sqrt(1.0 / 0.01 ** 2 + 1.0 / 0.02 ** 2)
+        assert fused.fused_uncertainty == pytest.approx(expected, rel=1e-9)
+        written = write_fused_back(matrix, fused, run_id="run-1")
+        assert written.uncertainty is not None
+        assert written.uncertainty["propagated_sigma"] == pytest.approx(expected, rel=1e-9)
+        assert written.predicted["fused_uncertainty"] == pytest.approx(expected, rel=1e-9)
+
+
+class TestFusionJobReport:
+    def test_partial_write_failure_is_reported_once_as_partial(self, monkeypatch):
+        from apps.api.evidence_world_stage import fuse_evidence_matrix
+        from engine.multiengine import evidence_fusion
+
+        matrix = EvidenceMatrix()
+        chair = _obs(engine_id="gd", task="detection", quantity="bbox", source_id="img1",
+                     coordinate_system="image:img1",
+                     predicted={"bbox_px": (100, 100, 200, 200), "label": "chair"}, confidence=0.9)
+        sofa = _obs(engine_id="gd", task="detection", quantity="bbox", source_id="img1",
+                    coordinate_system="image:img1",
+                    predicted={"bbox_px": (300, 300, 400, 400), "label": "sofa"}, confidence=0.9)
+        _add(matrix, chair)
+        _add(matrix, sofa)
+        real_write = evidence_fusion.write_fused_back
+        calls = {"n": 0}
+
+        def flaky(matrix_, fused, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise RuntimeError("disk full")
+            return real_write(matrix_, fused, **kwargs)
+
+        monkeypatch.setattr(evidence_fusion, "write_fused_back", flaky)
+        report = fuse_evidence_matrix(matrix, "job-1")
+        det = [d for d in report["details"] if d["task"] == "detection"]
+        assert len(det) == 1
+        assert det[0]["status"] == "partial"
+        assert det[0]["n_fused"] == 1
+        assert det[0]["n_failed"] == 1
+        assert "disk full" in det[0]["reason"]
+        assert report["status"] == "partial"

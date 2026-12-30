@@ -3,6 +3,9 @@
 Inputs in ``ctx.state``: ``evidence_items`` (sequence of EvidenceItem) and ``vertical_slice_options``
 (VerticalSliceOptions). Output: ``ctx.state["pose"]`` (PoseOutcome). A refused/failed reconstruction raises
 VerticalSliceError, which the runner records as ``failed``; a partial registration is reported ``degraded``.
+Camera intrinsics are validated via :func:`engine.multiengine.camera_calibration.validate_camera_intrinsics`
+and pose consistency via :func:`engine.multiengine.camera_pose_consistency.validate_camera_poses`; warnings
+from either are recorded but never fail the stage.
 """
 from __future__ import annotations
 
@@ -73,6 +76,36 @@ class Pose:
         if result.registration_status != "success":
             warnings.append(f"registration_status={result.registration_status!r}: {len(result.camera_poses)}/"
                             f"{len(pose.evidence_items)} cameras registered")
+
+        # Camera calibration validation (A1): validate intrinsics after COLMAP reconstruction
+        from engine.multiengine.camera_calibration import validate_camera_intrinsics
+        try:
+            cal = validate_camera_intrinsics(adopted if adopted is not None else {})
+            if cal.issues:
+                for issue in cal.issues:
+                    warnings.append(f"calibration: {issue}")
+        except ValueError as exc:
+            warnings.append(f"calibration: invalid camera intrinsics ({exc})")
+
+        # Camera pose consistency validation (A1): validate poses from the reconstruction result
+        from engine.multiengine.camera_pose_consistency import validate_camera_poses
+        try:
+            pose_results = []
+            for i, cp in enumerate(result.camera_poses):
+                pose_results.append({
+                    "id": cp.evidence_id,
+                    "q": cp.rotation,
+                    "t": cp.position,
+                })
+            cal_res = validate_camera_poses(pose_results)
+            if cal_res.issues:
+                for issue in cal_res.issues:
+                    warnings.append(f"pose: {issue}")
+            if cal_res.confidence_score < 1.0:
+                warnings.append(f"pose consistency score {cal_res.consistency_score:.3f} < 1.0")
+        except ValueError as exc:
+            warnings.append(f"pose consistency: {exc}")
+
         return StageResult(
             name=self.spec.name, status="degraded" if warnings else "succeeded", inputs_hash="",
             outputs={"intrinsics_adopted": json.dumps(adopted, sort_keys=True)} if adopted else {},

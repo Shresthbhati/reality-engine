@@ -226,6 +226,11 @@ class BundleAdjustmentOutcome:
     parallax_excluded_points: list[str] = field(default_factory=list)
     cov_status: str = "unavailable"
     refusal_reasons: list[str] = field(default_factory=list)
+    #: True when a failed/refused solve was discarded and the returned geometry
+    #: is the initial geometry (``attempted_*`` keeps the discarded solver errors).
+    rolled_back: bool = False
+    attempted_final_median_reprojection_px: float = 0.0
+    attempted_final_rmse_px: float = 0.0
 
 
 def build_bundle_problem(
@@ -467,6 +472,40 @@ def _errors_px(cameras_Rt, points_pos, kept, intrinsics):
     return errs
 
 
+def _validate_inputs(
+    cameras: Mapping[str, CoreCameraParams],
+    points: Mapping[str, CorePoint3D],
+    observations: Sequence[CoreCameraObservation],
+) -> None:
+    """Reject non-finite / malformed geometry up front instead of feeding NaN
+    into the solver (a NaN residual can silently poison every iterate)."""
+    for cid, cp in cameras.items():
+        R = np.asarray(cp.R, dtype=np.float64)
+        t = np.asarray(cp.t, dtype=np.float64)
+        if R.shape != (3, 3) or not np.all(np.isfinite(R)):
+            raise BundleAdjustmentError(f"camera {cid!r}: rotation must be a finite 3x3 matrix")
+        if t.reshape(-1).shape != (3,) or not np.all(np.isfinite(t)):
+            raise BundleAdjustmentError(f"camera {cid!r}: translation must be a finite 3-vector")
+        det = float(np.linalg.det(R))
+        ortho_err = float(np.max(np.abs(R @ R.T - np.eye(3))))
+        if abs(det - 1.0) > 1e-3 or ortho_err > 1e-3:
+            raise BundleAdjustmentError(
+                f"camera {cid!r}: rotation is not a proper orthonormal matrix "
+                f"(det={det:.6g}, orthonormality error={ortho_err:.3g})")
+    for pid, pp in points.items():
+        X = np.asarray(pp.position, dtype=np.float64)
+        if X.reshape(-1).shape != (3,) or not np.all(np.isfinite(X)):
+            raise BundleAdjustmentError(f"point {pid!r}: position must be a finite 3-vector")
+    for o in observations:
+        if not (math.isfinite(o.u) and math.isfinite(o.v)):
+            raise BundleAdjustmentError(
+                f"observation {o.camera_id!r}|{o.point_id!r}: non-finite pixel ({o.u!r}, {o.v!r})")
+        if not (isinstance(o.sigma_px, (int, float)) and math.isfinite(o.sigma_px) and o.sigma_px > 0):
+            raise BundleAdjustmentError(
+                f"observation {o.camera_id!r}|{o.point_id!r}: sigma_px must be finite and > 0, "
+                f"got {o.sigma_px!r}")
+
+
 def run_bundle_adjustment(
     cameras: Mapping[str, CoreCameraParams],
     points: Mapping[str, CorePoint3D],
@@ -480,8 +519,14 @@ def run_bundle_adjustment(
     min_parallax_deg: float = 0.5,
     cov_max_params: int = 800,
 ) -> BundleAdjustmentOutcome:
-    """Optimise the largest observable component; refuse what cannot be observed."""
+    """Optimise the largest observable component; refuse what cannot be observed.
+
+    A failed or refused solve is rolled back: the returned cameras/points are
+    the initial geometry with ``optimised=False`` and ``rolled_back=True``.
+    The discarded attempt's error stays in ``attempted_final_*``.
+    """
     t00 = time.perf_counter()
+    _validate_inputs(cameras, points, observations)
     cam_ids = sorted(cameras)
     pt_ids = sorted(points)
     intrinsics = {c: cameras[c].intrinsics for c in cam_ids}
@@ -737,6 +782,17 @@ def run_bundle_adjustment(
         status = "refused"
         reasons.append(f"{cheir_final} kept observation(s) end with the point behind its camera; "
                        "the refined geometry is not physical and must not be adopted")
+    attempted_errors = errs_all
+    if status != "optimised":
+        # Roll back: a non-converged or refused solve must never hand back
+        # geometry that may be non-physical. Returned diagnostics then describe
+        # the initial geometry; the discarded attempt stays in attempted_*.
+        cams_out = {c: (init_Rt[c][0], init_Rt[c][1], None, False) for c in cam_ids}
+        pts_out = {p: (init_P[p], None, False) for p in pt_ids}
+        errs_all = _errors_px(init_Rt, init_P, kept, intrinsics)
+        gauge_info["rolled_back"] = True
+    else:
+        gauge_info["rolled_back"] = False
     _main_keys = {(o.camera_id, o.point_id) for o in kept_main}
     outcome = _finish(status, cams_out=cams_out, pts_out=pts_out, kept_opt=kept_main,
                       obs_errors=errs_all, init_errs={k: init_errs_all[k] for k in _main_keys if k in init_errs_all},
@@ -745,6 +801,13 @@ def run_bundle_adjustment(
                       gauge_info=gauge_info, comps=comps, unobs_c=unobs_c, unobs_p=unobs_p,
                       cheir_excl=cheir_excl, cheir_final=cheir_final,
                       parallax_excl=parallax_excl, cov_status=cov_status, sol=sol)
+    if status != "optimised":
+        att_vals = [attempted_errors[k] for k in _main_keys
+                    if math.isfinite(attempted_errors.get(k, float("inf")))]
+        outcome.rolled_back = True
+        if att_vals:
+            outcome.attempted_final_median_reprojection_px = round(float(np.median(att_vals)), 4)
+            outcome.attempted_final_rmse_px = round(float(np.sqrt(np.mean(np.square(att_vals)))), 4)
     if cheir_final:
         outcome.refusal_reasons = reasons
     return outcome

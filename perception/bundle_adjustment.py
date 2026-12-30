@@ -129,6 +129,9 @@ class BundleAdjustmentResult:
     parallax_excluded_points: list = field(default_factory=list)
     cov_status: str = "unavailable"
     refusal_reasons: list = field(default_factory=list)
+    rolled_back: bool = False
+    attempted_final_median_reprojection_px: float = 0.0
+    attempted_final_rmse_px: float = 0.0
 
 
 def _core_intrinsics(k: Any) -> PinholeIntrinsics:
@@ -248,6 +251,9 @@ def run_bundle_adjustment(
         parallax_excluded_points=list(out.parallax_excluded_points),
         cov_status=out.cov_status,
         refusal_reasons=list(out.refusal_reasons),
+        rolled_back=out.rolled_back,
+        attempted_final_median_reprojection_px=out.attempted_final_median_reprojection_px,
+        attempted_final_rmse_px=out.attempted_final_rmse_px,
     )
 
 

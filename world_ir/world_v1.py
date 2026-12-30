@@ -216,6 +216,7 @@ class WorldIR:
 
     # Metadata
     metadata: dict = field(default_factory=dict)
+    capability_toggles: dict = field(default_factory=dict)  # {capability_id: {enabled, source, version, reason, set_by}}
 
     # Opaque pass-through sections (preserved verbatim across roundtrips;
     # content is owned by external subsystems and must never be interpreted
@@ -299,6 +300,7 @@ class WorldIR:
             "global_confidence": self.global_confidence,
             "global_uncertainty": self.global_uncertainty.to_dict(),
             "metadata": self.metadata,
+            "capability_toggles": self.capability_toggles,
             "environment": self.environment,
             "physics": self.physics,
         }
@@ -364,6 +366,7 @@ class WorldIR:
             global_confidence=data.get("global_confidence", 0.5),
             global_uncertainty=Uncertainty.from_dict(data.get("global_uncertainty", {})),
             metadata=data.get("metadata", {}),
+            capability_toggles=data.get("capability_toggles", {}),
             environment=data.get("environment", {}),
             physics=data.get("physics", {}),
             temporal_history=TemporalHistory.from_dict(data.get("temporal_history", [])),
@@ -496,5 +499,19 @@ class WorldIR:
                 issues.append(f"Scenario {scenario_id} references unknown branch {scenario.branch_id}")
 
         issues.extend(f"Hierarchy {p}" for p in self.hierarchy.problems(self.entities))
+
+        # capability_toggles validation: each entry must have enabled (bool) and source (valid level)
+        _VALID_TOGGLE_SOURCES = {"global", "project", "world", "job", "entity"}
+        for cap_id, toggle in self.capability_toggles.items():
+            if not isinstance(toggle, dict):
+                issues.append(f"capability_toggles[{cap_id!r}] must be a dict, got {type(toggle).__name__}")
+                continue
+            if "enabled" not in toggle:
+                issues.append(f"capability_toggles[{cap_id!r}] missing required key 'enabled'")
+            elif not isinstance(toggle["enabled"], bool):
+                issues.append(f"capability_toggles[{cap_id!r}]['enabled'] must be bool, got {type(toggle['enabled']).__name__}")
+            src = toggle.get("source")
+            if src is not None and src not in _VALID_TOGGLE_SOURCES:
+                issues.append(f"capability_toggles[{cap_id!r}]['source']={src!r} not in {sorted(_VALID_TOGGLE_SOURCES)}")
 
         return issues

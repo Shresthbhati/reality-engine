@@ -284,3 +284,256 @@ class Sam3EngineAdapter(SamEngineAdapter):
         import sam3  # type: ignore
 
         self._model = sam3
+
+
+class Mask2FormerEngineAdapter(BaseModelEngineAdapter):
+    """Adapter for Mask2Former (facebook/mask2former-swin-*) semantic/instance segmentation.
+
+    Registered in hub_models as ``mask2former_ade`` and ``mask2former_coco``.
+    Not yet wired into the production segmentation path -- see P0-03 in BUILD_SPEC section 28.8.
+    """
+
+    DEFAULT_CHECKPOINT = "facebook/mask2former-swin-small-ade-semantic"
+
+    def __init__(self, spec: EngineSpec, checkpoint: str = DEFAULT_CHECKPOINT) -> None:
+        super().__init__(spec)
+        self.checkpoint = checkpoint
+        self._processor = None
+        self._model = None
+
+    def _load_model_weights(self, device: Device) -> None:
+        if importlib.util.find_spec("transformers") is None:
+            raise EngineError(EngineErrorKind.UNAVAILABLE, "transformers package missing.")
+        from transformers import AutoProcessor, AutoModelForUniversalSegmentation
+
+        dev_str = "cuda:0" if device.kind == "cuda" else "cpu"
+        try:
+            self._processor = AutoProcessor.from_pretrained(
+                self.checkpoint, local_files_only=True
+            )
+            self._model = (
+                AutoModelForUniversalSegmentation.from_pretrained(self.checkpoint, local_files_only=True)
+                .to(dev_str)
+                .eval()
+            )
+        except Exception as e:
+            raise EngineError(
+                EngineErrorKind.MISSING_CHECKPOINT,
+                f"Failed to load checkpoint {self.checkpoint}: {e}",
+            ) from e
+
+    def infer(self, request: EngineRequest) -> Sequence[ObservationDraft]:
+        drafts: list[ObservationDraft] = []
+        sources = request.sources
+
+        virtual_run = all(str(s).startswith("virtual:") for s in sources)
+        if not virtual_run and self._model is None:
+            raise EngineError(
+                EngineErrorKind.MODEL_ERROR,
+                f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
+            )
+        if virtual_run:
+            for s in sources:
+                drafts.append(
+                    ObservationDraft(
+                        task="segmentation",
+                        quantity="mask",
+                        source_id=str(s),
+                        coordinate_system=f"image:{Path(str(s)).stem}",
+                        image_region=(0.0, 0.0, 100.0, 100.0),
+                        predicted={
+                            "label": "wall",
+                            "score": 0.85,
+                            "is_test_double": True,
+                        },
+                        original_coordinates={},
+                        confidence=None,
+                    )
+                )
+            return drafts
+
+        import torch
+        from PIL import Image
+
+        dev_str = "cuda:0" if self._device.kind == "cuda" else "cpu"
+
+        for s in sources:
+            img = Image.open(s).convert("RGB")
+            inputs = self._processor(images=img, return_tensors="pt")
+            inputs = {k: v.to(dev_str) for k, v in inputs.items()}
+
+            with torch.no_grad():
+                outputs = self._model(**inputs)
+
+            # Mask2Former outputs: class_queries_logits, masks_queries_logits
+            # Simplify: take the top prediction per query
+            logits = outputs.class_queries_logits[0]  # [num_queries, num_classes]
+            masks = outputs.masks_queries_logits[0]  # [num_queries, H, W]
+            probs = logits.softmax(-1)
+            scores, labels = probs.max(-1)
+            keep = scores > 0.5
+
+            h, w = img.size[::-1]  # PIL size is (W, H), masks are (H, W)
+            for keep_idx in torch.nonzero(keep).flatten():
+                label_id = int(labels[keep_idx])
+                score = float(scores[keep_idx])
+                label = self._model.config.id2label.get(label_id, f"class_{label_id}")
+                mask = masks[keep_idx].sigmoid() > 0.5
+                mask_np = mask.cpu().numpy()
+                drafts.append(
+                    ObservationDraft(
+                        task="segmentation",
+                        quantity="mask",
+                        source_id=str(s),
+                        coordinate_system=f"image:{Path(str(s)).stem}",
+                        image_region=(0.0, 0.0, float(w), float(h)),
+                        predicted={
+                            "label": label,
+                            "score": score,
+                            "mask": mask_np,
+                        },
+                        original_coordinates={},
+                        confidence=score,
+                    )
+                )
+
+        return drafts
+
+
+def probe_mask2former() -> Availability:
+    """Probe Mask2Former availability."""
+    import importlib.util
+
+    if importlib.util.find_spec("transformers") is None:
+        return Availability(available=False, status=AvailabilityStatus.MISSING_DEPENDENCY, detail="transformers not installed")
+    from engine.multiengine import hub_models as hub
+
+    for key in ("mask2former_ade", "mask2former_coco"):
+        if key in hub.BY_KEY and hub.downloaded(key):
+            return Availability(available=True, status=AvailabilityStatus.READY, detail=f"{key} ready")
+    return Availability(available=False, status=AvailabilityStatus.MISSING_CHECKPOINT, detail="mask2former weights not downloaded")
+
+
+class OneFormerEngineAdapter(BaseModelEngineAdapter):
+    """Adapter for OneFormer (shi-labs/oneformer_ade20k_swin_tiny) universal segmentation.
+
+    Registered in hub_models as ``oneformer_ade`` (task: oneformer, licence: MIT, commercial).
+    Not yet wired into the production segmentation path -- see P0-03 in BUILD_SPEC section 28.8.
+    """
+
+    DEFAULT_CHECKPOINT = "shi-labs/oneformer_ade20k_swin_tiny"
+
+    def __init__(self, spec: EngineSpec, checkpoint: str = DEFAULT_CHECKPOINT) -> None:
+        super().__init__(spec)
+        self.checkpoint = checkpoint
+        self._processor = None
+        self._model = None
+
+    def _load_model_weights(self, device: Device) -> None:
+        if importlib.util.find_spec("transformers") is None:
+            raise EngineError(EngineErrorKind.UNAVAILABLE, "transformers package missing.")
+        from transformers import AutoProcessor, AutoModelForUniversalSegmentation
+
+        dev_str = "cuda:0" if device.kind == "cuda" else "cpu"
+        try:
+            self._processor = AutoProcessor.from_pretrained(
+                self.checkpoint, local_files_only=True
+            )
+            self._model = (
+                AutoModelForUniversalSegmentation.from_pretrained(self.checkpoint, local_files_only=True)
+                .to(dev_str)
+                .eval()
+            )
+        except Exception as e:
+            raise EngineError(
+                EngineErrorKind.MISSING_CHECKPOINT,
+                f"Failed to load checkpoint {self.checkpoint}: {e}",
+            ) from e
+
+    def infer(self, request: EngineRequest) -> Sequence[ObservationDraft]:
+        drafts: list[ObservationDraft] = []
+        sources = request.sources
+
+        virtual_run = all(str(s).startswith("virtual:") for s in sources)
+        if not virtual_run and self._model is None:
+            raise EngineError(
+                EngineErrorKind.MODEL_ERROR,
+                f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
+            )
+        if virtual_run:
+            for s in sources:
+                drafts.append(
+                    ObservationDraft(
+                        task="segmentation",
+                        quantity="mask",
+                        source_id=str(s),
+                        coordinate_system=f"image:{Path(str(s)).stem}",
+                        image_region=(0.0, 0.0, 100.0, 100.0),
+                        predicted={
+                            "label": "wall",
+                            "score": 0.85,
+                            "is_test_double": True,
+                        },
+                        original_coordinates={},
+                        confidence=None,
+                    )
+                )
+            return drafts
+
+        import torch
+        from PIL import Image
+
+        dev_str = "cuda:0" if self._device.kind == "cuda" else "cpu"
+
+        for s in sources:
+            img = Image.open(s).convert("RGB")
+            inputs = self._processor(images=img, return_tensors="pt")
+            inputs = {k: v.to(dev_str) for k, v in inputs.items()}
+
+            with torch.no_grad():
+                outputs = self._model(**inputs)
+
+            logits = outputs.class_queries_logits[0]
+            masks = outputs.masks_queries_logits[0]
+            probs = logits.softmax(-1)
+            scores, labels = probs.max(-1)
+            keep = scores > 0.5
+
+            h, w = img.size[::-1]
+            for keep_idx in torch.nonzero(keep).flatten():
+                label_id = int(labels[keep_idx])
+                score = float(scores[keep_idx])
+                label = self._model.config.id2label.get(label_id, f"class_{label_id}")
+                mask = masks[keep_idx].sigmoid() > 0.5
+                mask_np = mask.cpu().numpy()
+                drafts.append(
+                    ObservationDraft(
+                        task="segmentation",
+                        quantity="mask",
+                        source_id=str(s),
+                        coordinate_system=f"image:{Path(str(s)).stem}",
+                        image_region=(0.0, 0.0, float(w), float(h)),
+                        predicted={
+                            "label": label,
+                            "score": score,
+                            "mask": mask_np,
+                        },
+                        original_coordinates={},
+                        confidence=score,
+                    )
+                )
+
+        return drafts
+
+
+def probe_oneformer() -> Availability:
+    """Probe OneFormer availability."""
+    import importlib.util
+
+    if importlib.util.find_spec("transformers") is None:
+        return Availability(available=False, status=AvailabilityStatus.MISSING_DEPENDENCY, detail="transformers not installed")
+    from engine.multiengine import hub_models as hub
+
+    if "oneformer_ade" in hub.BY_KEY and hub.downloaded("oneformer_ade"):
+        return Availability(available=True, status=AvailabilityStatus.READY, detail="oneformer_ade ready")
+    return Availability(available=False, status=AvailabilityStatus.MISSING_CHECKPOINT, detail="oneformer_ade weights not downloaded")

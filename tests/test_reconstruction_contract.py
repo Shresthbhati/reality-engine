@@ -197,8 +197,8 @@ class TestReconstructionContractFromRun(unittest.TestCase):
         )
         diagnostics = ReconstructionRunDiagnostics(
             evidence_count=1, image_evidence_count=1,
-            evidence_validation={"total": 1, "image": 1, "kinds": ["photo"],
-                                 "issues": []},
+            evidence_validation={"n_evidence": 1, "n_images": 1,
+                                 "duplicate_ids": [], "ready": True},
             attempts=(), final_status=final_status, error=error)
         return ReconstructionRun(result=result, diagnostics=diagnostics)
 

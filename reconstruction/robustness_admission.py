@@ -27,9 +27,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
+from evidence.validation import MIN_IMAGE_EVIDENCE
 from reconstruction.backend.interface import IReconstructionBackend, ReconstructionResult
 from reconstruction.orchestrator import (
-    MIN_IMAGE_EVIDENCE,
     ReconstructionOrchestrator,
 )
 from reconstruction.robustness import (

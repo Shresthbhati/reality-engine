@@ -111,9 +111,10 @@ class TestEvidenceValidation:
 
     def test_validation_summary_counts_kinds(self):
         summary = validate_evidence(_items(3))
-        assert summary["total"] == 3
-        assert summary["image"] == 3
-        assert summary["kinds"] == ["photo"]
+        assert summary["n_evidence"] == 3
+        assert summary["n_images"] == 3
+        assert summary["duplicate_ids"] == []
+        assert summary["ready"] is True
 
 
 # ---------------------------------------------------------------------------

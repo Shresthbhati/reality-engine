@@ -290,7 +290,7 @@ class TestConnectivityIsRunLevel:
         outcomes = {a.outcome for a in decision.classification.admissions}
         assert outcomes <= {"accepted", "degraded", "unresolved"}
 
-        from reconstruction.orchestrator import validate_evidence
+        from evidence.validation import validate_evidence
 
         validation = validate_evidence(items)
         # The gate reports the honest image-evidence reality it was

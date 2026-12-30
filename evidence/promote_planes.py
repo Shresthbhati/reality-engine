@@ -41,9 +41,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
+from perception.geometry.orientation import OrientedPlane
 from provenance import Provenance
+from reconstruction.backend.interface import ReconstructionResult
 from world_ir import (
     Entity,
     EntityType,
@@ -56,10 +58,7 @@ from world_ir import (
 )
 from world_ir.artifact_store import ArtifactStore
 from world_ir.geometry_data import PointCloudData
-
-from perception.geometry.orientation import OrientedPlane
-from reconstruction.backend.interface import ReconstructionResult
-from reconstruction.quality_metrics import measured_point_quality
+from world_ir.point_quality import measured_point_quality
 
 #: Maximum perpendicular gap between two opposite-facing parallel planes
 #: for them to count as the two faces of one wall (and yield a thickness
@@ -220,7 +219,7 @@ def promote_plane_to_entity(
     entity_name: str = "",
     other_planes: List[OrientedPlane] | None = None,
     plane_positions: Dict[str, List[Tuple[float, float, float]]] | None = None,
-    artifact_store: Optional[ArtifactStore] = None,
+    artifact_store: ArtifactStore | None = None,
 ) -> PlanePromotionResult:
     """Promote one classified plane into WorldIR.
 

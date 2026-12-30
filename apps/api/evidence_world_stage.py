@@ -702,23 +702,9 @@ def persist_world(root: Path, job_id: str, bridge: Any) -> dict[str, Any]:
         world = WorldIR(id=f"evw-{job_id}", name=f"evidence world {job_id}")
         bridge.apply_to(world)
         # Promote detected planes into WorldIR before validation/persistence.
-        try:
-            mesh_geom = next((g for g in world.geometries.values()
-                              if getattr(getattr(g, "type", None), "value", None) == "mesh" and getattr(g, "data_uri", None)), None)
-            if mesh_geom is not None:
-                from world_ir.geometry_data import MeshData
-                from reconstruction.plane_detection import fit_planes_on_mesh
-                from world_ir.plane_integration import promote_planes_to_worldir
-                from apps.api.evidence_world_stage import run_artifact_store
+        from engine.pipeline.plane_promotion import promote_mesh_planes
 
-                artifact_store = run_artifact_store(root)
-                mesh = MeshData.from_bytes(artifact_store.get(mesh_geom.data_uri))
-                verts = np.asarray(mesh.vertices, dtype=float)
-                faces = np.asarray(mesh.faces, dtype=np.int64)
-                plane_result = fit_planes_on_mesh(verts, faces, seed=0)
-                promote_planes_to_worldir(world, plane_result, verts, faces)
-        except Exception:  # noqa: BLE001 -- plane promotion must not block persistence
-            pass
+        promote_mesh_planes(world, run_artifact_store(root))
         lineage = read_multi_engine_evidence(root)
         if lineage:
             # Lineage of the evidence behind this world (which engines contributed which

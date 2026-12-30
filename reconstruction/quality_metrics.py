@@ -19,6 +19,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from world_ir.point_quality import measured_point_quality, triangulation_angle_deg  # noqa: F401 -- re-exported
+
 
 @dataclass(frozen=True)
 class MetricSpec:
@@ -84,45 +86,6 @@ def reprojection_error(errors_px: Iterable[float]) -> dict[str, Any]:
     return {"metric": "reprojection_error", "value": float(np.median(e)), "median_px": float(np.median(e)),
             "mean_px": float(e.mean()), "p95_px": float(np.percentile(e, 95)),
             "rmse_px": float(math.sqrt(float((e ** 2).mean()))), "n": int(e.size)}
-
-
-def triangulation_angle_deg(position: Any, camera_centres: Sequence[Any]) -> float | None:
-    """Largest angle (deg) between any two viewing rays of a point; None with fewer than two known, distinct centres."""
-    rays = np.asarray(position, dtype=np.float64) - np.asarray(camera_centres, dtype=np.float64).reshape(-1, 3)
-    norms = np.linalg.norm(rays, axis=1)
-    rays = rays[norms > 0] / norms[norms > 0, None]
-    if len(rays) < 2:
-        return None
-    return float(np.degrees(np.arccos(np.clip((rays @ rays.T).min(), -1.0, 1.0))))
-
-
-def measured_point_quality(points: Iterable[Any], camera_poses: Iterable[Any]) -> dict[str, Any] | None:
-    """What the solver measured for these ``ReconstructedPoint``s, or None when it measured nothing.
-
-    Only points with a real feature track count: dense and depth-derived points cite source photographs they were never
-    triangulated from, so an angle for them would be invented. Each quantity carries the number of points it was measured
-    on; one that was measured on none is None. All values are pixels, degrees or counts, so a change of frame or scale
-    leaves them unchanged (the key suffixes say so to ``world_ir.similarity``). Self-consistency, not accuracy."""
-    points = list(points)
-    centres = {p.evidence_id: p.position for p in camera_poses}
-    errors = [p.reprojection_error_px for p in points if p.reprojection_error_px is not None]
-    tracked = [p for p in points if p.track_length is not None]
-    if not errors and not tracked:
-        return None
-    angles = [a for p in tracked
-              if (a := triangulation_angle_deg(p.position, [centres[e] for e in p.source_evidence_ids if e in centres])) is not None]
-    err = reprojection_error(errors)
-    return {
-        "points_count": len(points),
-        "reprojection_error_measured_count": len(errors),
-        "reprojection_error_median_px": err.get("median_px"),
-        "reprojection_error_p95_px": err.get("p95_px"),
-        "track_measured_count": len(tracked),
-        "track_observations_median_count": float(np.median([p.track_length for p in tracked])) if tracked else None,
-        "triangulation_angle_measured_count": len(angles),
-        "triangulation_angle_median_deg": float(np.median(angles)) if angles else None,
-        "triangulation_angle_p05_deg": float(np.percentile(angles, 5)) if angles else None,
-    }
 
 
 # 3 ------------------------------------------------------------------------------------------------------------

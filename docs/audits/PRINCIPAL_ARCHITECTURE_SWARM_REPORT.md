@@ -15,6 +15,7 @@ Swarm execution: 2 concurrent read-only specialist subagents (proven concurrency
 | 6 | Temporal diffs replaced `None`/`0.0` confidence with `1.0` at 7 sites; `TemporalEntityChange.to_dict()` crashed on `None` | `world_ir/temporal.py::diff_temporal_epochs, TemporalEntityChange` | Propagate `ent.confidence` verbatim; `confidence: Optional[float] = None`; serialize `None` as `None` | `tests/test_temporal_confidence_honesty.py` + 4 temporal suites; 41 + 1 passed | `8f0847cb` |
 | 3, 8 | Bowtie polygon triangulated and `intersection_area` returned `2.0`; absolute `1e-12` threshold misclassified metre polygons at UTM coordinates | `world_ir/polygon_ops.py::is_simple, ear_clip`; `world_ir/spatial_geometry.py::intersection_area` | Explicit simplicity check (distinct finite vertices, non-adjacent segment crossing/collinear overlap, non-zero area) with centroid-recentred scale-relative tolerance; both operands checked in `intersection_area` | `tests/test_polygon_simplicity.py` + `test_non_rectangular_rooms.py`, `test_spatial_engine3.py`, `test_spatial_oriented.py`, `test_room_mesh.py`; 49 + 3 passed | `1393bae1` |
 | 10 | CI test registry did not include new regression tests; unused import in new test | `docs/engineering/CI_TEST_REGISTRY.md`, `ci_test_registry.json`, `tests/test_core_rotation_numerics.py` | Regenerated registry from real discovery; ruff clean on all new test files | `ci_test_registry.py --check` exit 0; `ci_shard_tests.py --of 8 --check` OK (1,012 files) | `a8a53177` |
+| 3, 8 | Umeyama reflection correction flipped `Vt[-1]` without matching singular-value sign; fabricated scale `max(1e-8, src_var)` | `engine/evaluation/multi_engine_comparator.py::ComparativeEvaluationHarness.align_umeyama_sim3` | Proper rotation `U diag(1,1,d) Vt` with consistent scale `(S0+S1+d*S2)/src_var`; refuses zero-variance/collinear sources | `tests/test_umeyama_reflection.py` + comparator suites; 25 + 5 passed | `76828b89` |
 
 ## Goals verified as already canonical (no change required at baseline)
 
@@ -26,7 +27,7 @@ Swarm execution: 2 concurrent read-only specialist subagents (proven concurrency
 
 ## Remaining high-severity risks (from subagent audits; not yet modified)
 
-1. `engine/evaluation/multi_engine_comparator.py:1007` Umeyama reflection bug: flips `Vt[-1]` but omits matching `-1` in scale; also `max(1e-8, src_var)` fabricates alignment for degenerate point sets.
+1. **Resolved** in `76828b89` (see table above).
 2. `world_ir/coordinates.py:78,122` `Transform`/`make_rigid_transform` accept non-rigid (scaled) matrices while `inverse()` assumes rigid; `world_ir/similarity.py` is the validated analogue.
 3. Seven unnormalized quaternion→matrix duplicates (`reconstruction/backend/colmap_backend.py:208`, `reconstruction/frame.py:77`, `reconstruction/merge.py:99`, `reconstruction/registration_diagnostics.py:68`, `reconstruction/scene_identity.py:497`, `reconstruction/capture_quality.py:290`, `engine/multiengine/object_association.py:85`, `object_lifting.py:301`): `det(R) = ||q||^6` for unnormalized q.
 4. `world_ir/uncertainty_model.py:69,121,127` `_clean_conf` silently clamps out-of-range confidence to 1.0; `GENERATED` geometry attached to `OBSERVED` entity yields `DIRECTLY_OBSERVED` geometry facet.

@@ -489,3 +489,11 @@ KiloCode owns CI workflows, static gate, test registry, marker recovery: not edi
 | Evidence fusion | night/p-fusion | engine/multiengine/evidence_fusion.py, fusion.py |
 
 Queued (after integration lands): capability scopes, adapters in production, spatial hierarchy, large-world performance.
+
+Results (branches ran as night/s-*; all four cherry-picked onto this branch, no conflicts):
+- Integration: jobs build WorldIR again and compile the package from it; finalize/undefined-name crashes fixed.
+- Fusion: duplicates, same-family and re-fused rows no longer count as independent; unmeasured confidence is None.
+- BA: behind-camera steps rejected, cameras need 3 points, scale anchored on the farthest camera.
+- Depth: ensemble metricizes each model before fusing; "meters" only when scale_state is metric. Stays off.
+- Open: FusedPrediction confidence/uncertainty now Optional; BA never refines intrinsics;
+  sparse_linalg.py:116 reports success on damping saturation; new tests are not in the CI registry (KiloCode).

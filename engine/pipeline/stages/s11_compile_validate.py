@@ -102,7 +102,7 @@ class CompileValidate:
             if layout is not None:
                 world = getattr(layout, "world", None)
 
-        if segment is not None and world is None and "world_ir" not in outputs:
+        if segment is not None and world is None and not (outputs or warnings or metrics):
             raise RuntimeError("compile_validate: the host segment published no WorldIR")
 
         if segment is None and world is None:

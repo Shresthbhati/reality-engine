@@ -20,7 +20,6 @@ competing registration implementation.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -72,13 +71,26 @@ def _apply_transform_to_result(
         R_from = _quat_matrix(pose.rotation)
         R2 = R_to @ R_from
         q2 = _matrix_quat(R2)
-        poses.append(replace(pose, position=(float(c2[0]), float(c2[1]), float(c2[2])), rotation=q2))
+        poses.append(ReconstructedCameraPose(
+            evidence_id=pose.evidence_id,
+            position=(float(c2[0]), float(c2[1]), float(c2[2])),
+            rotation=q2,
+            uncertainty=pose.uncertainty,
+        ))
 
     points = []
     for point in result.points:
         p = np.array(point.position)
         p2 = R_to @ p + t
-        points.append(replace(point, position=(float(p2[0]), float(p2[1]), float(p2[2]))))
+        points.append(ReconstructedPoint(
+            position=(float(p2[0]), float(p2[1]), float(p2[2])),
+            track_id=point.track_id,
+            source_evidence_ids=point.source_evidence_ids,
+            uncertainty=point.uncertainty,
+            color=getattr(point, "color", None),
+            reprojection_error_px=getattr(point, "reprojection_error_px", None),
+            track_length=getattr(point, "track_length", None),
+        ))
 
     return ReconstructionResult(
         points=points, camera_poses=poses,

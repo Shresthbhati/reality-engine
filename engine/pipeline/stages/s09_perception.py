@@ -22,7 +22,7 @@ from engine.capability.pipeline_integration import StageCapability
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.facts import facts_status
 from engine.pipeline.stages.rollback import rollback_on_abandon
-from engine.pipeline.stages.toggle_wrapper import gate_stage
+from engine.pipeline.stages.toggle_wrapper import _resolve_toggle, gate_stage
 from provenance import Provenance
 from world_ir.evidence_ledger import CONTRIBUTED, DISCARDED, REJECTED, EvidenceLedger
 
@@ -128,6 +128,7 @@ class Perception:
     def run(self, ctx: StageContext) -> StageResult:
         skipped = gate_stage(_CAPABILITY, ctx, self.spec)
         if skipped is not None:
+            self.on_refused(ctx, skipped.warnings[0])  # later stages read ctx.state["perception"]
             return skipped
 
         from engine.pipeline.vertical_slice import run_perception
@@ -137,8 +138,9 @@ class Perception:
         pose = ctx.state["pose"]
         world = ctx.state["layout"].world
         options = ctx.state["vertical_slice_options"]
-        before_entities = set(world.entities)
-        engine_id = f"perception:{options.perception_model}" if options.perception_model else "perception:skipped"
+        before_entities = set(getattr(world, "entities", ()))
+        model = getattr(options, "perception_model", None)
+        engine_id = f"perception:{model}" if model else "perception:skipped"
         with rollback_on_abandon(world=world):  # promoted objects are added to the world in place
             outcome = run_perception(pose.result, world, pose.evidence_items,
                                      ctx.state["depth"].metric_maps, ctx.state["vertical_slice_options"])
@@ -183,11 +185,7 @@ class Perception:
         # Never silently fails: missing camera poses or malformed input are recorded
         # as a fact, never hidden.
         if facts.get("status") == "ran":
-            _toggle = ctx.state.get("capability_toggle")
-            from engine.capability.toggle import CapabilityToggleSystem
-
-            _default_toggle = CapabilityToggleSystem()
-            _t = _toggle if _toggle is not None else _default_toggle
+            _t = _resolve_toggle(ctx)  # the default toggle declares CAP-OBJ-02; a fresh one did not
             try:
                 if _t.is_enabled("CAP-OBJ-02"):
                     from engine.multiengine.object_association import (
@@ -197,7 +195,7 @@ class Perception:
                     )
 
                     detections_2d = facts.get("detections_2d") or {}
-                    cam_poses = pose.result.camera_poses
+                    cam_poses = getattr(pose.result, "camera_poses", ())
                     pose_by_id = {p.evidence_id: p for p in cam_poses}
                     det_by_view: dict = {}
                     pose_by_view: dict = {}
@@ -261,14 +259,11 @@ class Perception:
         # Never silently fails: missing intrinsics/poses/depth are recorded
         # as a fact, never hidden.
         if facts.get("status") == "ran":
-            _toggle = ctx.state.get("capability_toggle")
-            from engine.capability.toggle import CapabilityToggleSystem
-
-            _default_toggle = CapabilityToggleSystem()
-            _t = _toggle if _toggle is not None else _default_toggle
+            # opt-in: it adds entities on top of the ones run_perception already promoted (duplicates by default)
+            _t = ctx.state.get("capability_toggle")
             try:
-                _t.declare_capability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
-                if _t.is_enabled("CAP-OBJ-01"):
+                if _t is not None and _t.is_enabled("CAP-OBJ-01"):
+                    from engine.multiengine.detection_provider import Detection
                     from engine.multiengine.object_association import Pose as _Pose
                     from engine.multiengine.object_lifting import (
                         lift_detection_to_3d,
@@ -319,15 +314,15 @@ class Perception:
                             )
                         except (TypeError, ValueError):
                             continue
-                        det = Detection(
-                            label=str(r.get("label", "unknown")),
-                            confidence=float(r.get("confidence", 0.0)),
-                            bbox=tuple(
-                                float(v) for v in r.get("bbox_px", [0.0, 0.0, 0.0, 0.0])
-                            ),
-                        )
-                        hyp = lift_detection_to_3d(det, depth_map, cam_pose, intrinsics)
-                        hypotheses.append(hyp)
+                        for r in rows:
+                            det = Detection(
+                                label=str(r.get("label", "unknown")),
+                                confidence=float(r.get("confidence", 0.0)),
+                                bbox=tuple(
+                                    float(v) for v in r.get("bbox_px", [0.0, 0.0, 0.0, 0.0])
+                                ),
+                            )
+                            hypotheses.append(lift_detection_to_3d(det, depth_map, cam_pose, intrinsics))
 
                     if hypotheses:
                         mapped = map_lifted_to_world(hypotheses, pose_by_id, world_scale)
@@ -347,14 +342,11 @@ class Perception:
         # Detects floor/ceiling/wall planes and door/window openings from the fused
         # geometry and exports them as WorldIR entities. Gated by the capability toggle;
         # malformed input is recorded as a fact, never hidden.
-        _toggle = ctx.state.get("capability_toggle")
-        from engine.capability.toggle import CapabilityToggleSystem
-
-        _default_toggle = CapabilityToggleSystem()
-        _t = _toggle if _toggle is not None else _default_toggle
+        _t = ctx.state.get("capability_toggle")  # opt-in: these heuristics run only on an explicit host toggle
         try:
-            _t.declare_capability("CAP-GEO-ROOM", domain="geometry", depends_on=("CAP-GEO-01",))
-            if _t.is_enabled("CAP-GEO-ROOM"):
+            if _t is not None:
+                _t.declare_capability("CAP-GEO-ROOM", domain="geometry", depends_on=("CAP-GEO-01",))
+            if _t is not None and _t.is_enabled("CAP-GEO-ROOM"):
                 from engine.multiengine.room_layout import (
                     detect_room_layout,
                     export_room_layout_to_worldir,
@@ -379,14 +371,11 @@ class Perception:
         # Detects roofs, columns, beams, stairs, facades and openings from the fused
         # geometry and exports them as WorldIR entities. Gated by the capability toggle;
         # malformed input is recorded as a fact, never hidden.
-        _toggle = ctx.state.get("capability_toggle")
-        from engine.capability.toggle import CapabilityToggleSystem
-
-        _default_toggle = CapabilityToggleSystem()
-        _t = _toggle if _toggle is not None else _default_toggle
+        _t = ctx.state.get("capability_toggle")  # opt-in: these heuristics run only on an explicit host toggle
         try:
-            _t.declare_capability("CAP-GEO-ARCH", domain="geometry", depends_on=("CAP-GEO-01",))
-            if _t.is_enabled("CAP-GEO-ARCH"):
+            if _t is not None:
+                _t.declare_capability("CAP-GEO-ARCH", domain="geometry", depends_on=("CAP-GEO-01",))
+            if _t is not None and _t.is_enabled("CAP-GEO-ARCH"):
                 from engine.multiengine.architecture import (
                     detect_architecture,
                     export_architecture_to_worldir,
@@ -414,14 +403,11 @@ class Perception:
         # geometry and color samples, then exports as WorldIR Material entities.
         # Gated by the capability toggle; malformed input is recorded as a fact,
         # never hidden.
-        _toggle = ctx.state.get("capability_toggle")
-        from engine.capability.toggle import CapabilityToggleSystem
-
-        _default_toggle = CapabilityToggleSystem()
-        _t = _toggle if _toggle is not None else _default_toggle
+        _t = ctx.state.get("capability_toggle")  # opt-in: these heuristics run only on an explicit host toggle
         try:
-            _t.declare_capability("CAP-MAT-01", domain="materials", depends_on=("CAP-GEO-01",))
-            if _t.is_enabled("CAP-MAT-01"):
+            if _t is not None:
+                _t.declare_capability("CAP-MAT-01", domain="materials", depends_on=("CAP-GEO-01",))
+            if _t is not None and _t.is_enabled("CAP-MAT-01"):
                 from engine.multiengine.materials import (
                     MaterialEstimate,
                     Texture,

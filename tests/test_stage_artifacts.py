@@ -71,7 +71,8 @@ def test_a_real_job_serves_the_compiled_package_of_the_world_it_built(client, tm
     assert job["status"] == "succeeded", job
     package = client.get(f"/api/worlds/{wid}/compiled-package").json()
     world = client.get(f"/api/worlds/{wid}/worldir").json()
-    assert package["source_world_id"] == world["world_id"] and package["total_entities"] > 0, package
+    packaged = {e for cell in package["cells"] for e in cell["entity_ids"]}
+    assert packaged and packaged <= set(world["entities"]), (packaged, list(world["entities"]))  # the world this job built
     assert next(s for s in package["stages"] if s["name"] == "validation")["ok"]
 
 

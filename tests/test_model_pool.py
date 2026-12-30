@@ -2,7 +2,9 @@
 import ast
 import json
 import re
+import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -251,10 +253,18 @@ def test_load_use_drop_model_is_counted_until_the_function_returns(gpu):
 
 
 def test_refused_adapter_is_unavailable_with_the_reason(gpu, monkeypatch, tmp_path):
-    from perception.maskrcnn_adapter import _maskrcnn_run
+    from perception import maskrcnn_adapter
+
+    # the refusal comes from the pool before any weight loads, so stand-in modules keep this running without torch
+    torch, vision = MagicMock(), MagicMock()
+    torch.cuda.is_available.return_value = False
+    for name, mod in {"torch": torch, "torchvision": vision, "torchvision.models": vision.models,
+                      "torchvision.models.detection": vision.models.detection}.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    monkeypatch.setattr(maskrcnn_adapter, "_maskrcnn_available", lambda: None)
 
     monkeypatch.setattr(mp, "_DEFAULT", mp.ModelPool(budget_mb=10))
-    out = _maskrcnn_run([str(tmp_path / "a.png")], run_id="r")
+    out = maskrcnn_adapter._maskrcnn_run([str(tmp_path / "a.png")], run_id="r")
     assert out.status == "unavailable" and "budget" in out.error_message
 
 

@@ -385,7 +385,7 @@ class DenseDepthFusionEngine:
     @staticmethod
     def fuse_depth_maps_with_outlier_rejection(
         depth_maps: Sequence[np.ndarray],  # (H, W) depth in meters
-        camera_poses: Sequence[Tuple[np.ndarray, np.ndarray]],  # (R, t) camera to world
+        camera_poses: Sequence[Tuple[np.ndarray, np.ndarray]],  # (R, t) world->camera: x_cam = R x_world + t
         camera_model: CameraModel,
         stride: int = 4,
         k_neighbors: int = 8,
@@ -405,7 +405,8 @@ class DenseDepthFusionEngine:
                     # Normalized camera ray
                     ray_cam = K_inv @ np.array([u, v, 1.0])
                     p_cam = ray_cam * z
-                    # Transform to world: P_world = R.T * (P_cam - t)
+                    # Transform to world with the world->camera pose (x_cam = R x_world + t):
+                    # P_world = R.T @ (P_cam - t). Matches BundleAdjustmentOptimizer.optimize.
                     p_world = R_cam.T @ (p_cam - t_cam)
                     raw_points.append(p_world)
 

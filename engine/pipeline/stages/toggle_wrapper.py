@@ -37,6 +37,11 @@ _DEFAULT_TOGGLE.declare_capability("CAP-GEO-07", domain="depth_eval", depends_on
 _DEFAULT_TOGGLE.declare_capability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
 _DEFAULT_TOGGLE.declare_capability("CAP-OBJ-02", domain="objects", depends_on=("CAP-OBJ-01",))
 _DEFAULT_TOGGLE.declare_capability("CAP-OBJ-03", domain="semantics", depends_on=("CAP-OBJ-01",))
+_DEFAULT_TOGGLE.declare_capability("CAP-GEO-ROOM", domain="geometry", depends_on=("CAP-GEO-01",))
+_DEFAULT_TOGGLE.declare_capability("CAP-MAT-01", domain="materials", depends_on=("CAP-GEO-01",))
+_DEFAULT_TOGGLE.declare_capability("CAP-PROV-01", domain="provenance")
+_DEFAULT_TOGGLE.declare_capability("CAP-REG-01", domain="regression")
+_DEFAULT_TOGGLE.declare_capability("CAP-OUT-01", domain="output")
 
 
 def _resolve_toggle(ctx: StageContext) -> CapabilityToggleSystem:

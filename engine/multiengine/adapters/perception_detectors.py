@@ -588,11 +588,157 @@ class MaskRCNNEngineAdapter(BaseModelEngineAdapter):
                             "score": sc,
                             "box_normalized": [b[0] / w, b[1] / h, b[2] / w, b[3] / h],
                         },
-                        original_coordinates={"box_xyxy_px": b},
-                        confidence=sc,
+                            original_coordinates={"box_xyxy_px": b},
+                            confidence=float(score),
+                        )
+                    )
+
+        return drafts
+
+
+class OWLv2EngineAdapter(BaseModelEngineAdapter):
+    """Adapter for OWLv2 open-vocabulary detector (google/owlv2-base-patch16-ensemble).
+
+    Registered in hub_models as ``owlv2`` (task: text_detection, licence: Apache-2.0, commercial).
+    Not yet wired into the production detection path -- see P0-03 in BUILD_SPEC section 28.8.
+    """
+
+    DEFAULT_CHECKPOINT = "google/owlv2-base-patch16-ensemble"
+
+    def __init__(self, spec: EngineSpec, checkpoint: str = DEFAULT_CHECKPOINT) -> None:
+        super().__init__(spec)
+        self.checkpoint = checkpoint
+        self._processor = None
+        self._model = None
+
+    def _load_model_weights(self, device: Device) -> None:
+        if importlib.util.find_spec("transformers") is None:
+            raise EngineError(EngineErrorKind.UNAVAILABLE, "transformers package missing.")
+        from transformers import AutoProcessor, AutoModelForObjectDetection
+
+        dev_str = "cuda:0" if device.kind == "cuda" else "cpu"
+        try:
+            self._processor = AutoProcessor.from_pretrained(
+                self.checkpoint, local_files_only=True
+            )
+            self._model = (
+                AutoModelForObjectDetection.from_pretrained(self.checkpoint, local_files_only=True)
+                .to(dev_str)
+                .eval()
+            )
+        except Exception as e:
+            raise EngineError(
+                EngineErrorKind.MISSING_CHECKPOINT,
+                f"Failed to load checkpoint {self.checkpoint}: {e}",
+            ) from e
+
+    def infer(self, request: EngineRequest) -> Sequence[ObservationDraft]:
+        drafts: list[ObservationDraft] = []
+        sources = request.sources
+
+        virtual_run = all(str(s).startswith("virtual:") for s in sources)
+        if not virtual_run and self._model is None:
+            raise EngineError(
+                EngineErrorKind.MODEL_ERROR,
+                f"Model {self.spec.engine_id} not loaded. Call load() before infer().",
+            )
+        if virtual_run:
+            for s in sources:
+                drafts.append(
+                    ObservationDraft(
+                        task="detection",
+                        quantity="bbox",
+                        source_id=str(s),
+                        coordinate_system=f"image:{Path(str(s)).stem}",
+                        image_region=(120.0, 80.0, 300.0, 240.0),
+                        predicted={
+                            "label": "table",
+                            "score": 0.89,
+                            "box_normalized": [0.12, 0.08, 0.30, 0.24],
+                            "is_test_double": True,
+                        },
+                        original_coordinates={"box_xyxy_px": [120, 80, 300, 240]},
+                        confidence=None,
                     )
                 )
+            return drafts
+
+        import torch
+        from PIL import Image
+
+        payload_queries = request.payload.get("queries") if request.payload else None
+        if payload_queries and isinstance(payload_queries, list):
+            prompts = [str(q) for q in payload_queries]
+        else:
+            domain_val = request.payload.get("domain", "all") if request.payload else "all"
+            prompts = get_balanced_default_prompts(None, domain_val)
+        thresh = float(request.payload.get("threshold", 0.05)) if request.payload else 0.05
+        dev_str = "cuda:0" if self._device.kind == "cuda" else "cpu"
+
+        payload_rgb = request.payload.get("image_rgb") if request.payload else None
+
+        for s in sources:
+            if payload_rgb is not None and len(sources) == 1:
+                img = Image.fromarray(payload_rgb) if not isinstance(payload_rgb, Image.Image) else payload_rgb
+            else:
+                img = Image.open(s).convert("RGB")
+            if _is_blank_image(img):
+                continue
+            w, h = img.size
+            inputs = self._processor(text=prompts, images=img, return_tensors="pt")
+            inputs = {k: v.to(dev_str) for k, v in inputs.items()}
+
+            with torch.no_grad():
+                outputs = self._model(**inputs)
+
+            results = self._processor.post_process_grounded_object_detection(
+                outputs=outputs, target_sizes=torch.tensor([[h, w]]).to(dev_str), threshold=thresh
+            )[0]
+
+            for box, score, label_idx in zip(
+                results["boxes"], results["scores"], results["labels"]
+            ):
+                lbl = prompts[label_idx] if label_idx < len(prompts) else "object"
+                clean_labels = clean_and_split_detection_label(lbl, prompts)
+                if not clean_labels:
+                    continue
+                b = [float(x) for x in box]
+                for cl in clean_labels:
+                    drafts.append(
+                        ObservationDraft(
+                            task="detection",
+                            quantity="bbox",
+                            source_id=str(s),
+                            coordinate_system=f"image:{Path(str(s)).stem}",
+                            image_region=(b[0], b[1], b[2], b[3]),
+                            predicted={
+                                "label": cl,
+                                "raw_label": str(lbl),
+                                "score": float(score),
+                                "box_normalized": [b[0] / w, b[1] / h, b[2] / w, b[3] / h],
+                            },
+                            original_coordinates={"box_xyxy_px": b},
+                            confidence=float(score),
+                        )
+                    )
+
         return drafts
+
+
+def probe_owlv2() -> Availability:
+    """Probe OWLv2 availability (weights downloaded + transformers installed)."""
+    import importlib.util
+
+    if importlib.util.find_spec("transformers") is None:
+        return Availability(available=False, status=AvailabilityStatus.MISSING_DEPENDENCY, detail="transformers not installed")
+    from engine.multiengine import hub_models as hub
+
+    if "owlv2" not in hub.BY_KEY:
+        return Availability(available=False, status=AvailabilityStatus.UNKNOWN_ENGINE, detail="owlv2 not registered in hub_models")
+    m = hub.BY_KEY["owlv2"]
+    if not hub.downloaded("owlv2"):
+        return Availability(available=False, status=AvailabilityStatus.MISSING_CHECKPOINT, detail="owlv2 weights not downloaded")
+    return Availability(available=True, status=AvailabilityStatus.READY, detail="owlv2 ready")
 
 
 class OwlVitEngineAdapter(BaseModelEngineAdapter):

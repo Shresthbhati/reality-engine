@@ -17,6 +17,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from engine.core.bundle_adjustment import (  # noqa: E402
+    BundleAdjustmentError,
     CoreCameraObservation,
     CoreCameraParams,
     CorePoint3D,
@@ -323,3 +324,135 @@ def test_deterministic_results_and_runtime_on_realistic_track_set():
     # Recorded in the PR report; bound here only against runaway blow-ups.
     assert wall < 120.0
     assert peak < 1500 * 1024 * 1024
+
+
+def test_invalid_camera_geometry_and_sigma_are_rejected():
+    """Malformed geometry / non-positive sigmas must fail loudly, never feed
+    NaN or negative weights into the solver."""
+    rng = np.random.default_rng(41)
+    cams_gt, pts_gt, obs = _scene(rng, n_cams=3, n_points=8)
+    cams = {c: CoreCameraParams(c, K, R, t) for c, (R, t) in cams_gt.items()}
+    pts = {p: CorePoint3D(p, X) for p, X in pts_gt.items()}
+    with pytest.raises(BundleAdjustmentError):
+        PinholeIntrinsics(fx=0.0, fy=800.0, cx=320.0, cy=240.0, width=640, height=480)
+    bad_pose = dict(cams)
+    bad_pose["c1"] = CoreCameraParams("c1", K, np.full((3, 3), np.nan), cams["c1"].t)
+    with pytest.raises(BundleAdjustmentError):
+        run_bundle_adjustment(bad_pose, pts, obs)
+    reflected = dict(cams)
+    R_bad = cams["c1"].R.copy()
+    R_bad[0] *= -1.0  # determinant -1: a reflection, not a rotation
+    reflected["c1"] = CoreCameraParams("c1", K, R_bad, cams["c1"].t)
+    with pytest.raises(BundleAdjustmentError):
+        run_bundle_adjustment(reflected, pts, obs)
+    with pytest.raises(BundleAdjustmentError):
+        run_bundle_adjustment(cams, pts, [CoreCameraObservation(
+            obs[0].camera_id, obs[0].point_id, obs[0].u, obs[0].v, 0.0)])
+    bad_pts = dict(pts)
+    bad_pts["p0"] = CorePoint3D("p0", np.array([np.inf, 0.0, 4.0]))
+    with pytest.raises(BundleAdjustmentError):
+        run_bundle_adjustment(cams, bad_pts, obs)
+
+
+def test_failed_solver_rolls_back_and_clears_optimised_flags():
+    """A non-converged optimization must return the initial geometry with
+    optimised=False, not a half-finished iterate presented as refined."""
+    rng = np.random.default_rng(43)
+    cams_gt, pts_gt, obs = _scene(rng, n_cams=4, n_points=25)
+    cams, pts = _perturbed(cams_gt, pts_gt, rng)
+    out = run_bundle_adjustment(cams, pts, obs, max_nfev=1)
+    assert out.status == "failed"
+    assert out.rolled_back is True
+    for cid, cp in cams.items():
+        assert not out.cameras[cid].optimised
+        assert np.allclose(out.cameras[cid].R, cp.R)
+        assert np.allclose(out.cameras[cid].t, cp.t)
+    for pid, pp in pts.items():
+        assert not out.points[pid].optimised
+        assert np.allclose(out.points[pid].position, pp.position)
+    assert out.final_rmse_px == out.initial_rmse_px
+
+
+def test_cheirality_refusal_after_solve_rolls_back_geometry(monkeypatch):
+    """A solve that converges to a non-physical geometry (points behind the
+    cameras) is refused AND the returned geometry is the initial one; the
+    discarded attempt's error is kept in attempted_*."""
+    from engine.core.sparse_linalg import LMResult
+
+    rng = np.random.default_rng(47)
+    cams_gt, pts_gt, obs = _scene(rng, n_cams=3, n_points=12)
+    cams, pts = _perturbed(cams_gt, pts_gt, rng)
+
+    def fake_solve(residuals, jacobian, x0, **kwargs):
+        x = np.asarray(x0, dtype=float).copy()
+        n_cam_params = 6 * (len(cams) - 1)
+        # Put only the first point behind the gauge camera; the rest keep their
+        # (perturbed, finite-error) initial positions so attempted errors exist.
+        x[n_cam_params:n_cam_params + 3] = (0.0, 0.0, -5.0)
+        return LMResult(x=x, cost=0.0, status=1, message="converged (fake)",
+                        success=True, nfev=1, njev=1, optimality=0.0, jac=None, lam=1e-3)
+
+    monkeypatch.setattr("engine.core.bundle_adjustment.solve_sparse_lm", fake_solve)
+    out = run_bundle_adjustment(cams, pts, obs)
+    assert out.status == "refused"
+    assert out.cheirality_violations_final > 0
+    assert out.rolled_back is True
+    assert out.attempted_final_rmse_px > 0.0
+    for cid, cp in cams.items():
+        assert not out.cameras[cid].optimised
+        assert np.allclose(out.cameras[cid].R, cp.R)
+        assert np.allclose(out.cameras[cid].t, cp.t)
+    for pid, pp in pts.items():
+        assert not out.points[pid].optimised
+        assert np.allclose(out.points[pid].position, pp.position)
+
+
+def test_wrong_focal_initialization_is_reported_not_hidden():
+    """Intrinsics are held fixed by this BA. A wrong focal initialization must
+    show up as a large measured error, never be silently absorbed into a
+    sub-pixel claim."""
+    rng = np.random.default_rng(53)
+    cams_gt, pts_gt, obs = _scene(rng, n_cams=4, n_points=30)
+    cams = {c: CoreCameraParams(c, K, R, t) for c, (R, t) in cams_gt.items()}
+    pts = {p: CorePoint3D(p, X) for p, X in pts_gt.items()}
+    good = run_bundle_adjustment(cams, pts, obs)
+    assert good.status == "optimised", good.message
+    assert good.initial_median_reprojection_px < 0.01
+    K_wrong = PinholeIntrinsics(fx=K.fx * 2.0, fy=K.fy * 2.0, cx=K.cx, cy=K.cy,
+                                width=K.width, height=K.height,
+                                k1=K.k1, k2=K.k2, p1=K.p1, p2=K.p2, k3=K.k3)
+    wrong = {c: CoreCameraParams(c, K_wrong, R, t) for c, (R, t) in cams_gt.items()}
+    out_wrong = run_bundle_adjustment(wrong, pts, obs)
+    assert out_wrong.initial_median_reprojection_px > 20.0
+    # Measured behaviour: with a 2x wrong focal the solver still converges to a
+    # low reprojection error (~0.15 px measured) because focal and scene depth
+    # trade off -- but the recovered geometry is distorted: pairwise camera
+    # distance ratios spread by ~33% instead of the ~0% of the correct model.
+    gt_centres = {c: camera_centre(*cams_gt[c]) for c in cams_gt}
+    d_gt = _pairwise_dists(gt_centres)
+    d_good = _pairwise_dists({c: good.cameras[c].centre for c in good.cameras})
+    good_ratios = np.array([d_good[k] / d_gt[k] for k in d_gt])
+    assert float(good_ratios.max() - good_ratios.min()) < 1e-3
+    if out_wrong.status == "optimised":
+        d_wrong = _pairwise_dists({c: out_wrong.cameras[c].centre for c in out_wrong.cameras})
+        wrong_ratios = np.array([d_wrong[k] / d_gt[k] for k in d_gt])
+        assert float(wrong_ratios.max() - wrong_ratios.min()) / float(np.median(wrong_ratios)) > 0.1
+    else:
+        assert out_wrong.rolled_back is True
+
+
+def test_missing_and_unknown_observations_are_handled_not_invented():
+    """Single-view points and observations naming unknown ids are excluded from
+    the optimization and reported, not silently fabricated into geometry."""
+    rng = np.random.default_rng(59)
+    cams_gt, pts_gt, obs = _scene(rng, n_cams=3, n_points=12)
+    cams = {c: CoreCameraParams(c, K, R, t) for c, (R, t) in cams_gt.items()}
+    pts = {p: CorePoint3D(p, X) for p, X in pts_gt.items()}
+    partial = [o for o in obs if o.point_id != "p0"]
+    partial.append(CoreCameraObservation("c0", "p0", 320.0, 240.0, 1.0))  # only one view left
+    partial.append(CoreCameraObservation("unknown_cam", "p1", 10.0, 10.0, 1.0))
+    partial.append(CoreCameraObservation("c0", "unknown_pt", 10.0, 10.0, 1.0))
+    out = run_bundle_adjustment(cams, pts, partial)
+    assert out.status == "optimised", out.message
+    assert any(u["point_id"] == "p0" for u in out.unobservable_points)
+    assert out.n_observations <= len(partial)

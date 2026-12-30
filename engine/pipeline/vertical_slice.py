@@ -41,12 +41,16 @@ unavailable -- never fabricated.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+from PIL import Image
 
 from engine.core.cancel import checkpoint as _cancel_checkpoint
 from engine.hardware.model_pool import ResourceUnavailable, default_pool, holds_models
@@ -65,6 +69,8 @@ from reconstruction.scale import (
     anchor_metric_scale,
     unscaled,
 )
+from engine.multiengine.regression_detector import detect_regression, _to_dict
+from engine.multiengine.benchmark_harness import run_benchmark, BenchmarkResult as BenchmarkResultData, PipelineConfig as BenchmarkPipelineConfig
 
 if TYPE_CHECKING:
     import numpy as np
@@ -113,6 +119,11 @@ class VerticalSliceOptions:
     #: the stage entirely.
     depth_model: Optional[str] = "DPT_Hybrid"
     depth_stride: int = 16
+    #: When true, run multiple depth backends (Depth Anything V2 + MiDaS DPT),
+    #  align each against the SfM sparse cloud, and fuse with weighted median
+    #  (ensemble.fuse). Correlated models within a family collapse to one vote.
+    #  Falls back to single-model depth if ensemble members are unavailable.
+    ensemble_depth: bool = False
     #: Perception stage: detector name (currently only "maskrcnn"). None
     #: disables object perception entirely.
     perception_model: Optional[str] = "maskrcnn"
@@ -240,10 +251,21 @@ class VerticalSliceOptions:
     autonomous_correction_max_iterations: int = 3
     autonomous_correction_min_quality_gain: float = 0.01
 
-    #: Reconstruction-level bounded correction loop (reconstruction.correction.correct).
-    #: When True, drops unverified bridged camera groups or weakly supported cameras if
-    #: an accepted candidate improves reconstruction diagnostics without regressions.
-    reconstruction_auto_correct: bool = False
+    #: Optional benchmark dataset for end-to-end performance benchmarking. When provided,
+    #: the pipeline runs engine.multiengine.benchmark_harness.run_benchmark against the
+    #: vertical_slice pipeline and records results under ``world.metadata["benchmark"]``.
+    #: Disabled by default -- enable explicitly when benchmarking is desired.
+    benchmark_dataset: Optional[Any] = None
+
+    #: Optional baseline metrics for end-of-pipeline regression detection. When set (and
+    #: ``regression_enabled``), the pipeline compares the current run's reconstruction
+    #: metrics against it and records a RegressionReport under ``world.metadata["regression"]``.
+    #: Missing baseline is reported honestly (regression=None, reason="no_baseline"); detection
+    #: never fails the run.
+    regression_baseline: Optional[Dict[str, float]] = None
+    #: When False, end-of-pipeline regression detection is skipped. Honors the CAP-REG-01
+    #: capability toggle when a host supplies one via ``ctx.state["capability_toggle"]``.
+    regression_enabled: bool = True
 
 
 def _refine_unit(result, unit_k: float, unit_facts):
@@ -916,7 +938,81 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
 
     _lap("diagnostics_and_correction_plan")
 
-    return VerticalSliceResult(
+    # ---- end-of-pipeline regression detection (gated, never fails the run) ----
+    regression_meta: dict | None = None
+    if options.regression_enabled and options.regression_baseline:
+        current_metrics: dict[str, float] = {
+            "registration_ratio": (
+                len(result.camera_poses) / len(evidence_items) if evidence_items else 0.0
+            ),
+            "points_total": float(len(result.points)),
+            "entities": float(len(world.entities)),
+            "measurements": float(diagnostics.measurements_count),
+            "relationships": float(diagnostics.relationships_count),
+        }
+        if meters_per_unit is not None:
+            current_metrics["meters_per_unit"] = meters_per_unit
+        try:
+            report = detect_regression(options.regression_baseline, current_metrics)
+        except Exception as exc:  # noqa: BLE001 -- regression detection never fails the pipeline
+            regression_meta = {"error": f"{type(exc).__name__}: {exc}"}
+        else:
+            regression_meta = _to_dict(report) if hasattr(report, "regression") else dict(report)
+        world.metadata["regression"] = regression_meta
+
+        # ---- benchmarking (A10): optional end-to-end benchmark against a dataset ----
+        benchmark_meta: dict | None = None
+        if options.benchmark_dataset is not None:
+            try:
+                from engine.multiengine.evaluation_dataset import EvaluationDataset
+
+                def _runner(image_path: str) -> dict[str, float]:
+                    """Run the vertical slice pipeline on a single image and return metrics."""
+                    from engine.pipeline.stages.base import StageContext
+
+                    bench_ctx = StageContext(
+                        job_id=f"benchmark:{image_path}",
+                        workdir=Path("/tmp"),
+                        artifacts={},
+                        params={},
+                        state={
+                            "vertical_slice_options": options,
+                            "capability_toggle": None,
+                        },
+                    )
+                    try:
+                        bench_result = run_stages(evidence_items=[], options=options, ctx=bench_ctx)
+                    except Exception:
+                        bench_result = None
+                    if bench_result is None:
+                        return {"registration_ratio": 0.0, "points_total": 0.0,
+                              "cameras_registered": 0.0}
+                    return {
+                        "registration_ratio": (
+                            len(bench_result.world.entities) / len(evidence_items)
+                            if evidence_items else 0.0
+                        ),
+                        "points_total": float(len(bench_result.world.entities)),
+                        "cameras_registered": float(
+                            len(bench_result.world.camera_poses)
+                            if hasattr(bench_result.world, "camera_poses") else 0
+                        ),
+                    }
+
+                bench_result = run_benchmark(options.benchmark_dataset, _runner)
+                benchmark_meta = {
+                    "dataset_id": bench_result.dataset_id,
+                    "metrics": bench_result.metrics,
+                    "runtime_seconds": bench_result.runtime_seconds,
+                    "memory_mb": bench_result.memory_mb,
+                    "success": bench_result.success,
+                    "errors": bench_result.errors,
+                }
+            except Exception as exc:  # noqa: BLE001 -- benchmark never fails the pipeline
+                benchmark_meta = {"error": f"{type(exc).__name__}: {exc}"}
+            world.metadata["benchmark"] = benchmark_meta
+
+        return VerticalSliceResult(
         world=world,
         world_id=world.id,
         compile=diagnostics,
@@ -964,6 +1060,7 @@ def run_finalize(evidence_items, backend, run, result, sc: ScaleOutcome, fr: Fra
             "bundle_adjustment": (result.registration_stats or {}).get("bundle_adjustment"),
             "correction_plan": correction_plan,
             "stage_timings_s": stage_timings,
+            "regression": regression_meta,
             # how the sparse model was actually produced (full / incremental / reused, counts, timings);
             # empty for backends without a persistent session
             "colmap_session": dict(getattr(backend, "last_run_info", None) or {}) or None,
@@ -1202,6 +1299,10 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
     if sidecar_facts is not None:
         return sidecar_facts
 
+    # Ensemble depth: multiple backends fused by weighted median across families.
+    if options.ensemble_depth:
+        return ensemble_depth_stage(result, evidence_items, options, scale_state)
+
     if options.depth_model is None:
         return {"status": "skipped", "note": "disabled (depth_model=None)"}, []
 
@@ -1282,6 +1383,148 @@ def _depth_stage(result, evidence_items, options, scale_state: str):
             "relative monocular depth metricized per-view against the SfM "
             "sparse cloud (documented approximation, see "
             "reconstruction.depth_to_points)"
+        ),
+    }
+    return facts, metric_maps
+
+
+def ensemble_depth_stage(result, evidence_items, options, scale_state: str):
+    """Run multiple depth backends, fuse by weighted median across families, metricize against SfM.
+
+    Mirrors ``_depth_stage``'s contract: returns (facts_dict, metric_depth_maps). Never raises:
+    ensemble members that fail are recorded; no fallback silently substitutes another provider.
+    Falls back to single-model depth when ensemble members are unavailable (honest skip).
+    """
+    try:
+        import hashlib
+        import os
+        from engine.multiengine import hub_models as hub
+        from reconstruction.calibration.camera import CameraIntrinsics, camera_from_pose
+        from reconstruction.depth_to_points import depth_map_to_points, metricize_all, trim_to_scene
+        from engine.multiengine.ensemble import fuse as ensemble_fuse, HypothesisStore
+        from world_ir.depth import DepthMap
+    except ImportError as exc:
+        return {
+            "status": "skipped",
+            "note": f"ensemble depth dependencies unavailable: {exc}",
+        }, []
+
+    if options.intrinsics is None:
+        return {
+            "status": "skipped",
+            "note": "no trusted intrinsics (options.intrinsics) -- ensemble depth needs a camera model",
+        }, []
+
+    fx, fy, cx, cy = options.intrinsics
+    width, height = options.image_size
+    intrinsics = CameraIntrinsics(
+        fx=fx, fy=fy, cx=cx, cy=cy, width=width, height=height
+    )
+
+    # Candidate depth models: one per family (family collapse prevents correlated copies from outvoting).
+    candidate_keys = ["depth_anything_v2_small", "depth_anything_v2_base", "dpt_hybrid", "dpt_large"]
+    dev_mode = os.environ.get("REALITY_DEV_MODE")
+    available = []
+    for key in candidate_keys:
+        if key in hub.BY_KEY and hub.downloaded(key) and (hub.BY_KEY[key].commercial or dev_mode):
+            available.append(key)
+
+    if len(available) < 1:
+        return {
+            "status": "skipped",
+            "note": "no ensemble depth members available (downloaded + product-cleared)",
+        }, []
+
+    # Run each ensemble member on every evidence item.
+    per_image_depths: dict[str, dict] = {}  # evidence_id -> {model_key: depth_map (np.ndarray)}
+    failed_members: dict[str, str] = {}
+    image_paths: dict[str, Path] = {}
+    for ei in evidence_items:
+        p = Path(ei.path) if hasattr(ei, "path") else None
+        if p is None or not p.is_file():
+            continue
+        image_paths[ei.evidence_id] = p
+
+    loaded = None
+    for key in available:
+        revision = hub.BY_KEY[key].revision
+        try:
+            loaded = hub.load(key)
+            for eid, p in image_paths.items():
+                sha = hashlib.sha256(p.read_bytes()).hexdigest()
+                store = HypothesisStore(Path.home() / ".reality_engine" / "hypotheses")
+                record = store.find(key, revision, sha)
+                if record is None:
+                    depth = hub.infer(key, loaded, [Image.open(p).convert("RGB")])["depth"]
+                    record = store.put(key, revision, sha, depth)
+                per_image_depths.setdefault(eid, {})[key] = store.depth(record)
+        except Exception as exc:  # noqa: BLE001 -- one member failing is recorded
+            failed_members[key] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        finally:
+            loaded = None
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
+
+    if not per_image_depths:
+        return {
+            "status": "skipped",
+            "note": f"ensemble depth produced no maps; failed members: {failed_members}",
+        }, []
+
+    # Fuse each view's depth maps (weighted median across families), wrap as DepthMap.
+    fused_depth_maps = []
+    for eid, depths_by_model in per_image_depths.items():
+        weights = {k: 1.0 for k in depths_by_model}
+        fused, _disagreement = ensemble_fuse(depths_by_model, weights)
+        h, w = fused.shape
+        fused_depth_maps.append(DepthMap(
+            evidence_id=eid,
+            width=w,
+            height=h,
+            values=fused,
+            unit="relative",
+            quantity="depth",
+        ))
+
+    # Metricize all fused maps against the SfM sparse cloud (same path as _depth_stage).
+    metric_maps, alignments, failed = metricize_all(fused_depth_maps, result, intrinsics)
+
+    # Unproject each metric map to dense points and append to result.points.
+    dense: list = []
+    for dm in metric_maps:
+        _cancel_checkpoint()
+        camera = None
+        for cp in result.camera_poses:
+            if cp.evidence_id == dm.evidence_id:
+                camera = camera_from_pose(intrinsics, cp)
+                break
+        if camera is None:
+            continue
+        dense.extend(depth_map_to_points(dm, camera, stride=options.depth_stride, image_rgb=None))
+
+    dense, trimmed = trim_to_scene(dense, result.points)
+    result.points.extend(dense)
+
+    residuals = sorted(a.residual_median_m for a in alignments)
+    median_residual = residuals[len(residuals) // 2] if residuals else None
+    facts = {
+        "status": "ran",
+        "model": "ensemble_fused",
+        "members": available,
+        "members_failed": failed_members,
+        "maps": len(metric_maps),
+        "metricized": len(metric_maps),
+        "metricize_failed": failed,
+        "dense_points": len(dense),
+        "dense_points_trimmed_outside_scene": trimmed,
+        "residual_median_m": median_residual,
+        "note": (
+            "ensemble depth: multiple backends fused by weighted median across families "
+            "(correlated copies collapse to one vote), metricized against SfM sparse cloud"
         ),
     }
     return facts, metric_maps

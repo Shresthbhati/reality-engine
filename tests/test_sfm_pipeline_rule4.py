@@ -170,3 +170,20 @@ class TestSfMPipelineRule4:
         # All retained points should be close to plane depth Z ~ 3.0m
         zs = [p[2] for p in fused_pts]
         assert np.percentile(zs, 95) < 5.0
+
+    def test_dense_depth_fusion_uses_world_to_camera_poses(self):
+        """Dense depth fusion expects the same world->camera pose convention as
+        BundleAdjustmentOptimizer.optimize (x_cam = R x_world + t)."""
+        from engine.core.rotations import rotation_exp
+
+        cam = CameraModel(fx=1.0, fy=1.0, cx=0.0, cy=0.0, width=1, height=1)
+        R = rotation_exp(np.array([0.0, 0.0, math.pi / 2.0]))
+        C = np.array([1.0, 0.0, 0.0])
+        t = -R @ C  # world->camera pose with camera centre C
+        d_map = np.full((1, 1), 3.0, dtype=np.float32)
+        pts = DenseDepthFusionEngine.fuse_depth_maps_with_outlier_rejection(
+            depth_maps=[d_map], camera_poses=[(R, t)], camera_model=cam, stride=1,
+        )
+        assert len(pts) == 1
+        expected = C + R.T @ np.array([0.0, 0.0, 3.0])
+        np.testing.assert_allclose(pts[0], expected, atol=1e-5)

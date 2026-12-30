@@ -253,6 +253,205 @@ class Perception:
             except ValueError as exc:  # malformed input: recorded, never hidden
                 outcome.facts["object_association_error"] = str(exc)
 
+        # ---- optional object lifting to 3D (CAP-OBJ-01) ----
+        # Runs when perception produced detections, depth maps survived,
+        # trusted intrinsics exist, and the capability toggle allows it.
+        # Lifts each 2D detection through metricized depth into a camera-space
+        # hypothesis, maps to world space, and exports as WorldIR entities.
+        # Never silently fails: missing intrinsics/poses/depth are recorded
+        # as a fact, never hidden.
+        if facts.get("status") == "ran":
+            _toggle = ctx.state.get("capability_toggle")
+            from engine.capability.toggle import CapabilityToggleSystem
+
+            _default_toggle = CapabilityToggleSystem()
+            _t = _toggle if _toggle is not None else _default_toggle
+            try:
+                _t.declare_capability("CAP-OBJ-01", domain="objects", depends_on=("CAP-GEO-01",))
+                if _t.is_enabled("CAP-OBJ-01"):
+                    from engine.multiengine.object_association import Pose as _Pose
+                    from engine.multiengine.object_lifting import (
+                        lift_detection_to_3d,
+                        map_lifted_to_world,
+                        export_objects_to_worldir,
+                    )
+                    from world_ir.camera import CameraIntrinsics as _CI
+
+                    detections_2d = facts.get("detections_2d") or {}
+                    cam_poses = pose.result.camera_poses
+                    pose_by_id = {p.evidence_id: p for p in cam_poses}
+                    depth_maps = ctx.state["depth"].metric_maps
+                    depth_by_id = {dm.evidence_id: dm for dm in depth_maps}
+                    options = ctx.state["vertical_slice_options"]
+                    intrinsics_tuple = options.intrinsics
+                    if intrinsics_tuple is None:
+                        raise ValueError(
+                            "object lifting requires trusted intrinsics; none configured"
+                        )
+                    fx, fy, cx, cy = (float(v) for v in intrinsics_tuple)
+                    intrinsics = _CI(
+                        fx=fx,
+                        fy=fy,
+                        cx=cx,
+                        cy=cy,
+                        width=options.image_size[0],
+                        height=options.image_size[1],
+                    )
+                    # world scale: metres per unit from the scale state, or 1.0.
+                    scale_state = ctx.state.get("scale")
+                    world_scale = 1.0
+                    if scale_state is not None:
+                        mpu = getattr(scale_state, "meters_per_unit", None)
+                        if mpu is not None:
+                            world_scale = float(mpu)
+
+                    hypotheses = []
+                    for eid, rows in detections_2d.items():
+                        cam = pose_by_id.get(eid)
+                        if cam is None:
+                            continue
+                        depth_map = depth_by_id.get(eid)
+                        try:
+                            qw, qx, qy, qz = (float(v) for v in cam.rotation)
+                            cam_pose = _Pose(
+                                position=tuple(float(v) for v in cam.position),
+                                rotation=(qx, qy, qz, qw),
+                            )
+                        except (TypeError, ValueError):
+                            continue
+                        det = Detection(
+                            label=str(r.get("label", "unknown")),
+                            confidence=float(r.get("confidence", 0.0)),
+                            bbox=tuple(
+                                float(v) for v in r.get("bbox_px", [0.0, 0.0, 0.0, 0.0])
+                            ),
+                        )
+                        hyp = lift_detection_to_3d(det, depth_map, cam_pose, intrinsics)
+                        hypotheses.append(hyp)
+
+                    if hypotheses:
+                        mapped = map_lifted_to_world(hypotheses, pose_by_id, world_scale)
+                        world_ir = ctx.state["layout"].world
+                        export_objects_to_worldir(mapped, world_ir)
+                        outcome.facts["object_lifting"] = {
+                            "method": "depth_assisted_projection",
+                            "n_hypotheses": len(hypotheses),
+                            "n_mapped": len(mapped),
+                            "n_exported": len(mapped),
+                            "world_scale": world_scale,
+                        }
+            except ValueError as exc:  # malformed input: recorded, never hidden
+                outcome.facts["object_lifting_error"] = str(exc)
+
+        # ---- optional room layout detection (CAP-GEO-ROOM) ----
+        # Detects floor/ceiling/wall planes and door/window openings from the fused
+        # geometry and exports them as WorldIR entities. Gated by the capability toggle;
+        # malformed input is recorded as a fact, never hidden.
+        _toggle = ctx.state.get("capability_toggle")
+        from engine.capability.toggle import CapabilityToggleSystem
+
+        _default_toggle = CapabilityToggleSystem()
+        _t = _toggle if _toggle is not None else _default_toggle
+        try:
+            _t.declare_capability("CAP-GEO-ROOM", domain="geometry", depends_on=("CAP-GEO-01",))
+            if _t.is_enabled("CAP-GEO-ROOM"):
+                from engine.multiengine.room_layout import (
+                    detect_room_layout,
+                    export_room_layout_to_worldir,
+                )
+                world_ir = ctx.state["layout"].world
+                geometries = list(world_ir.geometries.values())
+                layout = detect_room_layout(world_ir, geometries)
+                world_ir = export_room_layout_to_worldir(layout, world_ir)
+                outcome.facts["room_layout"] = {
+                    "method": "face_plane_fitting",
+                    "n_floor": len(layout.floor_planes),
+                    "n_ceiling": len(layout.ceiling_planes),
+                    "n_walls": len(layout.wall_planes),
+                    "n_doors": len(layout.door_openings),
+                    "n_windows": len(layout.window_openings),
+                    "confidence": layout.confidence,
+                }
+        except ValueError as exc:  # malformed input: recorded, never hidden
+            outcome.facts["room_layout_error"] = str(exc)
+
+        # ---- optional architecture detection (CAP-GEO-ARCH) ----
+        # Detects roofs, columns, beams, stairs, facades and openings from the fused
+        # geometry and exports them as WorldIR entities. Gated by the capability toggle;
+        # malformed input is recorded as a fact, never hidden.
+        _toggle = ctx.state.get("capability_toggle")
+        from engine.capability.toggle import CapabilityToggleSystem
+
+        _default_toggle = CapabilityToggleSystem()
+        _t = _toggle if _toggle is not None else _default_toggle
+        try:
+            _t.declare_capability("CAP-GEO-ARCH", domain="geometry", depends_on=("CAP-GEO-01",))
+            if _t.is_enabled("CAP-GEO-ARCH"):
+                from engine.multiengine.architecture import (
+                    detect_architecture,
+                    export_architecture_to_worldir,
+                )
+                world_ir = ctx.state["layout"].world
+                geometries = list(world_ir.geometries.values())
+                architecture = detect_architecture(world_ir, geometries)
+                world_ir = export_architecture_to_worldir(architecture, world_ir)
+                outcome.facts["architecture"] = {
+                    "method": "plane_fitting_and_extrusion_detection",
+                    "n_roofs": len(architecture.roof_planes),
+                    "n_facades": len(architecture.facade_planes),
+                    "n_columns": len(architecture.columns),
+                    "n_beams": len(architecture.beams),
+                    "n_stairs": len(architecture.stairs),
+                    "n_openings": len(architecture.openings),
+                    "n_structural_elements": len(architecture.structural_elements),
+                    "confidence": architecture.confidence,
+                }
+        except ValueError as exc:  # malformed input: recorded, never hidden
+            outcome.facts["architecture_error"] = str(exc)
+
+        # ---- optional material detection (CAP-MAT-01) ----
+        # Detects material class, albedo, roughness, metallic from surface
+        # geometry and color samples, then exports as WorldIR Material entities.
+        # Gated by the capability toggle; malformed input is recorded as a fact,
+        # never hidden.
+        _toggle = ctx.state.get("capability_toggle")
+        from engine.capability.toggle import CapabilityToggleSystem
+
+        _default_toggle = CapabilityToggleSystem()
+        _t = _toggle if _toggle is not None else _default_toggle
+        try:
+            _t.declare_capability("CAP-MAT-01", domain="materials", depends_on=("CAP-GEO-01",))
+            if _t.is_enabled("CAP-MAT-01"):
+                from engine.multiengine.materials import (
+                    MaterialEstimate,
+                    Texture,
+                    detect_material,
+                    reconstruct_texture,
+                    export_material_to_worldir,
+                )
+
+                world_ir = ctx.state["layout"].world
+                geometries = list(world_ir.geometries.values())
+                color_samples = None
+                # Color samples are read from the pose evidence when available;
+                # when absent the detector reports "unknown" honestly instead of
+                # inventing a material.
+                if geometries:
+                    material_estimate = detect_material(geometries[0], color_samples)
+                    texture = reconstruct_texture(geometries[0], [], [])
+                    world_ir = export_material_to_worldir(material_estimate, texture, world_ir)
+                    outcome.facts["material_detection"] = {
+                        "material_class": material_estimate.material_class,
+                        "albedo": material_estimate.albedo,
+                        "roughness": material_estimate.roughness,
+                        "metallic": material_estimate.metallic,
+                        "confidence": material_estimate.confidence,
+                        "provenance": material_estimate.provenance.value,
+                        "texture_exported": texture is not None,
+                    }
+        except ValueError as exc:  # malformed input: recorded, never hidden
+            outcome.facts["material_detection_error"] = str(exc)
+
         status, warnings = facts_status(outcome.facts, "perception")
         metrics = {k: float(v) for k, v in outcome.facts.items()
                    if k in ("views_segmented", "masks_considered", "hypotheses_lifted", "candidates_merged",

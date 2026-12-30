@@ -154,6 +154,87 @@ def default_depth_engines(adapters: Mapping[str, Any]) -> tuple[list[str], list[
     return selected, skipped
 
 
+#: Canonical (task, quantity, group_by_label) pairs the multi-engine pass produces.
+_FUSION_PAIRS: tuple[tuple[str, str, bool], ...] = (
+    ("depth", "depth_value", False),
+    ("metric3d", "position", False),
+    ("metric3d", "dimensions", False),
+    ("detection", "bbox", True),
+    ("segmentation", "bbox", True),
+    ("matching", "position", False),
+)
+
+
+def fuse_evidence_matrix(matrix: Any, job_id: str) -> dict[str, Any]:
+    """Fuse task-specific observations in one run's Evidence Matrix.
+
+    Returns per-pair facts for the job report. Each pair reports one status:
+    ``fused`` (all writes succeeded), ``partial`` (some fused predictions were
+    written, others failed), ``failed`` (observations existed but nothing could
+    be fused or written), ``unavailable`` (no observations for the pair).
+    Never raises: fusion is additive and must not sink a job.
+    """
+    from engine.multiengine.evidence_fusion import (
+        FUSION_ENGINE_ID,
+        normalize_and_fuse,
+        write_fused_back,
+    )
+
+    details: list[dict[str, Any]] = []
+    fused_total = 0
+    for task, quantity, group_by_label in _FUSION_PAIRS:
+        try:
+            fused = normalize_and_fuse(
+                matrix, task=task, quantity=quantity, group_by_label=group_by_label,
+            )
+        except Exception as exc:  # noqa: BLE001
+            details.append({"task": task, "quantity": quantity, "status": "failed",
+                            "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        if not fused:
+            details.append({"task": task, "quantity": quantity, "status": "unavailable",
+                            "reason": "no observations"})
+            continue
+        written = 0
+        errors: list[str] = []
+        for fp in fused:
+            try:
+                write_fused_back(
+                    matrix, fp, run_id=job_id,
+                    model_version="evidence_fusion/v1",
+                    engine_id=FUSION_ENGINE_ID,
+                )
+                written += 1
+            except Exception as exc:  # noqa: BLE001 -- record, keep fusing the rest
+                errors.append(f"{type(exc).__name__}: {exc}")
+        fused_total += written
+        if written and errors:
+            status = "partial"
+        elif written:
+            status = "fused"
+        elif errors:
+            status = "failed"
+        else:
+            status = "unavailable"
+        detail: dict[str, Any] = {
+            "task": task, "quantity": quantity, "status": status,
+            "n_fused": written,
+            "n_contributors": sum(len(fp.contributing) for fp in fused),
+            "n_conflicts": sum(len(fp.conflicts) for fp in fused),
+        }
+        if errors:
+            detail["reason"] = "; ".join(errors)
+            detail["n_failed"] = len(errors)
+        details.append(detail)
+    if any(d["status"] in ("failed", "partial") for d in details):
+        top = "partial" if fused_total > 0 else "failed"
+    elif fused_total > 0:
+        top = "fused"
+    else:
+        top = "unavailable"
+    return {"status": top, "n_fused_total": fused_total, "details": details}
+
+
 def _default_flow_inputs():
     from engine.multiengine.adapters import create_adapters_for_registry
     from engine.multiengine.executor import TorchResourceProbe
@@ -390,70 +471,9 @@ def run_for_job(
         fusion_facts: dict[str, Any] = {}
         try:
             if isinstance(matrix_import, dict) and matrix_import.get("status") == "imported":
-                from engine.multiengine.evidence_fusion import normalize_and_fuse, write_fused_back
                 from engine.multiengine.evidence_matrix import EvidenceMatrix
 
-                _matrix = EvidenceMatrix(root)
-                # Canonical task/quantity pairs the multi-engine pass produces.
-                # Each is fused independently; missing observations are reported as
-                # unavailable rather than fabricated.
-                _pairs: list[tuple[str, str, bool]] = [
-                    # (task, quantity, group_by_label)
-                    ("depth", "depth_value", False),
-                    ("metric3d", "position", False),
-                    ("metric3d", "dimensions", False),
-                    ("detection", "bbox", True),
-                    ("segmentation", "bbox", True),
-                    ("matching", "position", False),
-                ]
-                _fused_total = 0
-                _fused_details: list[dict[str, Any]] = []
-                for _task, _quantity, _group_by in _pairs:
-                    try:
-                        _fused = normalize_and_fuse(
-                            _matrix, task=_task, quantity=_quantity,
-                            group_by_label=_group_by,
-                        )
-                    except Exception as _exc:  # noqa: BLE001
-                        _fused_details.append({
-                            "task": _task, "quantity": _quantity,
-                            "status": "failed", "error": f"{type(_exc).__name__}: {_exc}",
-                        })
-                        continue
-                    if not _fused:
-                        _fused_details.append({
-                            "task": _task, "quantity": _quantity,
-                            "status": "unavailable", "reason": "no observations",
-                        })
-                        continue
-                    _written = 0
-                    for _fp in _fused:
-                        try:
-                            write_fused_back(
-                                _matrix, _fp, run_id=str(job_id),
-                                model_version="evidence_fusion/v1",
-                                engine_id="evidence_fusion",
-                            )
-                            _written += 1
-                        except Exception as _exc:  # noqa: BLE001
-                            _fused_details.append({
-                                "task": _task, "quantity": _quantity,
-                                "status": "partial", "error": f"{type(_exc).__name__}: {_exc}",
-                            })
-                            continue
-                    _fused_total += _written
-                    _fused_details.append({
-                        "task": _task, "quantity": _quantity,
-                        "status": "fused" if _written else "unavailable",
-                        "n_fused": _written,
-                        "n_contributors": sum(len(_fp.contributing) for _fp in _fused),
-                        "n_conflicts": sum(len(_fp.conflicts) for _fp in _fused),
-                    })
-                fusion_facts = {
-                    "status": "fused" if _fused_total > 0 else "unavailable",
-                    "n_fused_total": _fused_total,
-                    "details": _fused_details,
-                }
+                fusion_facts = fuse_evidence_matrix(EvidenceMatrix(root), str(job_id))
             else:
                 fusion_facts = {
                     "status": "skipped",

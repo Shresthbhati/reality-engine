@@ -20,10 +20,14 @@ import json
 from datetime import datetime, timezone
 
 from engine.capability.pipeline_integration import StageCapability
+from engine.capability.toggle import UnknownCapability
+from engine.multiengine.output_validator import validate_reconstruction_output
+from engine.multiengine.provenance_validator import validate_provenance
 from engine.pipeline.stages.base import StageContext, StageResult, StageSpec
 from engine.pipeline.stages.toggle_wrapper import gate_stage
 
 _CAPABILITY = StageCapability("CAP-OBJ-03", domain="semantics", depends_on=("CAP-OBJ-01",))
+_OUTPUT_CAPABILITY = StageCapability("CAP-OUT-01", domain="output")
 
 
 class CompileValidate:
@@ -148,6 +152,83 @@ class CompileValidate:
         ctx.state["compiled_package_artifact_uri"] = artifact_uri
         ctx.state["compiled_package_artifact_hash"] = artifact_digest
 
+        # --- provenance validation (gated by toggle, never silently failing) ---
+        prov_warnings: list[str] = []
+        toggle = ctx.state.get("capability_toggle")
+        prov_enabled = False
+        if toggle is not None:
+            try:
+                prov_enabled = toggle.is_enabled("CAP-PROV-01")
+            except UnknownCapability:
+                prov_enabled = False
+        if prov_enabled:
+            try:
+                prov_report = validate_provenance(world)
+                if not prov_report.valid:
+                    if prov_report.entities_without_provenance:
+                        prov_warnings.append(
+                            f"provenance: {len(prov_report.entities_without_provenance)} "
+                            f"entity(ies) without provenance: "
+                            f"{prov_report.entities_without_provenance[:5]}"
+                        )
+                    if prov_report.entities_with_fake_confidence:
+                        prov_warnings.append(
+                            f"provenance: {len(prov_report.entities_with_fake_confidence)} "
+                            f"entity(ies) with fabricated confidence: "
+                            f"{prov_report.entities_with_fake_confidence[:5]}"
+                        )
+                if prov_report.entities_without_confidence:
+                    prov_warnings.append(
+                        f"provenance: {len(prov_report.entities_without_confidence)} "
+                        f"entity(ies) with unmeasured confidence"
+                    )
+            except Exception as exc:  # noqa: BLE001 -- provenance validation must never silently fail
+                prov_warnings.append(
+                    f"provenance validation error: {type(exc).__name__}: {exc}"
+                )
+        else:
+            prov_warnings.append(
+                "provenance validation skipped: capability CAP-PROV-01 toggled off"
+            )
+
+        # Output validation (A9): validate reconstruction output completeness and consistency
+        out_enabled = False
+        if toggle is not None:
+            try:
+                out_enabled = toggle.is_enabled("CAP-OUT-01")
+            except UnknownCapability:
+                out_enabled = False
+        if out_enabled:
+            try:
+                out_report = validate_reconstruction_output(world)
+                if not out_report.valid:
+                    if out_report.missing_entities:
+                        prov_warnings.append(
+                            f"output validation: {len(out_report.missing_entities)} entity(ies) "
+                            f"missing references: "
+                            f"{out_report.missing_entities[:5]}"
+                        )
+                    if out_report.invalid_geometries:
+                        prov_warnings.append(
+                            f"output validation: {len(out_report.invalid_geometries)} "
+                            f"invalid geometry(ies): "
+                            f"{out_report.invalid_geometries[:5]}"
+                        )
+                    if out_report.inconsistent_coordinates:
+                        prov_warnings.append(
+                            f"output validation: {len(out_report.inconsistent_coordinates)} "
+                            f"entity(ies) with inconsistent coordinates: "
+                            f"{out_report.inconsistent_coordinates[:5]}"
+                        )
+            except Exception as exc:  # noqa: BLE001 -- output validation must never silently fail
+                prov_warnings.append(
+                    f"output validation error: {type(exc).__name__}: {exc}"
+                )
+        else:
+            prov_warnings.append(
+                "output validation skipped: capability CAP-OUT-01 toggled off"
+            )
+
         return StageResult(
             name=self.spec.name,
             status="succeeded",
@@ -162,7 +243,7 @@ class CompileValidate:
                 "cells": float(len(package.cells)),
             },
             metrics={},
-            warnings=[],
+            warnings=prov_warnings,
             error=None,
             started_at=started,
             ended_at=datetime.now(timezone.utc),

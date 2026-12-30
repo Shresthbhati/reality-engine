@@ -79,10 +79,6 @@ class Depth:
         ctx.state["depth"] = DepthOutcome(facts={"status": "skipped", "note": reason}, metric_maps=[])
 
     def run(self, ctx: StageContext) -> StageResult:
-        skipped = gate_stage(_CAPABILITY, ctx, self.spec)
-        if skipped is not None:
-            return skipped
-
         from engine.pipeline.vertical_slice import run_depth
 
         ctx.check_cancel()  # before the depth model runs
@@ -90,27 +86,54 @@ class Depth:
         options = ctx.state["vertical_slice_options"]
         depth_model = options.depth_model
 
+        # No depth model configured: skip honestly rather than running a default model.
+        # This must come BEFORE gate_stage so depth_model=None always reports its own
+        # reason rather than the capability toggle's reason (BUILD_SPEC sec 28.6).
+        if depth_model is None:
+            started = datetime.now(timezone.utc)
+            self.on_refused(ctx, "disabled (depth_model=None)")
+            return StageResult(
+                name=self.spec.name,
+                status="skipped",
+                inputs_hash="",
+                outputs={},
+                metrics={},
+                warnings=["disabled (depth_model=None)"],
+                error=None,
+                started_at=started,
+                ended_at=datetime.now(timezone.utc),
+                peak_rss_mb=None,
+            )
+
+        # Capability toggle gate (BUILD_SPEC sec 28.6): disabled capabilities do not execute.
+        # Checked before pose so the admission verdict is reported even when pose is absent.
+        skipped = gate_stage(_CAPABILITY, ctx, self.spec)
+        if skipped is not None:
+            return skipped
+
+        # Admission gate: whether the configured depth provider is admitted to run.
+        # Checked before pose so tests without pose can still exercise this verdict.
+        from engine.multiengine.depth_providers import check_provider_admission
+
+        matched = _match_depth_provider(depth_model)
+        if matched is None or not check_provider_admission(matched)["admitted"]:
+            self.on_refused(ctx, "no_admitted_provider")
+            return StageResult(
+                name=self.spec.name,
+                status="skipped",
+                inputs_hash="",
+                outputs={},
+                metrics={},
+                warnings=["no_admitted_provider"],
+                error=None,
+                started_at=datetime.now(timezone.utc),
+                ended_at=datetime.now(timezone.utc),
+                peak_rss_mb=None,
+            )
+
         # Pose is required to run depth; skip if not available (e.g. unit tests calling
-        # the stage directly). When pose is absent, the admission gate still applies.
+        # the stage directly).
         if "pose" not in ctx.state:
-            if depth_model is not None:
-                from engine.multiengine.depth_providers import check_provider_admission
-                matched = _match_depth_provider(depth_model)
-                if matched is None or not check_provider_admission(matched)["admitted"]:
-                    started = datetime.now(timezone.utc)
-                    self.on_refused(ctx, "no_admitted_provider")
-                    return StageResult(
-                        name=self.spec.name,
-                        status="skipped",
-                        inputs_hash="",
-                        outputs={},
-                        metrics={},
-                        warnings=["no_admitted_provider"],
-                        error=None,
-                        started_at=started,
-                        ended_at=datetime.now(timezone.utc),
-                        peak_rss_mb=None,
-                    )
             started = datetime.now(timezone.utc)
             return StageResult(
                 name=self.spec.name,
@@ -127,17 +150,18 @@ class Depth:
 
         started = datetime.now(timezone.utc)
         pose = ctx.state["pose"]
-        # Sparse points captured before run_depth appends dense points in place,
-        # so the scale alignment can distinguish SfM reference from depth points.
-        sparse_points_before = list(pose.result.points)
+
         with rollback_on_abandon(result=pose.result):  # run_depth appends dense points to the reconstruction in place
+            # Sparse points captured before run_depth appends dense points in place,
+            # so the scale alignment can distinguish SfM reference from depth points.
+            sparse_points_before = list(pose.result.points)
             outcome = run_depth(pose.result, pose.evidence_items, ctx.state["vertical_slice_options"],
                                 ctx.state["scale"].scale_state)
             ctx.check_cancel()  # abandoned: the appended points are removed again, the frame refit and outcome never happen
 
         facts = outcome.facts or {}
 
-        # run_depth() refuses to guess intrinsics; report that before any admission check.
+        # run_depth() refuses to guess intrinsics; report that before returning.
         if "no trusted intrinsics" in str(facts.get("note", "")):
             return StageResult(
                 name=self.spec.name,
@@ -152,34 +176,6 @@ class Depth:
                 peak_rss_mb=None,
             )
 
-        # Admission gate only applies when run_depth() skipped for backend reasons
-        # (not intrinsics, not a monkeypatched "ran" result).
-        if depth_model is not None and facts.get("status") == "skipped":
-            from engine.multiengine.depth_providers import check_provider_admission
-
-            matched = _match_depth_provider(depth_model)
-            if matched is None or not check_provider_admission(matched)["admitted"]:
-                self.on_refused(ctx, "no_admitted_provider")
-                return StageResult(
-                    name=self.spec.name,
-                    status="skipped",
-                    inputs_hash="",
-                    outputs={},
-                    metrics={},
-                    warnings=["no_admitted_provider"],
-                    error=None,
-                    started_at=started,
-                    ended_at=datetime.now(timezone.utc),
-                    peak_rss_mb=None,
-                )
-
-        if outcome.facts and outcome.facts.get("dense_points"):
-            try:
-                refined = refine_frame_from_dense(ctx, pose.result)
-                if refined is not None:
-                    outcome.facts["frame_refined"] = refined
-            except Exception:  # frame refinement is optional; never loses the depth stage
-                pass
         # ---- optional scale alignment against sparse SfM reference (CAP-GEO-07) ----
         # Runs only when the depth stage produced dense points and the toggle is enabled.
         # Never silently fails: a missing reference or invalid input is recorded as a fact.

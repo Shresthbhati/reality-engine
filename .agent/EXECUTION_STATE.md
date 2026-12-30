@@ -473,3 +473,19 @@ Branch: `integration/product` (working tree clean). 28 of 36 re-* branches merge
 - depth_anything_v2_small CPU: 0.81s infer, deterministic; CUDA (historical): 246 MB VRAM, 0.53s
 - ICU kernel benchmark: 7.17e-17 RMSE on synthetic test (50 iterations)
 - New voxel_downsample Rust integration: tested with colors, confirmed 4 pts from 5 with size 0.5
+
+## Session 2026-12-30 — principal engineering swarm (branch claude/principal-eng-20261230, from origin/main 1655c82c)
+
+Verified at start: PR #629 merged; main's `s11_compile_validate` compiles a package but never calls the host
+`compile_validate` segment, so jobs build no WorldIR. Branch `claude/ci-green-20261230` (local, unpushed) holds
+fixes that are NOT on main; its conflict markers from e93f1fb3 are removed by 025c3f55.
+KiloCode owns CI workflows, static gate, test registry, marker recovery: not edited here.
+
+| Workstream | Branch | Owns (no one else edits) |
+|---|---|---|
+| Integration + stage order | night/p-integrate | engine/pipeline/stages/, apps/api/, ports from claude/ci-green-20261230 |
+| Bundle adjustment | night/p-ba | engine/core/bundle_adjustment.py, perception/bundle_adjustment.py, reconstruction/sfm/ |
+| Depth ensemble | night/p-depth | ensemble_depth_stage in engine/pipeline/vertical_slice.py, engine/multiengine/depth_*.py |
+| Evidence fusion | night/p-fusion | engine/multiengine/evidence_fusion.py, fusion.py |
+
+Queued (after integration lands): capability scopes, adapters in production, spatial hierarchy, large-world performance.
